@@ -28,7 +28,9 @@ cp -R Fixtures/sample "$M/sample"
 if [ -d Fixtures/raw ]; then mkdir -p "$M/raw"; cp -c Fixtures/raw/* "$M/raw/" 2>/dev/null || true; fi
 mkdir -p "$M/resources"; cp Yilan/Resources/*.xcstrings "$M/resources/"
 mkdir -p "$M/docs/docs" "$M/docs/dist"; cp ../docs/release-notes-template.md "$M/docs/docs/"; cp ../dist/RELEASE_NOTES.md "$M/docs/dist/"
-TEST_RUNNER_YILAN_DOCS_DIR="$M/docs" TEST_RUNNER_YILAN_RESOURCES_DIR="$M/resources" TEST_RUNNER_YILAN_FIXTURES_DIR="$M" xcodebuild -project Yilan.xcodeproj -scheme Yilan -destination 'platform=macOS' -derivedDataPath "$DERIVED" test "$@" &
+# 源码扫描测试（SimpleModeTableTests）读的源码：只镜像 .swift，保留目录结构
+mkdir -p "$M/source"; rsync -a --prune-empty-dirs --include='*/' --include='*.swift' --exclude='*' Yilan/ "$M/source/"
+TEST_RUNNER_YILAN_SOURCE_DIR="$M/source" TEST_RUNNER_YILAN_DOCS_DIR="$M/docs" TEST_RUNNER_YILAN_RESOURCES_DIR="$M/resources" TEST_RUNNER_YILAN_FIXTURES_DIR="$M" xcodebuild -project Yilan.xcodeproj -scheme Yilan -destination 'platform=macOS' -derivedDataPath "$DERIVED" test "$@" &
 XC=$!
 # 被 timeout、Ctrl-C 结束时连同 xcodebuild 一起结束，不留下没人管的 xcodebuild 和测试宿主
 trap 'kill $XC 2>/dev/null; wait $XC 2>/dev/null; exit 143' TERM INT

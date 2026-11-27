@@ -113,3 +113,6 @@ schemes:
     test:
       targets:
         - YilanTests
+      # 测试宿主就是一览本身：让它用单独的设置存储，测试里切换简洁模式等不会改到本机真实的设置
+      commandLineArguments:
+        "--defaults-suite=yilan-test-host": true
