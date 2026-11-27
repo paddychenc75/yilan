@@ -159,10 +159,9 @@ extension BrowserModel {
         let editItem = item(.edit, String(localized: "编辑"), MenuShortcut(key: "e"), canEditCurrent, .edit)
 
         // ② 拿去用：设为桌面壁纸、共享…、打开方式（spec CM-01、WP1、SH1、OW1）
-        let isVideo = !multi && current?.kind == .video
         let useGroup: [FileMenuItem] = [
-            item(.setWallpaper, String(localized: "设为桌面壁纸"), nil,
-                 hasFile && !multi && !isVideo && (isGrid || failure == nil) && edit == nil, .wallpaper),
+            // 置灰：多选、没有选中、视频、出错卡片、正在编辑、正在设这一张（spec WP1-03）
+            item(.setWallpaper, String(localized: "设为桌面壁纸"), nil, canSetWallpaper, .wallpaper),
             item(.share, String(localized: "共享…"), nil, hasFile, .share),
             FileMenuItem(kind: .submenu([]), title: String(localized: "打开方式"), enabled: hasFile, feature: .openWith),
             .separator,
@@ -285,8 +284,10 @@ extension BrowserModel {
         switch action {
         // 菜单栏「文件 › 评星」：和 v0.5 一样只作用于当前这一张
         case .rate(let n): rateCurrent(n, fromKeyboard: false); return
+        // 设壁纸只作用于一张（多选时菜单项是灰的）
+        case .setWallpaper: setCurrentAsWallpaper(); return
         // v0.6 还没做出来的功能：菜单里不出现，这里不会被调用
-        case .setWallpaper, .share, .openWith, .tag, .clearTags, .tagsPanel, .protect, .unprotect: return
+        case .share, .openWith, .tag, .clearTags, .tagsPanel, .protect, .unprotect: return
         default: break
         }
         // 多选：作用于全部选中的文件（spec X4）

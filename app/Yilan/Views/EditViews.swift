@@ -837,8 +837,12 @@ struct EditToastView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: toast.symbol).font(.system(size: 14, weight: .medium))
-                .foregroundStyle(toast.tone == .warning ? Theme.yellow : .white)
+            if toast.symbol == Toast.progressSymbol {
+                ProgressView().controlSize(.small).tint(.white).frame(width: 16, height: 16)
+            } else {
+                Image(systemName: toast.symbol).font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(toast.tone == .warning ? Theme.yellow : .white)
+            }
             Text(verbatim: toast.text).font(.system(size: 12.5, weight: .medium)).truncationMode(.middle)
             if let action = toast.action {
                 Button { onAction?(action) } label: {

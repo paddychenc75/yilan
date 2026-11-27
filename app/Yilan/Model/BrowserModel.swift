@@ -35,6 +35,9 @@ struct Toast: Equatable {
     /// 显示在底部缩略图栏上方（编辑保存后的提示，设计稿 edit 08），撤销做成胶囊按钮
     var bottom = false
     let serial: Int
+
+    /// symbol 是它时图标画成转圈（「正在设为桌面壁纸…」，设计稿 311）
+    static let progressSymbol = "yilan.progress"
 }
 
 enum ToastAction: Equatable {
@@ -241,6 +244,10 @@ final class BrowserModel {
     @ObservationIgnored var trashBusy = false
     /// 正在导出为 JPEG 的 RAW（spec C6-08）：一次只导出一张，期间「导出为 JPEG」置灰
     var exportingURL: URL?
+    /// 正在设为桌面壁纸的文件（spec WP2-02）：期间「设为桌面壁纸」置灰
+    var settingWallpaperURL: URL?
+    /// 设壁纸用的系统接口和副本目录；测试进程里自动是假的（技术方案 3.4.5）
+    @ObservationIgnored var wallpaper = WallpaperService.makeDefault()
 
     // MARK: 文件夹变化同步（BrowserModel+Sync）
 

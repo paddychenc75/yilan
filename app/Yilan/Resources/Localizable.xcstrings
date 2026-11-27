@@ -6792,6 +6792,85 @@
           }
         }
       }
+    },
+    "已设为桌面壁纸" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desktop wallpaper set"
+          }
+        }
+      }
+    },
+    "已设为这台显示器的桌面壁纸" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wallpaper set for this display"
+          }
+        }
+      }
+    },
+    "正在设为桌面壁纸…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setting wallpaper…"
+          }
+        }
+      }
+    },
+    "无法设为桌面壁纸：%@" : {
+      "comment" : "设为桌面壁纸失败；%@ 是原因",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t set the wallpaper: %@"
+          }
+        }
+      }
+    },
+    "磁盘空间不足" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not enough disk space"
+          }
+        }
+      }
+    },
+    "这张图片读不出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "this image can’t be read"
+          }
+        }
+      }
+    },
+    "wallpaper.reason.vanished" : {
+      "comment" : "设为桌面壁纸失败的原因（TX-W05）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the file is no longer there"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件已经不在原处"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

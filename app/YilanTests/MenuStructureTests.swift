@@ -193,7 +193,8 @@ struct MenuStructureTests {
     func builtOnly() async throws {
         let m = try await galleryModel("aurora.jpg")
         #expect(tokens(m.fileMenu(.single)) == [
-            "reveal", "copy/⌥copyPath", "—", "rotateLeft", "rotateRight", "edit", "toggleInfo", "—", "copyTo", "moveTo", "—", "trash",
+            "reveal", "copy/⌥copyPath", "—", "setWallpaper", "—",
+            "rotateLeft", "rotateRight", "edit", "toggleInfo", "—", "copyTo", "moveTo", "—", "trash",
         ])
         for simple in [false, true] {
             m.setSimpleMode(simple)

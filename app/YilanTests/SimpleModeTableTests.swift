@@ -193,6 +193,16 @@ private let entryRows: [EntryRow] = [
         ShortcutsPane.sections(m.features).flatMap { $0.rows.map(\.id) }.contains("打开 / 关闭筛选面板")
     }),
 
+    // 设为桌面壁纸：保留（v0.6 PRD 4.7、spec WP7-01）
+    EntryRow(feature: .wallpaper, entry: "右键菜单（画廊、图标视图）和「文件」菜单的「设为桌面壁纸」", check: { m in
+        let gallery = m.fileMenu(.single).contains { $0.action == .setWallpaper && $0.enabled }
+        let bar = m.fileMenu(.menuBarFile).contains { $0.action == .setWallpaper }
+        m.setViewMode(.grid)
+        m.gridClick(m.items[0].url, command: false, shift: false)
+        let grid = m.fileMenu(.gridItem).contains { $0.action == .setWallpaper }
+        return gallery && bar && grid && m.canSetWallpaper
+    }),
+
     // 其余保留的（v0.5 PRD 4.3「仍然保留的」）：不属于任何可收起的功能
     EntryRow(feature: nil, entry: "只改显示的旋转 R", check: { m in
         _ = m.handleKey(try key(15, "r"))
@@ -220,7 +230,7 @@ private let entryRows: [EntryRow] = [
 
 /// 已经登记归类、但这一版还没做出来的功能（AppFeature.isBuilt 为 false）。做完一个就把它的入口补进 entryRows，并从这里去掉
 private let featuresWithoutEntries: Set<AppFeature> = [
-    .wallpaper, .share, .openWith, .finderTags, .protectionBadge, .protectionToggle, .protectedDeleteGuard, .cameraPreviewHint,
+    .share, .openWith, .finderTags, .protectionBadge, .protectionToggle, .protectedDeleteGuard, .cameraPreviewHint,
 ]
 
 @Suite("简洁模式：逐个入口核对（两种模式各一遍）")
