@@ -210,13 +210,15 @@ private let entryRows: [EntryRow] = [
         _ = m.handleKey(try key(19, "2", .command))
         return m.items.count == 1
     }),
-    EntryRow(feature: nil, entry: "右键菜单的拷贝、在访达中显示、移到废纸篓", check: { m in
-        let actions = m.fileMenu(.single).compactMap(\.action)
-        return [.copy, .copyPath, .reveal, .trash].allSatisfy(actions.contains)
+    EntryRow(feature: nil, entry: "右键菜单的拷贝（按住 ⌥ 拷贝文件路径）、在访达中显示、移到废纸篓", check: { m in
+        let menu = m.fileMenu(.single)
+        let actions = menu.compactMap(\.action)
+        let copyPath = menu.first { $0.action == .copy }?.alternate?.action == .copyPath
+        return [.copy, .reveal, .trash].allSatisfy(actions.contains) && copyPath
     }),
 ]
 
-/// 已经登记归类、但入口还没做的 v0.6 功能（做到哪个，就把它的入口补进 entryRows，并从这里去掉）
+/// 已经登记归类、但这一版还没做出来的功能（AppFeature.isBuilt 为 false）。做完一个就把它的入口补进 entryRows，并从这里去掉
 private let featuresWithoutEntries: Set<AppFeature> = [
     .wallpaper, .share, .openWith, .finderTags, .protectionBadge, .protectionToggle, .protectedDeleteGuard, .cameraPreviewHint,
 ]
@@ -256,6 +258,7 @@ struct SimpleModeEntryTableTests {
     @Test("表里覆盖的功能 + 还没做入口的功能 = 全部功能（SM-23）")
     func coverage() {
         let covered = Set(entryRows.compactMap(\.feature))
+        #expect(featuresWithoutEntries == Set(AppFeature.allCases.filter { !$0.isBuilt }))
         #expect(covered.isDisjoint(with: featuresWithoutEntries))
         #expect(covered.union(featuresWithoutEntries) == Set(AppFeature.allCases))
     }
@@ -327,15 +330,32 @@ struct SimpleModeSourceScanTests {
 /// 快照文件跟着测试包走（xcodegen 把 YilanTests/Snapshots/*.txt 放进测试包的资源），读的时候不碰「桌面」
 private final class SnapshotBundle {}
 
+private func shortcutText(_ k: MenuShortcut?) -> String {
+    guard let k else { return "" }
+    return "  [" + (k.control ? "⌃" : "") + (k.command ? "⌘" : "") + (k.shift ? "⇧" : "") + (k.option ? "⌥" : "")
+        + (k.key == "\u{8}" ? "⌫" : k.key) + "]"
+}
+
+/// 菜单清单的文字快照：一项一行；子菜单缩进列出；按住 ⌥ 时的备用项写在下一行，前面标「⌥ →」
 @MainActor
-private func snapshotLine(_ item: FileMenuItem) -> String {
-    guard item.action != nil else { return "—" }
-    var s = item.title
-    if let k = item.shortcut {
-        s += "  [" + (k.command ? "⌘" : "") + (k.shift ? "⇧" : "") + (k.option ? "⌥" : "") + (k.key == "\u{8}" ? "⌫" : k.key) + "]"
+private func snapshotLines(_ items: [FileMenuItem], indent: String = "") -> [String] {
+    var out: [String] = []
+    for item in items {
+        let gray = item.enabled ? "" : "  [灰]"
+        switch item.kind {
+        case .separator:
+            out.append(indent + "—")
+        case .action:
+            out.append(indent + item.title + shortcutText(item.shortcut) + gray)
+            if let alt = item.alternate { out.append(indent + "    ⌥ → " + alt.title + shortcutText(alt.shortcut) + gray) }
+        case .submenu(let children):
+            out.append(indent + item.title + "  ▸" + gray)
+            out += snapshotLines(children, indent: indent + "    ")
+        case .tagRow(let dots):
+            out.append(indent + "<色点一排 " + dots.map { "\($0.color)" + ($0.mark == .all ? "✓" : $0.mark == .some ? "–" : "") }.joined(separator: " ") + ">" + gray)
+        }
     }
-    if !item.enabled { s += "  [灰]" }
-    return s
+    return out
 }
 
 @MainActor
@@ -388,7 +408,7 @@ struct SimpleModeMenuSnapshotTests {
             func dump(_ label: String, _ m: BrowserModel, _ contexts: [FileMenuContext]) {
                 for c in contexts {
                     out.append("## \(label) · \(c)")
-                    out += m.fileMenu(c).map(snapshotLine)
+                    out += snapshotLines(m.fileMenu(c))
                     out.append("")
                 }
             }

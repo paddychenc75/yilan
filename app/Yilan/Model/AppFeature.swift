@@ -63,6 +63,20 @@ extension AppFeature {
     }
 }
 
+extension AppFeature {
+    /// 这一版已经做出来了没有。没做出来的功能在菜单描述里留了位置，但整项不出现（spec 各组「这一版没做时」、CM-16）。
+    /// 做完一个功能就把它改成 true，同时把它的入口补进 SimpleModeTableTests 的入口表
+    var isBuilt: Bool {
+        switch self {
+        case .rating, .edit, .transfer, .filter:
+            true
+        case .wallpaper, .share, .openWith, .finderTags, .protectionBadge, .protectionToggle,
+             .protectedDeleteGuard, .cameraPreviewHint:
+            false
+        }
+    }
+}
+
 /// 功能闸门：某个功能现在能不能用。只由简洁模式这一个开关决定
 struct FeatureGate: Equatable, Sendable {
     let simpleMode: Bool

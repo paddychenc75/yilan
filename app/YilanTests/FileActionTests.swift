@@ -12,13 +12,15 @@ private func titles(_ items: [FileMenuItem]) -> [String] {
 
 @Suite("文件菜单清单")
 struct FileMenuTests {
-    @Test("单张菜单的项目和顺序（spec M1-02），「移到废纸篓」之前多一组复制到 / 移动到文件夹（spec R9-01）")
+    @Test("单张菜单的项目和顺序（v0.6 CM-01：没做出来的壁纸、共享、打开方式、标签、保护不出现），按住 ⌥ 时「拷贝」变「拷贝文件路径」（CM-02）")
     @MainActor
     func single() async throws {
         let model = try T5.model(try MetaFixtures.copy(["aurora.jpg", "IMG_2034.jpg"]))
         await T5.waitFor { model.displayed != nil }
         let menu = model.fileMenu(.single)
-        #expect(menu.compactMap(\.action) == [.reveal, .copy, .copyPath, .rotateLeft, .rotateRight, .edit, .toggleInfo, .copyTo, .moveTo, .trash])
+        #expect(menu.compactMap(\.action) == [.reveal, .copy, .rotateLeft, .rotateRight, .edit, .toggleInfo, .copyTo, .moveTo, .trash])
+        #expect(menu.first { $0.action == .copy }?.alternate
+                == FileMenuItem.Alternate(action: .copyPath, title: String(localized: "拷贝文件路径"), shortcut: MenuShortcut(key: "c", command: true, option: true)))
         #expect(titles(menu).filter { $0 == "—" }.count == 3)
         #expect(Array(titles(menu).suffix(4)) == [String(localized: "复制到文件夹…"), String(localized: "移动到文件夹…"), "—", String(localized: "移到废纸篓")])
         #expect(menu.allSatisfy { $0.action == nil || $0.enabled })
@@ -90,8 +92,17 @@ struct FileMenuTests {
         let model = try T5.model(try MetaFixtures.copy(["river.mp4"]))
         let items = model.fileMenu(.single)
         let menu = ContextMenuPresenter.make(items) { _ in }
-        #expect(menu.items.count == items.count)
-        for (entry, item) in zip(items, menu.items) {
+        // 「拷贝」后面跟着按住 ⌥ 时替换它的备用项（spec CM-02）
+        let primary = menu.items.filter { !$0.isAlternate }
+        #expect(primary.count == items.count)
+        let alternates = menu.items.filter(\.isAlternate)
+        #expect(alternates.map(\.title) == [String(localized: "拷贝文件路径")])
+        if let alt = alternates.first, let i = menu.items.firstIndex(of: alt) {
+            #expect(menu.items[i - 1].title == String(localized: "拷贝"))
+            #expect(alt.keyEquivalent == menu.items[i - 1].keyEquivalent)
+            #expect(alt.keyEquivalentModifierMask == [.command, .option])
+        }
+        for (entry, item) in zip(items, primary) {
             #expect(item.isSeparatorItem == (entry.action == nil))
             if entry.action != nil {
                 #expect(item.title == entry.title)

@@ -143,60 +143,12 @@ struct AppCommands: Commands {
                 Button("清除菜单") { model.recents.clear() }
                     .disabled(recents.isEmpty)
             }
-            // 评星（spec MN-02）：快捷键 1–5、0。评星功能关掉后整个子菜单不出现（spec T2-03）
-            if model.has(.rating) {
-            Divider()
-            Menu("评星") {
-                ForEach(1...5, id: \.self) { n in
-                    Button(String(localized: "\(n) 星", comment: "文件 › 评星 子菜单")) { model.rateCurrent(n, fromKeyboard: false) }
-                        .keyboardShortcut(KeyEquivalent(Character(String(n))), modifiers: [])
-                }
-                Divider()
-                Button("清除星级") { model.rateCurrent(0, fromKeyboard: false) }
-                    .keyboardShortcut("0", modifiers: [])
-            }
-            .disabled(!model.currentIsRatable || !model.mainWindowIsKey || model.pendingDelete != nil || model.isEditing || model.batchRunning)
-            }
         }
+        // 「文件」里针对文件的那一段（评星、在访达中显示 … 移到废纸篓）和右键菜单出自同一份清单（spec MB-01、MB-04、MB-11）。
+        // 简洁模式里收起的、这一版没做出来的项由清单自己去掉
         CommandGroup(after: .newItem) {
             Divider()
-            // 图标视图里作用于选中的文件，多选时文字带数量，没有选中时置灰（spec MB-05）
-            Button("在访达中显示") { model.perform(.reveal) }
-                .keyboardShortcut("r", modifiers: [.command, .shift])
-                .disabled(model.isGrid && model.selectionCount == 0)
-            Button(model.menuTitle(.copyPath)) { model.perform(.copyPath) }
-                .keyboardShortcut("c", modifiers: [.command, .option])
-                .disabled(model.isGrid && model.selectionCount == 0)
-            Divider()
-            Button("向右旋转") { model.rotate(1) }
-                .keyboardShortcut("r", modifiers: [])
-                .disabled(model.current == nil || model.isGrid)
-            Button("向左旋转") { model.rotate(-1) }
-                .keyboardShortcut("r", modifiers: [.shift])
-                .disabled(model.current == nil || model.isGrid)
-            // 编辑：裁切、旋转、调整尺寸（spec ED-03）；编辑功能关掉后不出现（spec T2-12）
-            if model.has(.edit) {
-                Button("编辑") { model.enterEdit() }
-                    .keyboardShortcut("e", modifiers: [])
-                    .disabled(!model.canEditCurrent || model.isEditing || !model.mainWindowIsKey || model.isGrid)
-                // 导出为 JPEG（spec C6-03）：一直有；不是 RAW、出错卡片、多选、正在编辑、正在导出时置灰。简洁模式里没有（spec C6-12）
-                Button("导出为 JPEG") { model.exportCurrentAsJPEG() }
-                    .keyboardShortcut("e", modifiers: [.command, .shift])
-                    .disabled(!model.canExportCurrent || !model.mainWindowIsKey)
-            }
-            // 复制到 / 移动到文件夹（spec R9-01）：当前文件或选中的文件。简洁模式里没有
-            if model.has(.transfer) {
-                Divider()
-                Button("复制到文件夹…") { model.perform(.copyTo) }
-                    .disabled(!model.canTransfer)
-                Button("移动到文件夹…") { model.perform(.moveTo) }
-                    .disabled(!model.canTransfer)
-            }
-            Divider()
-            // 只在主窗口在前时可用：设置窗口的输入框里按 ⌫ 是删字
-            Button(model.menuTitle(.trash)) { model.perform(.trash) }
-                .keyboardShortcut(.delete, modifiers: [])
-                .disabled(model.isMultiSelection ? !model.canBatchDelete : !model.canDelete)
+            FileMenuCommandItems(items: model.fileMenu(.menuBarFile)) { model.perform($0) }
         }
         // 编辑 › 撤销“移到废纸篓”（⌘Z）。设置窗口在前时交给输入框自己撤销
         CommandGroup(replacing: .undoRedo) {
@@ -304,5 +256,43 @@ struct AppCommands: Commands {
         ))
         .keyboardShortcut(key)
         .disabled((model.filteredCounts[filter] ?? 0) == 0 || model.isEditing)
+    }
+}
+
+/// 把菜单清单画成菜单栏里的项目：普通项是带真快捷键的按钮，子菜单是 Menu（spec MB-01）
+private struct FileMenuCommandItems: View {
+    let items: [FileMenuItem]
+    let perform: (FileAction) -> Void
+
+    var body: some View {
+        ForEach(Array(items.enumerated()), id: \.offset) { _, entry in
+            switch entry.kind {
+            case .separator:
+                Divider()
+            case .action(let action):
+                Button(entry.title) { perform(action) }
+                    .keyboardShortcut(entry.shortcut?.keyboardShortcut)
+                    .disabled(!entry.enabled)
+            case .submenu(let children):
+                Menu(entry.title) { FileMenuCommandItems(items: children, perform: perform) }
+                    .disabled(!entry.enabled)
+            case .tagRow:
+                // 菜单栏里没有色点一排，用「标签」子菜单代替（spec MB-11）
+                EmptyView()
+            }
+        }
+    }
+}
+
+private extension MenuShortcut {
+    /// 换成 SwiftUI 的菜单快捷键
+    var keyboardShortcut: KeyboardShortcut {
+        var modifiers: EventModifiers = []
+        if command { modifiers.insert(.command) }
+        if shift { modifiers.insert(.shift) }
+        if option { modifiers.insert(.option) }
+        if control { modifiers.insert(.control) }
+        let keyEquivalent = self == .delete ? KeyEquivalent.delete : KeyEquivalent(Character(key))
+        return KeyboardShortcut(keyEquivalent, modifiers: modifiers)
     }
 }

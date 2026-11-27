@@ -234,7 +234,9 @@ struct RawExportModelTests {
         #expect(m.handleKey(try T5.key(14, "e")))
         m.enterEdit()
         #expect(m.edit == nil)
-        #expect(m.fileMenu(.single).first { $0.action == .edit }?.enabled == false)
+        // 右键菜单里不出现灰掉的「编辑」，原位是「导出为 JPEG」（v0.6 CM-03）
+        #expect(!m.fileMenu(.single).contains { $0.action == .edit })
+        #expect(m.fileMenu(.single).contains { $0.action == .exportJPEG })
         _ = m.handleKey(try T5.key(15, "r"))
         #expect(m.rotation == 1)
         #expect(!m.showsSaveRotation)
@@ -264,7 +266,7 @@ struct RawExportModelTests {
         #expect(m.current?.name == "DSC_0011.x3f")
         await T5.waitFor { m.showingCameraPreview }
         let single = m.fileMenu(.single).compactMap(\.action)
-        #expect(single == [.reveal, .copy, .copyPath, .rotateLeft, .rotateRight, .edit, .exportJPEG, .toggleInfo, .copyTo, .moveTo, .trash])
+        #expect(single == [.reveal, .copy, .rotateLeft, .rotateRight, .exportJPEG, .toggleInfo, .copyTo, .moveTo, .trash])
         let row = try #require(m.fileMenu(.single).first { $0.action == .exportJPEG })
         #expect(row.title == String(localized: "导出为 JPEG") && row.enabled)
         #expect(row.shortcut == MenuShortcut(key: "e", command: true, shift: true))
@@ -285,7 +287,7 @@ struct RawExportModelTests {
         // 用列表里的位置（临时目录在列表里是解析过符号链接的 /private/var/…）
         m.gridClick(try #require(m.items.first { $0.name == "DSC_0011.x3f" }).url, command: false, shift: false)
         #expect(m.current?.name == "DSC_0011.x3f")
-        #expect(m.fileMenu(.gridItem).compactMap(\.action) == [.reveal, .copy, .copyPath, .exportJPEG, .toggleInfo, .copyTo, .moveTo, .trash])
+        #expect(m.fileMenu(.gridItem).compactMap(\.action) == [.reveal, .copy, .exportJPEG, .toggleInfo, .copyTo, .moveTo, .trash])
         #expect(m.canExportCurrent)
     }
 

@@ -46,20 +46,39 @@ enum ContextMenuPresenter {
         let menu = NSMenu()
         menu.autoenablesItems = false
         for entry in items {
-            guard let action = entry.action else {
+            switch entry.kind {
+            case .separator:
                 menu.addItem(.separator())
-                continue
+            case .action(let action):
+                menu.addItem(menuItem(entry.title, entry.shortcut, entry.enabled) { perform(action) })
+                // 按住 ⌥ 时替换成的那一项（spec CM-02）：系统的「备用项」，快捷键相同、多一个 ⌥
+                if let alt = entry.alternate {
+                    let item = menuItem(alt.title, alt.shortcut, entry.enabled) { perform(alt.action) }
+                    item.isAlternate = true
+                    menu.addItem(item)
+                }
+            case .submenu(let children):
+                let item = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
+                item.submenu = make(children, perform: perform)
+                item.isEnabled = entry.enabled
+                menu.addItem(item)
+            case .tagRow:
+                // 色点一排在标签功能（TG2）做出来时换成自定义视图的菜单项；在那之前不会出现（AppFeature.isBuilt）
+                break
             }
-            let item = NSMenuItem(title: entry.title, action: #selector(MenuTarget.fire(_:)), keyEquivalent: entry.shortcut?.key ?? "")
-            // 只在这个菜单开着的时候有效，不会注册成全局快捷键
-            item.keyEquivalentModifierMask = entry.shortcut?.modifierMask ?? []
-            let target = MenuTarget { perform(action) }
-            item.target = target
-            item.representedObject = target   // 让菜单项拿住它
-            item.isEnabled = entry.enabled
-            menu.addItem(item)
         }
         return menu
+    }
+
+    private static func menuItem(_ title: String, _ shortcut: MenuShortcut?, _ enabled: Bool, run: @escaping @MainActor () -> Void) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(MenuTarget.fire(_:)), keyEquivalent: shortcut?.key ?? "")
+        // 只在这个菜单开着的时候有效，不会注册成全局快捷键
+        item.keyEquivalentModifierMask = shortcut?.modifierMask ?? []
+        let target = MenuTarget(run)
+        item.target = target
+        item.representedObject = target   // 让菜单项拿住它
+        item.isEnabled = enabled
+        return item
     }
 }
 
