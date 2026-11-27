@@ -274,15 +274,16 @@ private struct FileMenuCommandItems: View {
             case .separator:
                 Divider()
             case .action(let action):
-                Button { perform(action) } label: {
-                    if let app = entry.appIcon {
-                        Label { Text(verbatim: entry.title) } icon: { Image(nsImage: Self.icon(app)) }
-                    } else {
-                        Text(verbatim: entry.title)
-                    }
+                if entry.mark == .all {
+                    // 「文件 › 标签」里作用对象都有的打勾（MB-02）
+                    Toggle(isOn: Binding(get: { true }, set: { _ in perform(action) })) { label(entry, action) }
+                        .keyboardShortcut(entry.shortcut?.keyboardShortcut)
+                        .disabled(!entry.enabled)
+                } else {
+                    Button { perform(action) } label: { label(entry, action) }
+                        .keyboardShortcut(entry.shortcut?.keyboardShortcut)
+                        .disabled(!entry.enabled)
                 }
-                .keyboardShortcut(entry.shortcut?.keyboardShortcut)
-                .disabled(!entry.enabled)
             case .submenu(let children):
                 Menu(entry.title) { FileMenuCommandItems(items: children, openWith: openWith, perform: perform) }
                     .disabled(!entry.enabled)
@@ -298,6 +299,27 @@ private struct FileMenuCommandItems: View {
 }
 
 private extension FileMenuCommandItems {
+    /// 菜单项的文字和图标：打开方式里的应用图标；标签子菜单里的色点（一部分有的在名字前加横线，MB-02）
+    @ViewBuilder
+    func label(_ entry: FileMenuItem, _ action: FileAction) -> some View {
+        let title = entry.mark == .some ? "– " + entry.title : entry.title
+        if let app = entry.appIcon {
+            Label { Text(verbatim: title) } icon: { Image(nsImage: Self.icon(app)) }
+        } else if case .tag(.color(let color)) = action {
+            Label { Text(verbatim: title) } icon: { Image(nsImage: Self.dot(color)) }
+        } else {
+            Text(verbatim: title)
+        }
+    }
+
+    static func dot(_ color: TagColor) -> NSImage {
+        NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
+            color.nsColor.setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1)).fill()
+            return true
+        }
+    }
+
     static func icon(_ app: URL) -> NSImage {
         let image = NSWorkspace.shared.icon(forFile: app.path)
         image.size = NSSize(width: 16, height: 16)

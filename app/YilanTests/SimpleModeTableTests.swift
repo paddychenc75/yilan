@@ -220,6 +220,22 @@ private let entryRows: [EntryRow] = [
         if let red = m.filterFacets.presentTags.first { m.toggleTagFilter(red) }
     }, check: { m in !m.filterFacets.presentTags.isEmpty && m.browseFilter.tags.isActive }),
 
+    // 访达标签（写的部分）：收起（v0.6 PRD 4.7、spec SM-07 至 SM-09、SM-11）
+    EntryRow(feature: .finderTagEditing, entry: "右键菜单的色点一排和「标签…」、菜单栏「文件 › 标签」", check: { m in
+        let row = m.fileMenu(.single).contains { if case .tagRow = $0.kind { true } else { false } }
+        let panel = m.fileMenu(.single).contains { $0.action == .tagsPanel }
+        let bar = m.fileMenu(.menuBarFile).contains { $0.title == String(localized: "标签") }
+        return row && panel && bar
+    }),
+    EntryRow(feature: .finderTagEditing, entry: "⌃1–⌃7、⌃0 打标签（按键被吃掉，简洁模式里文件不变）", check: { m in
+        _ = m.handleKey(try key(18, "1", .control))
+        _ = await T5.waitFor { !m.tagWriteBusy }
+        return m.tagMark(.color(.red)) == .all
+    }, touchesFiles: true),
+    EntryRow(feature: .finderTagEditing, entry: "快捷键页的「标签」一组", check: { m in
+        ShortcutsPane.sections(m.features).contains { $0.id == "标签" }
+    }),
+
     // 相机预览图提示：保留（v0.6 PRD 4.7、spec PV1-05）；气泡里的导出按钮属于编辑（PV2-05）
     EntryRow(feature: .cameraPreviewHint, entry: "黄色「预览」角标、可点的黄标和气泡", files: [], fakeRaw: true, check: { m in
         _ = await T5.waitFor { m.showingCameraPreview }
@@ -275,7 +291,7 @@ private let entryRows: [EntryRow] = [
 
 /// 已经登记归类、但这一版还没做出来的功能（AppFeature.isBuilt 为 false）。做完一个就把它的入口补进 entryRows，并从这里去掉
 private let featuresWithoutEntries: Set<AppFeature> = [
-    .finderTagEditing, .protectionBadge, .protectionToggle, .protectedDeleteGuard,
+    .protectionBadge, .protectionToggle, .protectedDeleteGuard,
 ]
 
 @Suite("简洁模式：逐个入口核对（两种模式各一遍）")

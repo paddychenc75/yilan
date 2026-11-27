@@ -48,7 +48,7 @@ extension BrowserModel {
     /// 右键菜单色点一排、菜单栏「文件 › 标签」的七种颜色：红、橙、黄、绿、蓝、紫、灰（TG2-01）
     var tagDotStates: [TagDotState] {
         let enabled = canEditTags
-        return TagColor.displayOrder.map { TagDotState(color: $0, mark: tagMark(.color($0)), enabled: enabled) }
+        return TagColor.displayOrder.map { TagDotState(color: $0, mark: tagMark(.color($0)), enabled: enabled, name: colorTagName($0)) }
     }
 
     // MARK: - 名字
@@ -208,6 +208,16 @@ extension BrowserModel {
         if let last = lastTagProblem, last.text == text, now.timeIntervalSince(last.at) < 10 { return }
         lastTagProblem = (text, now)
         showToast(symbol: "exclamationmark.triangle", text: text, tone: .warning, solid: true, duration: 4)
+    }
+
+    /// ⌃1–⌃7、⌃0（TG8-01 至 TG8-03）：主窗口在前、不在编辑、没有确认框和批量操作、不在简洁模式、筛选面板没开、有作用对象
+    func tagShortcut(_ digit: Int) {
+        guard has(.finderTagEditing), mainWindowIsKey, !filterPanelOpen, canEditTags else { return }
+        if digit == 0 {
+            clearTags(source: .keyboard)
+        } else if TagColor.displayOrder.indices.contains(digit - 1) {
+            toggleTag(.color(TagColor.displayOrder[digit - 1]), source: .keyboard)
+        }
     }
 
     // MARK: - 「标签…」面板（TG9，见 BrowserModel+TagsPanel）

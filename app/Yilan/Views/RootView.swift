@@ -633,6 +633,14 @@ struct RootView: View {
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(false)
             .animation(.easeOut(duration: 0.2), value: visible)
+        // ⌃ 快捷键的标签闪现：位置同评星闪现（TG8-05）
+        if let flash = model.tagFlash, model.pendingDelete == nil {
+            TagFlashView(flash: flash)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, StarBar.bottomOffset(stripVisible: model.stripVisible, fullScreen: layout.fullScreen))
+                .transition(.opacity)
+                .id(flash.serial)
+        }
     }
 
     private func bottomControls(_ layout: StageLayout) -> some View {
@@ -671,7 +679,8 @@ struct RootView: View {
                     },
                     previewSeen: model.cameraPreviewSeen,
                     tags: model.thumbnailTags,
-                    previewPopover: previewPopoverHook
+                    previewPopover: previewPopoverHook,
+                    tagsPanel: tagsPanelHook
                 )
                 .onHover {
                     model.setHovering("dock", $0)
@@ -741,7 +750,10 @@ struct RootView: View {
                     onRate: { model.rateCurrent($0, fromKeyboard: false) },
                     cameraPreview: model.showingCameraPreview ? model.displayed.map(CameraPreviewNote.make)
                         : model.gridCameraPreviewSize.map { CameraPreviewNote(size: $0, hasOriginalSize: false, isSmall: false) },
-                    tags: model.currentTags
+                    tags: model.currentTags,
+                    onRemoveTag: model.has(.finderTagEditing) ? { tag in
+                        if let item = model.current { model.removeTag(tag.key, from: item) }
+                    } : nil
                 )
                 .onHover { model.setHovering("info", $0) }
                 .padding(.top, top)
@@ -922,6 +934,14 @@ struct RootView: View {
                 .opacity(model.ratingFlash != nil && model.pendingDelete == nil ? 1 : 0)
                 .allowsHitTesting(false)
                 .animation(.easeOut(duration: 0.2), value: model.ratingFlash != nil)
+            // ⌃ 快捷键的标签闪现：信息条上方（TG8-05）
+            if let flash = model.tagFlash, model.pendingDelete == nil {
+                TagFlashView(flash: flash)
+                    .frame(width: size.width, height: size.height, alignment: .bottom)
+                    .padding(.bottom, 16 + GridInfoBar.height + 12)
+                    .transition(.opacity)
+                    .id(flash.serial)
+            }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
@@ -947,7 +967,17 @@ struct RootView: View {
                            onRate: ratable ? { model.rateCurrent($0, fromKeyboard: false) } : nil,
                            dims: trailing?.dims, trailing: trailing?.rest ?? "",
                            size: model.gridSize, onSize: { model.setGridSize($0) },
-                           previewPopover: previewPopoverHook)
+                           previewPopover: previewPopoverHook, tagsPanel: tagsPanelHook)
+    }
+
+    /// 「标签…」面板（TG9）：开关和内容都在模型里；简洁模式里没有
+    private var tagsPanelHook: TagsPanelHook? {
+        guard model.has(.finderTagEditing) else { return nil }
+        return TagsPanelHook(
+            isOpen: Binding(get: { model.tagsPanelOpen }, set: { if !$0 { model.closeTagsPanel() } }),
+            rows: model.tagsPanelOpen ? model.tagsPanelRows : [],
+            applied: model.tagsPanelAppliedCount,
+            onToggle: { model.tagsPanelToggle($0) })
     }
 
     /// 黄色「相机预览图」点了弹出的气泡（PV2）：开关状态和内容都在模型里

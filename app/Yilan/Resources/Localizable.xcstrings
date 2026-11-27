@@ -7234,6 +7234,94 @@
           }
         }
       }
+    },
+    "添加标签“%@”" : {
+      "comment" : "右键菜单：悬停在色点上（TX-M06）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Tag “%@”"
+          }
+        }
+      }
+    },
+    "移除标签“%@”" : {
+      "comment" : "右键菜单：悬停在已有的色点上（TX-M07）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Tag “%@”"
+          }
+        }
+      }
+    },
+    "已有" : {
+      "comment" : "旁白：这个颜色标签已经打上",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "applied"
+          }
+        }
+      }
+    },
+    "部分已有" : {
+      "comment" : "旁白：多选时一部分有这个颜色标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "some applied"
+          }
+        }
+      }
+    },
+    "已有 %lld 个" : {
+      "comment" : "「标签…」面板标题右边（TX-G28）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld applied"
+          }
+        }
+      }
+    },
+    "新建标签、改名字和颜色，请在访达里做。" : {
+      "comment" : "「标签…」面板底部（TX-G29）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To create tags or change their colors, use Finder."
+          }
+        }
+      }
+    },
+    "添加或移除颜色标签（红、橙、黄、绿、蓝、紫、灰）" : {
+      "comment" : "快捷键页（TX-K01）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add or remove a color tag (red, orange, yellow, green, blue, purple, gray)"
+          }
+        }
+      }
+    },
+    "如果在系统设置里打开了「切换到桌面」的快捷键，⌃1–⌃7 会先被系统用掉，可以改用右键菜单打标签。" : {
+      "comment" : "快捷键页「标签」组下的小字（TX-K03）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If the “Switch to Desktop” shortcuts are turned on in System Settings, macOS takes ⌃1–⌃7 first. Use the right-click menu to tag instead."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

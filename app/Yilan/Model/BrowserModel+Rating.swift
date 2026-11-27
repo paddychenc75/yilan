@@ -171,6 +171,7 @@ extension BrowserModel {
     func flash(_ value: Int?, count: Int? = nil) {
         guard settings.flashRatingOnStage, !hoveringVideoBar else { return }
         serial += 1
+        tagFlash = nil   // 标签闪现和评星闪现不同时出现，后按的替换先按的（TG8-07）
         ratingFlash = RatingFlash(value: value ?? currentRating ?? 0, serial: serial, count: count)
         flashTask?.cancel()
         if ShotHooks.holdFlash { return }

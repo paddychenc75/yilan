@@ -15,6 +15,9 @@
 复制到文件夹…
 移动到文件夹…
 —
+<色点一排 red orange yellow green blue purple gray>
+标签…
+—
 移到废纸篓  [⌫]
 
 ## 画廊 · 图片 · more
@@ -42,6 +45,9 @@
 —
 复制到文件夹…
 移动到文件夹…
+—
+<色点一排 red orange yellow green blue purple gray>
+标签…
 —
 移到废纸篓  [⌫]
 
@@ -72,6 +78,9 @@
 复制到文件夹…
 移动到文件夹…
 —
+<色点一排 red orange yellow green blue purple gray>
+标签…
+—
 移到废纸篓  [⌫]
 
 ## 画廊 · 视频 · more
@@ -100,6 +109,9 @@
 复制到文件夹…
 移动到文件夹…
 —
+<色点一排 red orange yellow green blue purple gray>
+标签…
+—
 移到废纸篓  [⌫]
 
 ## 画廊 · 出错卡片 · more
@@ -124,6 +136,9 @@
 —
 复制到文件夹…
 移动到文件夹…
+—
+<色点一排 red orange yellow green blue purple gray>
+标签…
 —
 移到废纸篓  [⌫]
 
@@ -151,6 +166,9 @@
 复制到文件夹…
 移动到文件夹…
 —
+<色点一排 red orange yellow green blue purple gray>
+标签…
+—
 移到废纸篓  [⌫]
 
 ## 图标 · 单张 RAW · more
@@ -174,6 +192,9 @@
 —
 复制到文件夹…
 移动到文件夹…
+—
+<色点一排 red orange yellow green blue purple gray>
+标签…
 —
 将 5 项移到废纸篓  [⌫]
 
@@ -199,6 +220,9 @@
 —
 复制到文件夹…  [灰]
 移动到文件夹…  [灰]
+—
+<色点一排 red orange yellow green blue purple gray>  [灰]
+标签…  [灰]
 —
 移到废纸篓  [⌫]  [灰]
 

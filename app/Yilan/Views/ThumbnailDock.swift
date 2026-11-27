@@ -25,12 +25,14 @@ struct ThumbnailDock: View {
     var tags: [URL: [FinderTag]] = [:]
     /// 信息行的黄色「相机预览图」可以点，点了弹出气泡（PV2）
     var previewPopover: PreviewPopoverHook? = nil
+    /// 「标签…」面板挂在文件名上（TG9-01）
+    var tagsPanel: TagsPanelHook? = nil
     @State private var hovered = ShotHooks.stripHover
 
     var body: some View {
         VStack(spacing: 6) {
             MetaLine(meta: meta, rating: rating, canRate: canRate, onRate: onRate, stripHovered: hovered, reservesStars: reservesStars,
-                     previewPopover: previewPopover)
+                     previewPopover: previewPopover, tagsPanel: tagsPanel)
             ThumbnailStrip(items: items, current: current, fresh: fresh, ratings: ratings, previewSeen: previewSeen,
                            tags: tags, onSelect: onSelect, onContext: onContext)
                 .frame(height: 62)
@@ -149,6 +151,7 @@ struct MetaLine: View {
     var reservesStars = true
     /// 黄色标签可以点（PV2）
     var previewPopover: PreviewPopoverHook? = nil
+    var tagsPanel: TagsPanelHook? = nil
 
     /// 各段文字的实际宽度（隐藏测量），决定让位
     @State private var nameWidth: CGFloat = 0
@@ -169,6 +172,7 @@ struct MetaLine: View {
                             .frame(maxWidth: layout.nameMax, alignment: .leading)
                             .fixedSize(horizontal: nameWidth <= layout.nameMax, vertical: false)
                             .help(nameWidth > layout.nameMax ? meta.name : "")   // 截断时悬停显示全名
+                            .modifier(TagsPanelAnchor(hook: tagsPanel))
                         if layout.showTag {
                             HStack(spacing: 6) {
                                 if !meta.tagColors.isEmpty { InfoRowTagDots(colors: meta.tagColors, names: meta.tagNames) }

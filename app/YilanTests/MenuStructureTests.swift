@@ -195,7 +195,7 @@ struct MenuStructureTests {
         let m = try await galleryModel("aurora.jpg")
         #expect(tokens(m.fileMenu(.single)) == [
             "reveal", "copy/⌥copyPath", "—", "setWallpaper", "share", openWith, "—",
-            "rotateLeft", "rotateRight", "edit", "toggleInfo", "—", "copyTo", "moveTo", "—", "trash",
+            "rotateLeft", "rotateRight", "edit", "toggleInfo", "—", "copyTo", "moveTo", "—", "色点", "tagsPanel", "—", "trash",
         ])
         for simple in [false, true] {
             m.setSimpleMode(simple)

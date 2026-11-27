@@ -38,6 +38,8 @@ struct TagDotState: Equatable, Sendable {
     var color: TagColor
     var mark: Mark = .none
     var enabled = true
+    /// 显示名（悬停时下一行写「添加标签“红色”」用）
+    var name = ""
 }
 
 /// 菜单里的一行

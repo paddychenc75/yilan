@@ -27,6 +27,8 @@ struct InfoPanel: View {
     var cameraPreview: CameraPreviewNote? = nil
     /// 访达标签（spec TG1-10）：没有时这一组不显示；简洁模式里为空
     var tags: [FinderTag] = []
+    /// 能去掉标签时：点胶囊上的 × 去掉（TG9-07）；简洁模式、不能改时为 nil
+    var onRemoveTag: ((FinderTag) -> Void)? = nil
 
     /// 滚动区下面还有没显示的内容
     @State private var hasMoreBelow = false
@@ -141,7 +143,9 @@ struct InfoPanel: View {
                 if !tags.isEmpty {
                     InfoSectionView(title: "标签") {
                         FlowLayout(spacing: 6) {
-                            ForEach(Array(tags.enumerated()), id: \.offset) { _, tag in TagCapsule(tag: tag) }
+                            ForEach(Array(tags.enumerated()), id: \.offset) { _, tag in
+                                TagCapsule(tag: tag, onRemove: onRemoveTag.map { remove in { remove(tag) } })
+                            }
                         }
                     }
                     Divider14()

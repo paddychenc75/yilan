@@ -158,6 +158,8 @@ struct GridInfoBar: View {
     let onSize: (GridSize) -> Void
     /// 黄色「相机预览图」可以点，点了弹出气泡（PV2）
     var previewPopover: PreviewPopoverHook? = nil
+    /// 「标签…」面板挂在左边的文字上（TG9-01：图标视图在信息条上方）
+    var tagsPanel: TagsPanelHook? = nil
 
     @State private var leftWidth: CGFloat = 0
     @State private var dimsWidth: CGFloat = 0
@@ -177,6 +179,7 @@ struct GridInfoBar: View {
                 HStack(spacing: 14) {
                     // 有星时左边只能用到星的左沿：文件名很长（再加「相机预览图」标签）时自己截断，不伸到星下面
                     leftView(interactive: true)
+                        .modifier(TagsPanelAnchor(hook: tagsPanel))
                         .frame(maxWidth: plan.showStars && onRate != nil
                                ? max(GridBarLayout.minLeft, plan.starsCenter(in: geo.size.width) - Self.starsWidth / 2 - GridBarLayout.gap - 16)
                                : .infinity, alignment: .leading)

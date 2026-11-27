@@ -405,3 +405,125 @@ struct TagEditingModelTests {
         #expect(!m.tagWriteBusy)
     }
 }
+
+@Suite("写标签：入口（⌃ 快捷键、右键色点、「标签…」面板、快捷键页、菜单栏）", .serialized)
+struct TagEntryPointTests {
+    private static let digitCodes: [Int: UInt16] = [0: 29, 1: 18, 2: 19, 3: 20, 4: 21, 5: 23, 6: 22, 7: 26]
+
+    @MainActor
+    private func press(_ m: BrowserModel, _ n: Int, keypad: Bool = false) throws -> Bool {
+        let code: UInt16 = keypad ? [82, 83, 84, 85, 86, 87, 88, 89][n] : Self.digitCodes[n]!
+        return m.handleKey(try T5.key(code, "\(n)", .control))
+    }
+
+    @Test("⌃1–⌃7 对应红橙黄绿蓝紫灰，⌃0 清除；主键盘和小键盘都算；成功后闪现；筛选面板开着、简洁模式里吃掉但没有反应（TG8-01 至 TG8-05、KB-03）")
+    @MainActor
+    func shortcuts() async throws {
+        let (m, dir) = try await model { _ in }
+        let url = dir.appendingPathComponent("aurora.jpg")
+        #expect(try press(m, 2))
+        await settle(m)
+        #expect(FinderTags.read(url)?.map(\.color) == [.orange])
+        #expect(m.tagFlash?.pressed == .orange && m.tagFlash?.present == [.orange])
+        #expect(try press(m, 7, keypad: true))
+        await settle(m)
+        #expect(FinderTags.read(url)?.map(\.color) == [.orange, .gray])
+        #expect(try press(m, 0))
+        await settle(m)
+        #expect(FinderTags.attribute(url) == nil)
+        #expect(m.tagFlash?.text == String(localized: "已清除标签", comment: "标签闪现：⌃0（TX-G24）"))
+        // 筛选面板开着：吃掉，没有反应
+        m.toggleFilterPanel()
+        #expect(try press(m, 1))
+        await settle(m)
+        #expect(FinderTags.attribute(url) == nil)
+        m.closeFilterPanel()
+        // 「评星时在画面上闪现星级」关掉时不闪现（TG8-06）
+        m.settings.flashRatingOnStage = false
+        m.tagFlash = nil
+        #expect(try press(m, 1))
+        await settle(m)
+        #expect(FinderTags.read(url)?.map(\.color) == [.red] && m.tagFlash == nil)
+        // 简洁模式
+        m.setSimpleMode(true)
+        #expect(try press(m, 3))
+        await settle(m)
+        #expect(FinderTags.read(url)?.map(\.color) == [.red])
+    }
+
+    @Test("右键菜单的色点一排：七个按钮、顺序红橙黄绿蓝紫灰，状态按作用对象；点一个就执行这个颜色（TG2-01、TG2-02、TG2-04）")
+    @MainActor
+    func dotRow() async throws {
+        let (m, _) = try await model { dir in
+            try writeTagAttribute(dir.appendingPathComponent("aurora.jpg"), entries: ["Red\n6"])
+        }
+        let items = m.fileMenu(.single)
+        let rowEntry = try #require(items.first { if case .tagRow = $0.kind { true } else { false } })
+        guard case .tagRow(let dots) = rowEntry.kind else { return }
+        #expect(dots.map(\.color) == TagColor.displayOrder)
+        #expect(dots.first?.mark == .all && dots.dropFirst().allSatisfy { $0.mark == .none })
+        var picked: [FileAction] = []
+        let menu = ContextMenuPresenter.make(items) { picked.append($0) }
+        let rowIndex = try #require(menu.items.firstIndex { $0.view is TagRowView })
+        let row = try #require(menu.items[rowIndex].view as? TagRowView)
+        #expect(row.labelItem === menu.items[rowIndex + 1])
+        #expect(menu.items[rowIndex + 1].title == String(localized: "标签…"))
+        let buttons = row.subviews.compactMap { $0 as? TagDotButton }
+        #expect(buttons.count == 7)
+        buttons[3].performClick(nil)
+        #expect(picked == [.tag(.color(.green))])
+    }
+
+    @Test("「标签…」面板：七种颜色 + 文件夹里用到过的其余标签；点一行打上或去掉，面板不关；Esc、切换图片、简洁模式关掉（TG9-02 至 TG9-05）")
+    @MainActor
+    func panel() async throws {
+        let (m, dir) = try await model { dir in
+            try writeTagAttribute(dir.appendingPathComponent("IMG_2034.jpg"), entries: ["书籍", "代码", "Red\n6"])
+        }
+        m.openTagsPanel()
+        #expect(m.tagsPanelOpen)
+        let rows = m.tagsPanelRows
+        #expect(rows.prefix(7).map(\.key) == TagColor.displayOrder.map { TagKey.color($0) })
+        #expect(rows.dropFirst(7).map(\.name) == ["代码", "书籍"])
+        #expect(rows.first?.name == "Red" && rows.first?.shortcut == 1)
+        m.tagsPanelToggle(.name("代码"))
+        await settle(m)
+        m.tagsPanelToggle(.color(.blue))
+        await settle(m)
+        #expect(m.tagsPanelOpen)
+        #expect(FinderTags.read(dir.appendingPathComponent("aurora.jpg"))?.map(\.name) == ["代码", "蓝色"])
+        #expect(m.tagsPanelAppliedCount == 2)
+        #expect(m.handleKey(try T5.key(53)))
+        #expect(!m.tagsPanelOpen)
+        m.openTagsPanel()
+        m.select(m.items.firstIndex { $0.name == "IMG_2034.jpg" })
+        #expect(!m.tagsPanelOpen && m.tagsPanelTargets == nil)
+        m.openTagsPanel()
+        m.setSimpleMode(true)
+        #expect(!m.tagsPanelOpen)
+        m.openTagsPanel()
+        #expect(!m.tagsPanelOpen)
+    }
+
+    @Test("快捷键页：「评星」后面是「标签」一组和那句小字；简洁模式里没有（TG8-10、KB-04a、SM-11）")
+    @MainActor
+    func shortcutsPane() {
+        let full = ShortcutsPane.sections(.full)
+        #expect(full.map(\.id).prefix(2) == ["评星", "标签"])
+        #expect(full[1].rows.count == 2 && full[1].note != nil)
+        #expect(!ShortcutsPane.sections(FeatureGate(simpleMode: true)).contains { $0.id == "标签" })
+    }
+
+    @Test("菜单栏「文件 › 标签」：七种颜色带名字和 ⌃ 快捷键，作用对象都有的打勾、一部分有的横线（MB-02）")
+    @MainActor
+    func menuBar() async throws {
+        let (m, _) = try await model { dir in
+            try writeTagAttribute(dir.appendingPathComponent("aurora.jpg"), entries: ["Red\n6"])
+        }
+        m.setViewMode(.grid)
+        m.selectAllInGrid()
+        let tags = try #require(m.fileMenu(.menuBarFile).first { $0.title == String(localized: "标签") }?.submenu)
+        #expect(tags.first?.mark == .some && tags.first?.title == "Red")
+        #expect(tags.first?.shortcut == MenuShortcut(key: "1", control: true))
+    }
+}

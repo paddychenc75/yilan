@@ -20,6 +20,8 @@ struct ShortcutsPane: View {
     struct Section: Identifiable {
         let title: LocalizedStringResource
         let rows: [Shortcut]
+        /// 组下面一行小字
+        var note: LocalizedStringResource? = nil
         var id: String { title.key }
     }
 
@@ -33,12 +35,20 @@ struct ShortcutsPane: View {
 
     static func sections(_ features: FeatureGate) -> [Section] {
         let rating = features.allows(.rating), filter = features.allows(.filter), edit = features.allows(.edit)
+        let tags = features.allows(.finderTagEditing)
         var result: [Section] = []
         if rating {
             result.append(Section(title: "评星", rows: [
                 Shortcut(action: "设置星级", keys: [[.text("1")], [.text("5")]], separator: "–"),
                 Shortcut(action: "清除星级", keys: [[.text("0")]]),
             ]))
+        }
+        // 「评星」后面是「标签」（spec TG8-10、KB-04a）；简洁模式里没有（SM-11）
+        if tags {
+            result.append(Section(title: "标签", rows: [
+                Shortcut(action: "添加或移除颜色标签（红、橙、黄、绿、蓝、紫、灰）", keys: [[.text("⌃1")], [.text("⌃7")]], separator: "–"),
+                Shortcut(action: "清除全部标签", keys: [[.text("⌃0")]]),
+            ], note: "如果在系统设置里打开了「切换到桌面」的快捷键，⌃1–⌃7 会先被系统用掉，可以改用右键菜单打标签。"))
         }
         var rest = base
         if !filter { rest = rest.map { s in Section(title: s.title, rows: s.rows.filter { $0.id != "打开 / 关闭筛选面板" }) } }
@@ -117,6 +127,13 @@ struct ShortcutsPane: View {
                             .padding(.vertical, 4)
                             .frame(minHeight: 31)
                         }
+                    }
+                    if let note = section.note {
+                        Text(note)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.text3)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 4)
                     }
                 }
             }

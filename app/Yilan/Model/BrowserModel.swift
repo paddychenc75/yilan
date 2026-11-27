@@ -626,6 +626,8 @@ final class BrowserModel {
     private func loadCurrent(carriedTurns: Int = 0) {
         // 切到别的文件：相机预览图气泡关掉；不是相机预览图状态时说明卡收起（spec PV2-04、PV3-01）
         if cameraPreviewPopoverURL != current?.url { closeCameraPreviewPopover() }
+        // 切换图片：「标签…」面板关掉（TG9-05）
+        if tagsPanelTargets != nil, !tagsPanelOpen { closeTagsPanel() }
         if cameraPreviewHintHeldFor != current?.url { cameraPreviewHintHeldFor = nil }
         collapseCameraPreviewHintIfNeeded()
         refreshInfo()
@@ -1072,6 +1074,12 @@ final class BrowserModel {
         if batchModalOpen { return !(event.keyCode == 36 || event.keyCode == 76 || event.keyCode == 53) }
         // 批量操作进行中：按键都不响应（spec X3-08、K-24）
         if batchRunning { return true }
+        // ⌃1–⌃7、⌃0：打 / 去颜色标签、清除全部标签（TG8）。图标视图和画廊视图一样
+        if mods == [.control], !event.modifierFlags.contains(.shift), let digit = Self.tagKey(event.keyCode) {
+            guard !textFieldHasFocus else { return false }
+            if !event.isARepeat { tagShortcut(digit) }
+            return true   // 条件不满足时也吃掉，不让菜单栏再执行一次、不发提示音
+        }
         // 图标视图：按键另有一套（spec 第 9 节）；返回 nil 的按键和画廊视图共用下面的处理
         if viewMode == .grid, let handled = handleGridKey(event, mods: mods) { return handled }
         // ⌫ 和 ⌘⌫：移到废纸篓
@@ -1081,7 +1089,8 @@ final class BrowserModel {
         }
         // Esc：先关筛选面板，再关信息面板，再退出全屏（spec R5-07）
         if event.keyCode == 53, mods.isEmpty {
-            // 先关相机预览图气泡（spec PV2-04）
+            // 先关「标签…」面板和相机预览图气泡（spec KB-06、PV2-04）
+            if tagsPanelOpen { closeTagsPanel(); return true }
             if cameraPreviewPopoverOpen { closeCameraPreviewPopover(); return true }
             if filterPanelOpen { closeFilterPanel(); return true }
             if infoVisible { setInfoVisible(false); return true }
@@ -1166,6 +1175,16 @@ final class BrowserModel {
 
 extension BrowserModel {
     /// 键码 → 星级：主键盘 0–5（29, 18, 19, 20, 21, 23），小键盘 0–5（82–87）
+    /// ⌃ 后面的数字 0–7：主键盘和小键盘都算（TG8-04）
+    nonisolated static func tagKey(_ keyCode: UInt16) -> Int? {
+        if let n = ratingKey(keyCode) { return n }
+        switch keyCode {
+        case 22, 88: return 6
+        case 26, 89: return 7
+        default: return nil
+        }
+    }
+
     nonisolated static func ratingKey(_ keyCode: UInt16) -> Int? {
         switch keyCode {
         case 29, 82: 0

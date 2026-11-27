@@ -57,6 +57,8 @@ enum ContextMenuPresenter {
         menu.autoenablesItems = false
         // 子菜单（打开方式、评星…）也是深色
         menu.appearance = NSAppearance(named: .darkAqua)
+        // 色点一排悬停时要换字的那一行（紧跟在色点一排后面的「标签…」，TG2-03）
+        var rowWaitingForLabel: TagRowView?
         for entry in items {
             switch entry.kind {
             case .separator:
@@ -69,6 +71,10 @@ enum ContextMenuPresenter {
                     item.image = icon
                 }
                 menu.addItem(item)
+                if let row = rowWaitingForLabel {
+                    row.labelItem = item
+                    rowWaitingForLabel = nil
+                }
                 // 按住 ⌥ 时替换成的那一项（spec CM-02）：系统的「备用项」，快捷键相同、多一个 ⌥
                 if let alt = entry.alternate {
                     let item = menuItem(alt.title, alt.shortcut, entry.enabled) { perform(alt.action) }
@@ -92,9 +98,14 @@ enum ContextMenuPresenter {
                 item.submenu = sub
                 item.isEnabled = entry.enabled
                 menu.addItem(item)
-            case .tagRow:
-                // 色点一排在标签功能（TG2）做出来时换成自定义视图的菜单项；在那之前不会出现（AppFeature.isBuilt）
-                break
+            case .tagRow(let dots):
+                // 一排七个色点（TG2、设计稿 319）：自定义视图的菜单项，点一下打上或去掉，菜单关闭
+                let item = NSMenuItem()
+                let row = TagRowView(dots: dots) { perform(.tag(.color($0))) }
+                item.view = row
+                item.isEnabled = entry.enabled
+                menu.addItem(item)
+                rowWaitingForLabel = row
             }
         }
         return menu

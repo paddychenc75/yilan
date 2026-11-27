@@ -149,6 +149,8 @@ extension BrowserModel {
         if currentIndex != index { currentIndex = index }
         // 选中的换了：相机预览图气泡关掉（spec PV2-04）
         if cameraPreviewPopoverURL != current?.url { closeCameraPreviewPopover() }
+        // 选择变了：「标签…」面板关掉（TG9-05）
+        if tagsPanelTargets != nil, !tagsPanelOpen { closeTagsPanel() }
         refreshInfo()
     }
 
@@ -228,6 +230,7 @@ extension BrowserModel {
         let urls = itemURLs
         // Esc：关面板 → 取消选中 → 退出全屏，每次只做一件（spec K-02）
         if event.keyCode == 53, mods.isEmpty {
+            if tagsPanelOpen { closeTagsPanel(); return true }
             if cameraPreviewPopoverOpen { closeCameraPreviewPopover(); return true }
             if filterPanelOpen { closeFilterPanel(); return true }
             if infoVisible { setInfoVisible(false); return true }
