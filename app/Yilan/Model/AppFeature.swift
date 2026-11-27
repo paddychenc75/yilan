@@ -21,8 +21,11 @@ enum AppFeature: CaseIterable, Sendable {
     case share
     /// 打开方式（OW1）
     case openWith
-    /// 访达标签：色点、右键色点一排、「标签…」、菜单栏标签菜单、⌃0–⌃7、筛选的标签分区、快捷键页的标签一组（TG）
+    /// 访达标签（只读的部分）：读标签、缩略图和信息行的色点、信息面板的「标签」、「拷贝信息」的标签行、筛选的标签分区（TG1、TG4、TG11）
     case finderTags
+    /// 访达标签（写的部分）：右键色点一排、「标签…」、菜单栏标签菜单、⌃0–⌃7、标签的撤销、快捷键页的标签一组（TG2、TG3、TG5、TG8、TG9）。
+    /// 写法还在等负责人决定，这一部分还没做（isBuilt 为 false）
+    case finderTagEditing
     /// 受保护标记：小锁、信息面板的「已保护」、筛选的「已保护」（LK）
     case protectionBadge
     /// 保护 / 取消保护（LK5）
@@ -42,7 +45,7 @@ extension AppFeature {
     /// 简洁模式里保留还是收起。原则：「看」和「把图拿去用」保留，「整理」和「改文件」收起（PRD 4.7）
     var inSimpleMode: SimpleModeRule {
         switch self {
-        case .rating, .edit, .transfer, .finderTags, .protectionToggle:
+        case .rating, .edit, .transfer, .finderTags, .finderTagEditing, .protectionToggle:
             .hidden
         case .filter, .wallpaper, .share, .openWith, .protectionBadge, .protectedDeleteGuard, .cameraPreviewHint:
             .kept
@@ -52,7 +55,7 @@ extension AppFeature {
     /// 打开简洁模式时，这个功能留下的撤销记录作不作废（v0.5 spec T2-07、T2-14；v0.6 spec SM-18）
     var discardsUndoOnSimpleMode: Bool {
         switch self {
-        case .rating, .edit, .finderTags, .protectionToggle:
+        case .rating, .edit, .finderTags, .finderTagEditing, .protectionToggle:
             true
         // v0.5 的行为：移动到文件夹的撤销保留
         case .transfer:
@@ -68,9 +71,9 @@ extension AppFeature {
     /// 做完一个功能就把它改成 true，同时把它的入口补进 SimpleModeTableTests 的入口表
     var isBuilt: Bool {
         switch self {
-        case .rating, .edit, .transfer, .filter, .wallpaper, .cameraPreviewHint:
+        case .rating, .edit, .transfer, .filter, .wallpaper, .cameraPreviewHint, .finderTags:
             true
-        case .share, .openWith, .finderTags, .protectionBadge, .protectionToggle, .protectedDeleteGuard:
+        case .share, .openWith, .finderTagEditing, .protectionBadge, .protectionToggle, .protectedDeleteGuard:
             false
         }
     }

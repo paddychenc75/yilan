@@ -141,7 +141,7 @@ private struct GlassUnless: ViewModifier {
 struct GridInfoBar: View {
     enum Left: Equatable {
         /// 选中一张：文件名、相机预览图标签
-        case file(name: String, tag: String?)
+        case file(name: String, tag: String?, tagColors: [TagColor] = [], tagNames: String = "")
         /// 多选、没有选中：粗体的一段加后面的说明
         case summary(title: String, detail: String)
     }
@@ -224,13 +224,15 @@ struct GridInfoBar: View {
     @ViewBuilder
     private func leftView(interactive: Bool) -> some View {
         switch left {
-        case .file(let name, let tag):
+        case .file(let name, let tag, let tagColors, let tagNames):
             HStack(spacing: 8) {
                 Text(verbatim: name)
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                // 色点在黄标前面（spec TG1-07）
+                if !tagColors.isEmpty { InfoRowTagDots(colors: tagColors, names: tagNames).fixedSize() }
                 if let tag {
                     if interactive, let previewPopover { PreviewTagButton(text: tag, hook: previewPopover) } else { PreviewTag(text: tag).fixedSize() }
                 }

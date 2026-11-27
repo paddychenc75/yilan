@@ -6893,6 +6893,116 @@
           }
         }
       }
+    },
+    "红色" : {
+      "comment" : "颜色标签名的兜底（TX-G01）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Red"
+          }
+        }
+      }
+    },
+    "橙色" : {
+      "comment" : "颜色标签名的兜底（TX-G02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orange"
+          }
+        }
+      }
+    },
+    "黄色" : {
+      "comment" : "颜色标签名的兜底（TX-G03）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yellow"
+          }
+        }
+      }
+    },
+    "绿色" : {
+      "comment" : "颜色标签名的兜底（TX-G04）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Green"
+          }
+        }
+      }
+    },
+    "蓝色" : {
+      "comment" : "颜色标签名的兜底（TX-G05）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blue"
+          }
+        }
+      }
+    },
+    "紫色" : {
+      "comment" : "颜色标签名的兜底（TX-G06）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Purple"
+          }
+        }
+      }
+    },
+    "灰色" : {
+      "comment" : "颜色标签名的兜底（TX-G07）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gray"
+          }
+        }
+      }
+    },
+    "标签：%@" : {
+      "comment" : "拷贝信息里的标签行（TX-G30）；%@ 是标签名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tags: %@"
+          }
+        }
+      }
+    },
+    "%lld 个标签" : {
+      "comment" : "筛选按钮摘要：选了几个标签（TX-F02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld tags"
+          }
+        }
+      }
+    },
+    "已选 %lld 个" : {
+      "comment" : "筛选面板标签分区的当前值（TX-F01）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld selected"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

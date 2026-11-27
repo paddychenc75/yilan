@@ -175,8 +175,8 @@ extension BrowserModel {
         // 标记：色点一排、标签…、保护（spec CM-01、TG2、TG9、LK5）
         let protectTitle = multi ? String(localized: "保护 \(count) 项", comment: "菜单：保护多个文件；%lld 是数量") : String(localized: "保护")
         let markGroup: [FileMenuItem] = [
-            FileMenuItem(kind: .tagRow((1...7).map { TagDotState(color: $0, enabled: hasFile) }), enabled: hasFile, feature: .finderTags),
-            item(.tagsPanel, String(localized: "标签…"), nil, hasFile, .finderTags),
+            FileMenuItem(kind: .tagRow((1...7).map { TagDotState(color: $0, enabled: hasFile) }), enabled: hasFile, feature: .finderTagEditing),
+            item(.tagsPanel, String(localized: "标签…"), nil, hasFile, .finderTagEditing),
             item(.protect, protectTitle, nil, hasFile, .protectionToggle),
             .separator,
         ]
@@ -251,7 +251,7 @@ extension BrowserModel {
             kind: .submenu((1...7).map { item(.tag($0), "", MenuShortcut(key: "\($0)", control: true), hasFile, nil) }
                 + [.separator, item(.clearTags, String(localized: "清除全部标签"), MenuShortcut(key: "0", control: true), hasFile, nil),
                    .separator, item(.tagsPanel, String(localized: "标签…"), nil, hasFile, nil)]),
-            title: String(localized: "标签"), enabled: hasFile && !isEditing, feature: .finderTags)
+            title: String(localized: "标签"), enabled: hasFile && !isEditing, feature: .finderTagEditing)
         let protectTitle = isMultiSelection ? String(localized: "保护 \(grid.selection.count) 项", comment: "菜单：保护多个文件；%lld 是数量") : String(localized: "保护")
         let gallery = current != nil && !isGrid
         // 「打开最近使用」后面的分隔线由菜单栏自己加（这一段的第一项可能整项消失）

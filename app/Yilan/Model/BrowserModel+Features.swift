@@ -58,8 +58,22 @@ extension BrowserModel {
         case .transfer:
             // v0.5 没有要清的状态；移动的撤销记录保留
             break
-        case .finderTags, .protectionToggle:
-            // v0.6 的标签、保护 / 取消保护还没有接入，没有状态要清；接入时在这里补上收尾
+        case .finderTags:
+            if available {
+                // 关闭期间可能在访达里改过：全部重读（spec TG11-02）
+                resetTags()
+                if hasOpenedFolder { loadTags() }
+            } else {
+                // 不读、不显示；正在生效的标签条件清掉（PRD 4.7、spec SM-10）
+                resetTags()
+                if browseFilter.tags.isActive {
+                    var f = browseFilter
+                    f.tags = TagCriterion()
+                    setBrowseFilter(f)
+                }
+            }
+        case .finderTagEditing, .protectionToggle:
+            // 写标签、保护 / 取消保护还没有做，没有状态要清；做的时候在这里补上收尾
             break
         case .filter, .wallpaper, .share, .openWith, .protectionBadge, .protectedDeleteGuard, .cameraPreviewHint:
             // 简洁模式里保留的功能，不用收尾

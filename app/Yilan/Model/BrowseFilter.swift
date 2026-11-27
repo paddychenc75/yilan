@@ -51,11 +51,13 @@ enum FormatGroup: String, CaseIterable, Sendable, Identifiable {
     }
 }
 
-/// 筛选时要看的一个文件的事实：文件本身 + 星级（以后加色标、日期也放这里）
+/// 筛选时要看的一个文件的事实：文件本身 + 星级 + 访达标签（以后加日期也放这里）
 struct ItemFacts {
     let item: MediaItem
     /// 星级；还没读出来时 nil（按未评星算）
     let rating: Int?
+    /// 访达标签；还没读出来时 nil（按没有标签算）
+    var tags: [FinderTag]? = nil
 }
 
 /// 一种筛选条件（技术方案 4.3）：以后加色标、日期，就再写一个实现这个协议的类型
@@ -119,17 +121,35 @@ struct FormatCriterion: FilterCriterion {
     }
 }
 
-/// 当前窗口的全部筛选条件；不同分区之间是“且”（spec R5-10）
-struct BrowseFilter: Equatable, Sendable {
-    var rating = RatingCriterion()
-    var format = FormatCriterion()
+/// 标签分区（v0.6 TG4）：多选，同一分区里是「带其中任何一个」；颜色标签按颜色号认，无色标签按名字认。
+/// 不排除视频（视频也能有标签，TG4-10）
+struct TagCriterion: FilterCriterion {
+    var selected: Set<TagKey> = []
+    /// 选中项的显示名（按钮摘要用，选中时记下来），不参与比较
+    var names: [TagKey: String] = [:]
 
-    var isActive: Bool { rating.isActive || format.isActive }
-    /// 生效的筛选种类数（按钮“筛选 · 2”的数字，不是格式个数）
-    var activeKinds: Int { (rating.isActive ? 1 : 0) + (format.isActive ? 1 : 0) }
+    var isActive: Bool { !selected.isEmpty }
 
     func matches(_ facts: ItemFacts) -> Bool {
-        rating.matches(facts) && format.matches(facts)
+        guard isActive else { return true }
+        return (facts.tags ?? []).contains { selected.contains($0.key) }
+    }
+
+    static func == (a: TagCriterion, b: TagCriterion) -> Bool { a.selected == b.selected }
+}
+
+/// 当前窗口的全部筛选条件；不同分区之间是“且”（spec R5-10、TG4-08）
+struct BrowseFilter: Equatable, Sendable {
+    var rating = RatingCriterion()
+    var tags = TagCriterion()
+    var format = FormatCriterion()
+
+    var isActive: Bool { rating.isActive || tags.isActive || format.isActive }
+    /// 生效的筛选种类数（按钮“筛选 · 2”的数字，不是格式个数）
+    var activeKinds: Int { (rating.isActive ? 1 : 0) + (tags.isActive ? 1 : 0) + (format.isActive ? 1 : 0) }
+
+    func matches(_ facts: ItemFacts) -> Bool {
+        rating.matches(facts) && tags.matches(facts) && format.matches(facts)
     }
 
     /// 摘要的各部分：“≥4 星”“未评星”“RAW”“2 种格式”（spec R5-03）
@@ -145,12 +165,35 @@ struct BrowseFilter: Equatable, Sendable {
         case .unrated: parts.append(String(localized: "未评星"))
         case .any: break
         }
+        // 标签：一个写显示名，两个及以上写「N 个标签」（spec TG4-11）
+        if tags.selected.count == 1, let only = tags.selected.first {
+            parts.append(tags.names[only] ?? TagFacet.fallbackName(only))
+        } else if tags.selected.count > 1 {
+            parts.append(String(localized: "\(tags.selected.count) 个标签", comment: "筛选按钮摘要：选了几个标签（TX-F02）"))
+        }
         if format.selected.count == 1, let only = format.selected.first {
             parts.append(only.title)
         } else if format.selected.count > 1 {
             parts.append(String(localized: "\(format.selected.count) 种格式", comment: "筛选按钮摘要：选了几种格式"))
         }
         return parts
+    }
+}
+
+/// 筛选面板里的一个标签胶囊（spec TG4-04）
+struct TagFacet: Equatable, Sendable, Identifiable {
+    let key: TagKey
+    /// 显示名：颜色标签用文件夹里第一次出现的那个名字（跟写它的系统走，TG1-12），无色标签就是名字
+    let name: String
+    let color: TagColor?
+
+    var id: TagKey { key }
+
+    static func fallbackName(_ key: TagKey) -> String {
+        switch key {
+        case .color(let c): c.fallbackName
+        case .name(let n): n
+        }
     }
 }
 
@@ -164,14 +207,22 @@ struct FilterFacets: Equatable {
     var unratedCount = 0
     /// 在“类型 + 格式条件”下正好 N 星的图片数（下标 1…5；视频不算）
     var exactCounts = [Int](repeating: 0, count: 6)
+    /// 文件夹里出现过的标签（不看类型和筛选）：颜色标签按红橙黄绿蓝紫灰在前，其余按名字（spec TG4-02、TG4-04）
+    var presentTags: [TagFacet] = []
+    /// 每个标签在「类型 + 其他分区条件」下的文件数（spec TG4-05）
+    var tagCounts: [TagKey: Int] = [:]
     /// 结果数（类型 + 全部条件）
     var resultCount = 0
     /// 文件夹里全部文件数
     var total = 0
 
-    static func compute(items: [MediaItem], ratings: [URL: Int], type: MediaFilter, filter: BrowseFilter) -> FilterFacets {
+    static func compute(items: [MediaItem], ratings: [URL: Int], tags: [URL: [FinderTag]] = [:],
+                        type: MediaFilter, filter: BrowseFilter) -> FilterFacets {
         var facets = FilterFacets(total: items.count)
         var present = Set<FormatGroup>()
+        var tagNames: [TagKey: String] = [:]
+        var noTags = filter
+        noTags.tags = TagCriterion()
         var unratedOnly = filter
         unratedOnly.rating = RatingCriterion(mode: .unrated)
         var noFormat = filter
@@ -181,14 +232,30 @@ struct FilterFacets: Equatable {
         for item in items {
             let group = FormatGroup.of(item)
             if let group { present.insert(group) }
+            let itemTags = tags[item.url]
+            for tag in itemTags ?? [] where tagNames[tag.key] == nil { tagNames[tag.key] = tag.name }
             guard type.includes(item) else { continue }
-            let facts = ItemFacts(item: item, rating: ratings[item.url])
+            let facts = ItemFacts(item: item, rating: ratings[item.url], tags: itemTags)
+            if let itemTags, !itemTags.isEmpty, noTags.matches(facts) {
+                for key in Set(itemTags.map(\.key)) { facets.tagCounts[key, default: 0] += 1 }
+            }
             if filter.matches(facts) { facets.resultCount += 1 }
             if unratedOnly.matches(facts) { facets.unratedCount += 1 }   // 只算图片（视频没有星级）
             if let group, noFormat.matches(facts) { facets.formatCounts[group, default: 0] += 1 }
             if item.kind != .video, noRating.matches(facts), let r = facts.rating, (1...5).contains(r) { facets.exactCounts[r] += 1 }
         }
         facets.presentFormats = FormatGroup.allCases.filter(present.contains)
+        facets.presentTags = tagNames.map { key, name -> TagFacet in
+            if case .color(let c) = key { return TagFacet(key: key, name: name, color: c) }
+            return TagFacet(key: key, name: name, color: nil)
+        }.sorted { a, b in
+            switch (a.color, b.color) {
+            case let (x?, y?): x < y
+            case (_?, nil): true
+            case (nil, _?): false
+            case (nil, nil): a.name.localizedStandardCompare(b.name) == .orderedAscending
+            }
+        }
         return facets
     }
 
@@ -196,9 +263,10 @@ struct FilterFacets: Equatable {
     func atLeastCount(_ n: Int) -> Int { exactCounts[max(1, min(5, n))...].reduce(0, +) }
 
     /// 类型切换上的数字：各类型在当前筛选条件下的结果数（spec R6-03）
-    static func typeCounts(items: [MediaItem], ratings: [URL: Int], filter: BrowseFilter) -> [MediaFilter: Int] {
+    static func typeCounts(items: [MediaItem], ratings: [URL: Int], tags: [URL: [FinderTag]] = [:],
+                           filter: BrowseFilter) -> [MediaFilter: Int] {
         var counts: [MediaFilter: Int] = [.all: 0, .images: 0, .videos: 0]
-        for item in items where filter.matches(ItemFacts(item: item, rating: ratings[item.url])) {
+        for item in items where filter.matches(ItemFacts(item: item, rating: ratings[item.url], tags: tags[item.url])) {
             counts[.all, default: 0] += 1
             counts[item.kind == .video ? .videos : .images, default: 0] += 1
         }

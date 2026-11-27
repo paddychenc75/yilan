@@ -4,7 +4,7 @@ import SwiftUI
 extension BrowserModel {
     /// 这个文件符合星级、格式条件（不看类型）
     func matchesBrowseFilter(_ item: MediaItem) -> Bool {
-        browseFilter.matches(ItemFacts(item: item, rating: ratings[item.url]))
+        browseFilter.matches(ItemFacts(item: item, rating: ratings[item.url], tags: tags[item.url]))
     }
 
     /// 结果列表 = 类型 ∧ 筛选，再把暂留的文件按原来的位置放回去
@@ -19,12 +19,12 @@ extension BrowserModel {
 
     /// 类型切换上的数字：没有筛选时就是文件夹里的数量，有筛选时是结果里的数量（spec R6-03）
     var filteredCounts: [MediaFilter: Int] {
-        browseFilter.isActive ? FilterFacets.typeCounts(items: allItems, ratings: ratings, filter: browseFilter) : counts
+        browseFilter.isActive ? FilterFacets.typeCounts(items: allItems, ratings: ratings, tags: tags, filter: browseFilter) : counts
     }
 
     /// 面板里的各项数量
     var filterFacets: FilterFacets {
-        FilterFacets.compute(items: allItems, ratings: ratings, type: filter, filter: browseFilter)
+        FilterFacets.compute(items: allItems, ratings: ratings, tags: thumbnailTags, type: filter, filter: browseFilter)
     }
 
     /// 结果为空：显示“没有符合条件的文件”卡片（spec F-05）
@@ -86,7 +86,7 @@ extension BrowserModel {
         setBrowseFilter(f)
     }
 
-    /// 清除筛选：星级和格式一起清掉，类型切换不动（spec R5-11）
+    /// 清除筛选：星级、标签、格式一起清掉，类型切换不动（spec R5-11、TG4-13）
     func clearBrowseFilter() {
         setBrowseFilter(BrowseFilter())
     }

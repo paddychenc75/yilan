@@ -21,6 +21,8 @@ struct ThumbnailDock: View {
     var onContext: (Int) -> Void = { _ in }
     /// 这次运行里大图显示过相机预览图的文件（PV1 判断①）
     var previewSeen: Set<URL> = []
+    /// 访达标签（缩略图右上角的色点；简洁模式里为空）
+    var tags: [URL: [FinderTag]] = [:]
     /// 信息行的黄色「相机预览图」可以点，点了弹出气泡（PV2）
     var previewPopover: PreviewPopoverHook? = nil
     @State private var hovered = ShotHooks.stripHover
@@ -30,7 +32,7 @@ struct ThumbnailDock: View {
             MetaLine(meta: meta, rating: rating, canRate: canRate, onRate: onRate, stripHovered: hovered, reservesStars: reservesStars,
                      previewPopover: previewPopover)
             ThumbnailStrip(items: items, current: current, fresh: fresh, ratings: ratings, previewSeen: previewSeen,
-                           onSelect: onSelect, onContext: onContext)
+                           tags: tags, onSelect: onSelect, onContext: onContext)
                 .frame(height: 62)
         }
         .padding(EdgeInsets(top: 9, leading: 12, bottom: 10, trailing: 12))
@@ -48,6 +50,22 @@ struct DockMeta: Equatable {
     var failed: Bool
     /// 文件名后面的黄色小标签（「相机预览图」，spec C1-05）
     var tag: String? = nil
+    /// 文件名后面的色点（最多 3 个，从左到右）和悬停时列出的全部标签名（spec TG1-07、TG1-08）
+    var tagColors: [TagColor] = []
+    var tagNames: String = ""
+
+    /// 文件名后面跟着的东西（色点、黄标）：算文件名的一部分，始终完整显示（TG1-07）
+    var hasMarks: Bool { tag != nil || !tagColors.isEmpty }
+}
+
+/// 信息行、信息条里文件名后面的色点（设计稿 316）：悬停列出全部标签名
+struct InfoRowTagDots: View {
+    let colors: [TagColor]
+    let names: String
+
+    var body: some View {
+        TagDots(colors: colors, style: .infoRow).help(names)
+    }
 }
 
 /// 「相机预览图」小标签（设计稿第 07 章）：高 16、圆角 5、黄字、黄 16% 底。
@@ -110,10 +128,10 @@ struct InfoRowLayout: Equatable {
         } else {
             layout = .init(showDims: false, showTrailing: trailing <= side, side: side)
         }
-        // ③ 标签：左半边放得下它和至少一小段文件名才显示
-        if tag > 0, tag + spacing + min(max(name, 1), minNameWithTag) <= side {
+        // ③ 文件名后面的色点、黄标：算文件名的一部分，始终完整显示，文件名从中间截断让出位置（spec TG1-07，取代 v0.5 C1-07）
+        if tag > 0 {
             layout.showTag = true
-            layout.tagWidth = tag
+            layout.tagWidth = min(tag, side)
         }
         return layout
     }
@@ -142,7 +160,7 @@ struct MetaLine: View {
         GeometryReader { geo in
             let hasDims = meta.failed || meta.dimensions != nil
             let layout = InfoRowLayout.decide(width: geo.size.width, dims: hasDims ? dimsWidth : nil, trailing: trailingWidth,
-                                              tag: meta.tag == nil ? 0 : tagWidth, name: nameWidth, stars: reservesStars)
+                                              tag: marksWidth, name: nameWidth, stars: reservesStars)
             ZStack {
                 HStack(spacing: 0) {
                     HStack(spacing: InfoRowLayout.spacing) {
@@ -151,8 +169,14 @@ struct MetaLine: View {
                             .frame(maxWidth: layout.nameMax, alignment: .leading)
                             .fixedSize(horizontal: nameWidth <= layout.nameMax, vertical: false)
                             .help(nameWidth > layout.nameMax ? meta.name : "")   // 截断时悬停显示全名
-                        if layout.showTag, let tag = meta.tag {
-                            if let previewPopover { PreviewTagButton(text: tag, hook: previewPopover) } else { PreviewTag(text: tag) }
+                        if layout.showTag {
+                            HStack(spacing: 6) {
+                                if !meta.tagColors.isEmpty { InfoRowTagDots(colors: meta.tagColors, names: meta.tagNames) }
+                                if let tag = meta.tag {
+                                    if let previewPopover { PreviewTagButton(text: tag, hook: previewPopover) } else { PreviewTag(text: tag) }
+                                }
+                            }
+                            .fixedSize()
                         }
                     }
                     .frame(maxWidth: layout.side, alignment: .leading)
@@ -189,6 +213,13 @@ struct MetaLine: View {
         .frame(height: 16)
     }
 
+    /// 色点、黄标一起的宽度（之间距 6）
+    private var marksWidth: CGFloat {
+        let dots = TagDotStyle.infoRow.width(meta.tagColors.count)
+        let tag = meta.tag == nil ? 0 : tagWidth
+        return dots + tag + (dots > 0 && tag > 0 ? 6 : 0)
+    }
+
     private var nameText: some View {
         Text(meta.name)
             .font(.system(size: 11.5, weight: .semibold))
@@ -219,6 +250,7 @@ struct ThumbnailStrip: View {
     let fresh: Set<URL>
     var ratings: [URL: Int] = [:]
     var previewSeen: Set<URL> = []
+    var tags: [URL: [FinderTag]] = [:]
     let onSelect: (Int) -> Void
     var onContext: (Int) -> Void = { _ in }
 
@@ -236,7 +268,8 @@ struct ThumbnailStrip: View {
                             ThumbnailCell(item: item, selected: item == current, fresh: fresh.contains(item.url),
                                           rating: ratings[item.url] ?? 0,
                                           badgeZone: (fadeLeading ? 28 : 0)...(geo.size.width - (fadeTrailing ? 28 : 0)),
-                                          previewSeen: previewSeen.contains(item.url))
+                                          previewSeen: previewSeen.contains(item.url),
+                                          tagColors: FinderTags.dotColors(tags[item.url] ?? []))
                                 .id(item.id)
                                 .onTapGesture { onSelect(index) }
                                 .onRightClick { onContext(index) }
@@ -296,6 +329,11 @@ struct ThumbnailCell: View {
     var badgeZone: ClosedRange<CGFloat> = -CGFloat.infinity...CGFloat.infinity
     /// 这次运行里大图显示过它的相机预览图（PV1 判断①）
     var previewSeen = false
+    /// 右上角的色点（从左到右，最多 3 个；简洁模式里为空，TG1-03）
+    var tagColors: [TagColor] = []
+
+    /// 星标的宽度（色点让位时算，spec TG1-04）
+    static let ratingBadgeWidth: CGFloat = 30
 
     @State private var thumb: Thumbnail?
     /// thumb 是文件哪个版本的缩略图：文件在原地被改写（保存旋转等）后要换成新的（F2-02）
@@ -304,13 +342,15 @@ struct ThumbnailCell: View {
     @State private var fullyVisible = true
 
     init(item: MediaItem, selected: Bool, fresh: Bool = false, rating: Int = 0,
-         badgeZone: ClosedRange<CGFloat> = -CGFloat.infinity...CGFloat.infinity, previewSeen: Bool = false) {
+         badgeZone: ClosedRange<CGFloat> = -CGFloat.infinity...CGFloat.infinity, previewSeen: Bool = false,
+         tagColors: [TagColor] = []) {
         self.item = item
         self.selected = selected
         self.fresh = fresh
         self.rating = rating
         self.badgeZone = badgeZone
         self.previewSeen = previewSeen
+        self.tagColors = tagColors
         // 内存里有就同步拿到，避免闪一下占位格
         let hit = ThumbnailStore.shared.cached(item)
         _thumb = State(initialValue: hit)
@@ -356,6 +396,15 @@ struct ThumbnailCell: View {
         .overlay(alignment: .topLeading) {
             if rating > 0, fullyVisible, thumb?.failed != true {
                 RatingBadge(rating: rating).padding(4)
+            }
+        }
+        // 右上角的色点：不随没选中的缩略图压暗（TG1-05）；缩略图还没出来、读不出来时不画（TG1-06）；
+        // 放不下时只有色点让位，和星标之间至少留 3（TG1-04）
+        .overlay(alignment: .topTrailing) {
+            if !tagColors.isEmpty, thumb?.image != nil {
+                let left = rating > 0 ? 4 + Self.ratingBadgeWidth + 3 : 4
+                let n = TagDotStyle.thumbnail.fitting(tagColors.count, in: 76 - 4 - left)
+                if n > 0 { TagDots(colors: Array(tagColors.prefix(n)), shadow: true).padding(.top, 4).padding(.trailing, 4) }
             }
         }
         // 黄色「预览」角标同样不随没选中的缩略图压暗，始终 100%（spec PV1-03）

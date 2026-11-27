@@ -57,14 +57,52 @@ enum SyncSelection {
     }
 }
 
+/// 一次文件夹事件回调里要做的事（技术方案 3.2.6、实验 T3）
+struct FolderEvents: Equatable {
+    /// 有文件新增、删除、改名、内容变了（或者看不出来）：照旧整个重扫
+    var contentChanged = false
+    /// 只是扩展属性 / 属性信息变了的文件（真实路径）：只重读它们的标签（以后还有锁定），不当成内容变化
+    var attributeOnly: Set<String> = []
+
+    var isEmpty: Bool { !contentChanged && attributeOnly.isEmpty }
+
+    /// 按事件标志分类（实验 T3）：标签变化报 XattrMod（同时有 FinderInfoMod），锁定变化报 InodeMetaMod，内容变化报 Modified。
+    /// 刚创建的文件报的是累积标志（Created 和 XattrMod 一起），所以先看有没有新增 / 删除 / 改名 / 修改，有就算内容变化；
+    /// 没有才算「只是属性变了」。只关心这个文件夹本身和它下面一层
+    static func classify(_ events: [(path: String, flags: FSEventStreamEventFlags)], folderPath: String) -> FolderEvents {
+        let folder = folderPath.lowercased()
+        let content = FSEventStreamEventFlags(kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRemoved
+            | kFSEventStreamEventFlagItemRenamed | kFSEventStreamEventFlagItemModified)
+        let rescan = FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagUserDropped
+            | kFSEventStreamEventFlagKernelDropped | kFSEventStreamEventFlagRootChanged)
+        let attributes = FSEventStreamEventFlags(kFSEventStreamEventFlagItemXattrMod | kFSEventStreamEventFlagItemFinderInfoMod
+            | kFSEventStreamEventFlagItemInodeMetaMod)
+        var result = FolderEvents()
+        for (path, flags) in events {
+            let p = path.lowercased()
+            if flags & rescan != 0 { result.contentChanged = true; continue }
+            if p == folder { result.contentChanged = true; continue }
+            guard (p as NSString).deletingLastPathComponent == folder else { continue }
+            if flags & content != 0 {
+                result.contentChanged = true
+            } else if flags & attributes != 0 {
+                result.attributeOnly.insert(path)
+            } else {
+                result.contentChanged = true   // 看不出是什么变化：照旧重扫
+            }
+        }
+        return result
+    }
+}
+
 /// 监听文件夹（FSEvents，0.3 秒合并一次）。只关心这一层的增、删、改名、修改，子文件夹里的变化忽略
 @MainActor
 final class FolderWatcher {
     nonisolated(unsafe) private var stream: FSEventStreamRef?
     private let folderPath: String
-    private let onChange: @MainActor () -> Void
+    private let onChange: @MainActor (FolderEvents) -> Void
 
-    init?(folder: URL, onChange: @escaping @MainActor () -> Void) {
+    init?(folder: URL, onChange: @escaping @MainActor (FolderEvents) -> Void) {
         // FSEvents 报的是真实路径（/tmp → /private/tmp），这里也取真实路径来比较
         guard let real = realpath(folder.path, nil) else { return nil }
         let realPath = String(cString: real)
@@ -73,12 +111,13 @@ final class FolderWatcher {
         self.onChange = onChange
         var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
                                            retain: nil, release: nil, copyDescription: nil)
-        let callback: FSEventStreamCallback = { _, info, count, paths, _, _ in
+        let callback: FSEventStreamCallback = { _, info, count, paths, flags, _ in
             guard let info else { return }
             let watcher = Unmanaged<FolderWatcher>.fromOpaque(info).takeUnretainedValue()
             let list = (unsafeBitCast(paths, to: NSArray.self) as? [String]) ?? []
+            let events = list.enumerated().map { (path: $0.element, flags: $0.offset < count ? flags[$0.offset] : 0) }
             // 回调在主队列上（见 FSEventStreamSetDispatchQueue）
-            MainActor.assumeIsolated { watcher.handle(list) }
+            MainActor.assumeIsolated { watcher.handle(events) }
         }
         let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes
                                              | kFSEventStreamCreateFlagWatchRoot)
@@ -106,11 +145,8 @@ final class FolderWatcher {
         self.stream = nil
     }
 
-    private func handle(_ paths: [String]) {
-        let relevant = paths.contains { path in
-            let p = path.lowercased()
-            return p == folderPath || (p as NSString).deletingLastPathComponent == folderPath
-        }
-        if relevant { onChange() }
+    private func handle(_ events: [(path: String, flags: FSEventStreamEventFlags)]) {
+        let classified = FolderEvents.classify(events, folderPath: folderPath)
+        if !classified.isEmpty { onChange(classified) }
     }
 }

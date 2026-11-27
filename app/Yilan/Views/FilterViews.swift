@@ -86,20 +86,27 @@ struct FilterPanel: View {
     let onRating: (RatingCriterion.Mode) -> Void
     var onComparison: (RatingCriterion.Comparison) -> Void = { _ in }
     let onToggleFormat: (FormatGroup) -> Void
+    /// 访达标签分区（spec TG4）：简洁模式里没有
+    var showsTags = true
+    var onToggleTag: (TagFacet) -> Void = { _ in }
     let onClear: () -> Void
+    /// 中间各分区最多多高：窗口矮时头部和底部不动，中间在面板里滚动（spec TG4-16、设计稿 325）
+    var maxSectionsHeight: CGFloat = 420
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 14) {
+                    // 分区顺序：星级 → 标签 → 格式（spec TG4-01；保护分区以后加在标签后面）
                     if showsRating { ratingSection }
+                    if showsTags, !tagFacets.isEmpty { tagSection }
                     if !facets.presentFormats.isEmpty { formatSection }
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.never)
-            .frame(maxHeight: 420)
+            .frame(maxHeight: maxSectionsHeight)
             .fixedSize(horizontal: false, vertical: true)
             footer
         }
@@ -168,6 +175,35 @@ struct FilterPanel: View {
             // 类型是“视频”时整个星级分区不可用（视频不评星）
             .disabled(videoOnly)
             .opacity(videoOnly ? 0.35 : 1)
+        }
+    }
+
+    // MARK: 标签
+
+    /// 要列的标签：文件夹里出现过的；正在生效的条件里有、文件夹里已经没有的也留着，直到取消（spec TG4-02）
+    private var tagFacets: [TagFacet] {
+        var list = facets.presentTags
+        let present = Set(list.map(\.key))
+        for key in filter.tags.selected where !present.contains(key) {
+            let color: TagColor? = if case .color(let c) = key { c } else { nil }
+            list.append(TagFacet(key: key, name: filter.tags.names[key] ?? TagFacet.fallbackName(key), color: color))
+        }
+        return list
+    }
+
+    private var tagSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionTitle(Text("标签"), value: filter.tags.isActive
+                ? Text("已选 \(filter.tags.selected.count) 个", comment: "筛选面板标签分区的当前值（TX-F01）") : Text("不限"))
+            FlowLayout(spacing: 6) {
+                ForEach(tagFacets) { facet in
+                    let count = facets.tagCounts[facet.key] ?? 0
+                    let selected = filter.tags.selected.contains(facet.key)
+                    // 数量为 0 且没选中的变灰、不能点；已选中的数量变成 0 仍然可以点（spec TG4-06）
+                    TagFilterChip(facet: facet, count: Formatting.count(count), selected: selected,
+                                  enabled: count > 0 || selected) { onToggleTag(facet) }
+                }
+            }
         }
     }
 
@@ -242,6 +278,35 @@ struct FilterChip: View {
                     Text(verbatim: count).font(Theme.mono(10.5)).foregroundStyle(selected ? Color.white.opacity(0.8) : Theme.text3)
                         .frame(minWidth: countMinWidth, alignment: .trailing)
                 }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(Capsule().fill(selected ? Theme.accent : Color.white.opacity(0.09)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(selected ? 0 : 0.08), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
+        .fixedSize()
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// 标签分区的胶囊（设计稿 324）：同格式胶囊，前面加色点（无色标签是空心圆圈）；选中时整个变强调色，色点外加一圈白边
+struct TagFilterChip: View {
+    let facet: TagFacet
+    let count: String
+    let selected: Bool
+    let enabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                TagMark(color: facet.color, size: 10, ring: selected)
+                Text(verbatim: facet.name).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1)
+                Text(verbatim: count).font(Theme.mono(10.5)).foregroundStyle(selected ? Color.white.opacity(0.8) : Theme.text3)
             }
             .padding(.horizontal, 10)
             .frame(height: 26)

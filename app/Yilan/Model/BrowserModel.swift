@@ -302,6 +302,11 @@ final class BrowserModel {
     @ObservationIgnored let ratingWriter = RatingWriter()
     @ObservationIgnored var ownWrites = OwnWriteLedger()
     @ObservationIgnored var ratingLoadTask: Task<Void, Never>?
+    /// 访达标签（v0.6 TG1，只读）：没有键 = 还没读到；读不出的文件按没有标签显示，记在 unreadableTags
+    var tags: [URL: [FinderTag]] = [:]
+    var tagsLoaded = false
+    @ObservationIgnored var unreadableTags: Set<URL> = []
+    @ObservationIgnored var tagLoadTask: Task<Void, Never>?
     @ObservationIgnored var flashTask: Task<Void, Never>?
     /// 同一种写入失败 10 秒内不重复提示（spec S-14）
     @ObservationIgnored var lastWriteFailure: (error: RatingWriteError, at: Date)?
@@ -412,6 +417,7 @@ final class BrowserModel {
         Perf.mark("folder scanned")
         if result.folder.standardizedFileURL.path != folderURL?.standardizedFileURL.path {
             resetRatings()
+            resetTags()
             resetBrowseFilter()
             resetGridSelection()
         }
@@ -434,6 +440,7 @@ final class BrowserModel {
         // 图标视图里打开：选中打开的那一张（启动时回到上次停留的文件，spec V6-05）
         if viewMode == .grid { selectInGridAfterOpen(index) }
         loadRatings()
+        loadTags()
     }
 
     /// 按 allItems 重新数“全部 / 图片 / 视频”

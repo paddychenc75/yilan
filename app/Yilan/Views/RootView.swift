@@ -519,7 +519,11 @@ struct RootView: View {
                     onRating: { model.setRatingCriterion($0) },
                     onComparison: { model.setRatingComparison($0) },
                     onToggleFormat: { model.toggleFormat($0) },
-                    onClear: { model.clearBrowseFilter() })
+                    showsTags: model.has(.finderTags),
+                    onToggleTag: { model.toggleTagFilter($0) },
+                    onClear: { model.clearBrowseFilter() },
+                    // 面板从顶部 54 开始，离窗口底边至少留 16；头部和底部大约 100
+                    maxSectionsHeight: max(120, min(560, size.height - 54 - 16 - 100)))
             // 面板自己吃掉落在它身上的点击，不让下面“点面板外关闭”收到
             .onTapGesture {}
             .onHover { model.setHovering("filterPanel", $0) }
@@ -666,6 +670,7 @@ struct RootView: View {
                         ContextMenuPresenter.show(model.fileMenu(.single), upward: true) { model.perform($0) }
                     },
                     previewSeen: model.cameraPreviewSeen,
+                    tags: model.thumbnailTags,
                     previewPopover: previewPopoverHook
                 )
                 .onHover {
@@ -735,7 +740,8 @@ struct RootView: View {
                     canRate: model.canRateCurrent,
                     onRate: { model.rateCurrent($0, fromKeyboard: false) },
                     cameraPreview: model.showingCameraPreview ? model.displayed.map(CameraPreviewNote.make)
-                        : model.gridCameraPreviewSize.map { CameraPreviewNote(size: $0, hasOriginalSize: false, isSmall: false) }
+                        : model.gridCameraPreviewSize.map { CameraPreviewNote(size: $0, hasOriginalSize: false, isSmall: false) },
+                    tags: model.currentTags
                 )
                 .onHover { model.setHovering("info", $0) }
                 .padding(.top, top)
@@ -850,7 +856,9 @@ struct RootView: View {
     private var dockMeta: DockMeta {
         guard let item = model.current else { return DockMeta(name: "", dimensions: nil, trailing: "", failed: false) }
         if model.failure != nil {
-            return DockMeta(name: item.name, dimensions: nil, trailing: item.formatName, failed: true)
+            let tags = model.currentTags
+            return DockMeta(name: item.name, dimensions: nil, trailing: item.formatName, failed: true,
+                            tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags))
         }
         let decoded = model.displayedItem == item ? model.displayed : nil
         var dims: String?
@@ -862,8 +870,10 @@ struct RootView: View {
         var format = item.formatName
         if let detail = decoded?.formatDetail { format += " · \(detail)" }
         parts.append(format)
+        let tags = model.currentTags
         return DockMeta(name: item.name, dimensions: dims, trailing: parts.joined(separator: " · "), failed: false,
-                        tag: model.showingCameraPreview ? Self.previewTagText : nil)
+                        tag: model.showingCameraPreview ? Self.previewTagText : nil,
+                        tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags))
     }
 
     /// 「相机预览图」标签的文字（spec TX-01）
@@ -888,7 +898,7 @@ struct RootView: View {
                            ratings: model.has(.rating) ? model.ratings : [:], size: model.gridSize,
                            viewport: CGSize(width: width, height: size.height), scrollRequest: model.gridScrollRequest,
                            dimmed: model.gridDragging, hiddenThumbnail: gridHiddenThumbnail(layout),
-                           previewSeen: model.cameraPreviewSeen)
+                           previewSeen: model.cameraPreviewSeen, tags: model.thumbnailTags)
                 .frame(width: width, height: size.height)
             // 顶部和底部各一段渐暗（spec V1-09）
             VStack(spacing: 0) {
@@ -930,7 +940,9 @@ struct RootView: View {
         }
         let trailing = model.gridItemTrailing
         let ratable = model.has(.rating) && model.currentIsRatable
-        return GridInfoBar(left: .file(name: item.name, tag: model.cameraPreviewSeen.contains(item.url) || model.gridCameraPreviewSize != nil ? Self.previewTagText : nil),
+        let tags = model.currentTags
+        return GridInfoBar(left: .file(name: item.name, tag: model.cameraPreviewSeen.contains(item.url) || model.gridCameraPreviewSize != nil ? Self.previewTagText : nil,
+                                       tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags)),
                            rating: model.currentRating, canRate: model.canRateCurrent,
                            onRate: ratable ? { model.rateCurrent($0, fromKeyboard: false) } : nil,
                            dims: trailing?.dims, trailing: trailing?.rest ?? "",

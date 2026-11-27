@@ -6,7 +6,11 @@ extension BrowserModel {
         stopWatching()
         // 跑单元测试时一览是宿主程序：测试自己会直接调用 applySync
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-        watcher = FolderWatcher(folder: folder) { [weak self] in self?.folderDidChange() }
+        watcher = FolderWatcher(folder: folder) { [weak self] events in
+            guard let self else { return }
+            if events.contentChanged { self.folderDidChange() }
+            if !events.attributeOnly.isEmpty { self.folderAttributesDidChange(realPaths: events.attributeOnly) }
+        }
     }
 
     func stopWatching() {
@@ -38,6 +42,14 @@ extension BrowserModel {
         }
     }
 
+    /// 只是属性变了的文件（访达里改了标签等，实验 T3）：只重读它们的标签，不重扫、不清缩略图缓存、不重读星级。
+    /// 路径是 FSEvents 给的真实路径（/private/var/…），和列表里的地址按真实路径比
+    func folderAttributesDidChange(realPaths: Set<String>) {
+        let wanted = Set(realPaths.map { $0.lowercased() })
+        let urls = allItems.map(\.url).filter { wanted.contains($0.resolvingSymlinksInPath().path.lowercased()) }
+        rereadTags(urls)
+    }
+
     /// 用新的扫描结果更新列表（测试里直接调用）。
     /// 当前文件还在就不动；被改名时继续显示它；被删除或移走时显示相邻的一个
     func applySync(_ scannedItems: [MediaItem], sidecars newSidecars: SidecarIndex? = nil) {
@@ -64,6 +76,9 @@ extension BrowserModel {
         // 内容被其他程序改了的文件、新出现的文件：重读星级
         reread += diff.modified + diff.added + diff.renamed.values
         rereadRatings(Array(Set(reread)))
+        // 标签：新出现、改名、内容变了的文件重读；不见了的忘掉
+        rereadTags(Array(Set((diff.modified + diff.added + diff.renamed.values).map(\.url))))
+        for gone in diff.removed + diff.renamed.keys { tags[gone.url] = nil }
         guard !diff.isEmpty else { return }
         forgetCaches(for: diff.changedURLs)
 

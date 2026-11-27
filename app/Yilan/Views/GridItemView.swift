@@ -13,6 +13,8 @@ final class GridCellView: NSView {
     private var thumbHidden = false
     /// 这次运行里大图显示过它的相机预览图（PV1 判断①）
     private var previewSeen = false
+    /// 右上角的色点（从左到右，最多 3 个，TG1-03）
+    private var tagColors: [TagColor] = []
     private var thumbnail: Thumbnail?
     private var loadTask: Task<Void, Never>?
     private var tracking: NSTrackingArea?
@@ -33,6 +35,7 @@ final class GridCellView: NSView {
     private let nameField = NSTextField(labelWithString: "")
     private let ratingBadge = BadgeLabel()
     private let kindBadge = BadgeLabel()
+    private let tagDots = TagDotsView()
     private let warning = NSImageView()
 
     override init(frame: NSRect) {
@@ -67,6 +70,8 @@ final class GridCellView: NSView {
         addSubview(warning)
         addSubview(ratingBadge)
         addSubview(kindBadge)
+        tagDots.shadow = { let s = NSShadow(); s.shadowColor = NSColor.black.withAlphaComponent(0.35); s.shadowBlurRadius = 1; s.shadowOffset = NSSize(width: 0, height: -0.5); return s }()
+        addSubview(tagDots)
     }
 
     @available(*, unavailable)
@@ -107,6 +112,12 @@ final class GridCellView: NSView {
     func setRating(_ value: Int) {
         guard value != rating else { return }
         rating = value
+        needsLayout = true
+    }
+
+    func setTagColors(_ colors: [TagColor]) {
+        guard colors != tagColors else { return }
+        tagColors = colors
         needsLayout = true
     }
 
@@ -164,6 +175,7 @@ final class GridCellView: NSView {
         isHovered = false
         thumbHidden = false
         previewSeen = false
+        tagColors = []
     }
 
     // MARK: - 布局
@@ -215,7 +227,7 @@ final class GridCellView: NSView {
         nameBackground.frame = n
         nameField.frame = n.insetBy(dx: 5, dy: 0).offsetBy(dx: 0, dy: 2)
         layoutBadges(in: t, failed: failed)
-        if thumbHidden { ratingBadge.isHidden = true; kindBadge.isHidden = true }
+        if thumbHidden { ratingBadge.isHidden = true; kindBadge.isHidden = true; tagDots.isHidden = true }
         CATransaction.commit()
     }
 
@@ -228,6 +240,18 @@ final class GridCellView: NSView {
             ratingBadge.frame = CGRect(x: t.minX + 4, y: t.minY + 4, width: s.width, height: s.height)
         } else {
             ratingBadge.isHidden = true
+        }
+        // 右上角色点：缩略图还没出来、读不出来时不画（TG1-06）；放不下时只有色点让位，和星标之间至少留 3（TG1-04）
+        let leftEdge = ratingBadge.isHidden ? t.minX + 4 : ratingBadge.frame.maxX + 3
+        let dotCount = tagColors.isEmpty || thumbnail?.image == nil || failed
+            ? 0 : TagDotStyle.thumbnail.fitting(tagColors.count, in: t.maxX - 4 - leftEdge)
+        if dotCount > 0 {
+            tagDots.setColors(Array(tagColors.prefix(dotCount)))
+            let w = TagDotStyle.thumbnail.width(dotCount), h = TagDotStyle.thumbnail.outer
+            tagDots.frame = CGRect(x: t.maxX - 4 - w, y: t.minY + 4, width: w, height: h)
+            tagDots.isHidden = false
+        } else {
+            tagDots.isHidden = true
         }
         // 右下角 RAW / 黄色「预览」/ GIF / 视频时长（缩略图还没生成时不画，spec PV1-02）
         var text: String?

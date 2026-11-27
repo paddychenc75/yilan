@@ -21,7 +21,8 @@ private let featureTable: [(feature: AppFeature, source: String, rule: SimpleMod
     (.wallpaper, "v0.6 PRD 4.7 设为桌面壁纸", .kept, false),
     (.share, "v0.6 PRD 4.7 共享", .kept, false),
     (.openWith, "v0.6 PRD 4.7 打开方式", .kept, false),
-    (.finderTags, "v0.6 PRD 4.7 访达标签（撤销作废）", .hidden, true),
+    (.finderTags, "v0.6 PRD 4.7 访达标签：色点、信息面板、拷贝信息、筛选（只读的部分）", .hidden, true),
+    (.finderTagEditing, "v0.6 PRD 4.7 访达标签：右键色点、标签菜单、⌃ 快捷键、撤销作废（写的部分）", .hidden, true),
     (.protectionBadge, "v0.6 PRD 4.7 小锁、已保护、筛选「已保护」", .kept, false),
     (.protectionToggle, "v0.6 PRD 4.7 保护 / 取消保护（撤销作废，缺口④）", .hidden, true),
     (.protectedDeleteGuard, "v0.6 PRD 4.7 删除确认框对受保护照片的提醒和勾选", .kept, false),
@@ -76,6 +77,8 @@ private struct EntryRow: Sendable {
     var files: [String] = ["aurora.jpg", "IMG_2034.jpg", "harbor_night.png"]
     /// 额外放进去的假 RAW
     var fakeRaw = false
+    /// 给第一个文件写上「红色」「代码」两个标签（测试夹具）
+    var tagged = false
     /// 切换模式之前（完整功能下）先做的准备
     var prepare: @MainActor @Sendable (BrowserModel) async throws -> Void = { _ in }
     /// 入口在 / 有反应时返回 true
@@ -203,6 +206,20 @@ private let entryRows: [EntryRow] = [
         return gallery && bar && grid && m.canSetWallpaper
     }),
 
+    // 访达标签（只读的部分）：收起（v0.6 PRD 4.7、spec SM-04 至 SM-06、SM-10）
+    EntryRow(feature: .finderTags, entry: "缩略图和信息行的色点、信息面板的「标签」一组", tagged: true, check: { m in
+        let item = try #require(m.allItems.first { $0.name == "aurora.jpg" })
+        return !FinderTags.dotColors(m.thumbnailTags[item.url] ?? []).isEmpty && !m.displayedTags(for: item).isEmpty
+    }),
+    EntryRow(feature: .finderTags, entry: "「拷贝信息」里的标签一行", tagged: true, check: { m in
+        m.setInfoVisible(true)
+        _ = await T5.waitFor { m.info != nil }
+        return m.copyInfoText()?.contains(String(localized: "标签：\("红色、代码")", comment: "拷贝信息里的标签行（TX-G30）；%@ 是标签名")) == true
+    }),
+    EntryRow(feature: .finderTags, entry: "筛选面板的「标签」分区；打开简洁模式时正在生效的标签条件", tagged: true, prepare: { m in
+        if let red = m.filterFacets.presentTags.first { m.toggleTagFilter(red) }
+    }, check: { m in !m.filterFacets.presentTags.isEmpty && m.browseFilter.tags.isActive }),
+
     // 相机预览图提示：保留（v0.6 PRD 4.7、spec PV1-05）；气泡里的导出按钮属于编辑（PV2-05）
     EntryRow(feature: .cameraPreviewHint, entry: "黄色「预览」角标、可点的黄标和气泡", files: [], fakeRaw: true, check: { m in
         _ = await T5.waitFor { m.showingCameraPreview }
@@ -246,7 +263,7 @@ private let entryRows: [EntryRow] = [
 
 /// 已经登记归类、但这一版还没做出来的功能（AppFeature.isBuilt 为 false）。做完一个就把它的入口补进 entryRows，并从这里去掉
 private let featuresWithoutEntries: Set<AppFeature> = [
-    .share, .openWith, .finderTags, .protectionBadge, .protectionToggle, .protectedDeleteGuard,
+    .share, .openWith, .finderTagEditing, .protectionBadge, .protectionToggle, .protectedDeleteGuard,
 ]
 
 @Suite("简洁模式：逐个入口核对（两种模式各一遍）")
@@ -265,8 +282,11 @@ struct SimpleModeEntryTableTests {
                 let junk = Data((0..<4096).map { UInt8($0 % 251) })
                 try (junk + jpeg + junk).write(to: folder.appendingPathComponent("DSC_0001.x3f"))
             }
+            if row.tagged, let first = row.files.first {
+                try writeTagAttribute(folder.appendingPathComponent(first), entries: ["红色\n6", "代码"])
+            }
             let m = try T5.model(folder)
-            _ = await T5.waitFor { m.ratingsLoaded }
+            _ = await T5.waitFor { m.ratingsLoaded && m.tagsLoaded }
             try await row.prepare(m)
             m.setSimpleMode(simple)
             let before = try T5.snapshot(folder)

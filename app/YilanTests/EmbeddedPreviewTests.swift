@@ -293,13 +293,12 @@ struct PreviewTagLayoutTests {
         #expect(l.nameMax == l.side - 70 - InfoRowLayout.spacing)
     }
 
-    @Test("窄：右边先让位，然后才是标签；标签不显示时文件名用满左半边")
+    @Test("窄：右边先让位；标签算文件名的一部分始终显示，文件名截短让出位置（v0.6 TG1-07 取代 C1-07）")
     func givesWay() {
-        // 左半边只有 110：放不下 70 的标签加至少 72 的文件名
         let width = (110 + InfoRowLayout.gap) * 2 + InfoRowLayout.starsWidth
         let l = InfoRowLayout.decide(width: width, dims: 80, trailing: 150, tag: 70, name: 200)
-        #expect(!l.showTag && !l.showTrailing && l.showDims)
-        #expect(l.nameMax == l.side)
+        #expect(l.showTag && !l.showTrailing && l.showDims)
+        #expect(l.nameMax == l.side - 70 - InfoRowLayout.spacing)
     }
 
     @Test("没有标签时和以前一样")

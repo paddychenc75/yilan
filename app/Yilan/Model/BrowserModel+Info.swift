@@ -57,16 +57,26 @@ extension BrowserModel {
     }
 
     func copyInfo() {
-        guard let info else { return }
+        guard let text = copyInfoText() else { return }
         NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        showToast(symbol: "doc.on.doc", text: String(localized: "已拷贝"))
+    }
+
+    /// 「拷贝信息」拷出的文字
+    func copyInfoText() -> String? {
+        guard let info else { return nil }
         var lines = info.copyText().components(separatedBy: "\n")
         // 第二行加上星级（spec R3-08）
+        var after = min(1, lines.count)
         if has(.rating), let r = currentRating {
             let value = r > 0 ? String(localized: "\(r) 星", comment: "星级值") : String(localized: "未评星")
-            lines.insert(String(localized: "评星：\(value)", comment: "拷贝信息里的星级行；%@ 是“4 星”或“未评星”"), at: min(1, lines.count))
+            lines.insert(String(localized: "评星：\(value)", comment: "拷贝信息里的星级行；%@ 是“4 星”或“未评星”"), at: after)
+            after += 1
         }
-        NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
-        showToast(symbol: "doc.on.doc", text: String(localized: "已拷贝"))
+        // 标签一行在评星那一行后面；没有评星行时在文件名后面（spec TG1-11）。简洁模式里不写
+        if let tagLine = copyInfoTagLine { lines.insert(tagLine, at: min(after, lines.count)) }
+        return lines.joined(separator: "\n")
     }
 
     func copyCoordinates() {

@@ -25,6 +25,8 @@ struct InfoPanel: View {
     var onRate: (Int) -> Void = { _ in }
     /// 相机预览图状态（spec C1-11）：预览图的像素尺寸、是不是比原片小
     var cameraPreview: CameraPreviewNote? = nil
+    /// 访达标签（spec TG1-10）：没有时这一组不显示；简洁模式里为空
+    var tags: [FinderTag] = []
 
     /// 滚动区下面还有没显示的内容
     @State private var hasMoreBelow = false
@@ -133,6 +135,15 @@ struct InfoPanel: View {
             VStack(alignment: .leading, spacing: 14) {
                 if showsRating {
                     InfoSectionView(title: "评星") { ratingRows }
+                    Divider14()
+                }
+                // 「评星」和「文件」之间（spec TG1-10）：每个标签一个胶囊，顺序和文件里一致，放不下换行
+                if !tags.isEmpty {
+                    InfoSectionView(title: "标签") {
+                        FlowLayout(spacing: 6) {
+                            ForEach(Array(tags.enumerated()), id: \.offset) { _, tag in TagCapsule(tag: tag) }
+                        }
+                    }
                     Divider14()
                 }
                 InfoSectionView(title: "文件") {
