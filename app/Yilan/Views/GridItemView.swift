@@ -11,6 +11,8 @@ final class GridCellView: NSView {
     private var isDimmed = false
     private var rating = 0
     private var thumbHidden = false
+    /// 这次运行里大图显示过它的相机预览图（PV1 判断①）
+    private var previewSeen = false
     private var thumbnail: Thumbnail?
     private var loadTask: Task<Void, Never>?
     private var tracking: NSTrackingArea?
@@ -108,6 +110,12 @@ final class GridCellView: NSView {
         needsLayout = true
     }
 
+    func setPreviewSeen(_ seen: Bool) {
+        guard seen != previewSeen else { return }
+        previewSeen = seen
+        needsLayout = true
+    }
+
     func setDimmed(_ dimmed: Bool) {
         guard dimmed != isDimmed else { return }
         isDimmed = dimmed
@@ -155,6 +163,7 @@ final class GridCellView: NSView {
         thumbnail = nil
         isHovered = false
         thumbHidden = false
+        previewSeen = false
     }
 
     // MARK: - 布局
@@ -220,18 +229,23 @@ final class GridCellView: NSView {
         } else {
             ratingBadge.isHidden = true
         }
-        // 右下角 RAW / GIF / 视频时长
+        // 右下角 RAW / 黄色「预览」/ GIF / 视频时长（缩略图还没生成时不画，spec PV1-02）
         var text: String?
+        var preview = false
         if let item, thumbnail?.image != nil {
-            switch item.format {
+            switch TypeBadge.make(for: item, thumbnail: thumbnail, previewSeen: previewSeen) {
             case .raw: text = "RAW"
+            case .cameraPreview:
+                text = String(localized: "预览", comment: "缩略图角标：这张 RAW 显示的是相机预览图（TX-P01）")
+                preview = true
             case .gif: text = "GIF"
-            case .video: text = thumbnail?.duration.map { "▶ " + Formatting.duration($0) }
-            default: break
+            case .duration(let d): text = "▶ " + Formatting.duration(d)
+            case nil: break
             }
         }
-        if let text, t.width >= 56 {
-            kindBadge.setText(text)
+        // 黄色「预览」在最小一档的竖图（宽 52）上也放得下，不缩写（设计稿 339）；其余角标沿用宽 56 起才画
+        if let text, t.width >= 56 || (preview && t.width >= 44) {
+            if preview { kindBadge.setPreview(text) } else { kindBadge.setText(text) }
             kindBadge.isHidden = false
             let s = kindBadge.fittingSize
             kindBadge.frame = CGRect(x: t.maxX - 4 - s.width, y: t.maxY - 4 - s.height, width: s.width, height: s.height)
@@ -350,6 +364,21 @@ final class BadgeLabel: NSView {
         field.font = .systemFont(ofSize: 9.5, weight: .semibold)
         field.attributedStringValue = NSAttributedString(string: text, attributes: [.foregroundColor: NSColor.white, .font: field.font!])
         layer?.backgroundColor = NSColor.black.withAlphaComponent(0.58).cgColor
+        layer?.borderWidth = 0
+        needsLayout = true
+    }
+
+    /// 黄色「预览」（v0.6 设计稿 339）：底黑 62% 上叠 #FFD60A 24%，1pt 内描边 #FFE27A 38%，字 #FFE27A
+    func setPreview(_ text: String) {
+        let ink = NSColor(red: 1, green: 226 / 255, blue: 122 / 255, alpha: 1)
+        field.font = .systemFont(ofSize: 9.5, weight: .semibold)
+        field.attributedStringValue = NSAttributedString(string: text, attributes: [.foregroundColor: ink, .font: field.font!])
+        // 黄 24% 叠在黑 62% 上的结果（不透明度 1 - 0.38 × 0.76 ≈ 0.71）
+        let yellow = 0.24 / (1 - 0.38 * 0.76)
+        layer?.backgroundColor = NSColor(red: CGFloat(yellow), green: CGFloat(yellow * 214 / 255), blue: CGFloat(yellow * 10 / 255),
+                                         alpha: CGFloat(1 - 0.38 * 0.76)).cgColor
+        layer?.borderWidth = 1
+        layer?.borderColor = ink.withAlphaComponent(0.38).cgColor
         needsLayout = true
     }
 
@@ -360,6 +389,7 @@ final class BadgeLabel: NSView {
         text.append(NSAttributedString(string: " \(rating)", attributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 10.5, weight: .bold)]))
         field.attributedStringValue = text
         layer?.backgroundColor = NSColor.black.withAlphaComponent(0.78).cgColor
+        layer?.borderWidth = 0
         needsLayout = true
     }
 

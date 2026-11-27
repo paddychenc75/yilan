@@ -156,6 +156,8 @@ struct GridInfoBar: View {
     var trailing: String = ""
     let size: GridSize
     let onSize: (GridSize) -> Void
+    /// 黄色「相机预览图」可以点，点了弹出气泡（PV2）
+    var previewPopover: PreviewPopoverHook? = nil
 
     @State private var leftWidth: CGFloat = 0
     @State private var dimsWidth: CGFloat = 0
@@ -174,7 +176,7 @@ struct GridInfoBar: View {
             ZStack {
                 HStack(spacing: 14) {
                     // 有星时左边只能用到星的左沿：文件名很长（再加「相机预览图」标签）时自己截断，不伸到星下面
-                    leftView
+                    leftView(interactive: true)
                         .frame(maxWidth: plan.showStars && onRate != nil
                                ? max(GridBarLayout.minLeft, plan.starsCenter(in: geo.size.width) - Self.starsWidth / 2 - GridBarLayout.gap - 16)
                                : .infinity, alignment: .leading)
@@ -198,7 +200,7 @@ struct GridInfoBar: View {
                         .position(x: plan.starsCenter(in: geo.size.width), y: geo.size.height / 2)
                 }
                 ZStack {
-                    leftView.fixedSize().measure { leftWidth = $0 }
+                    leftView(interactive: false).fixedSize().measure { leftWidth = $0 }
                     if let dims { mono(dims).fixedSize().measure { dimsWidth = $0 } }
                     mono(trailing).fixedSize().measure { trailingWidth = $0 }
                 }
@@ -218,8 +220,9 @@ struct GridInfoBar: View {
         Text(verbatim: text).font(Theme.mono(11, .regular)).foregroundStyle(Theme.text2).lineLimit(1)
     }
 
+    /// interactive 为 false：测量用的那一份，标签不可点、不挂气泡
     @ViewBuilder
-    private var leftView: some View {
+    private func leftView(interactive: Bool) -> some View {
         switch left {
         case .file(let name, let tag):
             HStack(spacing: 8) {
@@ -228,7 +231,9 @@ struct GridInfoBar: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                if let tag { PreviewTag(text: tag).fixedSize() }
+                if let tag {
+                    if interactive, let previewPopover { PreviewTagButton(text: tag, hook: previewPopover) } else { PreviewTag(text: tag).fixedSize() }
+                }
             }
         case .summary(let title, let detail):
             HStack(spacing: 8) {

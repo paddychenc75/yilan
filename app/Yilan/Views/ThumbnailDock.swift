@@ -19,12 +19,18 @@ struct ThumbnailDock: View {
     let onSelect: (Int) -> Void
     /// 在第几张缩略图上点了右键（spec M2-01）
     var onContext: (Int) -> Void = { _ in }
+    /// 这次运行里大图显示过相机预览图的文件（PV1 判断①）
+    var previewSeen: Set<URL> = []
+    /// 信息行的黄色「相机预览图」可以点，点了弹出气泡（PV2）
+    var previewPopover: PreviewPopoverHook? = nil
     @State private var hovered = ShotHooks.stripHover
 
     var body: some View {
         VStack(spacing: 6) {
-            MetaLine(meta: meta, rating: rating, canRate: canRate, onRate: onRate, stripHovered: hovered, reservesStars: reservesStars)
-            ThumbnailStrip(items: items, current: current, fresh: fresh, ratings: ratings, onSelect: onSelect, onContext: onContext)
+            MetaLine(meta: meta, rating: rating, canRate: canRate, onRate: onRate, stripHovered: hovered, reservesStars: reservesStars,
+                     previewPopover: previewPopover)
+            ThumbnailStrip(items: items, current: current, fresh: fresh, ratings: ratings, previewSeen: previewSeen,
+                           onSelect: onSelect, onContext: onContext)
                 .frame(height: 62)
         }
         .padding(EdgeInsets(top: 9, leading: 12, bottom: 10, trailing: 12))
@@ -44,9 +50,12 @@ struct DockMeta: Equatable {
     var tag: String? = nil
 }
 
-/// 「相机预览图」小标签（设计稿第 07 章）：高 16、圆角 5、黄字、黄 16% 底
+/// 「相机预览图」小标签（设计稿第 07 章）：高 16、圆角 5、黄字、黄 16% 底。
+/// 可以点时（PV2，设计稿 341）：悬停底加深到 28% 并加 1pt 黄描边，气泡打开时底 34%
 struct PreviewTag: View {
     let text: String
+    var fill: Double = 0.16
+    var stroke = false
 
     var body: some View {
         Text(text)
@@ -55,7 +64,10 @@ struct PreviewTag: View {
             .lineLimit(1)
             .padding(.horizontal, 6)
             .frame(height: 16)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Theme.yellow.opacity(0.16)))
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Theme.yellow.opacity(fill)))
+            .overlay {
+                if stroke { RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Theme.previewTag.opacity(0.6), lineWidth: 1) }
+            }
             .fixedSize()
     }
 }
@@ -117,6 +129,8 @@ struct MetaLine: View {
     var stripHovered = false
     /// 中间给星留位置
     var reservesStars = true
+    /// 黄色标签可以点（PV2）
+    var previewPopover: PreviewPopoverHook? = nil
 
     /// 各段文字的实际宽度（隐藏测量），决定让位
     @State private var nameWidth: CGFloat = 0
@@ -137,7 +151,9 @@ struct MetaLine: View {
                             .frame(maxWidth: layout.nameMax, alignment: .leading)
                             .fixedSize(horizontal: nameWidth <= layout.nameMax, vertical: false)
                             .help(nameWidth > layout.nameMax ? meta.name : "")   // 截断时悬停显示全名
-                        if layout.showTag, let tag = meta.tag { PreviewTag(text: tag) }
+                        if layout.showTag, let tag = meta.tag {
+                            if let previewPopover { PreviewTagButton(text: tag, hook: previewPopover) } else { PreviewTag(text: tag) }
+                        }
                     }
                     .frame(maxWidth: layout.side, alignment: .leading)
                     Spacer(minLength: 0)
@@ -202,6 +218,7 @@ struct ThumbnailStrip: View {
     let current: MediaItem?
     let fresh: Set<URL>
     var ratings: [URL: Int] = [:]
+    var previewSeen: Set<URL> = []
     let onSelect: (Int) -> Void
     var onContext: (Int) -> Void = { _ in }
 
@@ -218,7 +235,8 @@ struct ThumbnailStrip: View {
                             // 被两端 28pt 渐隐区遮住的格子不画星级角标（spec R3-03）
                             ThumbnailCell(item: item, selected: item == current, fresh: fresh.contains(item.url),
                                           rating: ratings[item.url] ?? 0,
-                                          badgeZone: (fadeLeading ? 28 : 0)...(geo.size.width - (fadeTrailing ? 28 : 0)))
+                                          badgeZone: (fadeLeading ? 28 : 0)...(geo.size.width - (fadeTrailing ? 28 : 0)),
+                                          previewSeen: previewSeen.contains(item.url))
                                 .id(item.id)
                                 .onTapGesture { onSelect(index) }
                                 .onRightClick { onContext(index) }
@@ -276,6 +294,8 @@ struct ThumbnailCell: View {
     var rating = 0
     /// 格子完整露出时才画星级角标：允许的横向范围（缩略图栏坐标）
     var badgeZone: ClosedRange<CGFloat> = -CGFloat.infinity...CGFloat.infinity
+    /// 这次运行里大图显示过它的相机预览图（PV1 判断①）
+    var previewSeen = false
 
     @State private var thumb: Thumbnail?
     /// thumb 是文件哪个版本的缩略图：文件在原地被改写（保存旋转等）后要换成新的（F2-02）
@@ -284,12 +304,13 @@ struct ThumbnailCell: View {
     @State private var fullyVisible = true
 
     init(item: MediaItem, selected: Bool, fresh: Bool = false, rating: Int = 0,
-         badgeZone: ClosedRange<CGFloat> = -CGFloat.infinity...CGFloat.infinity) {
+         badgeZone: ClosedRange<CGFloat> = -CGFloat.infinity...CGFloat.infinity, previewSeen: Bool = false) {
         self.item = item
         self.selected = selected
         self.fresh = fresh
         self.rating = rating
         self.badgeZone = badgeZone
+        self.previewSeen = previewSeen
         // 内存里有就同步拿到，避免闪一下占位格
         let hit = ThumbnailStore.shared.cached(item)
         _thumb = State(initialValue: hit)
@@ -336,6 +357,10 @@ struct ThumbnailCell: View {
             if rating > 0, fullyVisible, thumb?.failed != true {
                 RatingBadge(rating: rating).padding(4)
             }
+        }
+        // 黄色「预览」角标同样不随没选中的缩略图压暗，始终 100%（spec PV1-03）
+        .overlay(alignment: .bottomTrailing) {
+            if typeBadge == .cameraPreview { PreviewBadge().padding(4) }
         }
         .scaleEffect(selected ? 1.12 : 1)
         .onGeometryChange(for: Bool.self) { proxy in
@@ -397,24 +422,40 @@ struct ThumbnailCell: View {
         }
     }
 
+    private var typeBadge: TypeBadge? { TypeBadge.make(for: item, thumbnail: thumb, previewSeen: previewSeen) }
+
+    /// 灰色的类型角标（跟着格子一起压暗）；黄色「预览」画在上面的 overlay 里
     @ViewBuilder private var badge: some View {
-        switch item.format {
-        case .video:
-            if let d = thumb?.duration {
-                Badge {
-                    HStack(spacing: 2) {
-                        Image(systemName: "play.fill").font(.system(size: 6.5))
-                        Text(Formatting.duration(d))
-                    }
+        switch typeBadge {
+        case .duration(let d):
+            Badge {
+                HStack(spacing: 2) {
+                    Image(systemName: "play.fill").font(.system(size: 6.5))
+                    Text(Formatting.duration(d))
                 }
             }
-        case .raw:
-            if thumb?.image != nil { Badge { Text(verbatim: "RAW") } }
-        case .gif:
-            if thumb?.image != nil { Badge { Text(verbatim: "GIF") } }
-        default:
-            EmptyView()
+        case .raw: Badge { Text(verbatim: "RAW") }
+        case .gif: Badge { Text(verbatim: "GIF") }
+        case .cameraPreview, nil: EmptyView()
         }
+    }
+}
+
+/// 黄色「预览」角标（v0.6 设计稿 339）：几何同灰色角标（高 15、圆角 5、左右 4）；
+/// 底：黑 62% 上叠 #FFD60A 24%；1pt 内描边 #FFE27A 38%；字 #FFE27A（和信息行的黄标同一个黄）
+struct PreviewBadge: View {
+    var body: some View {
+        Text("预览", comment: "缩略图角标：这张 RAW 显示的是相机预览图（TX-P01）")
+            .font(.system(size: 9.5, weight: .semibold))
+            .foregroundStyle(Theme.previewTag)
+            .padding(.horizontal, 4)
+            .frame(height: 15)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.black.opacity(0.62))
+                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Theme.yellow.opacity(0.24)))
+            )
+            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Theme.previewTag.opacity(0.38), lineWidth: 1))
+            .fixedSize()
     }
 }
 

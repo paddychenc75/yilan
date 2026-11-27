@@ -664,7 +664,9 @@ struct RootView: View {
                         guard model.canShowContextMenu else { return }
                         model.select(index)
                         ContextMenuPresenter.show(model.fileMenu(.single), upward: true) { model.perform($0) }
-                    }
+                    },
+                    previewSeen: model.cameraPreviewSeen,
+                    previewPopover: previewPopoverHook
                 )
                 .onHover {
                     model.setHovering("dock", $0)
@@ -745,11 +747,12 @@ struct RootView: View {
 
             // 提示卡片（快捷键变化、.xmp 说明）：顶部栏下面，不压暗、不挡操作
             if let hint = model.hint {
+                // 用户点了才算看过（相机预览图那张，spec PV3-03）
                 HintCardView(card: hint, onPrimary: {
                     if hint == .shortcutsChanged { SettingsWindow.shared.show(pane: .shortcuts) }
                     if hint == .whatsNew { SettingsWindow.shared.show(pane: .general) }
-                    model.dismissHint()
-                }, onClose: { model.dismissHint() })
+                    model.dismissHintByUser()
+                }, onClose: { model.dismissHintByUser() })
                 .onHover { model.setHovering("hint", $0) }
                 .padding(.top, toastTop)
                 .transition(.opacity.combined(with: .offset(y: -8)))
@@ -884,7 +887,8 @@ struct RootView: View {
             GridCollection(model: model, items: model.items, selection: model.grid.selection,
                            ratings: model.has(.rating) ? model.ratings : [:], size: model.gridSize,
                            viewport: CGSize(width: width, height: size.height), scrollRequest: model.gridScrollRequest,
-                           dimmed: model.gridDragging, hiddenThumbnail: gridHiddenThumbnail(layout))
+                           dimmed: model.gridDragging, hiddenThumbnail: gridHiddenThumbnail(layout),
+                           previewSeen: model.cameraPreviewSeen)
                 .frame(width: width, height: size.height)
             // 顶部和底部各一段渐暗（spec V1-09）
             VStack(spacing: 0) {
@@ -930,7 +934,17 @@ struct RootView: View {
                            rating: model.currentRating, canRate: model.canRateCurrent,
                            onRate: ratable ? { model.rateCurrent($0, fromKeyboard: false) } : nil,
                            dims: trailing?.dims, trailing: trailing?.rest ?? "",
-                           size: model.gridSize, onSize: { model.setGridSize($0) })
+                           size: model.gridSize, onSize: { model.setGridSize($0) },
+                           previewPopover: previewPopoverHook)
+    }
+
+    /// 黄色「相机预览图」点了弹出的气泡（PV2）：开关状态和内容都在模型里
+    private var previewPopoverHook: PreviewPopoverHook {
+        PreviewPopoverHook(
+            isOpen: Binding(get: { model.cameraPreviewPopoverOpen }, set: { if !$0 { model.closeCameraPreviewPopover() } }),
+            content: model.cameraPreviewPopoverContent,
+            onToggle: { model.toggleCameraPreviewPopover() },
+            onExport: { model.exportFromCameraPreviewPopover() })
     }
 
     /// 右上角的计数（spec V1-14）；空列表时不显示

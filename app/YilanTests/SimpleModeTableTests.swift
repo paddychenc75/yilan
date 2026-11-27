@@ -203,6 +203,22 @@ private let entryRows: [EntryRow] = [
         return gallery && bar && grid && m.canSetWallpaper
     }),
 
+    // 相机预览图提示：保留（v0.6 PRD 4.7、spec PV1-05）；气泡里的导出按钮属于编辑（PV2-05）
+    EntryRow(feature: .cameraPreviewHint, entry: "黄色「预览」角标、可点的黄标和气泡", files: [], fakeRaw: true, check: { m in
+        _ = await T5.waitFor { m.showingCameraPreview }
+        let item = try #require(m.current)
+        let image = try #require(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
+                                           space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                           bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?.makeImage())
+        let badge = m.typeBadge(for: item, thumbnail: Thumbnail(image: image, duration: nil)) == .cameraPreview
+        m.toggleCameraPreviewPopover(now: .distantFuture)
+        return badge && m.cameraPreviewPopoverOpen
+    }),
+    EntryRow(feature: .edit, entry: "相机预览图气泡里的「导出为 JPEG」按钮", files: [], fakeRaw: true, check: { m in
+        _ = await T5.waitFor { m.showingCameraPreview }
+        return m.cameraPreviewPopoverContent.showsExport
+    }),
+
     // 其余保留的（v0.5 PRD 4.3「仍然保留的」）：不属于任何可收起的功能
     EntryRow(feature: nil, entry: "只改显示的旋转 R", check: { m in
         _ = m.handleKey(try key(15, "r"))
@@ -230,7 +246,7 @@ private let entryRows: [EntryRow] = [
 
 /// 已经登记归类、但这一版还没做出来的功能（AppFeature.isBuilt 为 false）。做完一个就把它的入口补进 entryRows，并从这里去掉
 private let featuresWithoutEntries: Set<AppFeature> = [
-    .share, .openWith, .finderTags, .protectionBadge, .protectionToggle, .protectedDeleteGuard, .cameraPreviewHint,
+    .share, .openWith, .finderTags, .protectionBadge, .protectionToggle, .protectedDeleteGuard,
 ]
 
 @Suite("简洁模式：逐个入口核对（两种模式各一遍）")

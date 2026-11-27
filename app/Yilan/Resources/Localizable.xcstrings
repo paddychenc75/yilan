@@ -6871,6 +6871,28 @@
           }
         }
       }
+    },
+    "预览" : {
+      "comment" : "缩略图角标：这张 RAW 显示的是相机预览图（TX-P01）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview"
+          }
+        }
+      }
+    },
+    "macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大和删除。macOS 支持这台相机后会自动换成完整解码。" : {
+      "comment" : "相机预览图气泡正文（简洁模式，TX-P04）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS doesn’t support RAW files from this camera yet, so Yilan shows the JPEG preview the camera saved inside the file. You can browse, zoom and delete as usual. Full decoding takes over automatically once macOS supports this camera."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -68,10 +68,9 @@ extension AppFeature {
     /// 做完一个功能就把它改成 true，同时把它的入口补进 SimpleModeTableTests 的入口表
     var isBuilt: Bool {
         switch self {
-        case .rating, .edit, .transfer, .filter, .wallpaper:
+        case .rating, .edit, .transfer, .filter, .wallpaper, .cameraPreviewHint:
             true
-        case .share, .openWith, .finderTags, .protectionBadge, .protectionToggle,
-             .protectedDeleteGuard, .cameraPreviewHint:
+        case .share, .openWith, .finderTags, .protectionBadge, .protectionToggle, .protectedDeleteGuard:
             false
         }
     }

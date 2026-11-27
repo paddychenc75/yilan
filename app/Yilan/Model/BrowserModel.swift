@@ -217,6 +217,10 @@ final class BrowserModel {
     internal(set) var gridMeta: MediaMetadata?
     /// 这次运行里显示过相机预览图的文件（图标视图信息条上的标签，spec V1-10）
     internal(set) var cameraPreviewSeen: Set<URL> = []
+    /// 相机预览图气泡对着哪个文件开着（PV2）；nil = 关着
+    var cameraPreviewPopoverURL: URL?
+    /// 气泡上次关掉的时间：再点黄标时区分「刚被系统关掉」（PV2-04）
+    @ObservationIgnored var cameraPreviewPopoverClosedAt: Date?
 
     // MARK: 信息面板（BrowserModel+Info）
 
@@ -599,6 +603,9 @@ final class BrowserModel {
     }
 
     private func loadCurrent(carriedTurns: Int = 0) {
+        // 切到别的文件：相机预览图气泡关掉；不是相机预览图状态时说明卡收起（spec PV2-04、PV3-01）
+        if cameraPreviewPopoverURL != current?.url { closeCameraPreviewPopover() }
+        collapseCameraPreviewHintIfNeeded()
         refreshInfo()
         loadTask?.cancel()
         fullResTask?.cancel()
@@ -690,7 +697,6 @@ final class BrowserModel {
                         guard !isStale() else { return }
                         show(preview, for: item)
                         isDecodingRaw = false
-                        noteCameraPreviewShown(item)
                         preloadNeighbors()
                         return
                     } catch let previewFailure as DecodeFailure {
@@ -734,6 +740,8 @@ final class BrowserModel {
         failure = nil
         showingStaleDisplay = false
         heldTurns = 0
+        // 显示的是相机预览图（新解出来的，或缓存里的）：记下来，还没看过说明卡就出卡片（spec C1-13、PV3-02）
+        if image.isCameraPreview { noteCameraPreviewShown(item) }
     }
 
     /// 预加载前后各 2 张；离开这个范围的进行中解码会被取消。
@@ -819,12 +827,13 @@ final class BrowserModel {
         displayedItem != nil && displayedItem == current && failure == nil && displayed?.isCameraPreview == true
     }
 
-    /// 第一次显示相机预览图：出一张说明卡（spec C1-13），这台电脑上只出一次
+    /// 显示了相机预览图：出一张说明卡（spec C1-13）。只有用户点了「知道了」或关闭叉才算看过（PV3-03，见 dismissHintByUser）；
+    /// 切走时收起不算看过，下次再看到相机预览图还会出现（PV3-02）
     private func noteCameraPreviewShown(_ item: MediaItem) {
-        Log.app.info("系统无法解码 \(item.name, privacy: .public)，显示相机预览图")
-        cameraPreviewSeen.insert(item.url)
+        if cameraPreviewSeen.insert(item.url).inserted {
+            Log.app.info("系统无法解码 \(item.name, privacy: .public)，显示相机预览图")
+        }
         guard !settings.didShowCameraPreviewHint else { return }
-        settings.didShowCameraPreviewHint = true
         enqueueHint(.cameraPreview)
     }
 
@@ -1050,6 +1059,8 @@ final class BrowserModel {
         }
         // Esc：先关筛选面板，再关信息面板，再退出全屏（spec R5-07）
         if event.keyCode == 53, mods.isEmpty {
+            // 先关相机预览图气泡（spec PV2-04）
+            if cameraPreviewPopoverOpen { closeCameraPreviewPopover(); return true }
             if filterPanelOpen { closeFilterPanel(); return true }
             if infoVisible { setInfoVisible(false); return true }
             if isFullScreen { toggleFullScreen(); return true }

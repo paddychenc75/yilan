@@ -92,6 +92,8 @@ struct GridCollection: NSViewRepresentable {
     var dimmed: Set<URL> = []
     /// 切换动画里过渡图正飞向这一张：先不画它的缩略图，落位后再露出来（spec V2-03）
     var hiddenThumbnail: URL?
+    /// 这次运行里大图显示过相机预览图的文件：角标是黄色「预览」（PV1）
+    var previewSeen: Set<URL> = []
 
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
 
@@ -133,6 +135,7 @@ struct GridCollection: NSViewRepresentable {
         private var selection: Set<URL> = []
         private var ratings: [URL: Int] = [:]
         private var dimmed: Set<URL> = []
+        private var previewSeen: Set<URL> = []
         private var hiddenThumbnail: URL?
         private var lastScrollSerial: Int?
         private var lastHeight: CGFloat = 0
@@ -171,6 +174,7 @@ struct GridCollection: NSViewRepresentable {
             selection = p.selection
             ratings = p.ratings
             dimmed = p.dimmed
+            previewSeen = p.previewSeen
             hiddenThumbnail = p.hiddenThumbnail
             if itemsChanged || metricsChanged {
                 layout.count = items.count
@@ -189,6 +193,7 @@ struct GridCollection: NSViewRepresentable {
                 item.cell.setSelected(selection.contains(file.url))
                 item.cell.setRating(ratings[file.url] ?? 0)
                 item.cell.setDimmed(dimmed.contains(file.url))
+                item.cell.setPreviewSeen(previewSeen.contains(file.url))
                 item.cell.setThumbnailHidden(hiddenThumbnail == file.url)
             }
             model.gridColumns = metrics.columns
@@ -274,6 +279,7 @@ struct GridCollection: NSViewRepresentable {
             let cell = item.cell
             cell.configure(item: file, metrics: layout.metrics, selected: selection.contains(file.url),
                            rating: ratings[file.url] ?? 0, dimmed: dimmed.contains(file.url))
+            cell.setPreviewSeen(previewSeen.contains(file.url))
             cell.setThumbnailHidden(hiddenThumbnail == file.url)
             cell.onMouseDown = { [weak self] file, event in self?.mouseDown(file, event) }
             cell.onMouseUp = { [weak self] file, _ in self?.mouseUp(file) }

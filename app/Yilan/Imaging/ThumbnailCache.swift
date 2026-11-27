@@ -34,10 +34,39 @@ final class Thumbnail: @unchecked Sendable {
     let duration: Double?
     /// 文件无法读取
     var failed: Bool { image == nil }
+    /// 系统生成不了这张 RAW 的缩略图，用的是文件里的内嵌 JPEG（v0.6 PV1 判断②：系统基本也解不了大图，实验 P1）
+    let isCameraPreview: Bool
 
-    init(image: CGImage?, duration: Double?) {
+    init(image: CGImage?, duration: Double?, isCameraPreview: Bool = false) {
         self.image = image
         self.duration = duration
+        self.isCameraPreview = isCameraPreview
+    }
+}
+
+/// 缩略图右下角的类型角标（v0.5 设计稿 .bdg；v0.6 PV1）
+enum TypeBadge: Equatable, Sendable {
+    /// 灰色「RAW」
+    case raw
+    /// 黄色「预览」：处在相机预览图状态的 RAW
+    case cameraPreview
+    case gif
+    /// 视频时长（秒）
+    case duration(Double)
+
+    /// 画哪个角标。缩略图还没生成时先不画（spec PV1-02）。
+    /// RAW 是黄色「预览」的条件：① 这次运行里大图显示过它的相机预览图（previewSeen），或 ② 它的缩略图取自内嵌 JPEG。
+    /// previewSeen 只增不减，所以变黄以后这次运行期间不会变回灰色
+    static func make(for item: MediaItem, thumbnail: Thumbnail?, previewSeen: Bool) -> TypeBadge? {
+        guard let thumbnail else { return nil }
+        switch item.format {
+        case .video: return thumbnail.duration.map { .duration($0) }
+        case .raw:
+            guard thumbnail.image != nil else { return nil }
+            return previewSeen || thumbnail.isCameraPreview ? .cameraPreview : .raw
+        case .gif: return thumbnail.image == nil ? nil : .gif
+        case .standard, .svg: return nil
+        }
     }
 }
 
@@ -68,7 +97,7 @@ enum ThumbnailGenerator {
         }
         if Task.isCancelled { return Thumbnail(image: nil, duration: nil) }
         let made = await generate(item, maxPixel: maxPixel)
-        if let image = made.image { writeCache(url, image: image, duration: made.duration) }
+        if let image = made.image { writeCache(url, image: image, duration: made.duration, cameraPreview: made.isCameraPreview) }
         return made
     }
 
@@ -82,7 +111,10 @@ enum ThumbnailGenerator {
             return Thumbnail(image: image, duration: nil)
         case .standard, .raw, .gif:
             guard let source = CGImageSourceCreateWithURL(item.url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
-                  CGImageSourceGetCount(source) > 0 else { return Thumbnail(image: cameraPreviewThumbnail(item, maxPixel: maxPixel), duration: nil) }
+                  CGImageSourceGetCount(source) > 0 else {
+                let preview = cameraPreviewThumbnail(item, maxPixel: maxPixel)
+                return Thumbnail(image: preview, duration: nil, isCameraPreview: preview != nil)
+            }
             // 有内嵌缩略图且足够大就直接用（RAW、相机 JPEG 都有），否则从原图缩小
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
@@ -99,8 +131,12 @@ enum ThumbnailGenerator {
                 image = CGImageSourceCreateThumbnailAtIndex(source, 0, always as CFDictionary) ?? i
             }
             // 系统解不了这张 RAW（spec C1-15）：用相机存在文件里的预览图
-            if image == nil { image = cameraPreviewThumbnail(item, maxPixel: maxPixel) }
-            return Thumbnail(image: image, duration: nil)
+            var fromPreview = false
+            if image == nil {
+                image = cameraPreviewThumbnail(item, maxPixel: maxPixel)
+                fromPreview = image != nil
+            }
+            return Thumbnail(image: image, duration: nil, isCameraPreview: fromPreview)
         }
     }
 
@@ -182,12 +218,15 @@ enum ThumbnailGenerator {
     // MARK: - 磁盘缓存（JPEG；视频时长写在 TIFF ImageDescription 里，一个文件搞定）
 
     private static let durationPrefix = "yilan-duration="
+    /// 缩略图取自内嵌 JPEG（PV1 判断②）：同样记在 ImageDescription 里，下次从磁盘读回来还知道
+    private static let cameraPreviewMark = "yilan-camera-preview"
 
     static func readCache(_ url: URL) -> Thumbnail? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
         else { return nil }
         var duration: Double?
+        var cameraPreview = false
         if let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
             // 写进 JPEG 的 TIFF ImageDescription，ImageIO 读回来时会放在 IPTC 的 Caption/Abstract 里，
             // 两处都要找（只找 TIFF 的话，从磁盘缓存读回的视频缩略图会丢掉时长角标）
@@ -198,16 +237,19 @@ enum ThumbnailGenerator {
             if let desc, desc.hasPrefix(durationPrefix) {
                 duration = Double(desc.dropFirst(durationPrefix.count))
             }
+            cameraPreview = desc == cameraPreviewMark
         }
-        return Thumbnail(image: image, duration: duration)
+        return Thumbnail(image: image, duration: duration, isCameraPreview: cameraPreview)
     }
 
-    static func writeCache(_ url: URL, image: CGImage, duration: Double?) {
+    static func writeCache(_ url: URL, image: CGImage, duration: Double?, cameraPreview: Bool = false) {
         let tmp = url.appendingPathExtension("tmp")
         guard let dest = CGImageDestinationCreateWithURL(tmp as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return }
         var props: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.82]
         if let duration {
             props[kCGImagePropertyTIFFDictionary] = [kCGImagePropertyTIFFImageDescription: "\(durationPrefix)\(duration)"]
+        } else if cameraPreview {
+            props[kCGImagePropertyTIFFDictionary] = [kCGImagePropertyTIFFImageDescription: cameraPreviewMark]
         }
         CGImageDestinationAddImage(dest, image, props as CFDictionary)
         if CGImageDestinationFinalize(dest) {

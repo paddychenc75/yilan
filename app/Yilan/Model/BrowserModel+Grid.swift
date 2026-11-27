@@ -56,6 +56,8 @@ extension BrowserModel {
             gridKnownURLs = itemURLs
             syncCurrentToGrid()
             if let cur { requestGridScroll(to: cur.url) }
+            // 切到图标视图：「相机预览图」说明卡收起（spec PV3-01）
+            collapseCameraPreviewHintIfNeeded()
         case .gallery:
             // 显示选中的那一张；多选时显示最后点的那一张，选中收成它（spec SEL-04）
             let target = GridSelection.representative(grid, items: itemURLs)
@@ -145,6 +147,8 @@ extension BrowserModel {
     func syncCurrentToGrid() {
         let index = grid.only.flatMap { url in items.firstIndex { $0.url == url } }
         if currentIndex != index { currentIndex = index }
+        // 选中的换了：相机预览图气泡关掉（spec PV2-04）
+        if cameraPreviewPopoverURL != current?.url { closeCameraPreviewPopover() }
         refreshInfo()
     }
 
@@ -224,6 +228,7 @@ extension BrowserModel {
         let urls = itemURLs
         // Esc：关面板 → 取消选中 → 退出全屏，每次只做一件（spec K-02）
         if event.keyCode == 53, mods.isEmpty {
+            if cameraPreviewPopoverOpen { closeCameraPreviewPopover(); return true }
             if filterPanelOpen { closeFilterPanel(); return true }
             if infoVisible { setInfoVisible(false); return true }
             if !grid.selection.isEmpty { deselectAllInGrid(); return true }
