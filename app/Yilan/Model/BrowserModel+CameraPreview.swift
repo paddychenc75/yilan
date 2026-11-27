@@ -43,6 +43,12 @@ extension BrowserModel {
         }
         if let closed = cameraPreviewPopoverClosedAt, now.timeIntervalSince(closed) < 0.35 { return }
         guard let item = current else { return }
+        // 说明卡和气泡不同时出现：说明卡淡出（0.15 秒），这次不算看过；在这张图上不再回来（设计师修改意见 1）
+        if hint == .cameraPreview || hintQueue.contains(.cameraPreview) {
+            hintQueue.removeAll { $0 == .cameraPreview }
+            if hint == .cameraPreview { dismissHint(.cameraPreview, fade: 0.15) }
+            cameraPreviewHintHeldFor = item.url
+        }
         cameraPreviewPopoverURL = item.url
     }
 

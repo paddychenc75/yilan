@@ -211,6 +211,34 @@ struct PreviewHintTests {
         #expect(m.hint == nil)
     }
 
+    @Test("说明卡和气泡不同时出现：点黄标时说明卡收起、不算看过；在这张图上不再回来；切到别的预览图照常出现（设计师修改意见 1）")
+    @MainActor
+    func popoverHidesCard() async throws {
+        let settings = T5.settings()
+        let dir = try folderWithFakeRaw(["aurora.jpg"], raws: ["DSC_0001.x3f", "DSC_0002.x3f"])
+        let m = try await model(dir, first: "DSC_0001.x3f", settings: settings)
+        #expect(m.hint == .cameraPreview)
+        m.toggleCameraPreviewPopover(now: .distantFuture)
+        #expect(m.cameraPreviewPopoverOpen && m.hint == nil && !m.hintQueue.contains(.cameraPreview))
+        #expect(!settings.didShowCameraPreviewHint)
+        m.closeCameraPreviewPopover()
+        #expect(m.hint == nil)
+        // 这张图重新显示（例如从图标视图回来）也不再出
+        m.setViewMode(.grid)
+        m.setViewMode(.gallery)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(m.hint == nil)
+        // 切到另一张预览图：照常出现
+        await go(m, "DSC_0002.x3f")
+        _ = await T5.waitFor { m.hint == .cameraPreview }
+        #expect(m.hint == .cameraPreview)
+        // 再回到第一张：限制已经解除，按 PV3 照常出现
+        await go(m, "aurora.jpg")
+        await go(m, "DSC_0001.x3f")
+        _ = await T5.waitFor { m.hint == .cameraPreview }
+        #expect(m.hint == .cameraPreview)
+    }
+
     @Test("别的提示卡用户点掉不影响相机预览图卡片看没看过")
     @MainActor
     func otherCards() async throws {

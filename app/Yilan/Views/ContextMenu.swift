@@ -8,9 +8,7 @@ enum ContextMenuPresenter {
     static func show(_ items: [FileMenuItem], upward: Bool = false, openWith: @escaping @MainActor () -> [FileMenuItem] = { [] },
                      perform: @escaping @MainActor (FileAction) -> Void) {
         let menu = make(items, openWith: openWith, perform: perform)
-        var point = NSEvent.mouseLocation
-        if upward { point.y += menu.size.height }
-        menu.popUp(positioning: nil, at: point, in: nil)
+        popUp(menu, upward: upward)
     }
 
     /// 不针对文件的菜单（图标视图空白处，spec M5-01）：可以打勾
@@ -40,13 +38,25 @@ enum ContextMenuPresenter {
             item.state = entry.checked ? .on : .off
             menu.addItem(item)
         }
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        menu.appearance = NSAppearance(named: .darkAqua)
+        popUp(menu, upward: false)
+    }
+
+    /// 在鼠标处弹出。菜单不挂在窗口上弹出时不继承窗口的深色外观，要自己设（设计师修改意见 2）。
+    /// 左上角正好放在鼠标点上时，第一项会落在鼠标下面被高亮；往右、往下（往上弹时往上）各让开 2pt，弹出时没有高亮项（修改意见 3）
+    static func popUp(_ menu: NSMenu, upward: Bool) {
+        var point = NSEvent.mouseLocation
+        point.x += 2
+        if upward { point.y += menu.size.height + 2 } else { point.y -= 2 }
+        menu.popUp(positioning: nil, at: point, in: nil)
     }
 
     static func make(_ items: [FileMenuItem], openWith: @escaping @MainActor () -> [FileMenuItem] = { [] },
                      perform: @escaping @MainActor (FileAction) -> Void) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
+        // 子菜单（打开方式、评星…）也是深色
+        menu.appearance = NSAppearance(named: .darkAqua)
         for entry in items {
             switch entry.kind {
             case .separator:
@@ -75,6 +85,7 @@ enum ContextMenuPresenter {
                 let item = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
                 let sub = NSMenu(title: entry.title)
                 sub.autoenablesItems = false
+                sub.appearance = NSAppearance(named: .darkAqua)
                 let filler = LazySubmenu { openWith() } perform: { perform($0) }
                 sub.delegate = filler
                 item.representedObject = filler   // 让菜单项拿住它

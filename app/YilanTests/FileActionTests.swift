@@ -92,6 +92,10 @@ struct FileMenuTests {
         let model = try T5.model(try MetaFixtures.copy(["river.mp4"]))
         let items = model.fileMenu(.single)
         let menu = ContextMenuPresenter.make(items) { _ in }
+        // 不挂在窗口上弹出：自己设深色外观，子菜单也是（设计师修改意见 2）
+        #expect(menu.appearance?.name == .darkAqua)
+        #expect(menu.items.compactMap(\.submenu).allSatisfy { $0.appearance?.name == .darkAqua })
+        #expect(!menu.items.compactMap(\.submenu).isEmpty)
         // 「拷贝」后面跟着按住 ⌥ 时替换它的备用项（spec CM-02）
         let primary = menu.items.filter { !$0.isAlternate }
         #expect(primary.count == items.count)

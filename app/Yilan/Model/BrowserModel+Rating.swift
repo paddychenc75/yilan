@@ -345,9 +345,9 @@ extension BrowserModel {
     }
 
     /// 关闭卡片；传了 only 时只在当前卡片是它时关闭
-    func dismissHint(_ only: HintCard? = nil) {
+    func dismissHint(_ only: HintCard? = nil, fade: Double = 0.2) {
         guard let shown = hint, only == nil || only == shown else { return }
-        withAnimation(.easeOut(duration: 0.2)) { hint = hintQueue.isEmpty ? nil : hintQueue.removeFirst() }
+        withAnimation(.easeOut(duration: fade)) { hint = hintQueue.isEmpty ? nil : hintQueue.removeFirst() }
     }
 
     /// 启动时：从 v0.2 升级来的用户显示快捷键变化（spec K-10）。跑测试时不显示

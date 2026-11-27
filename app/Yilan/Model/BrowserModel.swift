@@ -221,6 +221,8 @@ final class BrowserModel {
     var cameraPreviewPopoverURL: URL?
     /// 气泡上次关掉的时间：再点黄标时区分「刚被系统关掉」（PV2-04）
     @ObservationIgnored var cameraPreviewPopoverClosedAt: Date?
+    /// 在这张图上点黄标时收起了说明卡：在这张图上说明卡不再回来，切到别的文件后照常（设计师修改意见 1）
+    @ObservationIgnored var cameraPreviewHintHeldFor: URL?
 
     // MARK: 信息面板（BrowserModel+Info）
 
@@ -616,6 +618,7 @@ final class BrowserModel {
     private func loadCurrent(carriedTurns: Int = 0) {
         // 切到别的文件：相机预览图气泡关掉；不是相机预览图状态时说明卡收起（spec PV2-04、PV3-01）
         if cameraPreviewPopoverURL != current?.url { closeCameraPreviewPopover() }
+        if cameraPreviewHintHeldFor != current?.url { cameraPreviewHintHeldFor = nil }
         collapseCameraPreviewHintIfNeeded()
         refreshInfo()
         loadTask?.cancel()
@@ -844,7 +847,7 @@ final class BrowserModel {
         if cameraPreviewSeen.insert(item.url).inserted {
             Log.app.info("系统无法解码 \(item.name, privacy: .public)，显示相机预览图")
         }
-        guard !settings.didShowCameraPreviewHint else { return }
+        guard !settings.didShowCameraPreviewHint, cameraPreviewHintHeldFor != item.url else { return }
         enqueueHint(.cameraPreview)
     }
 
