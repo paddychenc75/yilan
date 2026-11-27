@@ -59,6 +59,7 @@ extension BrowserModel {
         }
         guard any else { return }
         tags = changed
+        rememberSeenColorNames()
         tagsDidChange()
     }
 

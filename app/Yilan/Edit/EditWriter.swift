@@ -214,7 +214,8 @@ enum EditWriter {
 
     /// 替换原图（spec ED-38）：先写好、检查好新文件，再把原图移进废纸篓，最后把新文件放到原位置。
     /// 返回原图在废纸篓里的记录（撤销用）
-    static func replaceOriginal(_ plan: EditPlan, target: EditTarget, item: MediaItem) throws -> TrashEntry {
+    /// 替换原图。返回进了废纸篓的原图，以及原图上的访达标签有没有抄到新文件上（实验 T4：不抄会丢；TG10-05）
+    static func replaceOriginal(_ plan: EditPlan, target: EditTarget, item: MediaItem) throws -> (entry: TrashEntry, tagsKept: Bool) {
         let url = plan.source
         let dir = url.deletingLastPathComponent()
         do {
@@ -224,6 +225,8 @@ enum EditWriter {
             let temp = SafeReplace.tempURL(for: url)
             defer { try? FileManager.default.removeItem(at: temp) }
             try produce(plan, target: target, to: temp)
+            // 原图的标签属性字节先记下来：新文件放到原位置后原样抄上去（PRD 第 6 节「标签怎么写进文件」）
+            let tagBytes = FinderTags.attribute(url)
             let trashed = try TrashService.trash(url)
             do {
                 try FileManager.default.moveItem(at: temp, to: url)
@@ -232,7 +235,15 @@ enum EditWriter {
                 try? FileManager.default.moveItem(at: trashed, to: url)
                 throw error
             }
-            return TrashEntry(item: item, trashedURL: trashed)
+            var tagsKept = true
+            if let tagBytes {
+                do { try FinderTagWriter.copyRaw(tagBytes, to: url) } catch {
+                    // 照片的改动照常保留，提示标签没留住（TG10-06a）
+                    Log.app.error("替换原图后没能把标签抄到新文件上：\(String(describing: error), privacy: .public)")
+                    tagsKept = false
+                }
+            }
+            return (TrashEntry(item: item, trashedURL: trashed), tagsKept)
         } catch {
             throw EditSaveError.from(error, folder: dir)
         }

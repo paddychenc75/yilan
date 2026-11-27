@@ -179,7 +179,8 @@ struct MenuStructureTests {
         #expect(items.first { $0.action == .copyPath }?.shortcut == MenuShortcut(key: "c", command: true, option: true))
         // 标签子菜单：⌃1–⌃7、清除全部标签 ⌃0、标签…（MB-02）
         let tags = try #require(items.first { $0.title == String(localized: "标签") }?.submenu)
-        #expect(tokens(tags) == ["tag(1)", "tag(2)", "tag(3)", "tag(4)", "tag(5)", "tag(6)", "tag(7)", "—", "clearTags", "—", "tagsPanel"])
+        #expect(tokens(tags) == TagColor.displayOrder.map { "\(FileAction.tag(.color($0)))" } + ["—", "clearTags", "—", "tagsPanel"])
+        #expect(tags.prefix(7).map(\.title) == TagColor.displayOrder.map(m.colorTagName))
         #expect(tags.first?.shortcut == MenuShortcut(key: "1", control: true))
         #expect(tags.first { $0.action == .clearTags }?.shortcut == MenuShortcut(key: "0", control: true))
         m.setSimpleMode(true)

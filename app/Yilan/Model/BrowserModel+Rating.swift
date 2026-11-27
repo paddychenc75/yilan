@@ -301,6 +301,12 @@ extension BrowserModel {
         case .edit(.replace)?: String(localized: "撤销“替换原图”")
         case .edit(.rotation)?: String(localized: "撤销“保存旋转”")
         case .edit(.export)?: String(localized: "撤销“导出为 JPEG”")
+        case .tags(let u)?:
+            switch u.kind {
+            case .add: String(localized: "撤销“添加标签”", comment: "编辑菜单（TX-U01）")
+            case .remove: String(localized: "撤销“移除标签”", comment: "编辑菜单（TX-U02）")
+            case .clear: String(localized: "撤销“清除标签”", comment: "编辑菜单（TX-U03）")
+            }
         case nil: String(localized: "撤销")
         }
     }
@@ -319,6 +325,9 @@ extension BrowserModel {
         case .rating(let change)?:
             undoHistory.pop()
             undoRating(change)
+        case .tags(let u)?:
+            undoHistory.pop()
+            await undoTags(u)
         case nil: break
         }
     }

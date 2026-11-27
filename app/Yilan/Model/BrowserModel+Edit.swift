@@ -206,7 +206,7 @@ extension BrowserModel {
                         }
                         return .success(EditSaveOutcome(url: url, item: FolderScanner.item(at: url), rating: write, trash: nil, sourceRating: rating))
                     case .replace:
-                        let entry = try EditWriter.replaceOriginal(plan, target: target, item: item)
+                        let (entry, tagsKept) = try EditWriter.replaceOriginal(plan, target: target, item: item)
                         // 内嵌的星级不会跟着重新编码：原来写在文件里的，重写一次（.xmp 小文件原样留着）
                         var write: RatingFileIO.WriteResult?
                         if rating > 0, !ratingFromSidecar, let fresh = FolderScanner.item(at: item.url) {
@@ -214,7 +214,8 @@ extension BrowserModel {
                             do { write = try RatingFileIO.write(rating, for: fresh, mode: mode2, sidecars: index) }
                             catch { Log.app.error("编辑后的文件写星级失败：\(error.localizedDescription, privacy: .public)") }
                         }
-                        return .success(EditSaveOutcome(url: item.url, item: FolderScanner.item(at: item.url), rating: write, trash: entry, sourceRating: rating))
+                        return .success(EditSaveOutcome(url: item.url, item: FolderScanner.item(at: item.url), rating: write, trash: entry,
+                                                        sourceRating: rating, tagsLost: !tagsKept))
                     }
                 } catch {
                     return .failure(EditSaveError.from(error, folder: folder))
@@ -256,6 +257,9 @@ extension BrowserModel {
             }
             showToast(symbol: "checkmark.circle", text: String(localized: "已替换原图，原图在废纸篓"),
                       action: .undoEdit, bottom: true, duration: 6)
+            // 新文件上的标签和原图不一致（TG10-06a）：照片的改动保留，提示标签没留住
+            if outcome.tagsLost { showTagProblem(.mismatch) }
+            rereadTags([original.url])
         case .copy, .elsewhere:
             let sidecar = outcome.rating?.createdSidecar
             undoHistory.push(.edit(.copy(original: original, created: outcome.url, sidecar: sidecar)))
@@ -459,4 +463,6 @@ struct EditSaveOutcome: Sendable {
     let trash: TrashEntry?
     /// 原图的星级（带到新文件上的那个值）
     var sourceRating = 0
+    /// 替换原图后原图的标签没能抄到新文件上
+    var tagsLost = false
 }

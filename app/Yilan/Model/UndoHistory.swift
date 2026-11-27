@@ -19,6 +19,13 @@ enum EditUndo: Equatable, Sendable {
     case export(original: MediaItem, created: URL, sidecar: URL?)
 }
 
+/// 一次标签操作（spec TG5、UD-04）：每个写成功的文件这次加了哪个条目、去了哪些条目
+struct TagUndo: Equatable, Sendable {
+    enum Kind: Equatable, Sendable { case add, remove, clear }
+    let kind: Kind
+    let results: [TagWriteResult]
+}
+
 /// 一次批量评星（spec X7-03）：整批一条记录，撤销时每张恢复成各自原来的星级
 struct RatingBatchUndo: Equatable, Sendable {
     /// 写盘结果回来时按它找到这条记录
@@ -38,6 +45,8 @@ struct UndoHistory: Equatable {
         /// 移动到文件夹：整批是一条记录（spec R9-08）
         case moveBatch([BatchTransfer.Placed])
         case edit(EditUndo)
+        /// 打标签、去标签、清除标签（单张、多选各一条，spec TG5-01）
+        case tags(TagUndo)
 
         /// 这条记录属于哪个功能（打开简洁模式时按 `AppFeature.discardsUndoOnSimpleMode` 作废）。
         /// nil = 和可收起的功能无关，永远保留（删除）。不写 default：新条目必须登记
@@ -47,6 +56,7 @@ struct UndoHistory: Equatable {
             case .rating, .ratingBatch: .rating
             case .moveBatch: .transfer
             case .edit: .edit
+            case .tags: .finderTagEditing
             }
         }
     }

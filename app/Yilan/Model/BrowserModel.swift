@@ -313,6 +313,14 @@ final class BrowserModel {
     var tagsLoaded = false
     @ObservationIgnored var unreadableTags: Set<URL> = []
     @ObservationIgnored var tagLoadTask: Task<Void, Never>?
+    /// 正在写标签（多选在后台逐个写）：期间不接新的标签操作
+    var tagWriteBusy = false
+    /// ⌃1–⌃7、⌃0 后的闪现（spec TG8-05）
+    var tagFlash: TagFlash?
+    /// 「标签…」面板对着哪些文件开着（TG9）；nil = 关着
+    var tagsPanelTargets: [URL]?
+    /// 同一种标签问题 10 秒内不重复提示（spec TG7-07）
+    @ObservationIgnored var lastTagProblem: (text: String, at: Date)?
     @ObservationIgnored var flashTask: Task<Void, Never>?
     /// 同一种写入失败 10 秒内不重复提示（spec S-14）
     @ObservationIgnored var lastWriteFailure: (error: RatingWriteError, at: Date)?

@@ -430,7 +430,7 @@ struct EditWriterTests {
         let sha = try MetaFixtures.sha(url)
         let item = try MetaFixtures.item(url)
         let p = try plan(url, crop: PixelRect(x: 0, y: 0, width: 1200, height: 900))
-        let entry = try EditWriter.replaceOriginal(p, target: try target(url), item: item)
+        let (entry, _) = try EditWriter.replaceOriginal(p, target: try target(url), item: item)
         #expect(try MetaFixtures.sha(entry.trashedURL) == sha)
         #expect(EditWriter.orientedSize(url) == PixelSize(width: 1200, height: 900))
         #expect(names(dir) == ["IMG_2034.jpg"])

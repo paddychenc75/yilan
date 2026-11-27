@@ -22,8 +22,8 @@ enum FileAction: Hashable, Sendable {
     case openWithApp(URL)
     /// 打开方式子菜单最后的「其他…」（OW1-06）
     case openWithOther
-    /// 打上 / 去掉一种颜色标签，1–7（TG2、TG8）
-    case tag(Int)
+    /// 打上 / 去掉一个标签（TG2、TG8、TG9）：颜色按颜色号，无色按名字
+    case tag(TagKey)
     /// 清除全部标签（TG8）
     case clearTags
     /// 「标签…」小面板（TG9）
@@ -35,7 +35,7 @@ enum FileAction: Hashable, Sendable {
 /// 色点一排里的一个点（TG2）：颜色号 1–7、作用对象有没有这个标签
 struct TagDotState: Equatable, Sendable {
     enum Mark: Equatable, Sendable { case none, all, some }
-    var color: Int
+    var color: TagColor
     var mark: Mark = .none
     var enabled = true
 }
@@ -65,6 +65,8 @@ struct FileMenuItem: Equatable, Sendable {
     /// 右边显示的快捷键。右键菜单里只是文字，不通过菜单注册，免得按一次执行两次；菜单栏里是真的快捷键
     var shortcut: MenuShortcut? = nil
     var enabled = true
+    /// 打勾（全都有）、横线（一部分有）：菜单栏「文件 › 标签」子菜单（MB-02）
+    var mark: TagDotState.Mark? = nil
     /// 菜单项前面画这个应用的图标（打开方式子菜单）
     var appIcon: URL? = nil
     /// 属于哪个功能：功能没做出来或在简洁模式里收起时，这一项整项消失（spec CM-16、SM-22）
@@ -182,8 +184,8 @@ extension BrowserModel {
         // 标记：色点一排、标签…、保护（spec CM-01、TG2、TG9、LK5）
         let protectTitle = multi ? String(localized: "保护 \(count) 项", comment: "菜单：保护多个文件；%lld 是数量") : String(localized: "保护")
         let markGroup: [FileMenuItem] = [
-            FileMenuItem(kind: .tagRow((1...7).map { TagDotState(color: $0, enabled: hasFile) }), enabled: hasFile, feature: .finderTagEditing),
-            item(.tagsPanel, String(localized: "标签…"), nil, hasFile, .finderTagEditing),
+            FileMenuItem(kind: .tagRow(tagDotStates), enabled: canEditTags, feature: .finderTagEditing),
+            item(.tagsPanel, String(localized: "标签…"), nil, canEditTags, .finderTagEditing),
             item(.protect, protectTitle, nil, hasFile, .protectionToggle),
             .separator,
         ]
@@ -253,11 +255,18 @@ extension BrowserModel {
             title: String(localized: "评星"),
             enabled: currentIsRatable && mainWindowIsKey && pendingDelete == nil && !isEditing && !batchRunning,
             feature: .rating)
-        // 标签子菜单（spec MB-02）：七种颜色 ⌃1–⌃7、清除全部标签 ⌃0、标签…。颜色的显示名在 TG 做出来时接上
+        // 标签子菜单（spec MB-02）：七种颜色 ⌃1–⌃7（红、橙、黄、绿、蓝、紫、灰）、清除全部标签 ⌃0、标签…；
+        // 都有的打勾，一部分有的横线
+        let canTag = canEditTags && mainWindowIsKey
+        let colorRows = TagColor.displayOrder.enumerated().map { i, color -> FileMenuItem in
+            var row = item(.tag(.color(color)), colorTagName(color), MenuShortcut(key: "\(i + 1)", control: true), canTag, nil)
+            row.mark = tagMark(.color(color))
+            return row
+        }
         let tags = FileMenuItem(
-            kind: .submenu((1...7).map { item(.tag($0), "", MenuShortcut(key: "\($0)", control: true), hasFile, nil) }
-                + [.separator, item(.clearTags, String(localized: "清除全部标签"), MenuShortcut(key: "0", control: true), hasFile, nil),
-                   .separator, item(.tagsPanel, String(localized: "标签…"), nil, hasFile, nil)]),
+            kind: .submenu(colorRows
+                + [.separator, item(.clearTags, String(localized: "清除全部标签"), MenuShortcut(key: "0", control: true), canTag, nil),
+                   .separator, item(.tagsPanel, String(localized: "标签…"), nil, canTag, nil)]),
             title: String(localized: "标签"), enabled: hasFile && !isEditing, feature: .finderTagEditing)
         let protectTitle = isMultiSelection ? String(localized: "保护 \(grid.selection.count) 项", comment: "菜单：保护多个文件；%lld 是数量") : String(localized: "保护")
         let gallery = current != nil && !isGrid
@@ -298,7 +307,12 @@ extension BrowserModel {
         case .share: shareTargets(from: .mouse); return
         case .openWithApp(let app): openTargets(with: app); return
         case .openWithOther: chooseAppAndOpenTargets(); return
-        case .tag, .clearTags, .tagsPanel, .protect, .unprotect: return
+        // 标签：多选时作用于全部选中的文件
+        case .tag(let key): toggleTag(key, source: .menu); return
+        case .clearTags: clearTags(source: .menu); return
+        case .tagsPanel: openTagsPanel(); return
+        // 保护标记等真机验证后再做
+        case .protect, .unprotect: return
         default: break
         }
         // 多选：作用于全部选中的文件（spec X4）

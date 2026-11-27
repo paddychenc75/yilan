@@ -7058,6 +7058,182 @@
           }
         }
       }
+    },
+    "撤销“添加标签”" : {
+      "comment" : "编辑菜单（TX-U01）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo Add Tag"
+          }
+        }
+      }
+    },
+    "撤销“移除标签”" : {
+      "comment" : "编辑菜单（TX-U02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo Remove Tag"
+          }
+        }
+      }
+    },
+    "撤销“清除标签”" : {
+      "comment" : "编辑菜单（TX-U03）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo Clear Tags"
+          }
+        }
+      }
+    },
+    "这个位置不能保存标签" : {
+      "comment" : "TX-G13",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tags can’t be saved in this location"
+          }
+        }
+      }
+    },
+    "无法保存标签：%@" : {
+      "comment" : "TX-G21；%@ 是原因",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t save tags: %@"
+          }
+        }
+      }
+    },
+    "保存后读回的标签不一致" : {
+      "comment" : "TX-G22",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the tags read back didn’t match"
+          }
+        }
+      }
+    },
+    "这个文件上已有的标签看不懂" : {
+      "comment" : "标签属性格式不认识时的原因（新拟）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the existing tags on this file can’t be read"
+          }
+        }
+      }
+    },
+    "%lld 项里有 %lld 项所在的位置不能保存标签" : {
+      "comment" : "多选打标签有一部分写不进（TX-G19）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lld of %1$lld items are in a location that can’t save tags"
+          }
+        }
+      }
+    },
+    "已给 %lld 项添加标签“%@”" : {
+      "comment" : "多选打标签（TX-G10）；%1$lld 是数量，%2$@ 是标签名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added tag “%2$@” to %1$lld items"
+          }
+        }
+      }
+    },
+    "已移除 %lld 项的标签“%@”" : {
+      "comment" : "多选去标签（TX-G11）；%1$lld 是数量，%2$@ 是标签名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed tag “%2$@” from %1$lld items"
+          }
+        }
+      }
+    },
+    "已清除 %lld 项的全部标签" : {
+      "comment" : "多选 ⌃0（TX-G12）；%lld 是数量",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cleared all tags from %lld items"
+          }
+        }
+      }
+    },
+    "已移除 %@" : {
+      "comment" : "标签闪现：去掉（TX-G23）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed %@"
+          }
+        }
+      }
+    },
+    "已清除标签" : {
+      "comment" : "标签闪现：⌃0（TX-G24）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tags cleared"
+          }
+        }
+      }
+    },
+    "%@ · %lld 项" : {
+      "comment" : "标签闪现：多选打上（TX-G25）；%1$@ 是标签名，%2$lld 是数量",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$lld items"
+          }
+        }
+      }
+    },
+    "已移除 %@ · %lld 项" : {
+      "comment" : "标签闪现：多选去掉（TX-G26）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed %1$@ · %2$lld items"
+          }
+        }
+      }
+    },
+    "已清除标签 · %lld 项" : {
+      "comment" : "标签闪现：多选 ⌃0（TX-G27）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tags cleared · %lld items"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

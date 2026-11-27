@@ -72,8 +72,14 @@ extension BrowserModel {
                     setBrowseFilter(f)
                 }
             }
-        case .finderTagEditing, .protectionToggle:
-            // 写标签、保护 / 取消保护还没有做，没有状态要清；做的时候在这里补上收尾
+        case .finderTagEditing:
+            guard !available else { return }
+            // 「标签…」面板关闭、闪现清掉、带「⌘Z 撤销」的标签提示条立即消失（SM-18、SM-19）；撤销记录在上面统一作废
+            closeTagsPanel()
+            tagFlash = nil
+            if toast?.symbol == "tag" { hideToast() }
+        case .protectionToggle:
+            // 保护 / 取消保护还没有做，没有状态要清；做的时候在这里补上收尾
             break
         case .filter, .wallpaper, .share, .openWith, .protectionBadge, .protectedDeleteGuard, .cameraPreviewHint:
             // 简洁模式里保留的功能，不用收尾
