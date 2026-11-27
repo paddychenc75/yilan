@@ -18,8 +18,10 @@ enum FileAction: Hashable, Sendable {
     case setWallpaper
     /// 共享…（SH1）
     case share
-    /// 打开方式里的一个应用（OW1）；子菜单的内容打开时才问系统
-    case openWith
+    /// 打开方式子菜单里的一个应用（OW1-05）
+    case openWithApp(URL)
+    /// 打开方式子菜单最后的「其他…」（OW1-06）
+    case openWithOther
     /// 打上 / 去掉一种颜色标签，1–7（TG2、TG8）
     case tag(Int)
     /// 清除全部标签（TG8）
@@ -47,6 +49,8 @@ struct FileMenuItem: Equatable, Sendable {
         case submenu([FileMenuItem])
         /// 一排七个色点（只在右键菜单里，TG2；菜单栏用「标签」子菜单）
         case tagRow([TagDotState])
+        /// 「打开方式」子菜单：内容在子菜单打开时才问系统（OW1，技术方案 5.3），见 BrowserModel.openWithItems()
+        case openWithMenu
     }
 
     /// 按住 ⌥ 时替换成的那一项（spec CM-02：「拷贝」变「拷贝文件路径」）
@@ -61,6 +65,8 @@ struct FileMenuItem: Equatable, Sendable {
     /// 右边显示的快捷键。右键菜单里只是文字，不通过菜单注册，免得按一次执行两次；菜单栏里是真的快捷键
     var shortcut: MenuShortcut? = nil
     var enabled = true
+    /// 菜单项前面画这个应用的图标（打开方式子菜单）
+    var appIcon: URL? = nil
     /// 属于哪个功能：功能没做出来或在简洁模式里收起时，这一项整项消失（spec CM-16、SM-22）
     var feature: AppFeature? = nil
     var alternate: Alternate? = nil
@@ -162,8 +168,9 @@ extension BrowserModel {
         let useGroup: [FileMenuItem] = [
             // 置灰：多选、没有选中、视频、出错卡片、正在编辑、正在设这一张（spec WP1-03）
             item(.setWallpaper, String(localized: "设为桌面壁纸"), nil, canSetWallpaper, .wallpaper),
-            item(.share, String(localized: "共享…"), nil, hasFile, .share),
-            FileMenuItem(kind: .submenu([]), title: String(localized: "打开方式"), enabled: hasFile, feature: .openWith),
+            // 置灰：没有文件、图标视图没有选中、文件已经不在原处（spec SH1-04、OW1-08）
+            item(.share, String(localized: "共享…"), nil, canShareOrOpen, .share),
+            FileMenuItem(kind: .openWithMenu, title: String(localized: "打开方式"), enabled: canShareOrOpen, feature: .openWith),
             .separator,
         ]
         // 复制 / 移动到文件夹（spec R9-01、CM-01）
@@ -287,7 +294,11 @@ extension BrowserModel {
         // 设壁纸只作用于一张（多选时菜单项是灰的）
         case .setWallpaper: setCurrentAsWallpaper(); return
         // v0.6 还没做出来的功能：菜单里不出现，这里不会被调用
-        case .share, .openWith, .tag, .clearTags, .tagsPanel, .protect, .unprotect: return
+        // 共享、打开方式：多选时作用于全部选中的文件
+        case .share: shareTargets(from: .mouse); return
+        case .openWithApp(let app): openTargets(with: app); return
+        case .openWithOther: chooseAppAndOpenTargets(); return
+        case .tag, .clearTags, .tagsPanel, .protect, .unprotect: return
         default: break
         }
         // 多选：作用于全部选中的文件（spec X4）
@@ -302,7 +313,7 @@ extension BrowserModel {
             case .open: showOpenPanel()
             case .toggleInfo: toggleInfo()
             case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
-            case .rate, .setWallpaper, .share, .openWith, .tag, .clearTags, .tagsPanel, .protect, .unprotect: break
+            case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .protect, .unprotect: break
             }
             return
         }
@@ -319,7 +330,7 @@ extension BrowserModel {
         case .copyTo: requestTransfer(.copy)
         case .moveTo: requestTransfer(.move)
         case .open: showOpenPanel()
-        case .rate, .setWallpaper, .share, .openWith, .tag, .clearTags, .tagsPanel, .protect, .unprotect: break
+        case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .protect, .unprotect: break
         }
     }
 

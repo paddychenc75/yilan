@@ -14,7 +14,7 @@ private func tokens(_ items: [FileMenuItem]) -> [String] {
         switch item.kind {
         case .separator: "—"
         case .action(let a): item.alternate.map { "\(a)/⌥\($0.action)" } ?? "\(a)"
-        case .submenu: "▸" + item.title
+        case .submenu, .openWithMenu: "▸" + item.title
         case .tagRow: "色点"
         }
     }
@@ -193,7 +193,7 @@ struct MenuStructureTests {
     func builtOnly() async throws {
         let m = try await galleryModel("aurora.jpg")
         #expect(tokens(m.fileMenu(.single)) == [
-            "reveal", "copy/⌥copyPath", "—", "setWallpaper", "—",
+            "reveal", "copy/⌥copyPath", "—", "setWallpaper", "share", openWith, "—",
             "rotateLeft", "rotateRight", "edit", "toggleInfo", "—", "copyTo", "moveTo", "—", "trash",
         ])
         for simple in [false, true] {

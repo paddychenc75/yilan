@@ -252,6 +252,10 @@ final class BrowserModel {
     var settingWallpaperURL: URL?
     /// 设壁纸用的系统接口和副本目录；测试进程里自动是假的（技术方案 3.4.5）
     @ObservationIgnored var wallpaper = WallpaperService.makeDefault()
+    /// 共享、打开方式用的系统接口；测试进程里自动是假的（不弹面板、不启动别的应用）
+    @ObservationIgnored var handOff: FileHandOff = FakeFileHandOff.makeDefault()
+    /// 菜单栏「文件 › 打开方式」的内容按作用对象缓存：菜单栏每次重算都会问，不能每次都去查系统（技术方案 3.5）
+    @ObservationIgnored var openWithCache: (urls: [URL], items: [FileMenuItem])?
 
     // MARK: 文件夹变化同步（BrowserModel+Sync）
 

@@ -5,8 +5,9 @@ import SwiftUI
 @MainActor
 enum ContextMenuPresenter {
     /// 在鼠标位置弹出；upward 为 true 时菜单的左下角对着鼠标（缩略图栏里往上弹，spec M2-01）
-    static func show(_ items: [FileMenuItem], upward: Bool = false, perform: @escaping @MainActor (FileAction) -> Void) {
-        let menu = make(items, perform: perform)
+    static func show(_ items: [FileMenuItem], upward: Bool = false, openWith: @escaping @MainActor () -> [FileMenuItem] = { [] },
+                     perform: @escaping @MainActor (FileAction) -> Void) {
+        let menu = make(items, openWith: openWith, perform: perform)
         var point = NSEvent.mouseLocation
         if upward { point.y += menu.size.height }
         menu.popUp(positioning: nil, at: point, in: nil)
@@ -42,7 +43,8 @@ enum ContextMenuPresenter {
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
-    static func make(_ items: [FileMenuItem], perform: @escaping @MainActor (FileAction) -> Void) -> NSMenu {
+    static func make(_ items: [FileMenuItem], openWith: @escaping @MainActor () -> [FileMenuItem] = { [] },
+                     perform: @escaping @MainActor (FileAction) -> Void) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         for entry in items {
@@ -50,7 +52,13 @@ enum ContextMenuPresenter {
             case .separator:
                 menu.addItem(.separator())
             case .action(let action):
-                menu.addItem(menuItem(entry.title, entry.shortcut, entry.enabled) { perform(action) })
+                let item = menuItem(entry.title, entry.shortcut, entry.enabled) { perform(action) }
+                if let app = entry.appIcon {
+                    let icon = NSWorkspace.shared.icon(forFile: app.path)
+                    icon.size = NSSize(width: 16, height: 16)
+                    item.image = icon
+                }
+                menu.addItem(item)
                 // 按住 ⌥ 时替换成的那一项（spec CM-02）：系统的「备用项」，快捷键相同、多一个 ⌥
                 if let alt = entry.alternate {
                     let item = menuItem(alt.title, alt.shortcut, entry.enabled) { perform(alt.action) }
@@ -59,7 +67,18 @@ enum ContextMenuPresenter {
                 }
             case .submenu(let children):
                 let item = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
-                item.submenu = make(children, perform: perform)
+                item.submenu = make(children, openWith: openWith, perform: perform)
+                item.isEnabled = entry.enabled
+                menu.addItem(item)
+            case .openWithMenu:
+                // 子菜单打开时才问系统有哪些应用，不拖慢右键菜单弹出（技术方案 5.3）
+                let item = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
+                let sub = NSMenu(title: entry.title)
+                sub.autoenablesItems = false
+                let filler = LazySubmenu { openWith() } perform: { perform($0) }
+                sub.delegate = filler
+                item.representedObject = filler   // 让菜单项拿住它
+                item.submenu = sub
                 item.isEnabled = entry.enabled
                 menu.addItem(item)
             case .tagRow:
@@ -79,6 +98,27 @@ enum ContextMenuPresenter {
         item.representedObject = target   // 让菜单项拿住它
         item.isEnabled = enabled
         return item
+    }
+}
+
+/// 打开时才填内容的子菜单
+@MainActor
+private final class LazySubmenu: NSObject, NSMenuDelegate {
+    let build: @MainActor () -> [FileMenuItem]
+    let perform: @MainActor (FileAction) -> Void
+
+    init(_ build: @escaping @MainActor () -> [FileMenuItem], perform: @escaping @MainActor (FileAction) -> Void) {
+        self.build = build
+        self.perform = perform
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let built = ContextMenuPresenter.make(build(), perform: perform)
+        for item in built.items {
+            built.removeItem(item)
+            menu.addItem(item)
+        }
     }
 }
 

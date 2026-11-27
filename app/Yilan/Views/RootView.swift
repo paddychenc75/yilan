@@ -667,7 +667,7 @@ struct RootView: View {
                     onContext: { index in
                         guard model.canShowContextMenu else { return }
                         model.select(index)
-                        ContextMenuPresenter.show(model.fileMenu(.single), upward: true) { model.perform($0) }
+                        ContextMenuPresenter.show(model.fileMenu(.single), upward: true, openWith: { model.openWithItems() }) { model.perform($0) }
                     },
                     previewSeen: model.cameraPreviewSeen,
                     tags: model.thumbnailTags,
@@ -1156,7 +1156,7 @@ final class EventMonitors {
             let p = event.locationInWindow
             guard StageZones.isStage(x: p.x, yFromTop: size.height - p.y, size: size, stripVisible: model.stripVisible,
                                      infoVisible: model.infoVisible, fullScreen: model.isFullScreen) else { return event }
-            ContextMenuPresenter.show(model.fileMenu(.single)) { model.perform($0) }
+            ContextMenuPresenter.show(model.fileMenu(.single), openWith: { model.openWithItems() }) { model.perform($0) }
             return nil
         } as Any)
         tokens.append(NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .scrollWheel, .leftMouseDown]) { event in

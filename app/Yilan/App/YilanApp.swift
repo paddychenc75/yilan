@@ -148,7 +148,10 @@ struct AppCommands: Commands {
         // 简洁模式里收起的、这一版没做出来的项由清单自己去掉
         CommandGroup(after: .newItem) {
             Divider()
-            FileMenuCommandItems(items: model.fileMenu(.menuBarFile)) { model.perform($0) }
+            // 「文件 › 共享…」在窗口中间弹出（spec SH1-02）
+            FileMenuCommandItems(items: model.fileMenu(.menuBarFile), openWith: { model.openWithItems(cached: true) }) { action in
+                if action == .share { model.shareTargets(from: .windowCenter) } else { model.perform(action) }
+            }
         }
         // 编辑 › 撤销“移到废纸篓”（⌘Z）。设置窗口在前时交给输入框自己撤销
         CommandGroup(replacing: .undoRedo) {
@@ -262,6 +265,7 @@ struct AppCommands: Commands {
 /// 把菜单清单画成菜单栏里的项目：普通项是带真快捷键的按钮，子菜单是 Menu（spec MB-01）
 private struct FileMenuCommandItems: View {
     let items: [FileMenuItem]
+    var openWith: () -> [FileMenuItem] = { [] }
     let perform: (FileAction) -> Void
 
     var body: some View {
@@ -270,17 +274,34 @@ private struct FileMenuCommandItems: View {
             case .separator:
                 Divider()
             case .action(let action):
-                Button(entry.title) { perform(action) }
-                    .keyboardShortcut(entry.shortcut?.keyboardShortcut)
-                    .disabled(!entry.enabled)
+                Button { perform(action) } label: {
+                    if let app = entry.appIcon {
+                        Label { Text(verbatim: entry.title) } icon: { Image(nsImage: Self.icon(app)) }
+                    } else {
+                        Text(verbatim: entry.title)
+                    }
+                }
+                .keyboardShortcut(entry.shortcut?.keyboardShortcut)
+                .disabled(!entry.enabled)
             case .submenu(let children):
-                Menu(entry.title) { FileMenuCommandItems(items: children, perform: perform) }
+                Menu(entry.title) { FileMenuCommandItems(items: children, openWith: openWith, perform: perform) }
+                    .disabled(!entry.enabled)
+            case .openWithMenu:
+                Menu(entry.title) { FileMenuCommandItems(items: entry.enabled ? openWith() : [], perform: perform) }
                     .disabled(!entry.enabled)
             case .tagRow:
                 // 菜单栏里没有色点一排，用「标签」子菜单代替（spec MB-11）
                 EmptyView()
             }
         }
+    }
+}
+
+private extension FileMenuCommandItems {
+    static func icon(_ app: URL) -> NSImage {
+        let image = NSWorkspace.shared.icon(forFile: app.path)
+        image.size = NSSize(width: 16, height: 16)
+        return image
     }
 }
 

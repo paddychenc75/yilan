@@ -7,21 +7,21 @@ import Testing
 
 @MainActor
 private func titles(_ items: [FileMenuItem]) -> [String] {
-    items.map { $0.action == nil ? "—" : $0.title }
+    items.map { $0.isSeparator ? "—" : $0.title }
 }
 
 @Suite("文件菜单清单")
 struct FileMenuTests {
-    @Test("单张菜单的项目和顺序（v0.6 CM-01：没做出来的共享、打开方式、标签、保护不出现），按住 ⌥ 时「拷贝」变「拷贝文件路径」（CM-02）")
+    @Test("单张菜单的项目和顺序（v0.6 CM-01：没做出来的标签、保护不出现），按住 ⌥ 时「拷贝」变「拷贝文件路径」（CM-02）")
     @MainActor
     func single() async throws {
         let model = try T5.model(try MetaFixtures.copy(["aurora.jpg", "IMG_2034.jpg"]))
         await T5.waitFor { model.displayed != nil }
         let menu = model.fileMenu(.single)
-        #expect(menu.compactMap(\.action) == [.reveal, .copy, .setWallpaper, .rotateLeft, .rotateRight, .edit, .toggleInfo, .copyTo, .moveTo, .trash])
+        #expect(menu.compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .rotateLeft, .rotateRight, .edit, .toggleInfo, .copyTo, .moveTo, .trash])
         #expect(menu.first { $0.action == .copy }?.alternate
                 == FileMenuItem.Alternate(action: .copyPath, title: String(localized: "拷贝文件路径"), shortcut: MenuShortcut(key: "c", command: true, option: true)))
-        #expect(titles(menu).filter { $0 == "—" }.count == 4)
+        #expect(menu.filter(\.isSeparator).count == 4)
         #expect(Array(titles(menu).suffix(4)) == [String(localized: "复制到文件夹…"), String(localized: "移动到文件夹…"), "—", String(localized: "移到废纸篓")])
         #expect(menu.allSatisfy { $0.action == nil || $0.enabled })
         #expect(menu.first { $0.action == .copy }?.shortcut == MenuShortcut(key: "c", command: true))
@@ -103,7 +103,7 @@ struct FileMenuTests {
             #expect(alt.keyEquivalentModifierMask == [.command, .option])
         }
         for (entry, item) in zip(items, primary) {
-            #expect(item.isSeparatorItem == (entry.action == nil))
+            #expect(item.isSeparatorItem == entry.isSeparator)
             if entry.action != nil {
                 #expect(item.title == entry.title)
                 #expect(item.isEnabled == entry.enabled)

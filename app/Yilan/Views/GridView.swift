@@ -327,7 +327,7 @@ struct GridCollection: NSViewRepresentable {
         private func contextClick(_ file: MediaItem) {
             guard model.canShowGridMenu else { return }
             if !model.grid.selection.contains(file.url) { model.gridClick(file.url, command: false, shift: false) }
-            ContextMenuPresenter.show(model.fileMenu(.gridItem)) { [model] in model.perform($0) }
+            ContextMenuPresenter.show(model.fileMenu(.gridItem), openWith: { [model] in model.openWithItems() }) { [model] in model.perform($0) }
         }
 
         /// 在空白处点右键（spec M5-01）

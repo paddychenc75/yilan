@@ -236,6 +236,18 @@ private let entryRows: [EntryRow] = [
         return m.cameraPreviewPopoverContent.showsExport
     }),
 
+    // 共享、打开方式：保留（v0.6 PRD 4.7、spec SH1-06、OW1-09）
+    EntryRow(feature: .share, entry: "右键菜单和「文件」菜单的「共享…」", check: { m in
+        let bar = m.fileMenu(.menuBarFile).contains { $0.action == .share && $0.enabled }
+        m.perform(.share)
+        let fake = try #require(m.handOff as? FakeFileHandOff)
+        return bar && m.fileMenu(.single).contains { $0.action == .share && $0.enabled } && fake.shared.count == 1
+    }),
+    EntryRow(feature: .openWith, entry: "右键菜单和「文件」菜单的「打开方式」子菜单", check: { m in
+        let has = [FileMenuContext.single, .menuBarFile].allSatisfy { c in m.fileMenu(c).contains { $0.kind == .openWithMenu && $0.enabled } }
+        return has && m.openWithItems().contains { if case .action(.openWithApp) = $0.kind { true } else { false } }
+    }),
+
     // 其余保留的（v0.5 PRD 4.3「仍然保留的」）：不属于任何可收起的功能
     EntryRow(feature: nil, entry: "只改显示的旋转 R", check: { m in
         _ = m.handleKey(try key(15, "r"))
@@ -263,7 +275,7 @@ private let entryRows: [EntryRow] = [
 
 /// 已经登记归类、但这一版还没做出来的功能（AppFeature.isBuilt 为 false）。做完一个就把它的入口补进 entryRows，并从这里去掉
 private let featuresWithoutEntries: Set<AppFeature> = [
-    .share, .openWith, .finderTagEditing, .protectionBadge, .protectionToggle, .protectedDeleteGuard,
+    .finderTagEditing, .protectionBadge, .protectionToggle, .protectedDeleteGuard,
 ]
 
 @Suite("简洁模式：逐个入口核对（两种模式各一遍）")
@@ -397,6 +409,9 @@ private func snapshotLines(_ items: [FileMenuItem], indent: String = "") -> [Str
         case .submenu(let children):
             out.append(indent + item.title + "  ▸" + gray)
             out += snapshotLines(children, indent: indent + "    ")
+        case .openWithMenu:
+            // 内容打开时才查（依赖本机装了什么应用），快照里只记这一行
+            out.append(indent + item.title + "  ▸" + gray)
         case .tagRow(let dots):
             out.append(indent + "<色点一排 " + dots.map { "\($0.color)" + ($0.mark == .all ? "✓" : $0.mark == .some ? "–" : "") }.joined(separator: " ") + ">" + gray)
         }

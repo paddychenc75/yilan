@@ -266,7 +266,7 @@ struct RawExportModelTests {
         #expect(m.current?.name == "DSC_0011.x3f")
         await T5.waitFor { m.showingCameraPreview }
         let single = m.fileMenu(.single).compactMap(\.action)
-        #expect(single == [.reveal, .copy, .setWallpaper, .rotateLeft, .rotateRight, .exportJPEG, .toggleInfo, .copyTo, .moveTo, .trash])
+        #expect(single == [.reveal, .copy, .setWallpaper, .share, .rotateLeft, .rotateRight, .exportJPEG, .toggleInfo, .copyTo, .moveTo, .trash])
         let row = try #require(m.fileMenu(.single).first { $0.action == .exportJPEG })
         #expect(row.title == String(localized: "导出为 JPEG") && row.enabled)
         #expect(row.shortcut == MenuShortcut(key: "e", command: true, shift: true))
@@ -287,7 +287,7 @@ struct RawExportModelTests {
         // 用列表里的位置（临时目录在列表里是解析过符号链接的 /private/var/…）
         m.gridClick(try #require(m.items.first { $0.name == "DSC_0011.x3f" }).url, command: false, shift: false)
         #expect(m.current?.name == "DSC_0011.x3f")
-        #expect(m.fileMenu(.gridItem).compactMap(\.action) == [.reveal, .copy, .setWallpaper, .exportJPEG, .toggleInfo, .copyTo, .moveTo, .trash])
+        #expect(m.fileMenu(.gridItem).compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .exportJPEG, .toggleInfo, .copyTo, .moveTo, .trash])
         #expect(m.canExportCurrent)
     }
 

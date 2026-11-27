@@ -322,10 +322,10 @@ struct MultiSelectionMenuTests {
         pick(model, [0, 2, 3])
         let menu = model.fileMenu(.gridItem)
         // 做了 R9：「分隔 ／ 将 N 项移到废纸篓」之前插入「分隔 ／ 复制到文件夹… ／ 移动到文件夹…」
-        #expect(menu.compactMap(\.action) == [.reveal, .copy, .setWallpaper, .copyTo, .moveTo, .trash])
-        #expect(menu.map { $0.action == nil ? "—" : $0.title } == [
+        #expect(menu.compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .copyTo, .moveTo, .trash])
+        #expect(menu.map { $0.isSeparator ? "—" : $0.title } == [
             String(localized: "在访达中显示"), String(localized: "拷贝 \(3) 项"), "—",
-            String(localized: "设为桌面壁纸"), "—",
+            String(localized: "设为桌面壁纸"), String(localized: "共享…"), String(localized: "打开方式"), "—",
             String(localized: "复制到文件夹…"), String(localized: "移动到文件夹…"), "—",
             String(localized: "将 \(3) 项移到废纸篓"),
         ])
@@ -338,7 +338,7 @@ struct MultiSelectionMenuTests {
     func singleMenu() throws {
         let (model, _) = try makeGrid()
         pick(model, [2])
-        #expect(model.fileMenu(.gridItem).compactMap(\.action) == [.reveal, .copy, .setWallpaper, .toggleInfo, .copyTo, .moveTo, .trash])
+        #expect(model.fileMenu(.gridItem).compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .toggleInfo, .copyTo, .moveTo, .trash])
     }
 
     @Test("没有选中时「⋯」菜单里针对文件的几项置灰（spec M4-02）")

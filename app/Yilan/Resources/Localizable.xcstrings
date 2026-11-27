@@ -7003,6 +7003,61 @@
           }
         }
       }
+    },
+    "%@（默认）" : {
+      "comment" : "打开方式子菜单里的默认应用（TX-M13）；%@ 是应用名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (default)"
+          }
+        }
+      }
+    },
+    "其他…" : {
+      "comment" : "打开方式子菜单最后一项（TX-M14）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other…"
+          }
+        }
+      }
+    },
+    "没有可用的应用" : {
+      "comment" : "打开方式子菜单（TX-M15）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Apps Available"
+          }
+        }
+      }
+    },
+    "选择用来打开“%@”的应用" : {
+      "comment" : "选择应用面板（TX-M16）；%@ 是文件名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose an app to open “%@”"
+          }
+        }
+      }
+    },
+    "选择用来打开这 %lld 项的应用" : {
+      "comment" : "选择应用面板，多选（TX-M17）；%lld 是数量",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose an app to open these %lld items"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
