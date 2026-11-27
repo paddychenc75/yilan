@@ -37,8 +37,6 @@ final class AppSettings {
         static let gridSize = "gridSize"
         /// 「复制到 / 移动到文件夹」上次选的目标文件夹（spec R9-02）
         static let lastTransferFolder = "lastTransferFolder"
-        /// 一览见过的颜色标签名：颜色号 → 名字（新打颜色标签时取名用，PRD 第 6 节「标签怎么写进文件」）
-        static let seenTagColorNames = "seenTagColorNames"
     }
 
     /// 设置里“默认显示”的选项：沿用上次，或者固定一种
@@ -111,15 +109,6 @@ final class AppSettings {
     var lastTransferFolder: URL? {
         get { defaults.string(forKey: Key.lastTransferFolder).map { URL(fileURLWithPath: $0, isDirectory: true) } }
         set { defaults.set(newValue?.path, forKey: Key.lastTransferFolder) }
-    }
-
-    /// 一览见过的颜色标签名（颜色号 → 名字）。读标签时顺手更新；新打的颜色标签在当前文件夹里找不到同颜色的名字时用它
-    var seenTagColorNames: [Int: String] {
-        get {
-            let raw = defaults.dictionary(forKey: Key.seenTagColorNames) as? [String: String] ?? [:]
-            return Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in Int(k).map { ($0, v) } })
-        }
-        set { defaults.set(Dictionary(uniqueKeysWithValues: newValue.map { (String($0.key), $0.value) }), forKey: Key.seenTagColorNames) }
     }
 
     /// 打开一个文件夹时该用哪种视图（spec V6-03）

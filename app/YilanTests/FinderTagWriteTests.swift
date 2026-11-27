@@ -70,9 +70,12 @@ struct FinderTagWriterTests {
         #expect(try fingerprint(url) == before)
     }
 
-    @Test("已有同一个颜色（按颜色号认，名字不同也算）：什么都不写，字节不变")
+    @Test("已有这个颜色标签（英文系统打的「Red」也算红色标签）：什么都不写，字节不变；同色的自定义标签不算")
     func addExisting() throws {
-        let url = try file(["Rouge\n6"])
+        let custom = try file(["Rouge\n6"])
+        _ = try FinderTagWriter.apply(.add(raw: "红色\n6", key: .color(.red)), to: custom)
+        #expect(entries(custom) == ["Rouge\n6", "红色\n6"])
+        let url = try file(["Red\n6"])
         let bytes = FinderTags.attribute(url)
         let r = try FinderTagWriter.apply(.add(raw: "红色\n6", key: .color(.red)), to: url)
         #expect(!r.changed && FinderTags.attribute(url) == bytes)
@@ -97,7 +100,10 @@ struct FinderTagWriterTests {
         let r = try FinderTagWriter.apply(.remove(.color(.red)), to: url)
         #expect(entries(url) == ["代码\n4", "书籍"])
         #expect(r.removed == [RemovedEntry(index: 1, raw: "Red\n6"), RemovedEntry(index: 3, raw: "红色\n6")])
+        // 「代码\n4」是带蓝色的自定义标签：去蓝色标签时不动它
         _ = try FinderTagWriter.apply(.remove(.color(.blue)), to: url)
+        #expect(entries(url) == ["代码\n4", "书籍"])
+        _ = try FinderTagWriter.apply(.remove(.name("代码")), to: url)
         _ = try FinderTagWriter.apply(.remove(.name("书籍")), to: url)
         #expect(FinderTags.attribute(url) == nil)
         #expect(try fingerprint(url) == before)
@@ -265,27 +271,37 @@ struct TagEditingModelTests {
         #expect(try MetaFixtures.sha(url) == before)
     }
 
-    @Test("新打的颜色标签用什么名字：文件夹里同颜色出现最多的；其次一览以前见过的；都没有用系统给的")
+    @Test("颜色标签和自定义标签分开：文件夹里有带蓝色的自定义标签「代码」时，打蓝色写的是系统默认名，「代码」不算蓝色标签、去蓝色时不动它（虚拟机回归问题 1）")
     @MainActor
-    func naming() async throws {
-        let settings = T5.settings()
-        let (m, dir) = try await model({ dir in
-            try writeTagAttribute(dir.appendingPathComponent("IMG_2034.jpg"), entries: ["要修\n6"])
-            try writeTagAttribute(dir.appendingPathComponent("harbor_night.png"), entries: ["要修\n6", "Bleu\n4"])
-        }, settings: settings)
-        #expect(m.colorTagName(.red) == "要修")
-        m.toggleTag(.color(.red), source: .menu)   // 当前是 aurora.jpg
+    func colorVersusCustom() async throws {
+        let (m, dir) = try await model { dir in
+            try writeTagAttribute(dir.appendingPathComponent("aurora.jpg"), entries: ["代码\n4"])
+            try writeTagAttribute(dir.appendingPathComponent("harbor_night.png"), entries: ["要修\n6", "Red\n6"])
+        }
+        let url = dir.appendingPathComponent("aurora.jpg")
+        let blue = TagNaming.current.name(.blue)
+        #expect(m.colorTagName(.blue) == blue)
+        #expect(m.tagMark(.color(.blue)) == .none)   // 「代码」是自定义标签
+        m.toggleTag(.color(.blue), source: .menu)
         await settle(m)
-        #expect(FinderTags.read(dir.appendingPathComponent("aurora.jpg")) == [FinderTag(name: "要修", color: .red)])
-        // 见过的名字记进设置；换到没有这个颜色的文件夹也用它
-        #expect(settings.seenTagColorNames[TagColor.blue.rawValue] == "Bleu")
-        let other = try MetaFixtures.copy(["aurora.jpg"])
-        m.apply(FolderScanner.Result(folder: other, items: try FolderScanner.scan(folder: other), initialIndex: 0,
-                                     sidecars: SidecarIndex.scan(folder: other, media: [])))
-        _ = await T5.waitFor { m.tagsLoaded }
-        #expect(m.colorTagName(.blue) == "Bleu")
-        let labels = NSWorkspace.shared.fileLabels
-        #expect(m.colorTagName(.purple) == (labels.indices.contains(3) && !labels[3].isEmpty ? labels[3] : TagColor.purple.fallbackName))
+        #expect(entries(url) == ["代码\n4", "\(blue)\n4"])
+        m.toggleTag(.color(.blue), source: .menu)
+        await settle(m)
+        #expect(entries(url) == ["代码\n4"])
+        // 面板：上面七行是颜色标签（系统语言默认名），下面是自定义标签「代码」（带蓝点）和「要修」（带红点）
+        let rows = m.tagsPanelRows
+        #expect(rows.prefix(7).map(\.name) == TagColor.displayOrder.map { TagNaming.current.name($0) })
+        #expect(rows.dropFirst(7).map(\.name) == ["代码", "要修"])
+        #expect(rows.dropFirst(7).map(\.color) == [.blue, .red])
+        // 筛选：「Red」算红色标签；「代码」「要修」各自一个胶囊、带色点
+        let facets = m.filterFacets.presentTags
+        #expect(facets.map(\.key) == [.color(.red), .name("代码"), .name("要修")])
+        #expect(facets[0].name == TagNaming.current.name(.red) && facets[1].color == .blue)
+        // 自定义带色标签打到别的文件上：带它自己的颜色
+        m.select(m.items.firstIndex { $0.name == "IMG_2034.jpg" })
+        m.toggleTag(.name("代码"), source: .menu)
+        await settle(m)
+        #expect(entries(dir.appendingPathComponent("IMG_2034.jpg")) == ["代码\n4"])
     }
 
     @Test("多选：有的有、有的没有时点一下给还没有的全部打上；全都有时全部去掉；提示条带撤销；撤销只撤回这次的（TG3-02、TG3-03、TG5-01）")
@@ -300,7 +316,7 @@ struct TagEditingModelTests {
         m.toggleTag(.color(.red), source: .menu)
         await settle(m)
         #expect(m.tagMark(.color(.red)) == .all)
-        #expect(m.toast?.text == String(localized: "已给 \(3) 项添加标签“\("Red")”", comment: "多选打标签（TX-G10）；%1$lld 是数量，%2$@ 是标签名"))
+        #expect(m.toast?.text == String(localized: "已给 \(3) 项添加标签“\(TagNaming.current.name(.red))”", comment: "多选打标签（TX-G10）；%1$lld 是数量，%2$@ 是标签名"))
         #expect(m.toast?.action == .undo)
         // aurora 原样（没再写一遍）
         #expect(FinderTags.read(dir.appendingPathComponent("aurora.jpg")) == [FinderTag(name: "Red", color: .red), FinderTag(name: "代码")])
@@ -485,7 +501,7 @@ struct TagEntryPointTests {
         let rows = m.tagsPanelRows
         #expect(rows.prefix(7).map(\.key) == TagColor.displayOrder.map { TagKey.color($0) })
         #expect(rows.dropFirst(7).map(\.name) == ["代码", "书籍"])
-        #expect(rows.first?.name == "Red" && rows.first?.shortcut == 1)
+        #expect(rows.first?.name == TagNaming.current.name(.red) && rows.first?.shortcut == 1)
         m.tagsPanelToggle(.name("代码"))
         await settle(m)
         m.tagsPanelToggle(.color(.blue))
@@ -523,7 +539,59 @@ struct TagEntryPointTests {
         m.setViewMode(.grid)
         m.selectAllInGrid()
         let tags = try #require(m.fileMenu(.menuBarFile).first { $0.title == String(localized: "标签") }?.submenu)
-        #expect(tags.first?.mark == .some && tags.first?.title == "Red")
+        #expect(tags.first?.mark == .some && tags.first?.title == TagNaming.current.name(.red))
         #expect(tags.first?.shortcut == MenuShortcut(key: "1", control: true))
+    }
+}
+
+@Suite("颜色标签的名字（系统语言默认名、认得出的名字）")
+struct TagNamingTests {
+    private let zhLabels = ["无", "灰色", "绿色", "紫色", "蓝色", "黄色", "红色", "橙色"]
+    private let enLabels = ["None", "Gray", "Green", "Purple", "Blue", "Yellow", "Red", "Orange"]
+
+    @Test("系统英文 + 一览中文：写英文默认名；「红色」「Red」都认得")
+    func systemEnglishAppChinese() {
+        let n = TagNaming.make(systemLanguages: ["en-US"], finderTable: TagNaming.finderTable(), processLabels: zhLabels)
+        #expect(n.name(.red) == "Red" && n.name(.blue) == "Blue")
+        #expect(n.key(FinderTag(name: "红色", color: .red)) == .color(.red))
+        #expect(n.key(FinderTag(name: "Red", color: .red)) == .color(.red))
+        // 颜色号对不上、名字不在集合里：自定义标签
+        #expect(n.key(FinderTag(name: "Red", color: .blue)) == .name("Red"))
+        #expect(n.key(FinderTag(name: "Red")) == .name("Red"))
+        #expect(n.key(FinderTag(name: "代码", color: .blue)) == .name("代码"))
+    }
+
+    @Test("系统中文 + 一览英文：写中文默认名")
+    func systemChineseAppEnglish() {
+        let n = TagNaming.make(systemLanguages: ["zh-Hans-CN", "en-CN"], finderTable: TagNaming.finderTable(), processLabels: enLabels)
+        #expect(n.name(.red) == "红色" && n.name(.gray) == "灰色")
+        #expect(n.key(FinderTag(name: "Red", color: .red)) == .color(.red))
+        let tw = TagNaming.make(systemLanguages: ["zh-Hant-TW"], finderTable: nil, processLabels: enLabels)
+        #expect(tw.name(.blue) == "藍色")
+        let ja = TagNaming.make(systemLanguages: ["ja-JP"], finderTable: nil, processLabels: enLabels)
+        #expect(ja.name(.gray) == "グレイ")
+    }
+
+    @Test("系统是表里没有的语言、访达字符串表读不到：用英文")
+    func unknownLanguage() {
+        let n = TagNaming.make(systemLanguages: ["sw-KE"], finderTable: TagNaming.finderTable(), processLabels: zhLabels)
+        #expect(n.name(.orange) == "Orange")
+        let noTable = TagNaming.make(systemLanguages: ["sw-KE"], finderTable: nil, processLabels: [])
+        #expect(noTable.name(.purple) == "Purple")
+        #expect(TagNaming.finderTable(path: "/nonexistent") == nil)
+    }
+
+    @Test("访达的字符串表（只读）：七个键都在，中英文和颜色号对得上")
+    func finderTable() throws {
+        let table = try #require(TagNaming.finderTable())
+        #expect(table["en"]?[.red] == "Red" && table["en"]?[.gray] == "Gray")
+        #expect(table["zh_CN"]?[.green] == "绿色")
+    }
+
+    @Test("系统语言取全局偏好，不受这个进程的语言设置影响")
+    func systemLanguages() {
+        let global = CFPreferencesCopyValue("AppleLanguages" as CFString, kCFPreferencesAnyApplication,
+                                            kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String]
+        #expect(TagNaming.systemLanguages() == (global ?? ["en"]))
     }
 }

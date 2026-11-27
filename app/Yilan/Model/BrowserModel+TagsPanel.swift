@@ -13,15 +13,18 @@ extension BrowserModel {
         var id: TagKey { key }
     }
 
-    /// 七种颜色 + 当前文件夹里用到过的其余标签（按名字自然排序，TG9-02、TG9-03）
+    /// 七个颜色标签（系统语言默认名）+ 当前文件夹里用到过的自定义标签（按名字自然排序，TG9-02、TG9-03）
     var tagsPanelRows: [TagsPanelRow] {
         var rows = TagColor.displayOrder.enumerated().map { i, c in
             TagsPanelRow(key: .color(c), name: colorTagName(c), color: c, shortcut: i + 1, mark: tagMark(.color(c)))
         }
+        // 其余标签 = 自定义标签（带色的带它的色点，无色的空心圆圈）
         var others: [String: TagColor?] = [:]
-        for list in tags.values { for tag in list where tag.color == nil { others[tag.name] = nil as TagColor? } }
+        for list in tags.values {
+            for tag in list where others[tag.name] == nil { if case .name = tag.key { others[tag.name] = .some(tag.color) } }
+        }
         rows += others.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-            .map { TagsPanelRow(key: .name($0), name: $0, color: nil, shortcut: nil, mark: tagMark(.name($0))) }
+            .map { TagsPanelRow(key: .name($0), name: $0, color: others[$0] ?? nil, shortcut: nil, mark: tagMark(.name($0))) }
         return rows
     }
 

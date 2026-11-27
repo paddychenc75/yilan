@@ -31,6 +31,8 @@ extension BrowserModel {
             for _ in 0..<15 where displayed == nil && current != nil {
                 try? await Task.sleep(for: .milliseconds(20))
             }
+            // 颜色标签的名字表第一次用时要读访达的字符串表（约 4 MB）：在后台先准备好
+            _ = await Task.detached(priority: .utility) { TagNaming.current.writeNames.count }.value
             let ordered = Self.nearestFirst(missing, in: all, center: center).map(\.url)
             var start = 0
             while start < ordered.count {
@@ -59,7 +61,6 @@ extension BrowserModel {
         }
         guard any else { return }
         tags = changed
-        rememberSeenColorNames()
         tagsDidChange()
     }
 

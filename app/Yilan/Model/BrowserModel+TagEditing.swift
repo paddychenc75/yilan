@@ -53,39 +53,21 @@ extension BrowserModel {
 
     // MARK: - 名字
 
-    /// 新打的颜色标签用什么名字（PRD 第 6 节「标签怎么写进文件」）：
-    /// ① 当前文件夹里同颜色标签出现最多的名字；② 一览以前见过的同颜色标签名；③ 系统给的默认名；④ 兜底名
-    func colorTagName(_ color: TagColor) -> String {
-        var counts: [String: Int] = [:]
-        for list in tags.values { for tag in list where tag.color == color { counts[tag.name, default: 0] += 1 } }
-        if let best = counts.max(by: { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) }) { return best.key }
-        if let seen = settings.seenTagColorNames[color.rawValue], !seen.isEmpty { return seen }
-        let labels = NSWorkspace.shared.fileLabels
-        if labels.indices.contains(color.rawValue), !labels[color.rawValue].isEmpty { return labels[color.rawValue] }
-        return color.fallbackName
+    /// 颜色标签的名字：固定用系统语言下的默认名（见 TagNaming；不跟一览界面语言，也不取文件夹里同颜色的自定义标签名）
+    func colorTagName(_ color: TagColor) -> String { TagNaming.current.name(color) }
+
+    /// 文件夹里这个自定义标签的颜色（第一次出现的那个；无色为 nil）
+    func customTagColor(_ name: String) -> TagColor? {
+        for list in tags.values { if let t = list.first(where: { $0.key == .name(name) }) { return t.color } }
+        return nil
     }
 
-    /// 显示名：颜色标签按上面的规则，无色标签就是名字
+    /// 显示名：颜色标签按上面的规则，自定义标签就是名字
     func tagDisplayName(_ key: TagKey) -> String {
         switch key {
         case .color(let c): colorTagName(c)
         case .name(let n): n
         }
-    }
-
-    /// 读到标签后顺手记下见过的颜色标签名（文件夹里出现最多的那个）
-    func rememberSeenColorNames() {
-        var map = settings.seenTagColorNames
-        var changed = false
-        for color in TagColor.allCases {
-            var counts: [String: Int] = [:]
-            for list in tags.values { for tag in list where tag.color == color { counts[tag.name, default: 0] += 1 } }
-            guard let best = counts.max(by: { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) })?.key,
-                  map[color.rawValue] != best else { continue }
-            map[color.rawValue] = best
-            changed = true
-        }
-        if changed { settings.seenTagColorNames = map }
     }
 
     // MARK: - 操作
@@ -100,7 +82,8 @@ extension BrowserModel {
             let raw: String
             switch key {
             case .color(let c): raw = FinderTagWriter.entry(name: colorTagName(c), color: c)
-            case .name(let n): raw = FinderTagWriter.entry(name: n, color: nil)
+            // 自定义标签：用文件夹里这个标签的颜色（带色的自定义标签，如「代码」蓝色）
+            case .name(let n): raw = FinderTagWriter.entry(name: n, color: customTagColor(n))
             }
             let lacking = targets.filter { !(tags[$0.url] ?? []).contains { $0.key == key } }
             runTagEdits(lacking.map { ($0, TagEdit.add(raw: raw, key: key)) }, kind: .add, key: key, source: source,

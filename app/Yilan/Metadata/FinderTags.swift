@@ -55,14 +55,110 @@ struct FinderTag: Hashable, Sendable {
         self.color = color
     }
 
-    /// 筛选时怎么归并：颜色标签按颜色号（「红色」和英文系统打的「Red」算同一个），无色标签按名字（技术方案 3.2.9）
-    var key: TagKey { color.map { .color($0) } ?? .name(name) }
+    /// 这是哪个标签（筛选归并、有没有、增删都按它认，见 TagNaming）：
+    /// 系统的七个颜色标签（名字是这个颜色的默认名、颜色号相符）归到这个颜色，「红色」和英文系统打的「Red」算同一个；
+    /// 其余都是自定义标签，按名字认（带颜色的「代码\n4」也是自定义标签，和「蓝色」是两个标签，访达也是这样）
+    var key: TagKey { TagNaming.current.key(self) }
 }
 
-/// 筛选里的一项标签
+/// 一个标签是谁：系统的颜色标签按颜色，自定义标签按名字
 enum TagKey: Hashable, Sendable {
     case color(TagColor)
     case name(String)
+}
+
+/// 颜色标签的名字（虚拟机回归后改定）：
+/// - 认得出的颜色标签名：系统语言下的默认名、一览界面语言下系统给的名字（NSWorkspace.fileLabels）、英文默认名。
+///   名字在这个颜色的集合里、并且颜色号相符，才算「有这个颜色标签」；颜色号对不上的、名字不在集合里的都是自定义标签。
+/// - 写进去的名字：固定用系统语言下的默认名（访达自己就用这个名字），不跟一览的界面语言。
+/// - 系统语言下的默认名从访达的字符串表里取：FinderKit.framework 的 LocalizableMerged.loctable，键 TG_COLOR_1 至 TG_COLOR_7
+///   （颜色号就是键里的数字）；语言按系统的语言顺序（全局偏好 AppleLanguages，不受一览自己的语言设置和启动参数影响）。
+///   取不到时用内置的简体中文、繁体中文、英文、日文小表，再不行用英文。
+/// 已知限制（这一版接受）：用户在访达里把颜色标签改了名（「红色」→「要修」）时，一览把「要修」当自定义标签，
+/// 点红色会另加一个默认名的红色标签
+struct TagNaming: Sendable {
+    /// 写进去用的名字（系统语言下的默认名）
+    let writeNames: [TagColor: String]
+    /// 认得出的颜色标签名
+    let recognized: [TagColor: Set<String>]
+
+    func key(_ tag: FinderTag) -> TagKey {
+        if let c = tag.color, recognized[c]?.contains(tag.name) == true { return .color(c) }
+        return .name(tag.name)
+    }
+
+    func name(_ color: TagColor) -> String { writeNames[color] ?? Self.english[color] ?? color.fallbackName }
+
+    static let english: [TagColor: String] = [.gray: "Gray", .green: "Green", .purple: "Purple", .blue: "Blue",
+                                              .yellow: "Yellow", .red: "Red", .orange: "Orange"]
+    /// 访达的字符串表读不到时的内置小表（键同访达字符串表里的语言名）
+    static let builtin: [String: [TagColor: String]] = [
+        "en": english,
+        "zh_CN": [.gray: "灰色", .green: "绿色", .purple: "紫色", .blue: "蓝色", .yellow: "黄色", .red: "红色", .orange: "橙色"],
+        "zh_TW": [.gray: "灰色", .green: "綠色", .purple: "紫色", .blue: "藍色", .yellow: "黃色", .red: "紅色", .orange: "橙色"],
+        "ja": [.gray: "グレイ", .green: "グリーン", .purple: "パープル", .blue: "ブルー", .yellow: "イエロー", .red: "レッド", .orange: "オレンジ"],
+    ]
+
+    static let finderTablePath = "/System/Library/PrivateFrameworks/FinderKit.framework/Versions/A/Resources/LocalizableMerged.loctable"
+
+    /// 系统的语言顺序（全局偏好，不是这个进程的）
+    static func systemLanguages() -> [String] {
+        CFPreferencesCopyValue("AppleLanguages" as CFString, kCFPreferencesAnyApplication,
+                               kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String] ?? ["en"]
+    }
+
+    /// 访达字符串表里每种语言的七个颜色名；读不到时 nil
+    static func finderTable(path: String = finderTablePath) -> [String: [TagColor: String]]? {
+        guard let data = FileManager.default.contents(atPath: path),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any]
+        else { return nil }
+        var table: [String: [TagColor: String]] = [:]
+        for (lang, value) in plist {
+            guard let strings = value as? [String: Any] else { continue }
+            var names: [TagColor: String] = [:]
+            for color in TagColor.allCases {
+                if let name = strings["TG_COLOR_\(color.rawValue)"] as? String, !name.isEmpty { names[color] = name }
+            }
+            if names.count == TagColor.allCases.count { table[lang] = names }
+        }
+        return table.isEmpty ? nil : table
+    }
+
+    /// 按语言顺序在表里挑一种语言的默认名；表里没有就用内置小表，再不行用英文
+    static func defaultNames(languages: [String], table: [String: [TagColor: String]]?) -> [TagColor: String] {
+        for source in [table, builtin].compactMap({ $0 }) {
+            let available = Array(source.keys)
+            // 只在真的匹配上时用（preferredLocalizations 匹配不上会退回第一项）
+            if let lang = Bundle.preferredLocalizations(from: available, forPreferences: languages).first,
+               let names = source[lang], matches(lang, languages) {
+                return names
+            }
+        }
+        return english
+    }
+
+    private static func matches(_ lang: String, _ languages: [String]) -> Bool {
+        let base = { (s: String) in s.replacingOccurrences(of: "_", with: "-").split(separator: "-").first.map(String.init)?.lowercased() ?? "" }
+        return languages.contains { base($0) == base(lang) }
+    }
+
+    static func make(systemLanguages: [String], finderTable: [String: [TagColor: String]]?, processLabels: [String]) -> TagNaming {
+        let write = defaultNames(languages: systemLanguages, table: finderTable)
+        var recognized: [TagColor: Set<String>] = [:]
+        for color in TagColor.allCases {
+            var set: Set<String> = [english[color]!]
+            if let w = write[color] { set.insert(w) }
+            if processLabels.indices.contains(color.rawValue), !processLabels[color.rawValue].isEmpty {
+                set.insert(processLabels[color.rawValue])
+            }
+            recognized[color] = set
+        }
+        return TagNaming(writeNames: write, recognized: recognized)
+    }
+
+    /// 这台电脑上的（第一次用时算一次：读访达字符串表约 4 MB，最好在后台先碰一下）
+    static let current: TagNaming = make(systemLanguages: systemLanguages(), finderTable: finderTable(),
+                                         processLabels: NSWorkspace.shared.fileLabels)
 }
 
 enum FinderTags {

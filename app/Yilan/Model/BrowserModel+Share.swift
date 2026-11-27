@@ -169,7 +169,9 @@ extension BrowserModel {
 
     private func makeOpenWithItems(_ urls: [URL]) -> [FileMenuItem] {
         let handOff = self.handOff
-        let choices = OpenWithList.make(perFile: urls.map { handOff.applications(toOpen: $0) },
+        // 不列一览自己：按程序标识认（装在别处的一览、正在运行的这一份都算），再按位置认
+        let own = Bundle.main.bundleIdentifier
+        let choices = OpenWithList.make(perFile: urls.map { handOff.applications(toOpen: $0).filter { Bundle(url: $0)?.bundleIdentifier != own || own == nil } },
                                         defaults: urls.map { handOff.defaultApplication(toOpen: $0) },
                                         excluding: Bundle.main.bundleURL)
         var items: [FileMenuItem] = []
@@ -179,7 +181,11 @@ extension BrowserModel {
         }
         for choice in choices {
             let name = handOff.displayName(ofApplication: choice.url)
-            let title = choice.isDefault ? String(localized: "\(name)（默认）", comment: "打开方式子菜单里的默认应用（TX-M13）；%@ 是应用名") : name
+            // 右键菜单和菜单栏同一句：中文全角括号、英文半角（单独的键，免得被别处的同形字符串影响）
+            let title = choice.isDefault
+                ? String(format: String(localized: "openwith.default %@", defaultValue: "%@（默认）",
+                                        comment: "打开方式子菜单里的默认应用（TX-M13）；%@ 是应用名"), name)
+                : name
             items.append(FileMenuItem(kind: .action(.openWithApp(choice.url)), title: title, enabled: !urls.isEmpty, appIcon: choice.url))
             // 默认的那个和其余的之间一条分隔线（设计稿 307）
             if choice.isDefault, choices.count > 1 { items.append(.separator) }

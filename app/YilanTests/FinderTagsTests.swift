@@ -268,8 +268,11 @@ struct TagFilterTests {
         #expect(c.matches(ItemFacts(item: it, rating: nil)))
         c.selected = [.color(.red), .name("代码")]
         #expect(!c.matches(ItemFacts(item: it, rating: nil)))
-        #expect(c.matches(ItemFacts(item: it, rating: nil, tags: [FinderTag(name: "Rouge", color: .red)])))
+        #expect(c.matches(ItemFacts(item: it, rating: nil, tags: [FinderTag(name: "Red", color: .red)])))
+        // 名字不是颜色默认名的红色标签是自定义标签，不算红色
+        #expect(!c.matches(ItemFacts(item: it, rating: nil, tags: [FinderTag(name: "Rouge", color: .red)])))
         #expect(c.matches(ItemFacts(item: it, rating: nil, tags: [FinderTag(name: "代码")])))
-        #expect(!c.matches(ItemFacts(item: it, rating: nil, tags: [FinderTag(name: "代码", color: .blue)])))
+        // 带色的自定义标签「代码」和无色的是同一个标签（按名字）
+        #expect(c.matches(ItemFacts(item: it, rating: nil, tags: [FinderTag(name: "代码", color: .blue)])))
     }
 }

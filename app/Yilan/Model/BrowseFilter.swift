@@ -183,7 +183,7 @@ struct BrowseFilter: Equatable, Sendable {
 /// 筛选面板里的一个标签胶囊（spec TG4-04）
 struct TagFacet: Equatable, Sendable, Identifiable {
     let key: TagKey
-    /// 显示名：颜色标签用文件夹里第一次出现的那个名字（跟写它的系统走，TG1-12），无色标签就是名字
+    /// 显示名：颜色标签用系统语言下的默认名（七个胶囊），自定义标签就是名字
     let name: String
     let color: TagColor?
 
@@ -191,7 +191,7 @@ struct TagFacet: Equatable, Sendable, Identifiable {
 
     static func fallbackName(_ key: TagKey) -> String {
         switch key {
-        case .color(let c): c.fallbackName
+        case .color(let c): TagNaming.current.name(c)
         case .name(let n): n
         }
     }
@@ -220,7 +220,8 @@ struct FilterFacets: Equatable {
                         type: MediaFilter, filter: BrowseFilter) -> FilterFacets {
         var facets = FilterFacets(total: items.count)
         var present = Set<FormatGroup>()
-        var tagNames: [TagKey: String] = [:]
+        // 每个标签第一次出现时的颜色（自定义标签带它自己的色点）
+        var tagColors: [TagKey: TagColor?] = [:]
         var noTags = filter
         noTags.tags = TagCriterion()
         var unratedOnly = filter
@@ -233,7 +234,7 @@ struct FilterFacets: Equatable {
             let group = FormatGroup.of(item)
             if let group { present.insert(group) }
             let itemTags = tags[item.url]
-            for tag in itemTags ?? [] where tagNames[tag.key] == nil { tagNames[tag.key] = tag.name }
+            for tag in itemTags ?? [] where tagColors[tag.key] == nil { tagColors[tag.key] = .some(tag.color) }
             guard type.includes(item) else { continue }
             let facts = ItemFacts(item: item, rating: ratings[item.url], tags: itemTags)
             if let itemTags, !itemTags.isEmpty, noTags.matches(facts) {
@@ -245,17 +246,13 @@ struct FilterFacets: Equatable {
             if item.kind != .video, noRating.matches(facts), let r = facts.rating, (1...5).contains(r) { facets.exactCounts[r] += 1 }
         }
         facets.presentFormats = FormatGroup.allCases.filter(present.contains)
-        facets.presentTags = tagNames.map { key, name -> TagFacet in
-            if case .color(let c) = key { return TagFacet(key: key, name: name, color: c) }
-            return TagFacet(key: key, name: name, color: nil)
-        }.sorted { a, b in
-            switch (a.color, b.color) {
-            case let (x?, y?): x < y
-            case (_?, nil): true
-            case (nil, _?): false
-            case (nil, nil): a.name.localizedStandardCompare(b.name) == .orderedAscending
-            }
-        }
+        // 颜色标签（七个）按红橙黄绿蓝紫灰在前，自定义标签（带色的、无色的）按名字在后
+        let colorTags = tagColors.keys.compactMap { key -> TagColor? in if case .color(let c) = key { c } else { nil } }.sorted()
+        let customTags = tagColors.compactMap { key, color -> TagFacet? in
+            guard case .name(let n) = key else { return nil }
+            return TagFacet(key: key, name: n, color: color ?? nil)
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        facets.presentTags = colorTags.map { TagFacet(key: .color($0), name: TagNaming.current.name($0), color: $0) } + customTags
         return facets
     }
 

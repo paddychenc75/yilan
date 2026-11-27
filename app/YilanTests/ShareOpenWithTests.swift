@@ -45,7 +45,7 @@ struct ShareOpenWithTests {
         let (m, fake, _) = try model()
         let items = m.openWithItems()
         #expect(items.map { $0.isSeparator ? "—" : $0.title } == [
-            String(localized: "\("Fake Viewer")（默认）", comment: "打开方式子菜单里的默认应用（TX-M13）；%@ 是应用名"), "—", "Fake Editor", "—",
+            String(format: String(localized: "openwith.default %@", defaultValue: "%@（默认）"), "Fake Viewer"), "—", "Fake Editor", "—",
             String(localized: "其他…", comment: "打开方式子菜单最后一项（TX-M14）"),
         ])
         #expect(items.first?.appIcon == viewer)

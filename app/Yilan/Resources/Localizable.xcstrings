@@ -7004,17 +7004,6 @@
         }
       }
     },
-    "%@（默认）" : {
-      "comment" : "打开方式子菜单里的默认应用（TX-M13）；%@ 是应用名",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ (default)"
-          }
-        }
-      }
-    },
     "其他…" : {
       "comment" : "打开方式子菜单最后一项（TX-M14）",
       "localizations" : {
@@ -7319,6 +7308,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "If the “Switch to Desktop” shortcuts are turned on in System Settings, macOS takes ⌃1–⌃7 first. Use the right-click menu to tag instead."
+          }
+        }
+      }
+    },
+    "openwith.default %@" : {
+      "comment" : "打开方式子菜单里的默认应用（TX-M13）；%@ 是应用名",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (default)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@（默认）"
           }
         }
       }

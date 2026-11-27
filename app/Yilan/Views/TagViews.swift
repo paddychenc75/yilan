@@ -234,8 +234,9 @@ final class TagDotsView: NSView {
 final class TagRowView: NSView {
     static let dot: CGFloat = 16
     static let gap: CGFloat = 8
-    /// 菜单文字的左边距（需要实机核对是否对齐，实验 T5）
-    static let leading: CGFloat = 21
+    /// 第一个圆点的位置：和菜单文字左边对齐。虚拟机实测（2x 截图）原来的 21 让圆点比文字多缩进 16px = 8pt，所以减 8；
+    /// 圆点画在按钮里缩进 1pt 的圆里，看得见的左边 = 13 + 1 = 14，正好是菜单文字的起点
+    static let leading: CGFloat = 13
     static let height: CGFloat = 30
 
     private let dots: [TagDotState]
