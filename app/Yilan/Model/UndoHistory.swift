@@ -38,6 +38,17 @@ struct UndoHistory: Equatable {
         /// 移动到文件夹：整批是一条记录（spec R9-08）
         case moveBatch([BatchTransfer.Placed])
         case edit(EditUndo)
+
+        /// 这条记录属于哪个功能（打开简洁模式时按 `AppFeature.discardsUndoOnSimpleMode` 作废）。
+        /// nil = 和可收起的功能无关，永远保留（删除）。不写 default：新条目必须登记
+        var feature: AppFeature? {
+            switch self {
+            case .trash, .trashBatch: nil
+            case .rating, .ratingBatch: .rating
+            case .moveBatch: .transfer
+            case .edit: .edit
+            }
+        }
     }
 
     private(set) var entries: [Entry] = []

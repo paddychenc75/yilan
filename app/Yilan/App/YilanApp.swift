@@ -144,7 +144,7 @@ struct AppCommands: Commands {
                     .disabled(recents.isEmpty)
             }
             // 评星（spec MN-02）：快捷键 1–5、0。评星功能关掉后整个子菜单不出现（spec T2-03）
-            if model.ratingEnabled {
+            if model.has(.rating) {
             Divider()
             Menu("评星") {
                 ForEach(1...5, id: \.self) { n in
@@ -175,7 +175,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("r", modifiers: [.shift])
                 .disabled(model.current == nil || model.isGrid)
             // 编辑：裁切、旋转、调整尺寸（spec ED-03）；编辑功能关掉后不出现（spec T2-12）
-            if model.editEnabled {
+            if model.has(.edit) {
                 Button("编辑") { model.enterEdit() }
                     .keyboardShortcut("e", modifiers: [])
                     .disabled(!model.canEditCurrent || model.isEditing || !model.mainWindowIsKey || model.isGrid)
@@ -185,7 +185,7 @@ struct AppCommands: Commands {
                     .disabled(!model.canExportCurrent || !model.mainWindowIsKey)
             }
             // 复制到 / 移动到文件夹（spec R9-01）：当前文件或选中的文件。简洁模式里没有
-            if model.transferEnabled {
+            if model.has(.transfer) {
                 Divider()
                 Button("复制到文件夹…") { model.perform(.copyTo) }
                     .disabled(!model.canTransfer)
@@ -224,8 +224,8 @@ struct AppCommands: Commands {
         }
         CommandGroup(before: .toolbar) {
             // 简洁模式：只保留看图（spec 第 8 节）。正在编辑时不能打开
-            Toggle("简洁模式", isOn: Binding(get: { model.simpleMode }, set: { model.setSimpleMode($0) }))
-                .disabled(model.isEditing && !model.simpleMode)
+            Toggle("简洁模式", isOn: Binding(get: { model.settings.simpleMode }, set: { model.setSimpleMode($0) }))  // simple-mode-switch
+                .disabled(model.isEditing && !model.settings.simpleMode)  // simple-mode-switch
             Divider()
             // 两种视图：当前的打勾，G 只标在另一项上（spec MB-03）
             viewToggle("画廊视图", .gallery)
@@ -236,7 +236,7 @@ struct AppCommands: Commands {
             filterToggle("只看视频", .videos, key: "3")
             Divider()
             // 筛选（spec F-10）；筛选功能关掉后不出现（spec T2-09）
-            if model.filterEnabled {
+            if model.has(.filter) {
                 Button("筛选…") { model.toggleFilterPanel() }
                     .keyboardShortcut("f")
                     .disabled(!model.hasOpenedFolder || model.allItems.isEmpty || model.isEditing)

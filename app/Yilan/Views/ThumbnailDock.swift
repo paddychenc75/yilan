@@ -6,8 +6,8 @@ struct ThumbnailDock: View {
     var rating: Int? = nil
     var canRate = false
     var onRate: ((Int) -> Void)? = nil
-    /// 评星功能开着（关掉后信息行不留星的位置，spec T2-02）
-    var ratingEnabled = true
+    /// 信息行给五颗星留位置（简洁模式里没有评星，不留，spec T2-02）
+    var reservesStars = true
     let items: [MediaItem]
     let current: MediaItem?
     let meta: DockMeta
@@ -23,7 +23,7 @@ struct ThumbnailDock: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            MetaLine(meta: meta, rating: rating, canRate: canRate, onRate: onRate, stripHovered: hovered, reservesStars: ratingEnabled)
+            MetaLine(meta: meta, rating: rating, canRate: canRate, onRate: onRate, stripHovered: hovered, reservesStars: reservesStars)
             ThumbnailStrip(items: items, current: current, fresh: fresh, ratings: ratings, onSelect: onSelect, onContext: onContext)
                 .frame(height: 62)
         }

@@ -326,7 +326,7 @@ final class BrowserModel {
         filter = settings.initialFilter()
         ambientCache.countLimit = 200
         video.onPlaybackFailed = { [weak self] item, message in self?.videoPlaybackFailed(item, message: message) }
-        settings.featureChanged = { [weak self] feature, enabled in self?.featureSwitchChanged(feature, enabled: enabled) }
+        observeFeatureGate()
     }
 
     // MARK: - 打开
@@ -1054,7 +1054,7 @@ final class BrowserModel {
         if mods.isEmpty, !event.modifierFlags.contains(.shift), let value = Self.ratingKey(event.keyCode) {
             // 筛选面板开着时数字键只用来选星级，绝不给当前照片评星（避免在面板后面悄悄写文件）
             // 评星关掉后数字键没有任何反应（spec T2-03）；按键照样吃掉，不让系统发出提示音
-            if !event.isARepeat, ratingEnabled {
+            if !event.isARepeat, has(.rating) {
                 if filterPanelOpen { filterDigit(value) } else { rateCurrent(value, fromKeyboard: true) }
             }
             return true

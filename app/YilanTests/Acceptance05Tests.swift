@@ -286,7 +286,7 @@ struct AcceptanceFeatureGridTests {
     @MainActor
     func digitsInMultiGridWhenRatingOff() async throws {
         let settings = T5.settings()
-        settings.featureRating = false
+        settings.simpleMode = true
         let (model, folder) = try gridModel(settings: settings)
         pick(model, [0, 1, 2])
         #expect(model.isMultiSelection)
@@ -306,7 +306,7 @@ struct AcceptanceFeatureGridTests {
     @MainActor
     func digitsInSingleGridWhenRatingOff() async throws {
         let settings = T5.settings()
-        settings.featureRating = false
+        settings.simpleMode = true
         let (model, folder) = try gridModel(settings: settings)
         model.gridClick(model.items[1].url, command: false, shift: false)
         let before = try T5.snapshot(folder)
@@ -320,7 +320,7 @@ struct AcceptanceFeatureGridTests {
     @MainActor
     func trashWithSidecarWhileRatingOff() async throws {
         let settings = T5.settings()
-        settings.featureRating = false
+        settings.simpleMode = true
         let folder = try MetaFixtures.copy(["aurora.jpg", "IMG_2034.jpg"])
         try Data("<x:xmpmeta/>".utf8).write(to: folder.appendingPathComponent("aurora.jpg.xmp"))
         let model = try T5.model(folder, settings: settings)

@@ -2,11 +2,8 @@ import Foundation
 
 /// RAW「导出为 JPEG」（spec C6）：RAW 只看不改，要编辑先导出一张 JPEG
 extension BrowserModel {
-    /// 有没有这个功能：简洁模式里没有（spec C6-12），跟编辑一起开关
-    var exportEnabled: Bool { editEnabled }
-
-    /// 右键菜单、「⋯」菜单里出不出现这一项：当前是 RAW、不是多选（spec C6-03、C6-12）
-    var showsExportItem: Bool { exportEnabled && !isMultiSelection && current?.format == .raw }
+    /// 右键菜单、「⋯」菜单里出不出现这一项：当前是 RAW、不是多选；导出属于编辑，简洁模式里没有（spec C6-03、C6-12）
+    var showsExportItem: Bool { has(.edit) && !isMultiSelection && current?.format == .raw }
 
     /// 现在能不能导出（spec C6-03）：当前是 RAW，不是出错卡片、不是多选、不在编辑、不在导出
     var canExportCurrent: Bool {
@@ -25,7 +22,7 @@ extension BrowserModel {
         guard canExportCurrent, let item = current else { return }
         let preview = knownCameraPreview(item)
         // 评星关掉时内存里没有星级：导出那一刻现读 RAW 的（同编辑另存，spec T2-08）
-        let knownRating: Int? = ratingEnabled ? (ratings[item.url] ?? 0) : nil
+        let knownRating: Int? = has(.rating) ? (ratings[item.url] ?? 0) : nil
         let sidecarIndex = sidecars
         let storage = settings.ratingStorage
         let media = allItems

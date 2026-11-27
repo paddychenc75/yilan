@@ -237,7 +237,7 @@ extension BrowserModel {
         }
         // 数字键：多选时是批量评星（spec X7）；一张或没有选中时和画廊视图共用
         if mods.isEmpty, !shift, let value = Self.ratingKey(event.keyCode), isMultiSelection {
-            if !event.isARepeat, ratingEnabled, !filterPanelOpen { rateSelection(value) }
+            if !event.isARepeat, has(.rating), !filterPanelOpen { rateSelection(value) }
             return true
         }
         if mods.contains(.command) {

@@ -23,17 +23,16 @@ struct ShortcutsPane: View {
         var id: String { title.key }
     }
 
-    /// 三个功能开关：关掉的功能对应的行不列出来（spec T2-05、T2-09、T2-12）
-    var rating = true
-    var filter = true
-    var edit = true
+    /// 功能闸门：简洁模式里收起的功能对应的行不列出来（spec T2-05、T2-09、T2-12）
+    var features = FeatureGate.full
 
-    private var sections: [Section] { Self.sections(rating: rating, filter: filter, edit: edit) }
+    private var sections: [Section] { Self.sections(features) }
 
     /// 全部功能都开着时的内容（测试、文案检查用）
-    static let sections: [Section] = sections(rating: true, filter: true, edit: true)
+    static let sections: [Section] = sections(.full)
 
-    static func sections(rating: Bool, filter: Bool, edit: Bool) -> [Section] {
+    static func sections(_ features: FeatureGate) -> [Section] {
+        let rating = features.allows(.rating), filter = features.allows(.filter), edit = features.allows(.edit)
         var result: [Section] = []
         if rating {
             result.append(Section(title: "评星", rows: [

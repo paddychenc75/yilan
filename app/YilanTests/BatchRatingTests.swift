@@ -175,7 +175,7 @@ struct BatchRatingTests {
     func ratingOff() async throws {
         let settings = T5.settings()
         let (model, folder) = try await makeGrid(["aurora.jpg", "IMG_2034.jpg"], settings: settings)
-        settings.featureRating = false
+        model.setSimpleMode(true)
         let before = try T5.snapshot(folder)
         model.selectAllInGrid()
         model.hideToast()
@@ -207,7 +207,7 @@ struct BatchRatingTests {
         try press(model, 2)
         await idle(model)
         #expect(model.canUndo)
-        settings.featureRating = false
+        model.setSimpleMode(true)
         #expect(!model.canUndo)
     }
 }

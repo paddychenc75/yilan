@@ -28,10 +28,8 @@ final class AppSettings {
         static let didShowSidecarHint = "didShowSidecarHint"
         /// 第一次显示相机预览图的说明已经出现过（spec C1-13）
         static let didShowCameraPreviewHint = "didShowCameraPreviewHint"
-        /// 功能开关（spec T1-03）：默认都开
-        static let featureRating = "featureRating"
-        static let featureFilter = "featureFilter"
-        static let featureEdit = "featureEdit"
+        /// 简洁模式（v0.5 起只存这一个开关，键名不能改：老用户升级后状态要保持不变）。
+        /// v0.5 开发期间试用版存过 featureRating / featureFilter / featureEdit 三个键，正式版从没写过，现在也不读
         static let simpleMode = "simpleMode"
         /// 上次用户主动选的视图、打开文件夹时用哪种视图、图标视图的缩略图大小（spec V6、V5）
         static let lastViewMode = "lastViewMode"
@@ -91,14 +89,15 @@ final class AppSettings {
     var didShowSidecarHint: Bool { didSet { defaults.set(didShowSidecarHint, forKey: Key.didShowSidecarHint) } }
     var didShowCameraPreviewHint: Bool { didSet { defaults.set(didShowCameraPreviewHint, forKey: Key.didShowCameraPreviewHint) } }
 
-    /// 功能开关（spec 第 8 节）。关掉后这项功能的入口和快捷键都不再出现，不改动任何用户文件
-    /// 简洁模式（spec 第 8 节）：只保留看图。评星、编辑、复制 / 移动到文件夹一起关掉（筛选、视图、照片信息属于「看」，保留）。
-    /// 界面上只有这一个开关；下面三个属性是它在程序内部的展开，不单独保存
-    var simpleMode: Bool { didSet { defaults.set(simpleMode, forKey: Key.simpleMode) } }
-
-    var featureRating: Bool { didSet { featureDidSet(.rating, Key.featureRating, featureRating, oldValue) } }
-    var featureFilter: Bool { didSet { featureDidSet(.filter, Key.featureFilter, featureFilter, oldValue) } }
-    var featureEdit: Bool { didSet { featureDidSet(.edit, Key.featureEdit, featureEdit, oldValue) } }
+    /// 简洁模式（v0.5 spec 第 8 节、v0.6 PRD 4.7）：只保留看图。收起哪些功能见 `AppFeature`，这里只负责存这一个开关。
+    /// 其他代码不直接读它，都通过 `BrowserModel.has(_:)` 问 `FeatureGate`
+    var simpleMode: Bool {
+        didSet {
+            guard simpleMode != oldValue else { return }
+            defaults.set(simpleMode, forKey: Key.simpleMode)
+            simpleModeChanged?(simpleMode)
+        }
+    }
     /// 用户上次主动选的视图（spec V6-01）
     var lastViewMode: ViewMode { didSet { defaults.set(lastViewMode.rawValue, forKey: Key.lastViewMode) } }
     /// 打开文件夹时用哪种视图（spec V6-02）
@@ -121,29 +120,8 @@ final class AppSettings {
         }
     }
 
-    /// 开关变了之后要做的收尾（清筛选条件、丢弃撤销记录等，由 BrowserModel 接）
-    @ObservationIgnored var featureChanged: ((Feature, Bool) -> Void)?
-
-    private func featureDidSet(_ feature: Feature, _ key: String, _ value: Bool, _ old: Bool) {
-        guard value != old else { return }
-        featureChanged?(feature, value)
-    }
-
-    func isEnabled(_ feature: Feature) -> Bool {
-        switch feature {
-        case .rating: featureRating
-        case .filter: featureFilter
-        case .edit: featureEdit
-        }
-    }
-
-    func setEnabled(_ feature: Feature, _ value: Bool) {
-        switch feature {
-        case .rating: featureRating = value
-        case .filter: featureFilter = value
-        case .edit: featureEdit = value
-        }
-    }
+    /// 简洁模式开关变了之后要做的收尾（清筛选条件、丢弃撤销记录等，由 BrowserModel 接）
+    @ObservationIgnored var simpleModeChanged: ((Bool) -> Void)?
 
     @ObservationIgnored private let defaults: UserDefaults
     /// 设置存放的域名（判断“以前用过一览”时只看这个域，不看全局域）
@@ -167,9 +145,6 @@ final class AppSettings {
             Key.flashRatingOnStage: true,
             Key.autoCheckUpdates: true,
             Key.didShowSidecarHint: false,
-            Key.featureRating: true,
-            Key.featureFilter: true,
-            Key.featureEdit: true,
         ])
         loopVideo = defaults.bool(forKey: Key.loopVideo)
         autoplayVideo = defaults.bool(forKey: Key.autoplayVideo)
@@ -192,11 +167,7 @@ final class AppSettings {
         ratingStorage = defaults.string(forKey: Key.ratingStorage).flatMap(RatingStorageMode.init(rawValue:)) ?? .sidecar
         didShowSidecarHint = defaults.bool(forKey: Key.didShowSidecarHint)
         didShowCameraPreviewHint = defaults.bool(forKey: Key.didShowCameraPreviewHint)
-        let simple = defaults.bool(forKey: Key.simpleMode)
-        simpleMode = simple
-        featureRating = !simple
-        featureFilter = true      // 筛选属于「看」，简洁模式里保留
-        featureEdit = !simple
+        simpleMode = defaults.bool(forKey: Key.simpleMode)
         lastViewMode = defaults.string(forKey: Key.lastViewMode).flatMap(ViewMode.init(rawValue:)) ?? .gallery
         openFolderView = defaults.string(forKey: Key.openFolderView).flatMap(OpenFolderView.init(rawValue:)) ?? .last
         gridSize = GridSize(rawValue: defaults.integer(forKey: Key.gridSize)) ?? .default
@@ -243,11 +214,6 @@ final class AppSettings {
     func saveFilter(_ filter: MediaFilter) {
         defaults.set(filter.rawValue, forKey: MediaFilter.defaultsKey)
     }
-}
-
-/// 可以在「设置 › 功能」里关掉的功能（spec T1）
-enum Feature: String, CaseIterable, Sendable {
-    case rating, filter, edit
 }
 
 /// 设置和最近打开存放的位置。

@@ -55,7 +55,7 @@ struct FileMenuTests {
         let menu = model.fileMenu(.single)
         #expect(menu.first { $0.action == .edit }?.enabled == false)
         #expect(menu.first { $0.action == .rotateLeft }?.enabled == true)
-        settings.featureEdit = false
+        model.setSimpleMode(true)
         #expect(!model.fileMenu(.single).contains { $0.action == .edit })
     }
 

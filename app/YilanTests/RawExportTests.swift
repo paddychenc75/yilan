@@ -417,7 +417,7 @@ struct RawExportModelTests {
         for context in [FileMenuContext.single, .more, .gridItem] {
             #expect(!m.fileMenu(context).contains { $0.action == .exportJPEG })
         }
-        #expect(!m.canExportCurrent && !m.exportEnabled)
+        #expect(!m.canExportCurrent && !m.has(.edit))
         // ⇧⌘E 由菜单栏的「导出为 JPEG」接（按键分流不吃掉它）；简洁模式里菜单栏没有这一项
         #expect(!m.handleKey(try shiftCmdE()))
         m.exportCurrentAsJPEG()
@@ -469,13 +469,13 @@ struct RawExportMiscTests {
     @Test("快捷键页：「编辑」那一行下面加一行「把 RAW 导出为 JPEG ⇧⌘E」；简洁模式里不列（spec C6-13）")
     @MainActor
     func shortcuts() throws {
-        let all = ShortcutsPane.sections(rating: true, filter: true, edit: true)
+        let all = ShortcutsPane.sections(.full)
         let section = try #require(all.first { $0.rows.contains { $0.id == "编辑" } })
         let ids = section.rows.map(\.id)
         let i = try #require(ids.firstIndex(of: "编辑"))
         #expect(ids[i + 1] == "把 RAW 导出为 JPEG")
         #expect(section.rows[i + 1].keys == [[.text("⇧⌘E")]])
-        let off = ShortcutsPane.sections(rating: false, filter: false, edit: false)
+        let off = ShortcutsPane.sections(FeatureGate(simpleMode: true))
         #expect(!off.flatMap(\.rows).contains { $0.id == "把 RAW 导出为 JPEG" })
     }
 

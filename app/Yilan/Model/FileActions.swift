@@ -84,7 +84,7 @@ extension BrowserModel {
         ]
         // 「移到废纸篓」之前的一组（spec R9-01、X4-02、设计稿 98）
         // 简洁模式里整组消失
-        let transfer: [FileMenuItem] = !transferEnabled ? [] : [
+        let transfer: [FileMenuItem] = !has(.transfer) ? [] : [
             item(.copyTo, String(localized: "复制到文件夹…"), nil, canTransfer),
             item(.moveTo, String(localized: "移动到文件夹…"), nil, canTransfer),
             .separator,
@@ -104,7 +104,7 @@ extension BrowserModel {
                 item(.rotateRight, String(localized: "向右旋转"), MenuShortcut(key: "r"), canRotate),
             ]
             // 编辑功能关掉后整项消失（spec M4-05）
-            if editEnabled {
+            if has(.edit) {
                 items.append(item(.edit, String(localized: "编辑"), MenuShortcut(key: "e"), canEditCurrent))
             }
             // 紧跟在「编辑」的位置之后（spec C6-03）

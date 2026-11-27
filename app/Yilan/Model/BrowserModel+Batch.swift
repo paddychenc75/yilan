@@ -319,7 +319,7 @@ extension BrowserModel {
     /// 多选时按 1–5 / 0：选中的图片全部设成这个星级，视频跳过，已经是这个星级的不动（spec X7-01）。
     /// 评星关掉时没有任何反应（spec X7-06）
     func rateSelection(_ value: Int) {
-        guard ratingEnabled, isMultiSelection, !batchRunning, !batchModalOpen, pendingDelete == nil, edit == nil else { return }
+        guard has(.rating), isMultiSelection, !batchRunning, !batchModalOpen, pendingDelete == nil, edit == nil else { return }
         let selected = selectedItems
         let photos = selected.filter(RatingFileIO.isRatable)
         let skipped = selected.count - photos.count

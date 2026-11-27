@@ -7,20 +7,20 @@ import Testing
 
 @Suite("功能开关：设置")
 struct FeatureSettingsTests {
-    @Test("默认都开；回调只在真的变了时触发；单独一项不保存，只有简洁模式这一个开关记得住")
+    @Test("默认是完整功能；回调只在真的变了时触发；只存简洁模式这一个开关")
     @MainActor
     func defaultsAndPersistence() {
         let s = T5.suite()
         let settings = AppSettings(defaults: s.defaults, domainName: s.name)
-        #expect(settings.featureRating && settings.featureFilter && settings.featureEdit)
-        var calls: [(Feature, Bool)] = []
-        settings.featureChanged = { calls.append(($0, $1)) }
-        settings.featureRating = false
-        settings.featureRating = false
-        #expect(calls.count == 1 && calls[0].0 == .rating && calls[0].1 == false)
-        // 内部某一项单独改了不会保存：下次打开只看简洁模式（这里没开），三项都在
+        #expect(!settings.simpleMode)
+        var calls: [Bool] = []
+        settings.simpleModeChanged = { calls.append($0) }
+        settings.simpleMode = true
+        settings.simpleMode = true
+        #expect(calls == [true])
         let again = AppSettings(defaults: s.defaults, domainName: s.name)
-        #expect(again.featureRating && again.featureFilter && again.featureEdit && !again.simpleMode)
+        #expect(again.simpleMode)
+        #expect(s.defaults.object(forKey: AppSettings.Key.simpleMode) as? Bool == true)
     }
 }
 
@@ -31,7 +31,7 @@ struct RatingSwitchTests {
     func keysDoNothing() async throws {
         let folder = try MetaFixtures.copy(["aurora.jpg", "IMG_2034.jpg", "harbor_night.png"])
         let settings = T5.settings()
-        settings.featureRating = false
+        settings.simpleMode = true
         let model = try T5.model(folder, settings: settings)
         let before = try T5.snapshot(folder)
         for n in [3, 5, 0, 1] {
@@ -59,7 +59,7 @@ struct RatingSwitchTests {
         await T5.waitFor { model.pendingRatingWrites == 0 }
         #expect(model.undoHistory.canUndo)
         let rated = try T5.snapshot(folder)
-        settings.featureRating = false
+        model.setSimpleMode(true)
         #expect(!model.undoHistory.canUndo)
         await model.undoLast()
         await model.ratingWriter.waitUntilIdle()
@@ -78,7 +78,7 @@ struct RatingSwitchTests {
         f.format.selected = [.jpeg]
         model.setBrowseFilter(f)
         #expect(model.items.count == 2)
-        settings.featureRating = false
+        model.setSimpleMode(true)
         #expect(!model.browseFilter.rating.isActive)
         #expect(model.browseFilter.format.selected == [.jpeg])
         // 关掉后不能再设星级条件
@@ -97,9 +97,9 @@ struct RatingSwitchTests {
         await model.ratingWriter.waitUntilIdle()
         await T5.waitFor { model.pendingRatingWrites == 0 }
         let url = try #require(model.current?.url)
-        settings.featureRating = false
+        model.setSimpleMode(true)
         #expect(model.currentRating == nil)
-        settings.featureRating = true
+        model.setSimpleMode(false)
         await T5.waitFor { model.ratingsLoaded && model.ratings[url] != nil }
         #expect(model.ratings[url] == 5)
     }
@@ -107,22 +107,23 @@ struct RatingSwitchTests {
     @Test("快捷键页：关掉的功能不列出来（spec T2-05、T2-09、T2-12）")
     @MainActor
     func shortcutsPane() {
-        let all = ShortcutsPane.sections(rating: true, filter: true, edit: true)
+        let all = ShortcutsPane.sections(.full)
         let ids = { (s: [ShortcutsPane.Section]) in s.flatMap { $0.rows.map(\.id) } }
         #expect(all.first?.id == "评星")
         #expect(ids(all).contains("打开 / 关闭筛选面板") && ids(all).contains("编辑") && ids(all).contains("撤销上一次评星 / 删除（批量删除一次全部撤销）"))
-        let off = ShortcutsPane.sections(rating: false, filter: false, edit: false)
+        let off = ShortcutsPane.sections(FeatureGate(simpleMode: true))
         #expect(off.first?.id != "评星")
-        #expect(!ids(off).contains("打开 / 关闭筛选面板") && !ids(off).contains("编辑"))
+        // 筛选属于「看」，简洁模式里保留
+        #expect(ids(off).contains("打开 / 关闭筛选面板") && !ids(off).contains("编辑"))
         #expect(ids(off).contains("撤销上一次删除") && !ids(off).contains("撤销上一次评星 / 删除（批量删除一次全部撤销）"))
     }
 }
 
 @Suite("功能开关：筛选和编辑")
 struct FilterEditSwitchTests {
-    @Test("关掉筛选：条件全部清除、面板关闭、⌘F 没有反应；类型切换照常（spec T2-09、T2-10）")
+    @Test("简洁模式里筛选保留：格式条件、面板、⌘F 都照常；类型切换照常（v0.5 PRD 4.3）")
     @MainActor
-    func filterOff() async throws {
+    func filterKept() async throws {
         let folder = try MetaFixtures.copy(["aurora.jpg", "IMG_2034.jpg", "harbor_night.png", "river.mp4"])
         let settings = T5.settings()
         let model = try T5.model(folder, settings: settings)
@@ -131,11 +132,14 @@ struct FilterEditSwitchTests {
         model.setBrowseFilter(f)
         model.toggleFilterPanel()
         #expect(model.filterPanelOpen && model.items.count == 1)
-        settings.featureFilter = false
-        #expect(!model.filterPanelOpen && !model.browseFilter.isActive)
-        #expect(model.items.count == 4)
+        model.setSimpleMode(true)
+        #expect(model.has(.filter))
+        #expect(model.filterPanelOpen && model.browseFilter.isActive && model.items.count == 1)
         _ = model.handleKey(try T5.key(3, "f", .command))
         #expect(!model.filterPanelOpen)
+        _ = model.handleKey(try T5.key(3, "f", .command))
+        #expect(model.filterPanelOpen)
+        model.clearBrowseFilter()
         model.setFilter(.videos)
         #expect(model.items.count == 1)
     }
@@ -148,14 +152,14 @@ struct FilterEditSwitchTests {
         let model = try T5.model(folder, settings: settings)
         await T5.waitFor { model.displayed != nil }
         #expect(model.canEditCurrent)
-        settings.featureEdit = false
+        model.setSimpleMode(true)
         _ = model.handleKey(try T5.key(14, "e"))
         model.enterEdit()
         #expect(model.edit == nil)
         _ = model.handleKey(try T5.key(15, "r"))
         #expect(model.rotation == 1)
         #expect(!model.showsSaveRotation)
-        settings.featureEdit = true
+        model.setSimpleMode(false)
         #expect(model.showsSaveRotation)
     }
 
@@ -165,36 +169,58 @@ struct FilterEditSwitchTests {
         let folder = try MetaFixtures.copy(["aurora.jpg", "IMG_2034.jpg"])
         let settings = T5.settings()
         let model = try T5.model(folder, settings: settings)
-        #expect(!model.simpleMode && model.ratingEnabled && model.filterEnabled && model.editEnabled && model.transferEnabled)
+        #expect(!settings.simpleMode && model.has(.rating) && model.has(.filter) && model.has(.edit) && model.has(.transfer))
         model.setSimpleMode(true)
-        #expect(model.simpleMode && !model.ratingEnabled && model.filterEnabled && !model.editEnabled && !model.transferEnabled)
+        #expect(settings.simpleMode && !model.has(.rating) && model.has(.filter) && !model.has(.edit) && !model.has(.transfer))
         // 菜单里没有编辑、复制到、移动到
         let actions = model.fileMenu(.single).compactMap(\.action)
         #expect(!actions.contains(.edit) && !actions.contains(.copyTo) && !actions.contains(.moveTo))
         #expect(actions.contains(.copy) && actions.contains(.trash) && actions.contains(.rotateLeft))
         model.setSimpleMode(false)
-        #expect(model.ratingEnabled && model.filterEnabled && model.editEnabled && model.transferEnabled)
+        #expect(model.has(.rating) && model.has(.filter) && model.has(.edit) && model.has(.transfer))
         #expect(model.fileMenu(.single).compactMap(\.action).contains(.copyTo))
         _ = await T5.waitFor { model.displayed != nil }
         model.enterEdit()
         #expect(model.edit != nil)
         model.setSimpleMode(true)
-        #expect(!model.simpleMode && model.editEnabled)
+        #expect(!settings.simpleMode && model.has(.edit))
     }
 
-    @Test("简洁模式记得住：下次打开还是简洁模式，三项功能跟着它，不存在别的组合（spec T1）")
+    @Test("简洁模式记得住：下次打开还是简洁模式，所有功能跟着它，不存在别的组合（spec T1）")
     @MainActor
     func simpleModePersists() throws {
         let suite = T5.suite()
         let first = AppSettings(defaults: suite.defaults)
-        #expect(!first.simpleMode && first.featureRating && first.featureFilter && first.featureEdit)
+        #expect(!first.simpleMode)
         first.simpleMode = true
-        // 即使内部某一项被单独改过，重新打开时也只看简洁模式这一个开关
-        first.featureRating = true
         let second = AppSettings(defaults: suite.defaults)
-        #expect(second.simpleMode && !second.featureRating && second.featureFilter && !second.featureEdit)
+        #expect(second.simpleMode)
+        let model = BrowserModel(settings: second, recents: RecentFolders(defaults: T5.suite().defaults))
+        #expect(!model.has(.rating) && model.has(.filter) && !model.has(.edit) && !model.has(.transfer))
         second.simpleMode = false
         let third = AppSettings(defaults: suite.defaults)
-        #expect(!third.simpleMode && third.featureRating && third.featureFilter && third.featureEdit)
+        #expect(!third.simpleMode)
+    }
+
+    @Test("升级兼容：v0.5 存下的简洁模式开关原样沿用；v0.5 试用版留下的三个旧键不影响结果")
+    @MainActor
+    func upgradeKeepsSwitch() throws {
+        for (stored, expected) in [(Optional(true), true), (Optional(false), false), (nil, false)] {
+            let suite = T5.suite()
+            // v0.5.x 用的键名就是 "simpleMode"（Bool）
+            if let stored { suite.defaults.set(stored, forKey: "simpleMode") }
+            // 开发期间试用版写过的旧键：现在不读
+            suite.defaults.set(false, forKey: "featureRating")
+            suite.defaults.set(false, forKey: "featureFilter")
+            suite.defaults.set(true, forKey: "featureEdit")
+            let settings = AppSettings(defaults: suite.defaults)
+            #expect(settings.simpleMode == expected)
+            let model = BrowserModel(settings: settings, recents: RecentFolders(defaults: T5.suite().defaults))
+            #expect(model.features == FeatureGate(simpleMode: expected))
+            #expect(model.has(.rating) == !expected && model.has(.edit) == !expected && model.has(.transfer) == !expected)
+            #expect(model.has(.filter))
+            // 读设置不会改写存着的值
+            #expect(suite.defaults.object(forKey: "simpleMode") as? Bool == stored)
+        }
     }
 }

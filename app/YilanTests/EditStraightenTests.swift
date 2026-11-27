@@ -408,7 +408,7 @@ struct StraightenModelTests {
     func editOff() async throws {
         let dir = try MetaFixtures.copy(["IMG_2034.jpg"])
         let m = try await ready(dir, "IMG_2034.jpg")
-        m.settings.featureEdit = false
+        m.setSimpleMode(true)
         m.enterEdit()
         #expect(m.edit == nil)
     }

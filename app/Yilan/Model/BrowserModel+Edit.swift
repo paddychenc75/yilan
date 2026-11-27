@@ -34,7 +34,7 @@ extension BrowserModel {
     /// E、编辑按钮、菜单（spec ED-03）
     func enterEdit() {
         // 编辑关掉后 E、菜单都进不来（spec T2-12）
-        guard editEnabled, edit == nil, canEditCurrent, let item = current, let shown = displayed, pendingDelete == nil else { return }
+        guard has(.edit), edit == nil, canEditCurrent, let item = current, let shown = displayed, pendingDelete == nil else { return }
         if filterPanelOpen { closeFilterPanel() }
         if infoVisible { setInfoVisible(false) }
         if video.isPlaying { video.pause() }
@@ -163,7 +163,7 @@ extension BrowserModel {
         if case .replace = mode, !target.canReplaceOriginal { return }
         s.saving = true
         // 评星关掉时内存里没有星级：保存那一刻现读原图的（spec T2-08），不然副本会丢星
-        let knownRating: (value: Int, fromSidecar: Bool)? = ratingEnabled
+        let knownRating: (value: Int, fromSidecar: Bool)? = has(.rating)
             ? (ratings[item.url] ?? 0, ratingInfo[item.url]?.sidecar != nil) : nil
         let sidecarIndex = sidecars
         let mode2 = settings.ratingStorage
@@ -390,7 +390,7 @@ extension BrowserModel {
     /// 胶囊要不要出现：浏览、转过、可编辑
     var showsSaveRotation: Bool {
         // 相机预览图：可以转着看，但不出「保存旋转」（spec C2-02）；RAW 都不出（isEditable，spec C6-02）
-        editEnabled && edit == nil && rotation != 0 && current.map(Self.isEditable) == true && failure == nil && !showingCameraPreview
+        has(.edit) && edit == nil && rotation != 0 && current.map(Self.isEditable) == true && failure == nil && !showingCameraPreview
     }
 
     /// 当前文件能只改方向标记（JPEG、HEIC/HEIF、TIFF）
