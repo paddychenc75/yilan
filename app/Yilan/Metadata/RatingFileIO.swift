@@ -93,7 +93,8 @@ enum RatingFileIO {
         guard FileManager.default.fileExists(atPath: item.url.path) else { throw RatingWriteError.vanished }
         let kind = kind(for: item)
         let existingSidecar = sidecars.readURL(for: item).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
-        if kind != .sidecarOnly, mode == .embedded {
+        // 文件已锁定（受保护，LK4-01）：不尝试写进文件内部，直接写旁边的 .xmp 小文件（和 RAW 同一条路），照片一个字节都不动
+        if kind != .sidecarOnly, mode == .embedded, !FileLock.isLocked(item.url) {
             do {
                 try writeEmbedded(value, to: item.url, kind: kind)
                 var result = WriteResult(location: .embedded, touched: [item.url])

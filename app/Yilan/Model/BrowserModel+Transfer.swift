@@ -15,13 +15,24 @@ extension BrowserModel {
             && pendingBatchDelete == nil && edit == nil && mainWindowIsKey
     }
 
+    /// 「移动到文件夹…」能不能用：受保护的不移动（系统不让、一览也不为此解锁），只选了受保护的时是灰的（LK8-02）
+    var canMove: Bool { canTransfer && transferTargets.contains { !isProtected($0) } }
+
+    /// 「移动到文件夹…」置灰时的悬停提示（TX-L10）
+    static var protectedMoveHint: String {
+        String(localized: "这张照片受保护，先在访达的“显示简介”里取消“已锁定”才能移动", comment: "移动到文件夹置灰时的悬停提示（TX-L10）")
+    }
+
     /// 菜单「复制到文件夹…」「移动到文件夹…」：先弹系统的选择文件夹面板，取消时什么都不发生（spec R9-02）
     func requestTransfer(_ mode: BatchTransfer.Mode) {
-        guard canTransfer else { return }
-        let targets = transferTargets
+        guard mode == .copy ? canTransfer : canMove else { return }
+        // 移动时跳过受保护的，完成后写明（LK8-01）；复制照常（副本保持锁定，LK8-03）
+        let all = transferTargets
+        let targets = mode == .move ? all.filter { !isProtected($0) } : all
+        let skipped = mode == .move ? all.filter(isProtected) : []
         guard let folder = chooseTransferFolder(mode, count: targets.count) else { return }
         settings.lastTransferFolder = folder
-        Task { await performTransfer(mode, targets, to: folder) }
+        Task { await performTransfer(mode, targets, to: folder, skippedProtected: skipped) }
     }
 
     /// 系统的选择文件夹面板：标题「复制 N 项到…」，按钮「复制到这里」，可以新建文件夹，默认停在上次选的目标
@@ -47,7 +58,8 @@ extension BrowserModel {
     }
 
     /// 复制 / 移动到 folder。disk：测试里换成会在某一步失败的版本
-    func performTransfer(_ mode: BatchTransfer.Mode, _ targets: [MediaItem], to folder: URL, disk: BatchTransfer.Disk = .live) async {
+    func performTransfer(_ mode: BatchTransfer.Mode, _ targets: [MediaItem], to folder: URL, disk: BatchTransfer.Disk = .live,
+                         skippedProtected: [MediaItem] = []) async {
         guard !batchRunning, !trashBusy, !targets.isEmpty else { return }
         // 移动到它们本来就在的文件夹：提示一句，不做任何事（spec R9-03）。复制照常进行，得到带序号的副本
         if mode == .move, targets.allSatisfy({ Self.sameFolder($0.url.deletingLastPathComponent(), folder) }) {
@@ -86,7 +98,7 @@ extension BrowserModel {
         localChangeSerial += 1
         switch mode {
         case .copy: finishCopy(outcome.0, added: outcome.1, to: folder)
-        case .move: finishMove(outcome.0, to: folder)
+        case .move: finishMove(outcome.0, to: folder, skipped: skippedProtected)
         }
         batchDidEnd()
     }
@@ -126,7 +138,7 @@ extension BrowserModel {
         }
     }
 
-    private func finishMove(_ result: BatchTransfer.Result, to folder: URL) {
+    private func finishMove(_ result: BatchTransfer.Result, to folder: URL, skipped: [MediaItem] = []) {
         let moved = result.placed
         if !moved.isEmpty {
             undoHistory.push(.moveBatch(moved))
@@ -162,7 +174,14 @@ extension BrowserModel {
                       detail: moved.isEmpty ? nil : String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
                       action: moved.isEmpty ? nil : .undo, duration: 4)
         } else if !moved.isEmpty {
-            showToast(symbol: "folder", text: String(localized: "已移动 \(moved.count) 项到“\(name)”", comment: "移动到文件夹完成；%lld 是数量，%@ 是文件夹名"),
+            var text = String(localized: "已移动 \(moved.count) 项到“\(name)”", comment: "移动到文件夹完成；%lld 是数量，%@ 是文件夹名")
+            // 跳过了受保护的：后面加一句（TX-L11、TX-L12）
+            if !skipped.isEmpty {
+                text += skipped.contains { $0.kind == .video }
+                    ? String(localized: "，\(skipped.count) 项受保护的没有移动", comment: "移动提示条后半句（TX-L12）；%lld 是数量")
+                    : String(localized: "，\(skipped.count) 张受保护的没有移动", comment: "移动提示条后半句（TX-L11）；%lld 是数量")
+            }
+            showToast(symbol: "folder", text: text,
                       detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undo, duration: 4)
         }
     }

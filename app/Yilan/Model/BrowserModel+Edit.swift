@@ -42,6 +42,7 @@ extension BrowserModel {
         dismissHint()
         hideToast()
         let session = EditSession(item: item, imageSize: PixelSize(shown.pixelSize), turns: rotation)
+        session.originalProtected = isProtected(item)
         withAnimation(.easeOut(duration: 0.2)) { edit = session }
         noteMouseActivity()
         let url = item.url
@@ -129,7 +130,8 @@ extension BrowserModel {
 
     /// ⌥回车、菜单「替换原图…」：先确认（spec ED-30）
     func requestReplace() {
-        guard let s = edit, !s.saving, s.target.canReplaceOriginal else { return }
+        // 受保护的照片：「替换原图…」是灰的，⌥↩ 没有反应（LK4-05）
+        guard let s = edit, !s.saving, s.target.canReplaceOriginal, !s.originalProtected, !isProtected(s.item) else { return }
         s.closePopups()
         s.confirmReplace = true
     }
@@ -160,7 +162,7 @@ extension BrowserModel {
         let inEditor = s === edit
         s.closePopups()
         let plan = s.plan, target = s.target, item = s.item
-        if case .replace = mode, !target.canReplaceOriginal { return }
+        if case .replace = mode, !target.canReplaceOriginal || isProtected(item) { return }
         s.saving = true
         // 评星关掉时内存里没有星级：保存那一刻现读原图的（spec T2-08），不然副本会丢星
         let knownRating: (value: Int, fromSidecar: Bool)? = has(.rating)
@@ -403,15 +405,22 @@ extension BrowserModel {
         return EditTarget.supportsOrientationOnly(EditSession.guessType(item.url))
     }
 
-    /// 胶囊左半：能无损时改原图，否则另存副本
-    func saveRotation() { saveRotation(toOriginal: currentSupportsLosslessRotation) }
+    /// 胶囊左半：能无损时改原图，否则另存副本。受保护的照片：主按钮是灰的，点了没有反应（LK4-03）
+    func saveRotation() {
+        guard !currentIsProtectedForWrite else { return }
+        saveRotation(toOriginal: currentSupportsLosslessRotation)
+    }
+
+    /// 当前文件受保护（写原图的操作都要拒绝；和简洁模式无关）
+    var currentIsProtectedForWrite: Bool { current.map(isProtected) == true }
 
     func saveRotation(toOriginal: Bool) {
         rotationMenuOpen = false
         guard showsSaveRotation, let item = current, !trashBusy, let shown = displayed, displayedItem == item else { return }
         let turns = rotation
         if toOriginal {
-            guard currentSupportsLosslessRotation else { return }
+            // 「改原图方向」对受保护的照片置灰（LK4-04）
+            guard currentSupportsLosslessRotation, !isProtected(item) else { return }
             trashBusy = true
             localChangeSerial += 1
             Task {

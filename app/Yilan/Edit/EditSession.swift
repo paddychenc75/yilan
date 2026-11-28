@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 @Observable
 final class EditSession {
     let item: MediaItem
+    /// 原图受保护（文件已锁定）：「替换原图…」置灰（LK4-05）；锁定状态变了会跟着改（LK4-07）
+    var originalProtected = false
     /// 原图按 EXIF 方向转正后的尺寸
     let imageSize: PixelSize
     /// 进入编辑时的旋转（浏览时转过的，spec ED-03）

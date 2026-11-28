@@ -29,7 +29,19 @@ extension BrowserModel {
     // MARK: - 能不能改、改谁
 
     /// 标签操作作用于哪些文件：图标视图多选时全部选中的，否则当前这一张（受保护的照片以后在这里排除，LK7）
-    var tagTargets: [MediaItem] { handOffTargets }
+    /// 受保护的不算（系统不让改锁定文件的标签，一览也不为此解锁，LK7）
+    var tagTargets: [MediaItem] { handOffTargets.filter { !isProtected($0) } }
+
+    /// 选中的里面受保护、这次不改的（LK7-03）
+    var tagSkippedProtected: [MediaItem] { handOffTargets.filter(isProtected) }
+
+    /// 作用对象全是受保护的：色点一排、「标签…」整排置灰，⌃ 快捷键出提示（LK7-01、LK7-04）
+    var tagTargetsAllProtected: Bool { tagTargets.isEmpty && !handOffTargets.isEmpty }
+
+    /// 受保护时打标签的说明（TX-G14，悬停提示和警告条）
+    static var protectedTagHint: String {
+        String(localized: "这张照片受保护，先在访达的“显示简介”里取消“已锁定”才能打标签", comment: "受保护的照片上打标签（TX-G14）")
+    }
 
     /// 现在能不能改标签（TG8-03 的一部分；主窗口、文字焦点等按键条件在按键处理里另外判断）
     var canEditTags: Bool {
@@ -39,7 +51,8 @@ extension BrowserModel {
 
     /// 某个标签在作用对象上的情况：全都有 / 一部分有 / 都没有（颜色按颜色号认）
     func tagMark(_ key: TagKey) -> TagDotState.Mark {
-        let targets = tagTargets
+        // 勾和横线只按没保护的算；全是受保护的时按它们算（灰着的色点里已有的仍打勾，LK7-01、LK7-03）
+        let targets = tagTargetsAllProtected ? handOffTargets : tagTargets
         guard !targets.isEmpty else { return .none }
         let having = targets.filter { (tags[$0.url] ?? []).contains { $0.key == key } }.count
         return having == 0 ? .none : having == targets.count ? .all : .some
@@ -109,7 +122,9 @@ extension BrowserModel {
     private func runTagEdits(_ edits: [(MediaItem, TagEdit)], kind: TagUndo.Kind, key: TagKey?, source: TagSource,
                              processed: Int? = nil) {
         let total = processed ?? edits.count
-        let multi = total > 1
+        // 多选里跳过的受保护文件（LK7-03）：有跳过的时一定出提示条写明
+        let skipped = source == .infoPanel ? [] : tagSkippedProtected
+        let multi = total > 1 || !skipped.isEmpty
         // 文件上已有的标签看不懂：不改，免得覆盖掉
         let blocked = edits.filter { unreadableTags.contains($0.0.url) }
         let work = edits.filter { !unreadableTags.contains($0.0.url) }.map { ($0.0.url, $0.1) }
@@ -141,12 +156,12 @@ extension BrowserModel {
             // 写失败的不进记录；一个都没写成功的不进记录（TG5-02）
             if !written.isEmpty { undoHistory.push(.tags(TagUndo(kind: kind, results: written))) }
             tagFeedback(kind: kind, name: name, key: key, source: source, total: total, multi: multi,
-                        failures: failures, anyWritten: !written.isEmpty)
+                        failures: failures, anyWritten: !written.isEmpty, skipped: skipped)
         }
     }
 
     private func tagFeedback(kind: TagUndo.Kind, name: String?, key: TagKey?, source: TagSource, total: Int, multi: Bool,
-                             failures: [TagWriteError], anyWritten: Bool) {
+                             failures: [TagWriteError], anyWritten: Bool, skipped: [MediaItem] = []) {
         if !multi {
             // 单张：失败出警告条、不闪现（TG7-01、TG8-09）；成功只在按键时闪现，不出提示条（TG2-04、TG8-08）
             if let failure = failures.first { showTagProblem(failure); return }
@@ -165,12 +180,18 @@ extension BrowserModel {
                       text: String(localized: "\(total) 项里有 \(failures.count) 项所在的位置不能保存标签", comment: "多选打标签有一部分写不进（TX-G19）"),
                       detail: anyWritten ? undo : nil, action: anyWritten ? .undo : nil, tone: .warning, duration: 4)
         } else {
-            let text: String = switch kind {
+            var text: String = switch kind {
             case .add: String(localized: "已给 \(total) 项添加标签“\(name ?? "")”", comment: "多选打标签（TX-G10）；%1$lld 是数量，%2$@ 是标签名")
             case .remove: String(localized: "已移除 \(total) 项的标签“\(name ?? "")”", comment: "多选去标签（TX-G11）；%1$lld 是数量，%2$@ 是标签名")
             case .clear: String(localized: "已清除 \(total) 项的全部标签", comment: "多选 ⌃0（TX-G12）；%lld 是数量")
             }
-            showToast(symbol: "tag", text: text, detail: undo, action: .undo, duration: 4)
+            // 混有受保护的：后面加一句「N 张受保护的没有改」（TX-G15 至 TX-G18）
+            if !skipped.isEmpty {
+                text += skipped.contains { $0.kind == .video }
+                    ? String(localized: "，\(skipped.count) 项受保护的没有改", comment: "标签提示条后半句（TX-G18）；%lld 是数量")
+                    : String(localized: "，\(skipped.count) 张受保护的没有改", comment: "标签提示条后半句（TX-G15 至 TX-G17）；%lld 是数量")
+            }
+            showToast(symbol: "tag", text: text, detail: anyWritten ? undo : nil, action: anyWritten ? .undo : nil, duration: 4)
         }
         if source == .keyboard { flashTags(kind: kind, name: name, key: key, count: total) }
     }
@@ -195,7 +216,13 @@ extension BrowserModel {
 
     /// ⌃1–⌃7、⌃0（TG8-01 至 TG8-03）：主窗口在前、不在编辑、没有确认框和批量操作、不在简洁模式、筛选面板没开、有作用对象
     func tagShortcut(_ digit: Int) {
-        guard has(.finderTagEditing), mainWindowIsKey, !filterPanelOpen, canEditTags else { return }
+        guard has(.finderTagEditing), mainWindowIsKey, !filterPanelOpen else { return }
+        // 作用对象全是受保护的：不改标签、不闪现，出警告条（LK7-01、LK7-04）
+        if tagTargetsAllProtected, edit == nil, pendingDelete == nil, !batchRunning, !batchModalOpen {
+            showToast(symbol: "exclamationmark.triangle", text: Self.protectedTagHint, tone: .warning, solid: true, duration: 4)
+            return
+        }
+        guard canEditTags else { return }
         if digit == 0 {
             clearTags(source: .keyboard)
         } else if TagColor.displayOrder.indices.contains(digit - 1) {

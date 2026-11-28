@@ -405,7 +405,8 @@ struct RootView: View {
             }
             // 浏览时转过：工具组下方 4pt 的「保存旋转」胶囊（spec ED-41）
             if model.showsSaveRotation, !model.isGrid, let item = model.current {
-                SaveRotationChip(lossless: model.currentSupportsLosslessRotation, menuOpen: model.rotationMenuOpen,
+                SaveRotationChip(lossless: model.currentSupportsLosslessRotation, protected: model.currentIsProtectedForWrite,
+                                 menuOpen: model.rotationMenuOpen,
                                  copyName: EditNaming.baseName(item.url.deletingPathExtension().lastPathComponent, attempt: 1)
                                     + "." + item.url.pathExtension,
                                  onSave: { model.saveRotation() },

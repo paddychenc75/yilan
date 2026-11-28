@@ -47,6 +47,8 @@ extension BrowserModel {
         for url in checked { if locked.contains(url) { updated.insert(url) } else { updated.remove(url) } }
         guard updated != protectedURLs else { return }
         protectedURLs = updated
+        // 编辑期间锁定状态变了：「替换原图…」灰掉与否跟着变（LK4-07）
+        if let s = edit { s.originalProtected = updated.contains(s.item.url) }
         protectionDidChange()
     }
 
@@ -88,6 +90,14 @@ extension BrowserModel {
     /// 「保护」（信息面板行名、筛选分区标题，TX-L01）。和菜单项「保护」（Protect）中文同形、英文不同，所以单独一个键
     nonisolated static var protectionTitle: String {
         String(localized: "protection.title", defaultValue: "保护", comment: "信息面板行名、筛选分区标题（TX-L01）")
+    }
+
+    /// 单张删除受保护的照片 / 视频：不删，说明原因
+    static var protectedPhotoNotDeleted: String {
+        String(localized: "这张照片受保护，没有删除。先在访达的“显示简介”里取消“已锁定”", comment: "删除受保护的照片时的提示")
+    }
+    static var protectedVideoNotDeleted: String {
+        String(localized: "这个视频受保护，没有删除。先在访达的“显示简介”里取消“已锁定”", comment: "删除受保护的视频时的提示")
     }
 
     /// 保存旋转、替换原图的悬停提示和小字（TX-L05）

@@ -7402,6 +7402,149 @@
           }
         }
       }
+    },
+    "这张照片受保护，先在访达的“显示简介”里取消“已锁定”才能打标签" : {
+      "comment" : "受保护的照片上打标签（TX-G14）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This photo is protected. Turn off Locked in Finder’s Get Info to change its tags."
+          }
+        }
+      }
+    },
+    "这张照片受保护，先在访达的“显示简介”里取消“已锁定”才能移动" : {
+      "comment" : "移动到文件夹置灰时的悬停提示（TX-L10）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This photo is protected. Turn off Locked in Finder’s Get Info to move it."
+          }
+        }
+      }
+    },
+    "这张照片受保护，没有删除。先在访达的“显示简介”里取消“已锁定”" : {
+      "comment" : "删除受保护的照片时的提示",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This photo is protected and wasn’t deleted. Turn off Locked in Finder’s Get Info first."
+          }
+        }
+      }
+    },
+    "这个视频受保护，没有删除。先在访达的“显示简介”里取消“已锁定”" : {
+      "comment" : "删除受保护的视频时的提示",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This video is protected and wasn’t deleted. Turn off Locked in Finder’s Get Info first."
+          }
+        }
+      }
+    },
+    "这 %lld 项都受保护，没有删除。先在访达的“显示简介”里取消“已锁定”" : {
+      "comment" : "批量删除时选中的全是受保护的",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All %lld items are protected and weren’t deleted. Turn off Locked in Finder’s Get Info first."
+          }
+        }
+      }
+    },
+    "选中了 %lld 项，其中 %lld 张是受保护的照片，不会删除。" : {
+      "comment" : "批量删除确认框说明（TX-N05）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld selected. %lld of them are protected photos and won’t be deleted."
+          }
+        }
+      }
+    },
+    "选中了 %lld 项，其中 %lld 项受保护，不会删除。" : {
+      "comment" : "批量删除确认框说明（TX-N10）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld selected. %lld of them are protected and won’t be deleted."
+          }
+        }
+      }
+    },
+    "，%lld 张受保护的照片没有删除" : {
+      "comment" : "批量删除提示条后半句（TX-N15）；%lld 是数量",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ". %lld protected photos were kept."
+          }
+        }
+      }
+    },
+    "，%lld 项受保护的没有删除" : {
+      "comment" : "批量删除提示条后半句（TX-N16）；%lld 是数量",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ". %lld protected items were kept."
+          }
+        }
+      }
+    },
+    "，%lld 张受保护的没有改" : {
+      "comment" : "标签提示条后半句（TX-G15 至 TX-G17）；%lld 是数量",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ". %lld protected photos were not changed."
+          }
+        }
+      }
+    },
+    "，%lld 项受保护的没有改" : {
+      "comment" : "标签提示条后半句（TX-G18）；%lld 是数量",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ". %lld protected items were not changed."
+          }
+        }
+      }
+    },
+    "，%lld 张受保护的没有移动" : {
+      "comment" : "移动提示条后半句（TX-L11）；%lld 是数量",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ". %lld protected photos were not moved."
+          }
+        }
+      }
+    },
+    "，%lld 项受保护的没有移动" : {
+      "comment" : "移动提示条后半句（TX-L12）；%lld 是数量",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ". %lld protected items were not moved."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

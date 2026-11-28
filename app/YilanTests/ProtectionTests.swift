@@ -112,3 +112,232 @@ struct ProtectionReadTests {
         #expect(m.currentIsProtected)
     }
 }
+
+// MARK: - 对锁定文件的写操作：干净地拒绝
+
+@MainActor
+private func waitIdle(_ m: BrowserModel) async {
+    _ = await T5.waitFor { !m.batchRunning && !m.trashBusy && !m.tagWriteBusy }
+    await m.ratingWriter.waitUntilIdle()
+    _ = await T5.waitFor { m.pendingRatingWrites == 0 }
+}
+
+@Suite("保护标记：对锁定文件的写操作（删除、评星、保存旋转、替换原图、标签、移动、复制）", .serialized)
+struct ProtectionWriteTests {
+    @Test("删除：单张受保护的不删，提示原因；文件内容、修改时间、锁定都不变")
+    @MainActor
+    func deleteSingle() async throws {
+        let (m, dir) = try await protectedModel()
+        defer { unlockAll(dir) }
+        let url = dir.appendingPathComponent("IMG_2034.jpg")
+        let before = try lockedFingerprint(url)
+        m.select(m.items.firstIndex { $0.name == "IMG_2034.jpg" })
+        m.requestDelete()
+        #expect(m.pendingDelete == nil)
+        #expect(m.toast?.text == BrowserModel.protectedPhotoNotDeleted)
+        m.settings.confirmBeforeDelete = false
+        m.requestDelete()
+        await waitIdle(m)
+        #expect(try lockedFingerprint(url) == before)
+        #expect(m.allItems.contains { $0.name == "IMG_2034.jpg" })
+        m.select(m.items.firstIndex { $0.name == "river.mp4" })
+        m.requestDelete()
+        #expect(m.toast?.text == BrowserModel.protectedVideoNotDeleted)
+    }
+
+    @Test("删除：多选跳过受保护的，确认框写明，删完提示条写明；受保护的原样留着、仍然选中；全是受保护的不弹框、提示")
+    @MainActor
+    func deleteBatch() async throws {
+        let (m, dir) = try await protectedModel(locked: ["IMG_2034.jpg"])
+        defer { unlockAll(dir) }
+        let url = dir.appendingPathComponent("IMG_2034.jpg")
+        let before = try lockedFingerprint(url)
+        m.setViewMode(.grid)
+        m.selectAllInGrid()
+        m.requestBatchDelete()
+        let request = try #require(m.pendingBatchDelete)
+        #expect(request.count == 3 && request.protectedItems.map(\.name) == ["IMG_2034.jpg"])
+        #expect(request.protectedNote == String(localized: "选中了 \(4) 项，其中 \(1) 张是受保护的照片，不会删除。", comment: "批量删除确认框说明（TX-N05）"))
+        #expect(request.scope == .some)
+        m.confirmBatchDelete()
+        await waitIdle(m)
+        _ = await T5.waitFor { m.toast != nil }
+        #expect(m.toast?.text == String(localized: "已将 \(3) 项移到废纸篓", comment: "批量删除后的提示条；%lld 是数量")
+                + String(localized: "，\(1) 张受保护的照片没有删除", comment: "批量删除提示条后半句（TX-N15）；%lld 是数量"))
+        #expect(m.allItems.map(\.name) == ["IMG_2034.jpg"])
+        #expect(m.grid.selection.count == 1)
+        #expect(try lockedFingerprint(url) == before)
+        // 全是受保护的
+        let (m2, dir2) = try await protectedModel(locked: ["IMG_2034.jpg", "river.mp4"])
+        defer { unlockAll(dir2) }
+        m2.setViewMode(.grid)
+        m2.gridClick(try #require(m2.items.first { $0.name == "IMG_2034.jpg" }).url, command: false, shift: false)
+        m2.gridClick(try #require(m2.items.first { $0.name == "river.mp4" }).url, command: true, shift: false)
+        m2.requestBatchDelete()
+        #expect(m2.pendingBatchDelete == nil && m2.toast?.tone == .warning)
+    }
+
+    @Test("评星：设成「写进文件内部」也改存旁边的 .xmp，照片一个字节都不动、仍然锁定（LK4-01）")
+    @MainActor
+    func rating() async throws {
+        let settings = T5.settings()
+        settings.ratingStorage = .embedded
+        let (m, dir) = try await protectedModel(settings: settings)
+        defer { unlockAll(dir) }
+        let url = dir.appendingPathComponent("IMG_2034.jpg")
+        let before = try lockedFingerprint(url)
+        m.select(m.items.firstIndex { $0.name == "IMG_2034.jpg" })
+        _ = await T5.waitFor { m.ratingsLoaded }
+        m.rateCurrent(4, fromKeyboard: false)
+        await waitIdle(m)
+        #expect(try lockedFingerprint(url) == before)
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        #expect(names.contains { $0.hasPrefix("IMG_2034") && $0.lowercased().hasSuffix(".xmp") })
+        #expect(m.ratings[url] == 4 || m.ratings.first { $0.key.lastPathComponent == "IMG_2034.jpg" }?.value == 4)
+        #expect(m.toast?.tone != .warning)
+    }
+
+    @Test("保存旋转：主按钮和「改原图方向」没有反应，「另存为副本」照常、副本不锁定；编辑里「替换原图…」灰、⌥↩ 没反应，另存副本照常（LK4-03 至 LK4-05、LK4-09）")
+    @MainActor
+    func rotationAndReplace() async throws {
+        let (m, dir) = try await protectedModel()
+        defer { unlockAll(dir) }
+        let url = dir.appendingPathComponent("IMG_2034.jpg")
+        let before = try lockedFingerprint(url)
+        m.select(m.items.firstIndex { $0.name == "IMG_2034.jpg" })
+        _ = await T5.waitFor { m.displayed != nil && m.displayedItem == m.current }
+        m.rotate(1)
+        #expect(m.showsSaveRotation && m.currentIsProtectedForWrite)
+        m.saveRotation()
+        m.saveRotation(toOriginal: true)
+        await waitIdle(m)
+        #expect(try lockedFingerprint(url) == before)
+        #expect(m.undoHistory.entries.isEmpty)
+        m.saveRotation(toOriginal: false)
+        _ = await T5.waitFor { m.undoHistory.canUndo }
+        await waitIdle(m)
+        let copies = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0 != "IMG_2034.jpg" && $0.hasPrefix("IMG_2034") }
+        let copy = try #require(copies.first)
+        #expect(!FileLock.isLocked(dir.appendingPathComponent(copy)))
+        #expect(try lockedFingerprint(url) == before)
+        // 编辑
+        m.select(m.items.firstIndex { $0.name == "IMG_2034.jpg" })
+        _ = await T5.waitFor { m.displayed != nil && m.displayedItem == m.current }
+        m.enterEdit()
+        let session = try #require(m.edit)
+        #expect(session.originalProtected)
+        m.requestReplace()
+        #expect(!session.confirmReplace)
+        m.cancelEdit()
+        #expect(try lockedFingerprint(url) == before)
+    }
+
+    @Test("标签：单张受保护的色点一排和「标签…」灰、⌃ 键出提示、不改；多选混合只改没保护的，提示条写明（LK7-01、LK7-03、LK7-04）")
+    @MainActor
+    func tags() async throws {
+        let (m, dir) = try await protectedModel(locked: ["IMG_2034.jpg"])
+        defer { unlockAll(dir) }
+        let url = dir.appendingPathComponent("IMG_2034.jpg")
+        let before = try lockedFingerprint(url)
+        m.select(m.items.firstIndex { $0.name == "IMG_2034.jpg" })
+        #expect(!m.canEditTags && m.tagTargetsAllProtected)
+        #expect(m.tagDotStates.allSatisfy { !$0.enabled })
+        let row = try #require(m.fileMenu(.single).first { if case .tagRow = $0.kind { true } else { false } })
+        #expect(row.help == BrowserModel.protectedTagHint)
+        #expect(m.fileMenu(.single).first { $0.action == .tagsPanel }?.enabled == false)
+        #expect(m.handleKey(try T5.key(18, "1", .control)))
+        #expect(m.toast?.text == BrowserModel.protectedTagHint)
+        m.openTagsPanel()
+        #expect(!m.tagsPanelOpen)
+        #expect(FinderTags.attribute(url) == nil)
+        #expect(try lockedFingerprint(url) == before)
+        // 多选混合
+        m.hideToast()
+        m.setViewMode(.grid)
+        m.gridClick(try #require(m.items.first { $0.name == "IMG_2034.jpg" }).url, command: false, shift: false)
+        m.gridClick(try #require(m.items.first { $0.name == "aurora.jpg" }).url, command: true, shift: false)
+        #expect(m.canEditTags && m.tagTargets.map(\.name) == ["aurora.jpg"])
+        m.toggleTag(.color(.red), source: .menu)
+        _ = await T5.waitFor { !m.tagWriteBusy && m.toast != nil }
+        #expect(FinderTags.attribute(url) == nil)
+        #expect(try lockedFingerprint(url) == before)
+        #expect(FinderTags.read(dir.appendingPathComponent("aurora.jpg"))?.map(\.color) == [.red])
+        #expect(m.toast?.text == String(localized: "已给 \(1) 项添加标签“\(TagNaming.current.name(.red))”", comment: "多选打标签（TX-G10）；%1$lld 是数量，%2$@ 是标签名")
+                + String(localized: "，\(1) 张受保护的没有改", comment: "标签提示条后半句（TX-G15 至 TX-G17）；%lld 是数量"))
+    }
+
+    @Test("移动：只选了受保护的时灰并写原因；混合时跳过受保护的，提示条写明，原件不动（LK8-01、LK8-02）")
+    @MainActor
+    func move() async throws {
+        let (m, dir) = try await protectedModel(locked: ["IMG_2034.jpg"])
+        defer { unlockAll(dir) }
+        let dest = try MetaFixtures.copy([])
+        defer { unlockAll(dest) }
+        let url = dir.appendingPathComponent("IMG_2034.jpg")
+        let before = try lockedFingerprint(url)
+        m.select(m.items.firstIndex { $0.name == "IMG_2034.jpg" })
+        #expect(!m.canMove && m.canTransfer)
+        let move = try #require(m.fileMenu(.single).first { $0.action == .moveTo })
+        #expect(!move.enabled && move.help == BrowserModel.protectedMoveHint)
+        #expect(m.fileMenu(.single).first { $0.action == .copyTo }?.enabled == true)
+        m.setViewMode(.grid)
+        m.selectAllInGrid()
+        #expect(m.canMove)
+        let locked = m.allItems.filter { m.isProtected($0) }
+        await m.performTransfer(.move, m.allItems.filter { !m.isProtected($0) }, to: dest, skippedProtected: locked)
+        await waitIdle(m)
+        #expect(m.toast?.text == String(localized: "已移动 \(3) 项到“\(dest.lastPathComponent)”", comment: "移动到文件夹完成；%lld 是数量，%@ 是文件夹名")
+                + String(localized: "，\(1) 张受保护的没有移动", comment: "移动提示条后半句（TX-L11）；%lld 是数量"))
+        #expect(try lockedFingerprint(url) == before)
+        #expect(m.allItems.map(\.name) == ["IMG_2034.jpg"])
+    }
+
+    @Test("复制：照常，副本保持锁定、内容相同，目标里没有临时文件；原件不动（LK8-03、实验 L3）")
+    @MainActor
+    func copy() async throws {
+        let (m, dir) = try await protectedModel(locked: ["IMG_2034.jpg", "river.mp4"])
+        defer { unlockAll(dir) }
+        let dest = try MetaFixtures.copy([])
+        defer { unlockAll(dest) }
+        let url = dir.appendingPathComponent("IMG_2034.jpg")
+        try writeTagAttribute(dir.appendingPathComponent("aurora.jpg"), entries: ["红色\n6"])
+        let before = try lockedFingerprint(url)
+        await m.performTransfer(.copy, m.allItems, to: dest)
+        await waitIdle(m)
+        let names = try FileManager.default.contentsOfDirectory(atPath: dest.path).sorted()
+        #expect(names == ["IMG_2034.jpg", "aurora.jpg", "harbor_night.png", "river.mp4"])
+        #expect(!names.contains { $0.hasPrefix(".yilan-") })
+        let copied = dest.appendingPathComponent("IMG_2034.jpg")
+        #expect(FileLock.isLocked(copied) && FileLock.isLocked(dest.appendingPathComponent("river.mp4")))
+        #expect(try MetaFixtures.sha(copied) == (try MetaFixtures.sha(url)))
+        #expect(!FileLock.isLocked(dest.appendingPathComponent("aurora.jpg")))
+        #expect(FinderTags.read(dest.appendingPathComponent("aurora.jpg"))?.map(\.color) == [.red])
+        #expect(try lockedFingerprint(url) == before)
+        // 同一个文件夹里复制（得到带序号的副本）
+        await m.performTransfer(.copy, m.allItems.filter { $0.name == "IMG_2034.jpg" }, to: dir)
+        await waitIdle(m)
+        let here = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        #expect(!here.contains { $0.hasPrefix(".yilan-") })
+        #expect(here.filter { $0.hasPrefix("IMG_2034") }.count == 2)
+    }
+
+    @Test("导出为 JPEG：导出的新文件不锁定，原件不动（LK4-09）")
+    @MainActor
+    func export() async throws {
+        let dir = try MetaFixtures.copy([])
+        defer { unlockAll(dir) }
+        let jpeg = try Data(contentsOf: MetaFixtures.sample.appendingPathComponent("aurora.jpg"))
+        let junk = Data((0..<4096).map { UInt8($0 % 251) })
+        let raw = dir.appendingPathComponent("DSC_0001.x3f")
+        try (junk + jpeg + junk).write(to: raw)
+        try lockFile(raw)
+        let before = try lockedFingerprint(raw)
+        let m = try T5.model(dir)
+        _ = await T5.waitFor { m.showingCameraPreview && !m.protectedURLs.isEmpty }
+        m.exportCurrentAsJPEG()
+        _ = await T5.waitFor { m.exportingURL == nil && m.allItems.count == 2 }
+        let out = try #require(m.allItems.first { $0.url.pathExtension == "jpg" })
+        #expect(!FileLock.isLocked(out.url))
+        #expect(try lockedFingerprint(raw) == before)
+    }
+}

@@ -7,6 +7,8 @@ struct BatchDeleteRequest: Equatable {
 
     let items: [MediaItem]
     let scope: Scope
+    /// 选中的里面受保护、这次不删的（LK3）
+    var protectedItems: [MediaItem] = []
 
     var count: Int { items.count }
     var videos: Int { items.filter { $0.kind == .video }.count }
@@ -19,6 +21,15 @@ struct BatchDeleteRequest: Equatable {
         case .wholeFolder: String(localized: "将这个文件夹里的全部 \(count) 个项目移到废纸篓？", comment: "批量删除确认框标题；%lld 是数量")
         case .wholeFilter: String(localized: "将筛选出的全部 \(count) 个项目移到废纸篓？", comment: "批量删除确认框标题；%lld 是数量")
         }
+    }
+
+    /// 有受保护的被留下时，正文下面的说明（TX-N05；受保护的里面有视频时 TX-N10）
+    var protectedNote: String? {
+        guard !protectedItems.isEmpty else { return nil }
+        let selected = items.count + protectedItems.count
+        return protectedItems.contains { $0.kind == .video }
+            ? String(localized: "选中了 \(selected) 项，其中 \(protectedItems.count) 项受保护，不会删除。", comment: "批量删除确认框说明（TX-N10）")
+            : String(localized: "选中了 \(selected) 项，其中 \(protectedItems.count) 张是受保护的照片，不会删除。", comment: "批量删除确认框说明（TX-N05）")
     }
 
     var message: String {
@@ -96,13 +107,25 @@ extension BrowserModel {
     /// 多选时按 ⌫、选「将 N 项移到废纸篓」：一定先确认，不管「删除前确认」设置（spec X3-01）
     func requestBatchDelete() {
         guard canBatchDelete else { return }
-        let selected = selectedItems
-        guard selected.count > 1 else { return }
+        let all = selectedItems
+        guard all.count > 1 else { return }
+        // 受保护的不删：确认框写明留下几张；全是受保护的时不弹框，直接说明（LK3，缩小后的范围）
+        let selected = all.filter { !isProtected($0) }
+        let kept = all.filter(isProtected)
+        if selected.isEmpty {
+            showToast(symbol: "lock", text: String(localized: "这 \(kept.count) 项都受保护，没有删除。先在访达的“显示简介”里取消“已锁定”",
+                                                   comment: "批量删除时选中的全是受保护的"),
+                      tone: .warning, solid: true, duration: 4)
+            return
+        }
         var scope = BatchDeleteRequest.Scope.some
-        if selected.count == items.count {
+        // 「全部」的写法只在这次要删的正好是眼前列表的全部时用（LK3-06）
+        if kept.isEmpty, selected.count == items.count {
             scope = browseFilter.isActive || filter != .all ? .wholeFilter : .wholeFolder
         }
-        withAnimation(.easeOut(duration: 0.15)) { pendingBatchDelete = BatchDeleteRequest(items: selected, scope: scope) }
+        withAnimation(.easeOut(duration: 0.15)) {
+            pendingBatchDelete = BatchDeleteRequest(items: selected, scope: scope, protectedItems: kept)
+        }
     }
 
     /// 确认框：取消（Esc）。没有任何文件被移动，选择不变（spec X3-05）
@@ -114,7 +137,7 @@ extension BrowserModel {
     func confirmBatchDelete() {
         guard let request = pendingBatchDelete else { return }
         withAnimation(.easeOut(duration: 0.12)) { pendingBatchDelete = nil }
-        Task { await performBatchDelete(request.items) }
+        Task { await performBatchDelete(request.items, kept: request.protectedItems) }
     }
 
     /// 进度条上的「停止」：正在处理的那一个做完后停下（spec X3-11）
@@ -124,7 +147,8 @@ extension BrowserModel {
     }
 
     /// trash：测试里换成会失败的版本
-    func performBatchDelete(_ targets: [MediaItem], trash: @escaping @Sendable (URL) throws -> URL = TrashService.trash) async {
+    func performBatchDelete(_ targets: [MediaItem], kept: [MediaItem] = [],
+                            trash: @escaping @Sendable (URL) throws -> URL = TrashService.trash) async {
         guard !batchRunning, !trashBusy, !targets.isEmpty else { return }
         let jobs = BatchTrash.jobs(for: targets, sidecars: sidecars)
         let stop = BatchTrash.StopFlag()
@@ -151,11 +175,11 @@ extension BrowserModel {
         withAnimation(.easeOut(duration: 0.2)) { batchProgress = nil }
         trashBusy = false
         localChangeSerial += 1
-        finishBatchDelete(result, requested: targets.count)
+        finishBatchDelete(result, requested: targets.count, kept: kept)
         batchDidEnd()
     }
 
-    private func finishBatchDelete(_ result: BatchTrash.Result, requested: Int) {
+    private func finishBatchDelete(_ result: BatchTrash.Result, requested: Int, kept: [MediaItem] = []) {
         let moved = result.moved
         if !moved.isEmpty {
             undoHistory.push(.trashBatch(moved))
@@ -184,7 +208,14 @@ extension BrowserModel {
                       detail: moved.isEmpty ? nil : String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
                       action: moved.isEmpty ? nil : .undoDelete, duration: 4)
         } else if !moved.isEmpty {
-            showToast(symbol: "trash", text: String(localized: "已将 \(moved.count) 项移到废纸篓", comment: "批量删除后的提示条；%lld 是数量"),
+            var text = String(localized: "已将 \(moved.count) 项移到废纸篓", comment: "批量删除后的提示条；%lld 是数量")
+            // 留下了受保护的：后面加一句（TX-N15、TX-N16）
+            if !kept.isEmpty {
+                text += kept.contains { $0.kind == .video }
+                    ? String(localized: "，\(kept.count) 项受保护的没有删除", comment: "批量删除提示条后半句（TX-N16）；%lld 是数量")
+                    : String(localized: "，\(kept.count) 张受保护的照片没有删除", comment: "批量删除提示条后半句（TX-N15）；%lld 是数量")
+            }
+            showToast(symbol: "trash", text: text,
                       detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete, duration: 4)
         }
     }

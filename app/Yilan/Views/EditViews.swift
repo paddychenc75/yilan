@@ -145,14 +145,20 @@ struct SaveMenu: View {
                     : String(localized: "\(format) 无法直接写入，存为 JPEG", comment: "保存菜单说明；%@ 是原格式名，例如 WebP")
                 EditMenuRow(title: text, subtitle: why, checked: true, shortcut: "↩", action: onSave)
                 EditMenuRow(title: String(localized: "替换原图…"),
-                            subtitle: String(localized: "\(format) 无法直接写入", comment: "替换原图置灰的原因；%@ 是原格式名"),
+                            subtitle: session.originalProtected ? BrowserModel.protectedEditHint
+                                : String(localized: "\(format) 无法直接写入", comment: "替换原图置灰的原因；%@ 是原格式名"),
                             enabled: false) {}
             case .same:
                 EditMenuRow(title: String(localized: "另存为副本"),
                             subtitle: String(localized: "\(copyName) · 原图不动", comment: "保存菜单：%@ 是副本文件名"),
                             checked: true, shortcut: "↩", action: onSave)
-                EditMenuRow(title: String(localized: "替换原图…"), subtitle: String(localized: "原图移到废纸篓，⌘Z 可找回"),
-                            shortcut: "⌥↩", action: onReplace)
+                if session.originalProtected {
+                    // 受保护的照片：置灰，小字换成原因（LK4-05）
+                    EditMenuRow(title: String(localized: "替换原图…"), subtitle: BrowserModel.protectedEditHint, enabled: false) {}
+                } else {
+                    EditMenuRow(title: String(localized: "替换原图…"), subtitle: String(localized: "原图移到废纸篓，⌘Z 可找回"),
+                                shortcut: "⌥↩", action: onReplace)
+                }
             }
         }
     }
@@ -873,6 +879,8 @@ struct EditToastView: View {
 
 struct SaveRotationChip: View {
     let lossless: Bool
+    /// 受保护（文件已锁定）：主按钮灰、点了没反应；「改原图方向」置灰，小字换成原因（LK4-03、LK4-04）
+    var protected = false
     let menuOpen: Bool
     let copyName: String
     let onSave: () -> Void
@@ -893,7 +901,9 @@ struct SaveRotationChip: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(lossless ? Text("改正原图的方向，画质不变（⌘Z 可撤销）") : Text("另存一份转好方向的副本"))
+            .opacity(protected ? 0.4 : 1)
+            .help(protected ? Text(verbatim: BrowserModel.protectedEditHint)
+                  : lossless ? Text("改正原图的方向，画质不变（⌘Z 可撤销）") : Text("另存一份转好方向的副本"))
             Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 30)
             Button(action: onToggleMenu) {
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).opacity(0.7)
@@ -908,11 +918,12 @@ struct SaveRotationChip: View {
             if menuOpen {
                 EditMenuPanel(minWidth: 236) {
                     EditMenuRow(title: String(localized: "改原图方向"),
-                                subtitle: lossless ? String(localized: "只改方向标记，画质不变，⌘Z 可撤销")
+                                subtitle: protected ? BrowserModel.protectedEditHint
+                                    : lossless ? String(localized: "只改方向标记，画质不变，⌘Z 可撤销")
                                     : String(localized: "此格式无法只改方向"),
-                                shortcut: nil, checked: lossless, enabled: lossless, action: onRotateOriginal)
+                                shortcut: nil, checked: lossless && !protected, enabled: lossless && !protected, action: onRotateOriginal)
                     EditMenuRow(title: String(localized: "另存为副本"), subtitle: copyName,
-                                checked: !lossless, shortcut: nil, action: onSaveCopy)
+                                checked: !lossless || protected, shortcut: nil, action: onSaveCopy)
                 }
                 .fixedSize()
                 .offset(y: 36)

@@ -283,6 +283,7 @@ private struct FileMenuCommandItems: View {
                     Button { perform(action) } label: { label(entry, action) }
                         .keyboardShortcut(entry.shortcut?.keyboardShortcut)
                         .disabled(!entry.enabled)
+                        .help(entry.help.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
                 }
             case .submenu(let children):
                 Menu(entry.title) { FileMenuCommandItems(items: children, openWith: openWith, perform: perform) }

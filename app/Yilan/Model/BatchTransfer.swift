@@ -114,19 +114,34 @@ enum BatchTransfer {
             return
         }
         let temp = folder.appendingPathComponent(".yilan-\(UUID().uuidString).tmp")
+        // 原件已锁定（受保护）时复制出来的临时副本也是锁定的：锁定的文件改不了名、也删不掉（实验 L3）。
+        // 一览自己的临时副本先解锁 → 改名到位 → 再锁上，副本保持锁定，也不留下删不掉的临时文件。原件一直不动
+        var relock = false
         do {
             try disk.copy(source, temp)
+            if FileLock.isLocked(temp) {
+                try FileLock.setLocked(false, ownFile: temp)
+                relock = true
+            }
             guard try size(of: source) == size(of: temp) else { throw SizeMismatch() }
             try renameExclusive(temp, to: dest)
         } catch {
+            if FileLock.isLocked(temp) { try? FileLock.setLocked(false, ownFile: temp) }
             try? fm.removeItem(at: temp)
             throw error
+        }
+        if relock {
+            do { try FileLock.setLocked(true, ownFile: dest) } catch {
+                // 锁不回去：副本留着（内容完整），记一笔；原件不受影响
+                Log.app.error("复制后没能把副本锁回去：\(dest.lastPathComponent, privacy: .public)")
+            }
         }
         guard mode == .move else { return }
         do {
             try fm.removeItem(at: source)
         } catch {
-            // 原件删不掉：目标里刚放的副本也删掉，两边恢复原样
+            // 原件删不掉（例如刚被锁上）：目标里刚放的副本也删掉，两边恢复原样；副本是一览自己刚放的，锁着就先解锁
+            if FileLock.isLocked(dest) { try? FileLock.setLocked(false, ownFile: dest) }
             try? fm.removeItem(at: dest)
             throw error
         }

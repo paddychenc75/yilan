@@ -65,6 +65,7 @@ enum ContextMenuPresenter {
                 menu.addItem(.separator())
             case .action(let action):
                 let item = menuItem(entry.title, entry.shortcut, entry.enabled) { perform(action) }
+                item.toolTip = entry.help
                 if let app = entry.appIcon {
                     let icon = NSWorkspace.shared.icon(forFile: app.path)
                     icon.size = NSSize(width: 16, height: 16)
@@ -102,6 +103,8 @@ enum ContextMenuPresenter {
                 // 一排七个色点（TG2、设计稿 319）：自定义视图的菜单项，点一下打上或去掉，菜单关闭
                 let item = NSMenuItem()
                 let row = TagRowView(dots: dots) { perform(.tag(.color($0))) }
+                // 受保护时整排置灰，悬停写原因（LK7-01）
+                row.toolTip = entry.help
                 item.view = row
                 item.isEnabled = entry.enabled
                 menu.addItem(item)

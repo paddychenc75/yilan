@@ -69,6 +69,8 @@ struct FileMenuItem: Equatable, Sendable {
     var enabled = true
     /// 打勾（全都有）、横线（一部分有）：菜单栏「文件 › 标签」子菜单（MB-02）
     var mark: TagDotState.Mark? = nil
+    /// 悬停提示（置灰的原因，例如受保护）
+    var help: String? = nil
     /// 菜单项前面画这个应用的图标（打开方式子菜单）
     var appIcon: URL? = nil
     /// 属于哪个功能：功能没做出来或在简洁模式里收起时，这一项整项消失（spec CM-16、SM-22）
@@ -178,16 +180,20 @@ extension BrowserModel {
             .separator,
         ]
         // 复制 / 移动到文件夹（spec R9-01、CM-01）
+        // 「移动到文件夹…」：只选了受保护的时置灰，悬停写原因（LK8-02）；复制照常（LK8-03）
         let transferGroup: [FileMenuItem] = [
             item(.copyTo, String(localized: "复制到文件夹…"), nil, canTransfer, .transfer),
-            item(.moveTo, String(localized: "移动到文件夹…"), nil, canTransfer, .transfer),
+            FileMenuItem(kind: .action(.moveTo), title: String(localized: "移动到文件夹…"), enabled: canMove,
+                         help: canTransfer && !canMove ? Self.protectedMoveHint : nil, feature: .transfer),
             .separator,
         ]
         // 标记：色点一排、标签…、保护（spec CM-01、TG2、TG9、LK5）
         let protectTitle = multi ? String(localized: "保护 \(count) 项", comment: "菜单：保护多个文件；%lld 是数量") : String(localized: "保护")
         let markGroup: [FileMenuItem] = [
-            FileMenuItem(kind: .tagRow(tagDotStates), enabled: canEditTags, feature: .finderTagEditing),
-            item(.tagsPanel, String(localized: "标签…"), nil, canEditTags, .finderTagEditing),
+            FileMenuItem(kind: .tagRow(tagDotStates), enabled: canEditTags,
+                         help: tagTargetsAllProtected ? Self.protectedTagHint : nil, feature: .finderTagEditing),
+            FileMenuItem(kind: .action(.tagsPanel), title: String(localized: "标签…"), enabled: canEditTags,
+                         help: tagTargetsAllProtected ? Self.protectedTagHint : nil, feature: .finderTagEditing),
             item(.protect, protectTitle, nil, hasFile, .protectionToggle),
             .separator,
         ]

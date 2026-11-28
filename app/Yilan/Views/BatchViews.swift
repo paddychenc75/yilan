@@ -27,6 +27,18 @@ struct BatchDeleteConfirm: View {
                     .foregroundStyle(Theme.text2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                // 有受保护的被留下：小锁 + 说明（设计稿 330；这一版没有「同时删除」的勾选框）
+                if let note = request.protectedNote {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "lock").font(.system(size: 11, weight: .medium)).padding(.top, 1)
+                        Text(verbatim: note).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundStyle(.white.opacity(0.86))
+                    .padding(EdgeInsets(top: 9, leading: 11, bottom: 9, trailing: 11))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.08)))
+                    .padding(.top, 6)
+                }
                 HStack(spacing: 10) {
                     Button(action: onCancel) { Text("取消") }
                         .buttonStyle(AlertButtonStyle(destructive: false))

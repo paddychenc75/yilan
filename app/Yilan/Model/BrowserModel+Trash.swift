@@ -10,6 +10,12 @@ extension BrowserModel {
     /// ⌫ / ⌘⌫ / 菜单：按设置先弹确认框，或者直接删
     func requestDelete() {
         guard let item = current, pendingDelete == nil, !trashBusy, edit == nil else { return }
+        // 受保护的不删（系统不让，一览这一版也不解锁），说明原因（PRD 第 6 节「保护标记缩小范围」）
+        if isProtected(item) {
+            showToast(symbol: "lock", text: item.kind == .video ? Self.protectedVideoNotDeleted : Self.protectedPhotoNotDeleted,
+                      tone: .warning, solid: true, duration: 4)
+            return
+        }
         // 视频正在播放时也可以删：先暂停再弹出确认
         if video.isPlaying { video.pause() }
         if settings.confirmBeforeDelete {
