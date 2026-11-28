@@ -35,8 +35,10 @@ extension BrowserModel {
         Task { await performTransfer(mode, targets, to: folder, skippedProtected: skipped) }
     }
 
-    /// 系统的选择文件夹面板：标题「复制 N 项到…」，按钮「复制到这里」，可以新建文件夹，默认停在上次选的目标
+    /// 系统的选择文件夹面板：标题「复制 N 项到…」，按钮「复制到这里」，可以新建文件夹，默认停在上次选的目标。
+    /// 测试里换成直接给出目标文件夹（transferFolderChooser），走的仍是菜单的同一条路径
     private func chooseTransferFolder(_ mode: BatchTransfer.Mode, count: Int) -> URL? {
+        if let chooser = transferFolderChooser { return chooser(mode, count) }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true

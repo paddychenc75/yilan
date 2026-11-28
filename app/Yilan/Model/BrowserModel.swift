@@ -250,6 +250,8 @@ final class BrowserModel {
     @ObservationIgnored var trashBusy = false
     /// 正在导出为 JPEG 的 RAW（spec C6-08）：一次只导出一张，期间「导出为 JPEG」置灰
     var exportingURL: URL?
+    /// 选择目标文件夹面板的替身（测试用）：nil 时弹系统面板
+    @ObservationIgnored var transferFolderChooser: ((BatchTransfer.Mode, Int) -> URL?)?
     /// 正在设为桌面壁纸的文件（spec WP2-02）：期间「设为桌面壁纸」置灰
     var settingWallpaperURL: URL?
     /// 设壁纸用的系统接口和副本目录；测试进程里自动是假的（技术方案 3.4.5）

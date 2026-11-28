@@ -341,3 +341,86 @@ struct ProtectionWriteTests {
         #expect(try lockedFingerprint(raw) == before)
     }
 }
+
+@Suite("保护标记：从菜单入口走真实路径", .serialized)
+struct ProtectionMenuPathTests {
+    @Test("图标视图选 1 张没锁的 HEIC + 1 张锁定的 JPEG，菜单「移动到文件夹…」：只移走没锁的，提示条写明跳过了 1 张（虚拟机回归问题 1）")
+    @MainActor
+    func moveFromMenu() async throws {
+        let (m, dir) = try await protectedModel(["IMG_2035.heic", "IMG_2034.jpg", "aurora.jpg"], locked: ["IMG_2034.jpg"])
+        defer { unlockAll(dir) }
+        let dest = try MetaFixtures.copy([])
+        var panelCount: Int?
+        m.transferFolderChooser = { mode, count in
+            #expect(mode == .move)
+            panelCount = count
+            return dest
+        }
+        m.setViewMode(.grid)
+        m.gridClick(try #require(m.items.first { $0.name == "IMG_2035.heic" }).url, command: false, shift: false)
+        m.gridClick(try #require(m.items.first { $0.name == "IMG_2034.jpg" }).url, command: true, shift: false)
+        #expect(m.isMultiSelection)
+        // 菜单栏「文件」的那一项和右键菜单是同一份清单、同一个动作
+        let item = try #require(m.fileMenu(.menuBarFile).first { $0.action == .moveTo })
+        #expect(item.enabled)
+        m.perform(.moveTo)
+        _ = await T5.waitFor { m.toast != nil && !m.batchRunning }
+        #expect(m.toast?.text == String(localized: "已移动 \(1) 项到“\(dest.lastPathComponent)”", comment: "移动到文件夹完成；%lld 是数量，%@ 是文件夹名")
+                + String(localized: "，\(1) 张受保护的没有移动", comment: "移动提示条后半句（TX-L11）；%lld 是数量"))
+        #expect(m.toast?.text.hasSuffix("，1 张受保护的没有移动") == true)
+        // 面板标题「移动 1 项到…」：数的是要移动的，不含跳过的
+        #expect(panelCount == 1)
+        #expect(m.batchReport == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dest.path) == ["IMG_2035.heic"])
+        #expect(FileLock.isLocked(dir.appendingPathComponent("IMG_2034.jpg")))
+    }
+
+    @Test("移动后 ⌘Z：移回来的那张单独选中，受保护的那张不再选中；这时再移动只有 1 项、没有后半句（虚拟机看到的提示就是这一种）")
+    @MainActor
+    func moveAgainAfterUndo() async throws {
+        let (m, dir) = try await protectedModel(["IMG_2035.heic", "IMG_2034.jpg", "aurora.jpg"], locked: ["IMG_2034.jpg"])
+        defer { unlockAll(dir) }
+        let dest = try MetaFixtures.copy([]), dest2 = try MetaFixtures.copy([])
+        var panelCounts: [Int] = []
+        var next = dest
+        m.transferFolderChooser = { _, count in panelCounts.append(count); return next }
+        m.setViewMode(.grid)
+        let heic = try #require(m.items.first { $0.name == "IMG_2035.heic" }).url
+        let jpeg = try #require(m.items.first { $0.name == "IMG_2034.jpg" }).url
+        m.gridClick(heic, command: false, shift: false)
+        m.gridClick(jpeg, command: true, shift: false)
+        m.perform(.moveTo)
+        _ = await T5.waitFor { m.toast != nil && !m.batchRunning }
+        #expect(m.toast?.text.contains("受保护") == true)
+        // 跳过的仍然选中（LK8-01）
+        #expect(m.grid.selection == [jpeg])
+        // ⌘Z：移回来的全部选中（spec R9-08），选中集合换成只有移回来的那一张
+        await m.undoLast()
+        _ = await T5.waitFor { m.items.contains { $0.url == heic } }
+        #expect(m.grid.selection == [heic])
+        next = dest2
+        m.perform(.moveTo)
+        _ = await T5.waitFor { m.toast?.text.contains(dest2.lastPathComponent) == true && !m.batchRunning }
+        #expect(panelCounts == [1, 1])
+        #expect(m.toast?.text == String(localized: "已移动 \(1) 项到“\(dest2.lastPathComponent)”", comment: "移动到文件夹完成；%lld 是数量，%@ 是文件夹名"))
+    }
+
+    @Test("单项成功时其他提示条的后半句也在：删除（1 项 + 1 张受保护）、标签（1 项 + 1 张受保护）")
+    @MainActor
+    func singularTails() async throws {
+        let (m, dir) = try await protectedModel(["IMG_2035.heic", "IMG_2034.jpg"], locked: ["IMG_2034.jpg"])
+        defer { unlockAll(dir) }
+        m.setViewMode(.grid)
+        m.selectAllInGrid()
+        m.perform(.tag(.color(.red)))
+        _ = await T5.waitFor { !m.tagWriteBusy && m.toast != nil }
+        #expect(m.toast?.text.hasSuffix(String(localized: "，\(1) 张受保护的没有改", comment: "标签提示条后半句（TX-G15 至 TX-G17）；%lld 是数量")) == true)
+        m.hideToast()
+        m.selectAllInGrid()
+        m.perform(.trash)
+        #expect(m.pendingBatchDelete?.count == 1)
+        m.confirmBatchDelete()
+        _ = await T5.waitFor { m.toast != nil && !m.batchRunning }
+        #expect(m.toast?.text.hasSuffix(String(localized: "，\(1) 张受保护的照片没有删除", comment: "批量删除提示条后半句（TX-N15）；%lld 是数量")) == true)
+    }
+}
