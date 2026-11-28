@@ -81,7 +81,7 @@ extension BrowserModel {
         case .protectionToggle:
             // 保护 / 取消保护还没有做，没有状态要清；做的时候在这里补上收尾
             break
-        case .filter, .wallpaper, .share, .openWith, .protectionBadge, .protectedDeleteGuard, .cameraPreviewHint:
+        case .filter, .wallpaper, .share, .openWith, .protectionBadge, .cameraPreviewHint:
             // 简洁模式里保留的功能，不用收尾
             break
         }

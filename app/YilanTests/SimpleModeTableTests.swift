@@ -25,7 +25,6 @@ private let featureTable: [(feature: AppFeature, source: String, rule: SimpleMod
     (.finderTagEditing, "v0.6 PRD 4.7 访达标签：右键色点、标签菜单、⌃ 快捷键、撤销作废（写的部分）", .hidden, true),
     (.protectionBadge, "v0.6 PRD 4.7 小锁、已保护、筛选「已保护」", .kept, false),
     (.protectionToggle, "v0.6 PRD 4.7 保护 / 取消保护（撤销作废，缺口④）", .hidden, true),
-    (.protectedDeleteGuard, "v0.6 PRD 4.7 删除确认框对受保护照片的提醒和勾选", .kept, false),
     (.cameraPreviewHint, "v0.6 PRD 4.7 黄色预览角标、标注和气泡", .kept, false),
 ]
 
@@ -303,7 +302,7 @@ private let entryRows: [EntryRow] = [
 
 /// 已经登记归类、但这一版还没做出来的功能（AppFeature.isBuilt 为 false）。做完一个就把它的入口补进 entryRows，并从这里去掉
 private let featuresWithoutEntries: Set<AppFeature> = [
-    .protectionToggle, .protectedDeleteGuard,
+    .protectionToggle,
 ]
 
 @Suite("简洁模式：逐个入口核对（两种模式各一遍）")

@@ -30,8 +30,6 @@ enum AppFeature: CaseIterable, Sendable {
     case protectionBadge
     /// 保护 / 取消保护（LK5）：这一版不做
     case protectionToggle
-    /// 删除确认框里「勾选后先解锁再删除」（LK3）：这一版不做。删除时跳过受保护的、写明数量是一直有的拒绝逻辑，不归它管
-    case protectedDeleteGuard
     /// 相机预览图提示：黄色「预览」角标、可点的黄色标注和气泡（PV）。气泡里的「导出为 JPEG」按钮归 `edit`
     case cameraPreviewHint
 }
@@ -47,7 +45,7 @@ extension AppFeature {
         switch self {
         case .rating, .edit, .transfer, .finderTags, .finderTagEditing, .protectionToggle:
             .hidden
-        case .filter, .wallpaper, .share, .openWith, .protectionBadge, .protectedDeleteGuard, .cameraPreviewHint:
+        case .filter, .wallpaper, .share, .openWith, .protectionBadge, .cameraPreviewHint:
             .kept
         }
     }
@@ -60,7 +58,7 @@ extension AppFeature {
         // v0.5 的行为：移动到文件夹的撤销保留
         case .transfer:
             false
-        case .filter, .wallpaper, .share, .openWith, .protectionBadge, .protectedDeleteGuard, .cameraPreviewHint:
+        case .filter, .wallpaper, .share, .openWith, .protectionBadge, .cameraPreviewHint:
             false
         }
     }
@@ -74,8 +72,8 @@ extension AppFeature {
         case .rating, .edit, .transfer, .filter, .wallpaper, .cameraPreviewHint, .finderTags, .share, .openWith, .finderTagEditing,
              .protectionBadge:
             true
-        // 这一版不做（PRD 第 6 节「保护标记缩小范围」）：一览里保护 / 取消保护、删除时勾选后解锁再删
-        case .protectionToggle, .protectedDeleteGuard:
+        // 这一版不做（PRD 第 6 节「保护标记缩小范围」）：一览里保护 / 取消保护
+        case .protectionToggle:
             false
         }
     }
