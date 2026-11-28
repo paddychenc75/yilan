@@ -33,7 +33,7 @@ struct BatchDeleteRequest: Equatable {
     }
 
     var message: String {
-        let body = String(localized: "可以在废纸篓里恢复，删除后按 ⌘Z 可以一次全部撤销。")
+        let body = String(localized: "可以在废纸篓里恢复，\n删除后按 ⌘Z 可以一次全部撤销。", comment: "批量删除确认框正文；「恢复，」后固定换行，同单张确认框")
         guard videos > 0 else { return body }
         return String(localized: "其中有 \(videos) 个视频。", comment: "批量删除确认框正文的前缀；%lld 是数量") + body
     }

@@ -1435,13 +1435,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "This includes %lld video. "
+                  "value" : "This includes %lld video.\n"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "This includes %lld videos. "
+                  "value" : "This includes %lld videos.\n"
                 }
               }
             }
@@ -1936,12 +1936,13 @@
         }
       }
     },
-    "可以在废纸篓里恢复，删除后按 ⌘Z 可以一次全部撤销。" : {
+    "可以在废纸篓里恢复，\n删除后按 ⌘Z 可以一次全部撤销。" : {
+      "comment" : "批量删除确认框正文；「恢复，」后固定换行，同单张确认框",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can restore them from the Trash, or press ⌘Z right after to undo all of them."
+            "value" : "You can restore them from the Trash,\nor press ⌘Z right after to undo all of them."
           }
         }
       }

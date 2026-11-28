@@ -113,22 +113,17 @@ struct ToastView: View {
         HStack(spacing: 8) {
             Image(systemName: toast.symbol).font(.system(size: 13, weight: .medium))
                 .foregroundStyle(toast.tone == .warning ? Theme.yellow : .white)
+            // 放不下时只截短这一段（尾部省略号）；后面的「·」和「⌘Z 撤销」等始终完整
             Text(verbatim: toast.text).font(.system(size: 12, weight: .medium))
+                .truncationMode(.tail)
             if let detail = toast.detail {
                 // 设计稿：圆点白 44%，补充说明白 68%；可以点的是蓝色链接（#64B5FF，600 字重）
-                Text(verbatim: "·").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text3)
-                if let action = toast.action {
-                    Button { onAction?(action) } label: {
-                        Text(verbatim: detail)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Theme.link)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .pointerStyle(.link)
-                } else {
-                    Text(verbatim: detail).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text2)
+                Group {
+                    Text(verbatim: "·").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text3)
+                    detailView(detail)
                 }
+                .fixedSize()
+                .layoutPriority(1)
             }
         }
         .lineLimit(1)
@@ -142,6 +137,22 @@ struct ToastView: View {
             }
         }
         .modifier(GlassIfNeeded(enabled: !toast.solid))
+    }
+
+    @ViewBuilder
+    private func detailView(_ detail: String) -> some View {
+        if let action = toast.action {
+            Button { onAction?(action) } label: {
+                Text(verbatim: detail)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.link)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .pointerStyle(.link)
+        } else {
+            Text(verbatim: detail).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text2)
+        }
     }
 }
 
