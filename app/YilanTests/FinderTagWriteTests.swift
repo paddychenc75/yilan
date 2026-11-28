@@ -526,7 +526,9 @@ struct TagEntryPointTests {
     func shortcutsPane() {
         let full = ShortcutsPane.sections(.full)
         #expect(full.map(\.id).prefix(2) == ["评星", "标签"])
-        #expect(full[1].rows.count == 2 && full[1].note != nil)
+        #expect(full[1].rows.count == 2 && full[1].notes.count == 2)
+        // 快捷键页的「清除全部标签」和同页其他行一样句首大写（英文 Clear all tags），不和菜单项共用
+        #expect(full[1].rows[1].id == "shortcuts.clearAllTags")
         #expect(!ShortcutsPane.sections(FeatureGate(simpleMode: true)).contains { $0.id == "标签" })
     }
 

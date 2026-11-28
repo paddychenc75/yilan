@@ -302,7 +302,8 @@ extension BrowserModel {
         }
         if let failure {
             let reason: String = switch failure {
-            case .vanished: String(localized: "文件已经不在原处")
+            // 跟在「无法撤销：」后面，英文要小写（和设壁纸的原因共用一句）
+            case .vanished: WallpaperError.vanished.reason
             case .refused, .unsupportedVolume: String(localized: "这个位置不能保存标签", comment: "TX-G13")
             case .mismatch: String(localized: "保存后读回的标签不一致", comment: "TX-G22")
             case .unreadable: String(localized: "这个文件上已有的标签看不懂", comment: "标签属性格式不认识时的原因（新拟）")

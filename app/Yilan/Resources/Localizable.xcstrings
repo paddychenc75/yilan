@@ -7545,6 +7545,35 @@
           }
         }
       }
+    },
+    "shortcuts.clearAllTags" : {
+      "comment" : "快捷键页（TX-K02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear all tags"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除全部标签"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "⌃1–⌃7 固定对应红、橙、黄、绿、蓝、紫、灰。在访达里调过收藏标签顺序的，访达的 ⌃1–⌃7 会和这里不一样。" : {
+      "comment" : "快捷键页「标签」组下的小字：收藏标签顺序（新拟，补充 TX-K03）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌃1–⌃7 always map to red, orange, yellow, green, blue, purple and gray. If you’ve reordered your favorite tags in Finder, Finder’s ⌃1–⌃7 may differ."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
