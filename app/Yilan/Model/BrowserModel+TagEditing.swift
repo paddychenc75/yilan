@@ -175,9 +175,10 @@ extension BrowserModel {
         }
         let undo = String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接")
         if !failures.isEmpty {
-            // 一部分写不进（TG7-03）
+            // 一部分写不进（TG7-03）；混有受保护的也接上后半句
             showToast(symbol: "exclamationmark.triangle",
-                      text: String(localized: "\(total) 项里有 \(failures.count) 项所在的位置不能保存标签", comment: "多选打标签有一部分写不进（TX-G19）"),
+                      text: String(localized: "\(total) 项里有 \(failures.count) 项所在的位置不能保存标签", comment: "多选打标签有一部分写不进（TX-G19）")
+                          + Self.protectedTagTail(skipped),
                       detail: anyWritten ? undo : nil, action: anyWritten ? .undo : nil, tone: .warning, duration: 4)
         } else {
             var text: String = switch kind {
@@ -186,14 +187,18 @@ extension BrowserModel {
             case .clear: String(localized: "已清除 \(total) 项的全部标签", comment: "多选 ⌃0（TX-G12）；%lld 是数量")
             }
             // 混有受保护的：后面加一句「N 张受保护的没有改」（TX-G15 至 TX-G18）
-            if !skipped.isEmpty {
-                text += skipped.contains { $0.kind == .video }
-                    ? String(localized: "，\(skipped.count) 项受保护的没有改", comment: "标签提示条后半句（TX-G18）；%lld 是数量")
-                    : String(localized: "，\(skipped.count) 张受保护的没有改", comment: "标签提示条后半句（TX-G15 至 TX-G17）；%lld 是数量")
-            }
+            text += Self.protectedTagTail(skipped)
             showToast(symbol: "tag", text: text, detail: anyWritten ? undo : nil, action: anyWritten ? .undo : nil, duration: 4)
         }
         if source == .keyboard { flashTags(kind: kind, name: name, key: key, count: total) }
+    }
+
+    /// 提示条后半句「，N 张受保护的没有改」（TX-G15 至 TX-G18）；含视频时说「项」。没有跳过的时是空的
+    static func protectedTagTail(_ skipped: [MediaItem]) -> String {
+        guard !skipped.isEmpty else { return "" }
+        return skipped.contains { $0.kind == .video }
+            ? String(localized: "，\(skipped.count) 项受保护的没有改", comment: "标签提示条后半句（TX-G18）；%lld 是数量")
+            : String(localized: "，\(skipped.count) 张受保护的没有改", comment: "标签提示条后半句（TX-G15 至 TX-G17）；%lld 是数量")
     }
 
     /// 打不上标签时的提示（TG7-01、TG7-06）；同一种原因 10 秒内不重复（TG7-07）
@@ -219,7 +224,8 @@ extension BrowserModel {
         guard has(.finderTagEditing), mainWindowIsKey, !filterPanelOpen else { return }
         // 作用对象全是受保护的：不改标签、不闪现，出警告条（LK7-01、LK7-04）
         if tagTargetsAllProtected, edit == nil, pendingDelete == nil, !batchRunning, !batchModalOpen {
-            showToast(symbol: "exclamationmark.triangle", text: Self.protectedTagHint, tone: .warning, solid: true, duration: 4)
+            // 「受保护所以没做」统一用黄色小锁；三角留给真正的失败（同删除被拒绝）
+            showToast(symbol: "lock", text: Self.protectedTagHint, tone: .warning, solid: true, duration: 4)
             return
         }
         guard canEditTags else { return }

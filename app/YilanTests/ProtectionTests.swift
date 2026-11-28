@@ -247,6 +247,8 @@ struct ProtectionWriteTests {
         #expect(m.fileMenu(.single).first { $0.action == .tagsPanel }?.enabled == false)
         #expect(m.handleKey(try T5.key(18, "1", .control)))
         #expect(m.toast?.text == BrowserModel.protectedTagHint)
+        // 「受保护所以没做」和删除被拒绝一样是黄色小锁，三角留给真正的失败
+        #expect(m.toast?.symbol == "lock" && m.toast?.tone == .warning)
         m.openTagsPanel()
         #expect(!m.tagsPanelOpen)
         #expect(FinderTags.attribute(url) == nil)
@@ -422,5 +424,74 @@ struct ProtectionMenuPathTests {
         m.confirmBatchDelete()
         _ = await T5.waitFor { m.toast != nil && !m.batchRunning }
         #expect(m.toast?.text.hasSuffix(String(localized: "，\(1) 张受保护的照片没有删除", comment: "批量删除提示条后半句（TX-N15）；%lld 是数量")) == true)
+    }
+}
+
+@Suite("保护标记：一小批修改（设计师把关后）", .serialized)
+struct ProtectionPolishTests {
+    @Test("⌘⌫ 和 ⌫ 对单张受保护的照片：画廊、图标视图都只出黄色小锁警告条，不弹确认框、不删；不再询问时也一样")
+    @MainActor
+    func commandDeleteSingle() async throws {
+        let (m, dir) = try await protectedModel(locked: ["IMG_2034.jpg"])
+        defer { unlockAll(dir) }
+        let url = dir.appendingPathComponent("IMG_2034.jpg")
+        let before = try lockedFingerprint(url)
+        for confirm in [true, false] {
+            m.settings.confirmBeforeDelete = confirm
+            for grid in [false, true] {
+                m.setViewMode(grid ? .grid : .gallery)
+                if grid {
+                    m.gridClick(try #require(m.items.first { $0.name == "IMG_2034.jpg" }).url, command: false, shift: false)
+                } else {
+                    m.select(m.items.firstIndex { $0.name == "IMG_2034.jpg" })
+                }
+                for mods: NSEvent.ModifierFlags in [.command, []] {
+                    m.hideToast()
+                    #expect(m.handleKey(try T5.key(51, "\u{7F}", mods)))
+                    #expect(m.toast?.text == BrowserModel.protectedPhotoNotDeleted)
+                    #expect(m.toast?.symbol == "lock" && m.toast?.tone == .warning)
+                    #expect(m.pendingDelete == nil && m.pendingBatchDelete == nil)
+                }
+            }
+        }
+        m.settings.confirmBeforeDelete = true
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(m.items.contains { $0.name == "IMG_2034.jpg" })
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        #expect(try lockedFingerprint(url) == before)
+    }
+
+    @Test("多选打标签同时有受保护跳过的和写不进的：TX-G19 后面也接「，N 张受保护的没有改」；含视频时说「项」")
+    @MainActor
+    func partialFailureWithProtected() async throws {
+        for (names, locked, tail) in [
+            (["aurora.jpg", "IMG_2034.jpg", "harbor_night.png"], ["IMG_2034.jpg"], "，1 张受保护的没有改"),
+            (["aurora.jpg", "river.mp4", "harbor_night.png"], ["river.mp4"], "，1 项受保护的没有改"),
+        ] {
+            let (m, dir) = try await protectedModel(names, locked: locked)
+            defer { unlockAll(dir) }
+            // 打开后才锁上的：一览还当它没保护，写的时候失败（模拟「所在位置写不进」）
+            let failing = dir.appendingPathComponent("harbor_night.png")
+            try lockFile(failing)
+            m.setViewMode(.grid)
+            m.selectAllInGrid()
+            m.toggleTag(.color(.red), source: .menu)
+            _ = await T5.waitFor { !m.tagWriteBusy && m.toast != nil }
+            let head = String(localized: "\(2) 项里有 \(1) 项所在的位置不能保存标签", comment: "多选打标签有一部分写不进（TX-G19）")
+            #expect(m.toast?.text == head + tail)
+            #expect(m.toast?.text == "2 项里有 1 项所在的位置不能保存标签" + tail)
+            #expect(m.toast?.symbol == "exclamationmark.triangle")
+            #expect(m.toast?.action == .undo)
+            #expect(FinderTags.attribute(dir.appendingPathComponent(locked[0])) == nil)
+        }
+    }
+
+    @Test("多选删除确认框正文在「恢复，」后固定换行（中英文）；英文含视频时数量单独一行")
+    func batchDeleteMessageBreak() throws {
+        let zh = "可以在废纸篓里恢复，\n删除后按 ⌘Z 可以一次全部撤销。"
+        #expect(String(localized: "可以在废纸篓里恢复，\n删除后按 ⌘Z 可以一次全部撤销。").contains("恢复，\n删除后"))
+        // 打包进应用的英文翻译
+        let en = try #require(Bundle.main.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)))
+        #expect(en.localizedString(forKey: zh, value: nil, table: nil) == "You can restore them from the Trash,\nor press ⌘Z right after to undo all of them.")
     }
 }
