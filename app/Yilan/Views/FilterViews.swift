@@ -89,6 +89,9 @@ struct FilterPanel: View {
     /// 访达标签分区（spec TG4）：简洁模式里没有
     var showsTags = true
     var onToggleTag: (TagFacet) -> Void = { _ in }
+    /// 保护分区（LK2）：简洁模式里也有
+    var showsProtection = true
+    var onToggleProtection: () -> Void = {}
     let onClear: () -> Void
     /// 中间各分区最多多高：窗口矮时头部和底部不动，中间在面板里滚动（spec TG4-16、设计稿 325）
     var maxSectionsHeight: CGFloat = 420
@@ -101,6 +104,8 @@ struct FilterPanel: View {
                     // 分区顺序：星级 → 标签 → 格式（spec TG4-01；保护分区以后加在标签后面）
                     if showsRating { ratingSection }
                     if showsTags, !tagFacets.isEmpty { tagSection }
+                    // 文件夹里有受保护的文件才出现；条件生效时保留到取消（LK2-01）
+                    if showsProtection, facets.hasProtected || filter.protection.isActive { protectionSection }
                     if !facets.presentFormats.isEmpty { formatSection }
                 }
             }
@@ -204,6 +209,20 @@ struct FilterPanel: View {
                                   enabled: count > 0 || selected) { onToggleTag(facet) }
                 }
             }
+        }
+    }
+
+    // MARK: 保护
+
+    private var protectionSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionTitle(Text(verbatim: BrowserModel.protectionTitle),
+                         value: filter.protection.isActive ? Text("只看已保护", comment: "保护分区右侧小字（TX-L04）") : Text("不限"))
+            let selected = filter.protection.isActive
+            // 为 0 且没选中时变灰不能点（LK2-02）
+            FilterChip(title: Text(Image(systemName: "lock")) + Text(verbatim: " ") + Text("已保护", comment: "筛选胶囊、按钮摘要（TX-L03）"),
+                       count: Formatting.count(facets.protectedCount), selected: selected,
+                       enabled: facets.protectedCount > 0 || selected, action: onToggleProtection)
         }
     }
 

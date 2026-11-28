@@ -521,6 +521,8 @@ struct RootView: View {
                     onToggleFormat: { model.toggleFormat($0) },
                     showsTags: model.has(.finderTags),
                     onToggleTag: { model.toggleTagFilter($0) },
+                    showsProtection: model.showsProtection,
+                    onToggleProtection: { model.toggleProtectionFilter() },
                     onClear: { model.clearBrowseFilter() },
                     // 面板从顶部 54 开始，离窗口底边至少留 16；头部和底部大约 100
                     maxSectionsHeight: max(120, min(560, size.height - 54 - 16 - 100)))
@@ -679,6 +681,7 @@ struct RootView: View {
                     },
                     previewSeen: model.cameraPreviewSeen,
                     tags: model.thumbnailTags,
+                    protectedURLs: model.showsProtection ? model.protectedURLs : [],
                     previewPopover: previewPopoverHook,
                     tagsPanel: tagsPanelHook
                 )
@@ -751,7 +754,9 @@ struct RootView: View {
                     cameraPreview: model.showingCameraPreview ? model.displayed.map(CameraPreviewNote.make)
                         : model.gridCameraPreviewSize.map { CameraPreviewNote(size: $0, hasOriginalSize: false, isSmall: false) },
                     tags: model.currentTags,
-                    onRemoveTag: model.has(.finderTagEditing) ? { tag in
+                    protected: model.currentIsProtected,
+                    // 受保护的照片上悬停不出现 ×（LK7-01）
+                    onRemoveTag: model.has(.finderTagEditing) && !model.currentIsProtected ? { tag in
                         if let item = model.current { model.removeTag(tag.key, from: item) }
                     } : nil
                 )
@@ -870,7 +875,8 @@ struct RootView: View {
         if model.failure != nil {
             let tags = model.currentTags
             return DockMeta(name: item.name, dimensions: nil, trailing: item.formatName, failed: true,
-                            tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags))
+                            tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags),
+                            locked: model.currentIsProtected)
         }
         let decoded = model.displayedItem == item ? model.displayed : nil
         var dims: String?
@@ -885,7 +891,8 @@ struct RootView: View {
         let tags = model.currentTags
         return DockMeta(name: item.name, dimensions: dims, trailing: parts.joined(separator: " · "), failed: false,
                         tag: model.showingCameraPreview ? Self.previewTagText : nil,
-                        tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags))
+                        tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags),
+                        locked: model.currentIsProtected)
     }
 
     /// 「相机预览图」标签的文字（spec TX-01）
@@ -910,7 +917,8 @@ struct RootView: View {
                            ratings: model.has(.rating) ? model.ratings : [:], size: model.gridSize,
                            viewport: CGSize(width: width, height: size.height), scrollRequest: model.gridScrollRequest,
                            dimmed: model.gridDragging, hiddenThumbnail: gridHiddenThumbnail(layout),
-                           previewSeen: model.cameraPreviewSeen, tags: model.thumbnailTags)
+                           previewSeen: model.cameraPreviewSeen, tags: model.thumbnailTags,
+                           protectedURLs: model.showsProtection ? model.protectedURLs : [])
                 .frame(width: width, height: size.height)
             // 顶部和底部各一段渐暗（spec V1-09）
             VStack(spacing: 0) {
@@ -962,7 +970,8 @@ struct RootView: View {
         let ratable = model.has(.rating) && model.currentIsRatable
         let tags = model.currentTags
         return GridInfoBar(left: .file(name: item.name, tag: model.cameraPreviewSeen.contains(item.url) || model.gridCameraPreviewSize != nil ? Self.previewTagText : nil,
-                                       tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags)),
+                                       tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags),
+                                       locked: model.currentIsProtected),
                            rating: model.currentRating, canRate: model.canRateCurrent,
                            onRate: ratable ? { model.rateCurrent($0, fromKeyboard: false) } : nil,
                            dims: trailing?.dims, trailing: trailing?.rest ?? "",

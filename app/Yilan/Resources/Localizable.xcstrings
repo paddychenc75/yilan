@@ -7329,6 +7329,79 @@
           }
         }
       }
+    },
+    "protection.title" : {
+      "comment" : "信息面板行名、筛选分区标题（TX-L01）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protection"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保护"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "已保护（文件已锁定）" : {
+      "comment" : "信息面板、小锁悬停提示（TX-L02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protected (file is locked)"
+          }
+        }
+      }
+    },
+    "已保护" : {
+      "comment" : "筛选胶囊、按钮摘要（TX-L03）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protected"
+          }
+        }
+      }
+    },
+    "只看已保护" : {
+      "comment" : "保护分区右侧小字（TX-L04）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protected only"
+          }
+        }
+      }
+    },
+    "保护：已保护（文件已锁定）" : {
+      "comment" : "拷贝信息里的保护行（TX-L13）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protection: Protected (file is locked)"
+          }
+        }
+      }
+    },
+    "这张照片受保护，先在访达的“显示简介”里取消“已锁定”" : {
+      "comment" : "保存旋转、替换原图置灰时的说明（TX-L05）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This photo is protected. Turn off Locked in Finder’s Get Info first."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

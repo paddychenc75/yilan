@@ -48,6 +48,8 @@ extension BrowserModel {
         let wanted = Set(realPaths.map { $0.lowercased() })
         let urls = allItems.map(\.url).filter { wanted.contains($0.resolvingSymlinksInPath().path.lowercased()) }
         rereadTags(urls)
+        // 锁定变化报的是 InodeMetaMod（实验 T3）：也重读锁定状态
+        rereadProtection(urls)
     }
 
     /// 用新的扫描结果更新列表（测试里直接调用）。
@@ -78,7 +80,10 @@ extension BrowserModel {
         rereadRatings(Array(Set(reread)))
         // 标签：新出现、改名、内容变了的文件重读；不见了的忘掉
         rereadTags(Array(Set((diff.modified + diff.added + diff.renamed.values).map(\.url))))
+        rereadProtection(Array(Set((diff.modified + diff.added + diff.renamed.values).map(\.url))))
         for gone in diff.removed + diff.renamed.keys { tags[gone.url] = nil }
+        let goneURLs = Set((diff.removed + diff.renamed.keys).map(\.url))
+        if !goneURLs.isDisjoint(with: protectedURLs) { protectedURLs.subtract(goneURLs) }
         guard !diff.isEmpty else { return }
         forgetCaches(for: diff.changedURLs)
 

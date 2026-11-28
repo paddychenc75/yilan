@@ -23,6 +23,8 @@ struct ThumbnailDock: View {
     var previewSeen: Set<URL> = []
     /// 访达标签（缩略图右上角的色点；简洁模式里为空）
     var tags: [URL: [FinderTag]] = [:]
+    /// 受保护的文件（缩略图左上角的小锁）
+    var protectedURLs: Set<URL> = []
     /// 信息行的黄色「相机预览图」可以点，点了弹出气泡（PV2）
     var previewPopover: PreviewPopoverHook? = nil
     /// 「标签…」面板挂在文件名上（TG9-01）
@@ -34,7 +36,7 @@ struct ThumbnailDock: View {
             MetaLine(meta: meta, rating: rating, canRate: canRate, onRate: onRate, stripHovered: hovered, reservesStars: reservesStars,
                      previewPopover: previewPopover, tagsPanel: tagsPanel)
             ThumbnailStrip(items: items, current: current, fresh: fresh, ratings: ratings, previewSeen: previewSeen,
-                           tags: tags, onSelect: onSelect, onContext: onContext)
+                           tags: tags, protectedURLs: protectedURLs, onSelect: onSelect, onContext: onContext)
                 .frame(height: 62)
         }
         .padding(EdgeInsets(top: 9, leading: 12, bottom: 10, trailing: 12))
@@ -55,9 +57,38 @@ struct DockMeta: Equatable {
     /// 文件名后面的色点（最多 3 个，从左到右）和悬停时列出的全部标签名（spec TG1-07、TG1-08）
     var tagColors: [TagColor] = []
     var tagNames: String = ""
+    /// 受保护：文件名后面的小锁（LK1-03）
+    var locked = false
 
-    /// 文件名后面跟着的东西（色点、黄标）：算文件名的一部分，始终完整显示（TG1-07）
-    var hasMarks: Bool { tag != nil || !tagColors.isEmpty }
+    /// 文件名后面跟着的东西（小锁、色点、黄标）：算文件名的一部分，始终完整显示（TG1-07）
+    var hasMarks: Bool { tag != nil || !tagColors.isEmpty || locked }
+}
+
+/// 信息行、信息条文件名后面的小锁（设计稿 316）：线条图标 12，白 72%；悬停提示「已保护（文件已锁定）」
+struct InfoRowLock: View {
+    static let width: CGFloat = 11
+
+    var body: some View {
+        Image(systemName: "lock")
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(.white.opacity(0.72))
+            .frame(width: Self.width)
+            .help(Text("已保护（文件已锁定）", comment: "信息面板、小锁悬停提示（TX-L02）"))
+    }
+}
+
+/// 缩略图左上角的小锁（设计稿 314）：和星标同一种深色小角标，16 × 16，圆角 5，底 #000 78%，白色实心小锁
+struct LockBadge: View {
+    static let size: CGFloat = 16
+
+    var body: some View {
+        Image(systemName: "lock.fill")
+            .font(.system(size: 8.5, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: Self.size, height: Self.size)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.black.opacity(0.78)))
+            .accessibilityLabel(Text("已保护（文件已锁定）", comment: "信息面板、小锁悬停提示（TX-L02）"))
+    }
 }
 
 /// 信息行、信息条里文件名后面的色点（设计稿 316）：悬停列出全部标签名
@@ -175,6 +206,8 @@ struct MetaLine: View {
                             .modifier(TagsPanelAnchor(hook: tagsPanel))
                         if layout.showTag {
                             HStack(spacing: 6) {
+                                // 顺序：小锁 → 色点 → 黄标（TG1-07）
+                                if meta.locked { InfoRowLock() }
                                 if !meta.tagColors.isEmpty { InfoRowTagDots(colors: meta.tagColors, names: meta.tagNames) }
                                 if let tag = meta.tag {
                                     if let previewPopover { PreviewTagButton(text: tag, hook: previewPopover) } else { PreviewTag(text: tag) }
@@ -219,9 +252,9 @@ struct MetaLine: View {
 
     /// 色点、黄标一起的宽度（之间距 6）
     private var marksWidth: CGFloat {
-        let dots = TagDotStyle.infoRow.width(meta.tagColors.count)
-        let tag = meta.tag == nil ? 0 : tagWidth
-        return dots + tag + (dots > 0 && tag > 0 ? 6 : 0)
+        let parts = [meta.locked ? InfoRowLock.width : 0, TagDotStyle.infoRow.width(meta.tagColors.count),
+                     meta.tag == nil ? 0 : tagWidth].filter { $0 > 0 }
+        return parts.reduce(0, +) + CGFloat(max(0, parts.count - 1)) * 6
     }
 
     private var nameText: some View {
@@ -255,6 +288,7 @@ struct ThumbnailStrip: View {
     var ratings: [URL: Int] = [:]
     var previewSeen: Set<URL> = []
     var tags: [URL: [FinderTag]] = [:]
+    var protectedURLs: Set<URL> = []
     let onSelect: (Int) -> Void
     var onContext: (Int) -> Void = { _ in }
 
@@ -273,7 +307,8 @@ struct ThumbnailStrip: View {
                                           rating: ratings[item.url] ?? 0,
                                           badgeZone: (fadeLeading ? 28 : 0)...(geo.size.width - (fadeTrailing ? 28 : 0)),
                                           previewSeen: previewSeen.contains(item.url),
-                                          tagColors: FinderTags.dotColors(tags[item.url] ?? []))
+                                          tagColors: FinderTags.dotColors(tags[item.url] ?? []),
+                                          locked: protectedURLs.contains(item.url))
                                 .id(item.id)
                                 .onTapGesture { onSelect(index) }
                                 .onRightClick { onContext(index) }
@@ -335,6 +370,8 @@ struct ThumbnailCell: View {
     var previewSeen = false
     /// 右上角的色点（从左到右，最多 3 个；简洁模式里为空，TG1-03）
     var tagColors: [TagColor] = []
+    /// 受保护：左上角星标右边的小锁（LK1-02）
+    var locked = false
 
     /// 星标的宽度（色点让位时算，spec TG1-04）
     static let ratingBadgeWidth: CGFloat = 30
@@ -347,7 +384,7 @@ struct ThumbnailCell: View {
 
     init(item: MediaItem, selected: Bool, fresh: Bool = false, rating: Int = 0,
          badgeZone: ClosedRange<CGFloat> = -CGFloat.infinity...CGFloat.infinity, previewSeen: Bool = false,
-         tagColors: [TagColor] = []) {
+         tagColors: [TagColor] = [], locked: Bool = false) {
         self.item = item
         self.selected = selected
         self.fresh = fresh
@@ -355,6 +392,7 @@ struct ThumbnailCell: View {
         self.badgeZone = badgeZone
         self.previewSeen = previewSeen
         self.tagColors = tagColors
+        self.locked = locked
         // 内存里有就同步拿到，避免闪一下占位格
         let hit = ThumbnailStore.shared.cached(item)
         _thumb = State(initialValue: hit)
@@ -397,16 +435,19 @@ struct ThumbnailCell: View {
         .shadow(color: .black.opacity(selected ? 0.5 : 0), radius: 8, y: 6)
         .opacity(selected || fresh ? 1 : (hovering ? 0.95 : 0.66))
         // 星级角标画在压暗之后：不跟着格子变暗（设计稿“缩略图角标”）
+        // 小锁紧跟在星标右边（间距 3），没有星标时在最左上角；同样不压暗；缩略图没出来、读不出来时不显示（LK1-02）
         .overlay(alignment: .topLeading) {
-            if rating > 0, fullyVisible, thumb?.failed != true {
-                RatingBadge(rating: rating).padding(4)
+            HStack(spacing: 3) {
+                if rating > 0, fullyVisible, thumb?.failed != true { RatingBadge(rating: rating) }
+                if locked, fullyVisible, thumb?.image != nil { LockBadge() }
             }
+            .padding(4)
         }
         // 右上角的色点：不随没选中的缩略图压暗（TG1-05）；缩略图还没出来、读不出来时不画（TG1-06）；
         // 放不下时只有色点让位，和星标之间至少留 3（TG1-04）
         .overlay(alignment: .topTrailing) {
             if !tagColors.isEmpty, thumb?.image != nil {
-                let left = rating > 0 ? 4 + Self.ratingBadgeWidth + 3 : 4
+                let left = 4 + (rating > 0 ? Self.ratingBadgeWidth + 3 : 0) + (locked ? LockBadge.size + 3 : 0)
                 let n = TagDotStyle.thumbnail.fitting(tagColors.count, in: 76 - 4 - left)
                 if n > 0 { TagDots(colors: Array(tagColors.prefix(n)), shadow: true).padding(.top, 4).padding(.trailing, 4) }
             }

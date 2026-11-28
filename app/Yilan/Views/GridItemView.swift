@@ -15,6 +15,8 @@ final class GridCellView: NSView {
     private var previewSeen = false
     /// 右上角的色点（从左到右，最多 3 个，TG1-03）
     private var tagColors: [TagColor] = []
+    /// 受保护：左上角星标右边的小锁（LK1-02）
+    private var locked = false
     private var thumbnail: Thumbnail?
     private var loadTask: Task<Void, Never>?
     private var tracking: NSTrackingArea?
@@ -36,6 +38,7 @@ final class GridCellView: NSView {
     private let ratingBadge = BadgeLabel()
     private let kindBadge = BadgeLabel()
     private let tagDots = TagDotsView()
+    private let lockBadge = NSImageView()
     private let warning = NSImageView()
 
     override init(frame: NSRect) {
@@ -72,6 +75,17 @@ final class GridCellView: NSView {
         addSubview(kindBadge)
         tagDots.shadow = { let s = NSShadow(); s.shadowColor = NSColor.black.withAlphaComponent(0.35); s.shadowBlurRadius = 1; s.shadowOffset = NSSize(width: 0, height: -0.5); return s }()
         addSubview(tagDots)
+        // 小锁（设计稿 314）：16 × 16，圆角 5，底 #000 78%，白色实心小锁
+        lockBadge.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)
+        lockBadge.symbolConfiguration = .init(pointSize: 8.5, weight: .bold)
+        lockBadge.contentTintColor = .white
+        lockBadge.wantsLayer = true
+        lockBadge.layer?.cornerRadius = 5
+        lockBadge.layer?.cornerCurve = .continuous
+        lockBadge.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.78).cgColor
+        lockBadge.isHidden = true
+        lockBadge.setAccessibilityLabel(String(localized: "已保护（文件已锁定）", comment: "信息面板、小锁悬停提示（TX-L02）"))
+        addSubview(lockBadge)
     }
 
     @available(*, unavailable)
@@ -112,6 +126,12 @@ final class GridCellView: NSView {
     func setRating(_ value: Int) {
         guard value != rating else { return }
         rating = value
+        needsLayout = true
+    }
+
+    func setLocked(_ value: Bool) {
+        guard value != locked else { return }
+        locked = value
         needsLayout = true
     }
 
@@ -176,6 +196,7 @@ final class GridCellView: NSView {
         thumbHidden = false
         previewSeen = false
         tagColors = []
+        locked = false
     }
 
     // MARK: - 布局
@@ -227,7 +248,7 @@ final class GridCellView: NSView {
         nameBackground.frame = n
         nameField.frame = n.insetBy(dx: 5, dy: 0).offsetBy(dx: 0, dy: 2)
         layoutBadges(in: t, failed: failed)
-        if thumbHidden { ratingBadge.isHidden = true; kindBadge.isHidden = true; tagDots.isHidden = true }
+        if thumbHidden { ratingBadge.isHidden = true; kindBadge.isHidden = true; tagDots.isHidden = true; lockBadge.isHidden = true }
         CATransaction.commit()
     }
 
@@ -241,8 +262,16 @@ final class GridCellView: NSView {
         } else {
             ratingBadge.isHidden = true
         }
-        // 右上角色点：缩略图还没出来、读不出来时不画（TG1-06）；放不下时只有色点让位，和星标之间至少留 3（TG1-04）
-        let leftEdge = ratingBadge.isHidden ? t.minX + 4 : ratingBadge.frame.maxX + 3
+        // 小锁紧跟在星标右边（间距 3），没有星标时在最左上角；缩略图没出来、读不出来时不显示（LK1-02）
+        if locked, thumbnail?.image != nil, !failed {
+            let x = ratingBadge.isHidden ? t.minX + 4 : ratingBadge.frame.maxX + 3
+            lockBadge.frame = CGRect(x: x, y: t.minY + 4, width: 16, height: 16)
+            lockBadge.isHidden = false
+        } else {
+            lockBadge.isHidden = true
+        }
+        // 右上角色点：缩略图还没出来、读不出来时不画（TG1-06）；放不下时只有色点让位，和星标、小锁之间至少留 3（TG1-04）
+        let leftEdge = !lockBadge.isHidden ? lockBadge.frame.maxX + 3 : ratingBadge.isHidden ? t.minX + 4 : ratingBadge.frame.maxX + 3
         let dotCount = tagColors.isEmpty || thumbnail?.image == nil || failed
             ? 0 : TagDotStyle.thumbnail.fitting(tagColors.count, in: t.maxX - 4 - leftEdge)
         if dotCount > 0 {

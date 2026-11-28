@@ -27,6 +27,8 @@ struct InfoPanel: View {
     var cameraPreview: CameraPreviewNote? = nil
     /// 访达标签（spec TG1-10）：没有时这一组不显示；简洁模式里为空
     var tags: [FinderTag] = []
+    /// 受保护：「文件」一组最后一行「保护 · 已保护（文件已锁定）」（LK1-04）
+    var protected = false
     /// 能去掉标签时：点胶囊上的 × 去掉（TG9-07）；简洁模式、不能改时为 nil
     var onRemoveTag: ((FinderTag) -> Void)? = nil
 
@@ -192,6 +194,15 @@ struct InfoPanel: View {
     /// 「文件」一组的行。相机预览图状态下：读不到原片尺寸（系统给的就是预览图的尺寸或没有）时不写「像素尺寸」，
     /// 并在大小后面加一行「当前显示」（spec C1-11）
     private func fileRows(_ content: InfoContent) -> [InfoRow] {
+        var rows = cameraPreviewRows(content)
+        if protected {
+            rows.append(InfoRow(label: BrowserModel.protectionTitle,
+                                value: String(localized: "已保护（文件已锁定）", comment: "信息面板、小锁悬停提示（TX-L02）")))
+        }
+        return rows
+    }
+
+    private func cameraPreviewRows(_ content: InfoContent) -> [InfoRow] {
         guard let cameraPreview else { return content.file }
         let sizeLabel = String(localized: "像素尺寸")
         var rows = content.file

@@ -58,6 +58,8 @@ struct ItemFacts {
     let rating: Int?
     /// 访达标签；还没读出来时 nil（按没有标签算）
     var tags: [FinderTag]? = nil
+    /// 受保护（文件已锁定）
+    var protected = false
 }
 
 /// 一种筛选条件（技术方案 4.3）：以后加色标、日期，就再写一个实现这个协议的类型
@@ -138,18 +140,30 @@ struct TagCriterion: FilterCriterion {
     static func == (a: TagCriterion, b: TagCriterion) -> Bool { a.selected == b.selected }
 }
 
+/// 保护分区（v0.6 LK2）：不限 / 只看已保护
+struct ProtectionCriterion: FilterCriterion {
+    var onlyProtected = false
+
+    var isActive: Bool { onlyProtected }
+
+    func matches(_ facts: ItemFacts) -> Bool { !onlyProtected || facts.protected }
+}
+
 /// 当前窗口的全部筛选条件；不同分区之间是“且”（spec R5-10、TG4-08）
 struct BrowseFilter: Equatable, Sendable {
     var rating = RatingCriterion()
     var tags = TagCriterion()
+    var protection = ProtectionCriterion()
     var format = FormatCriterion()
 
-    var isActive: Bool { rating.isActive || tags.isActive || format.isActive }
+    var isActive: Bool { rating.isActive || tags.isActive || protection.isActive || format.isActive }
     /// 生效的筛选种类数（按钮“筛选 · 2”的数字，不是格式个数）
-    var activeKinds: Int { (rating.isActive ? 1 : 0) + (tags.isActive ? 1 : 0) + (format.isActive ? 1 : 0) }
+    var activeKinds: Int {
+        (rating.isActive ? 1 : 0) + (tags.isActive ? 1 : 0) + (protection.isActive ? 1 : 0) + (format.isActive ? 1 : 0)
+    }
 
     func matches(_ facts: ItemFacts) -> Bool {
-        rating.matches(facts) && tags.matches(facts) && format.matches(facts)
+        rating.matches(facts) && tags.matches(facts) && protection.matches(facts) && format.matches(facts)
     }
 
     /// 摘要的各部分：“≥4 星”“未评星”“RAW”“2 种格式”（spec R5-03）
@@ -171,6 +185,8 @@ struct BrowseFilter: Equatable, Sendable {
         } else if tags.selected.count > 1 {
             parts.append(String(localized: "\(tags.selected.count) 个标签", comment: "筛选按钮摘要：选了几个标签（TX-F02）"))
         }
+        // 保护（LK2-03）
+        if protection.isActive { parts.append(String(localized: "已保护", comment: "筛选胶囊、按钮摘要（TX-L03）")) }
         if format.selected.count == 1, let only = format.selected.first {
             parts.append(only.title)
         } else if format.selected.count > 1 {
@@ -211,13 +227,19 @@ struct FilterFacets: Equatable {
     var presentTags: [TagFacet] = []
     /// 每个标签在「类型 + 其他分区条件」下的文件数（spec TG4-05）
     var tagCounts: [TagKey: Int] = [:]
+    /// 文件夹里有受保护的文件（不看类型和筛选，LK2-01）
+    var hasProtected = false
+    /// 受保护、并且满足其他条件的文件数（LK2-02）
+    var protectedCount = 0
     /// 结果数（类型 + 全部条件）
     var resultCount = 0
     /// 文件夹里全部文件数
     var total = 0
 
-    static func compute(items: [MediaItem], ratings: [URL: Int], tags: [URL: [FinderTag]] = [:],
+    static func compute(items: [MediaItem], ratings: [URL: Int], tags: [URL: [FinderTag]] = [:], protected: Set<URL> = [],
                         type: MediaFilter, filter: BrowseFilter) -> FilterFacets {
+        var noProtection = filter
+        noProtection.protection = ProtectionCriterion()
         var facets = FilterFacets(total: items.count)
         var present = Set<FormatGroup>()
         // 每个标签第一次出现时的颜色（自定义标签带它自己的色点）
@@ -235,8 +257,11 @@ struct FilterFacets: Equatable {
             if let group { present.insert(group) }
             let itemTags = tags[item.url]
             for tag in itemTags ?? [] where tagColors[tag.key] == nil { tagColors[tag.key] = .some(tag.color) }
+            let isProtected = protected.contains(item.url)
+            if isProtected { facets.hasProtected = true }
             guard type.includes(item) else { continue }
-            let facts = ItemFacts(item: item, rating: ratings[item.url], tags: itemTags)
+            let facts = ItemFacts(item: item, rating: ratings[item.url], tags: itemTags, protected: isProtected)
+            if isProtected, noProtection.matches(facts) { facets.protectedCount += 1 }
             if let itemTags, !itemTags.isEmpty, noTags.matches(facts) {
                 for key in Set(itemTags.map(\.key)) { facets.tagCounts[key, default: 0] += 1 }
             }
@@ -260,10 +285,11 @@ struct FilterFacets: Equatable {
     func atLeastCount(_ n: Int) -> Int { exactCounts[max(1, min(5, n))...].reduce(0, +) }
 
     /// 类型切换上的数字：各类型在当前筛选条件下的结果数（spec R6-03）
-    static func typeCounts(items: [MediaItem], ratings: [URL: Int], tags: [URL: [FinderTag]] = [:],
+    static func typeCounts(items: [MediaItem], ratings: [URL: Int], tags: [URL: [FinderTag]] = [:], protected: Set<URL> = [],
                            filter: BrowseFilter) -> [MediaFilter: Int] {
         var counts: [MediaFilter: Int] = [.all: 0, .images: 0, .videos: 0]
-        for item in items where filter.matches(ItemFacts(item: item, rating: ratings[item.url], tags: tags[item.url])) {
+        for item in items where filter.matches(ItemFacts(item: item, rating: ratings[item.url], tags: tags[item.url],
+                                                          protected: protected.contains(item.url))) {
             counts[.all, default: 0] += 1
             counts[item.kind == .video ? .videos : .images, default: 0] += 1
         }

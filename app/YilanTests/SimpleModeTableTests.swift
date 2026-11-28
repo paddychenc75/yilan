@@ -79,6 +79,8 @@ private struct EntryRow: Sendable {
     var fakeRaw = false
     /// 给第一个文件写上「红色」「代码」两个标签（测试夹具）
     var tagged = false
+    /// 把第一个文件锁上（测试夹具，结束时解锁）
+    var locked = false
     /// 切换模式之前（完整功能下）先做的准备
     var prepare: @MainActor @Sendable (BrowserModel) async throws -> Void = { _ in }
     /// 入口在 / 有反应时返回 true
@@ -236,6 +238,16 @@ private let entryRows: [EntryRow] = [
         ShortcutsPane.sections(m.features).contains { $0.id == "标签" }
     }),
 
+    // 保护标记：保留（v0.6 PRD 4.7、spec LK6、SM-12、SM-13）
+    EntryRow(feature: .protectionBadge, entry: "小锁、信息面板和「拷贝信息」的保护一行、筛选的「已保护」", locked: true, check: { m in
+        _ = await T5.waitFor { !m.protectedURLs.isEmpty }
+        let item = try #require(m.allItems.first { $0.name == "aurora.jpg" })
+        m.select(m.items.firstIndex(of: item))
+        let shown = m.currentIsProtected && m.copyInfoProtectionLine != nil
+        m.toggleProtectionFilter()
+        return shown && m.filterFacets.hasProtected && m.items.map(\.name) == ["aurora.jpg"]
+    }),
+
     // 相机预览图提示：保留（v0.6 PRD 4.7、spec PV1-05）；气泡里的导出按钮属于编辑（PV2-05）
     EntryRow(feature: .cameraPreviewHint, entry: "黄色「预览」角标、可点的黄标和气泡", files: [], fakeRaw: true, check: { m in
         _ = await T5.waitFor { m.showingCameraPreview }
@@ -291,7 +303,7 @@ private let entryRows: [EntryRow] = [
 
 /// 已经登记归类、但这一版还没做出来的功能（AppFeature.isBuilt 为 false）。做完一个就把它的入口补进 entryRows，并从这里去掉
 private let featuresWithoutEntries: Set<AppFeature> = [
-    .protectionBadge, .protectionToggle, .protectedDeleteGuard,
+    .protectionToggle, .protectedDeleteGuard,
 ]
 
 @Suite("简洁模式：逐个入口核对（两种模式各一遍）")
@@ -310,6 +322,8 @@ struct SimpleModeEntryTableTests {
                 let junk = Data((0..<4096).map { UInt8($0 % 251) })
                 try (junk + jpeg + junk).write(to: folder.appendingPathComponent("DSC_0001.x3f"))
             }
+            if row.locked, let first = row.files.first { try lockFile(folder.appendingPathComponent(first)) }
+            defer { unlockAll(folder) }
             if row.tagged, let first = row.files.first {
                 try writeTagAttribute(folder.appendingPathComponent(first), entries: ["红色\n6", "代码"])
             }

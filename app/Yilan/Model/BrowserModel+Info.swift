@@ -76,6 +76,8 @@ extension BrowserModel {
         }
         // 标签一行在评星那一行后面；没有评星行时在文件名后面（spec TG1-11）。简洁模式里不写
         if let tagLine = copyInfoTagLine { lines.insert(tagLine, at: min(after, lines.count)) }
+        // 保护一行（LK1-05）：放在最后
+        if let protection = copyInfoProtectionLine { lines.append(protection) }
         return lines.joined(separator: "\n")
     }
 

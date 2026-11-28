@@ -313,6 +313,9 @@ final class BrowserModel {
     var tagsLoaded = false
     @ObservationIgnored var unreadableTags: Set<URL> = []
     @ObservationIgnored var tagLoadTask: Task<Void, Never>?
+    /// 受保护（文件已锁定）的文件（v0.6 LK1）：后台读，外部改了锁定时重读
+    var protectedURLs: Set<URL> = []
+    @ObservationIgnored var protectionLoadTask: Task<Void, Never>?
     /// 正在写标签（多选在后台逐个写）：期间不接新的标签操作
     var tagWriteBusy = false
     /// ⌃1–⌃7、⌃0 后的闪现（spec TG8-05）
@@ -432,6 +435,7 @@ final class BrowserModel {
         if result.folder.standardizedFileURL.path != folderURL?.standardizedFileURL.path {
             resetRatings()
             resetTags()
+            resetProtection()
             resetBrowseFilter()
             resetGridSelection()
         }
@@ -455,6 +459,7 @@ final class BrowserModel {
         if viewMode == .grid { selectInGridAfterOpen(index) }
         loadRatings()
         loadTags()
+        loadProtection()
     }
 
     /// 按 allItems 重新数“全部 / 图片 / 视频”
