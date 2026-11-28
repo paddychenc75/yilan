@@ -7465,7 +7465,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld selected. %lld of them are protected photos and won’t be deleted."
+            "value" : "%lld selected. Protected photos (%lld) won’t be deleted."
           }
         }
       }
@@ -7476,7 +7476,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld selected. %lld of them are protected and won’t be deleted."
+            "value" : "%lld selected. Protected items (%lld) won’t be deleted."
           }
         }
       }
@@ -7485,9 +7485,21 @@
       "comment" : "批量删除提示条后半句（TX-N15）；%lld 是数量",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ". %lld protected photos were kept."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld protected photo was kept."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld protected photos were kept."
+                }
+              }
+            }
           }
         }
       }
@@ -7496,9 +7508,21 @@
       "comment" : "批量删除提示条后半句（TX-N16）；%lld 是数量",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ". %lld protected items were kept."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld protected item was kept."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld protected items were kept."
+                }
+              }
+            }
           }
         }
       }
@@ -7507,9 +7531,21 @@
       "comment" : "标签提示条后半句（TX-G15 至 TX-G17）；%lld 是数量",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ". %lld protected photos were not changed."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld protected photo was not changed."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld protected photos were not changed."
+                }
+              }
+            }
           }
         }
       }
@@ -7518,9 +7554,21 @@
       "comment" : "标签提示条后半句（TX-G18）；%lld 是数量",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ". %lld protected items were not changed."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld protected item was not changed."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld protected items were not changed."
+                }
+              }
+            }
           }
         }
       }
@@ -7529,9 +7577,21 @@
       "comment" : "移动提示条后半句（TX-L11）；%lld 是数量",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ". %lld protected photos were not moved."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld protected photo was not moved."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld protected photos were not moved."
+                }
+              }
+            }
           }
         }
       }
@@ -7540,9 +7600,21 @@
       "comment" : "移动提示条后半句（TX-L12）；%lld 是数量",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ". %lld protected items were not moved."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld protected item was not moved."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld protected items were not moved."
+                }
+              }
+            }
           }
         }
       }
