@@ -495,3 +495,33 @@ struct ProtectionPolishTests {
         #expect(en.localizedString(forKey: zh, value: nil, table: nil) == "You can restore them from the Trash,\nor press ⌘Z right after to undo all of them.")
     }
 }
+
+@Suite("没锁的普通照片：旋转后另存为副本（0.6 改动后回归）", .serialized)
+struct RotationCopyRegressionTests {
+    @Test("没锁的 JPEG：R 旋转 → 保存菜单「另存为副本」，存出「名字 编辑.jpg」、方向已转好、原图逐字节不变，列表里多一张")
+    @MainActor
+    func saveCopyOnUnlockedJPEG() async throws {
+        let (m, dir) = try await protectedModel(["IMG_2052.jpg", "aurora.jpg"], locked: [])
+        let url = dir.appendingPathComponent("IMG_2052.jpg")
+        let before = try Data(contentsOf: url)
+        m.select(m.items.firstIndex { $0.name == "IMG_2052.jpg" })
+        _ = await T5.waitFor { m.displayed != nil && m.displayedItem == m.current }
+        let original = try #require(EditWriter.orientedSize(url))
+        m.rotate(1)
+        #expect(m.showsSaveRotation && !m.currentIsProtectedForWrite)
+        #expect(m.currentSupportsLosslessRotation)
+        // 菜单里那一项：副本的名字和界面上写的一样
+        let copyName = EditNaming.baseName("IMG_2052", attempt: 1) + ".jpg"
+        m.rotationMenuOpen = true
+        m.saveRotation(toOriginal: false)
+        #expect(!m.rotationMenuOpen)
+        let copyURL = dir.appendingPathComponent(copyName)
+        _ = await T5.waitFor { FileManager.default.fileExists(atPath: copyURL.path) && m.items.contains { $0.name == copyName } }
+        #expect(FileManager.default.fileExists(atPath: copyURL.path))
+        #expect(m.items.contains { $0.name == copyName })
+        let rotated = try #require(EditWriter.orientedSize(copyURL))
+        #expect(rotated.width == original.height && rotated.height == original.width)
+        #expect(try Data(contentsOf: url) == before)
+        #expect(!FileLock.isLocked(copyURL))
+    }
+}
