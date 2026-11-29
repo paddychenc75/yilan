@@ -309,8 +309,21 @@ final class ThumbnailStore {
         }
     }
 
+    /// 正在生成的一张：几个格子（图标视图、缩略图栏、列表重建前后的新旧格子）可以合用。
+    /// 只有等它的全部取消了，才真的取消生成；一个格子滚出去不能连累还在等的另一个（0.6.0 回归：第一张变空框）
+    @MainActor private final class Request {
+        let version: Version
+        let task: Task<Thumbnail?, Never>
+        var waiters = 0
+        var cancelled = 0
+        init(_ version: Version, _ task: Task<Thumbnail?, Never>) {
+            self.version = version
+            self.task = task
+        }
+    }
+
     private let memory = NSCache<NSURL, Entry>()
-    private var inFlight: [URL: (version: Version, task: Task<Thumbnail?, Never>)] = [:]
+    private var inFlight: [URL: Request] = [:]
     private let limiter = AsyncLimiter(limit: max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
 
     /// 320px 的缩略图约 0.3 MB；成本上限 250 MB（F2-06：原来是 400 MB）
@@ -336,38 +349,52 @@ final class ThumbnailStore {
         memory.removeAllObjects()
     }
 
-    /// 取缩略图；调用方被取消（格子滚出可见区域）时返回 nil，还没开始的生成也随之取消
+    /// 取缩略图；调用方被取消（格子滚出可见区域）时返回 nil。
+    /// 合用同一次生成的调用方全部取消了，还没开始的生成才随之取消；没被取消的调用方一定拿到结果（读不了的文件是 failed 的那种）
     func thumbnail(for item: MediaItem) async -> Thumbnail? {
-        if let hit = cached(item) { return hit }
-        let version = Version(item)
-        let task: Task<Thumbnail?, Never>
-        // 正在生成的是同一个版本才合用；文件改过了就重新生成
-        if let running = inFlight[item.url], running.version == version {
-            task = running.task
-        } else {
-            let limiter = self.limiter
-            let maxPixel = self.maxPixel
-            task = Task.detached(priority: .utility) {
-                await limiter.acquire()
-                if Task.isCancelled {
+        // 合用的生成被别人取消了（极少：取消和加入刚好错开）时重来，最多三次
+        for _ in 0..<3 {
+            if let hit = cached(item) { return hit }
+            if Task.isCancelled { return nil }
+            let version = Version(item)
+            let request: Request
+            // 正在生成的是同一个版本、而且没有被取消才合用；文件改过了就重新生成
+            if let running = inFlight[item.url], running.version == version, !running.task.isCancelled {
+                request = running
+            } else {
+                let limiter = self.limiter
+                let maxPixel = self.maxPixel
+                let task = Task.detached(priority: .utility) { () -> Thumbnail? in
+                    await limiter.acquire()
+                    if Task.isCancelled {
+                        await limiter.release()
+                        return nil
+                    }
+                    let result = await ThumbnailGenerator.thumbnail(for: item, maxPixel: maxPixel)
                     await limiter.release()
-                    return nil
+                    return Task.isCancelled && result.failed ? nil : result
                 }
-                let result = await ThumbnailGenerator.thumbnail(for: item, maxPixel: maxPixel)
-                await limiter.release()
-                return Task.isCancelled && result.failed ? nil : result
+                request = Request(version, task)
+                inFlight[item.url] = request
             }
-            inFlight[item.url] = (version, task)
+            request.waiters += 1
+            let task = request.task
+            let result = await withTaskCancellationHandler {
+                await task.value
+            } onCancel: {
+                // 取消处理在别的线程上：回主线程记一笔，等它的全都取消了才取消生成
+                Task { @MainActor in
+                    request.cancelled += 1
+                    if request.cancelled >= request.waiters { request.task.cancel() }
+                }
+            }
+            if inFlight[item.url] === request { inFlight[item.url] = nil }
+            if let result {
+                let cost = result.image.map { $0.bytesPerRow * $0.height } ?? 1
+                memory.setObject(Entry(result, version), forKey: item.url as NSURL, cost: cost)
+                return result
+            }
         }
-        let result = await withTaskCancellationHandler {
-            await task.value
-        } onCancel: {
-            task.cancel()
-        }
-        if inFlight[item.url]?.task == task { inFlight[item.url] = nil }
-        guard let result else { return nil }
-        let cost = result.image.map { $0.bytesPerRow * $0.height } ?? 1
-        memory.setObject(Entry(result, version), forKey: item.url as NSURL, cost: cost)
-        return result
+        return nil
     }
 }

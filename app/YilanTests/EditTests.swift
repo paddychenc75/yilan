@@ -645,6 +645,36 @@ struct EditModelTests {
         #expect(store.cached(item) == nil)
     }
 
+    @Test("缩略图：一个格子刚取消（滚出、列表重建）时另一个格子马上要同一张，后者照样拿到图，不会永远空白（0.6.0 回归：图标视图第一张变空框）")
+    func thumbnailRequestAfterCancelledOne() async throws {
+        let dir = try MetaFixtures.copy(["aurora.jpg"])
+        let item = try #require(FolderScanner.item(at: dir.appendingPathComponent("aurora.jpg")))
+        let store = ThumbnailStore()
+        // 旧格子：开始取，马上被取消（reloadData 时旧格子 didEndDisplaying → cancelLoading）
+        let old = Task { await store.thumbnail(for: item) }
+        old.cancel()
+        // 新格子：同一个文件、同一个版本，紧接着来要
+        let fresh = Task { await store.thumbnail(for: item) }
+        _ = await old.value
+        let got = await fresh.value
+        #expect(got?.image != nil)
+        #expect(store.cached(item)?.image != nil)
+    }
+
+    @Test("缩略图：两个格子合用同一次生成时，先来的那个被取消，后来的照样拿到图")
+    func thumbnailSharedRequestOneCancelled() async throws {
+        let dir = try MetaFixtures.copy(["IMG_2052.jpg"])
+        let item = try #require(FolderScanner.item(at: dir.appendingPathComponent("IMG_2052.jpg")))
+        let store = ThumbnailStore()
+        let first = Task { await store.thumbnail(for: item) }
+        let second = Task { await store.thumbnail(for: item) }
+        await Task.yield()
+        first.cancel()
+        let got = await second.value
+        _ = await first.value
+        #expect(got?.image != nil)
+    }
+
     /// 当前文件的大图此刻有画面，并且按显示方向的尺寸就是文件现在的样子
     private func showsFile(_ m: BrowserModel, _ url: URL) -> Bool {
         guard m.displayed != nil, m.placeholder == nil, m.displayedItem == m.current,
