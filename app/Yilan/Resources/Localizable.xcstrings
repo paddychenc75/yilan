@@ -211,9 +211,21 @@
       "comment" : "音频声道数",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld Channels"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Channel"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Channels"
+                }
+              }
+            }
           }
         }
       }
@@ -2358,9 +2370,21 @@
       "comment" : "批量删除确认框标题",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Move %lld items to the Trash?"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Move %lld item to the Trash?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Move %lld items to the Trash?"
+                }
+              }
+            }
           }
         }
       }
@@ -2369,9 +2393,21 @@
       "comment" : "菜单",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Move %lld Items to Trash"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Move %lld Item to Trash"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Move %lld Items to Trash"
+                }
+              }
+            }
           }
         }
       }
@@ -2390,9 +2426,21 @@
     "将筛选出的全部 %lld 个项目移到废纸篓？" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Move all %lld filtered items to the Trash?"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Move the %lld filtered item to the Trash?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Move all %lld filtered items to the Trash?"
+                }
+              }
+            }
           }
         }
       }
@@ -2400,9 +2448,21 @@
     "将这个文件夹里的全部 %lld 个项目移到废纸篓？" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Move all %lld items in this folder to the Trash?"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Move the %lld item in this folder to the Trash?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Move all %lld items in this folder to the Trash?"
+                }
+              }
+            }
           }
         }
       }
@@ -2463,7 +2523,29 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stopped: %1$lld items copied, %2$lld not copied"
+            "value" : "Stopped: %#@done@ copied, %2$lld not copied"
+          },
+          "substitutions" : {
+            "done" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -2473,7 +2555,29 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stopped: %1$lld items moved to the Trash, %2$lld not moved"
+            "value" : "Stopped: %#@done@ moved to the Trash, %2$lld not moved"
+          },
+          "substitutions" : {
+            "done" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -2484,7 +2588,29 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stopped: %1$lld items moved, %2$lld not moved"
+            "value" : "Stopped: %#@done@ moved, %2$lld not moved"
+          },
+          "substitutions" : {
+            "done" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -2527,7 +2653,29 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copied %1$lld items to “%2$@”"
+            "value" : "Copied %#@count@ to “%2$@”"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -2538,7 +2686,49 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copied %1$lld items to “%2$@”. %3$lld were renamed to avoid duplicates."
+            "value" : "Copied %#@count@ to “%2$@”. %#@renamed@ to avoid duplicates."
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            },
+            "renamed" : {
+              "argNum" : 3,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg was renamed"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg were renamed"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -2557,9 +2747,21 @@
     "已将 %lld 项移到废纸篓" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moved %lld items to the Trash"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Moved %lld item to the Trash"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Moved %lld items to the Trash"
+                }
+              }
+            }
           }
         }
       }
@@ -2577,9 +2779,21 @@
     "已把 %lld 种格式交还给系统默认应用（预览 / QuickTime Player）。" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Handed %lld formats back to the built-in apps (Preview / QuickTime Player)."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Handed %lld format back to the built-in apps (Preview / QuickTime Player)."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Handed %lld formats back to the built-in apps (Preview / QuickTime Player)."
+                }
+              }
+            }
           }
         }
       }
@@ -2632,7 +2846,49 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copied %1$lld items. %2$lld more are no longer there."
+            "value" : "Copied %#@count@. %#@gone@ no longer there."
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            },
+            "gone" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg more is"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg more are"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -2640,9 +2896,21 @@
     "已拷贝 %lld 项，可以粘贴到访达或其他应用" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copied %lld items. Paste them in Finder or another app."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copied %lld item. Paste it in Finder or another app."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copied %lld items. Paste them in Finder or another app."
+                }
+              }
+            }
           }
         }
       }
@@ -2766,7 +3034,29 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Moved %1$lld items to “%2$@”"
+            "value" : "Moved %#@count@ to “%2$@”"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -2777,7 +3067,49 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rated %1$lld photos %2$lld stars"
+            "value" : "Rated %#@photos@ %#@stars@"
+          },
+          "substitutions" : {
+            "photos" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg photo"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg photos"
+                    }
+                  }
+                }
+              }
+            },
+            "stars" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg star"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg stars"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -2788,7 +3120,69 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rated %1$lld photos %2$lld stars. Skipped %3$lld videos."
+            "value" : "Rated %#@photos@ %#@stars@. Skipped %#@videos@."
+          },
+          "substitutions" : {
+            "photos" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg photo"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg photos"
+                    }
+                  }
+                }
+              }
+            },
+            "stars" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg star"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg stars"
+                    }
+                  }
+                }
+              }
+            },
+            "videos" : {
+              "argNum" : 3,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg video"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg videos"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -2830,7 +3224,49 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restored %1$lld formats. %2$lld had no known previous app and went back to the system default (Preview / QuickTime Player)."
+            "value" : "Restored %#@formats@. %#@unknown@ no known previous app and went back to the system default (Preview / QuickTime Player)."
+          },
+          "substitutions" : {
+            "formats" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg format"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg formats"
+                    }
+                  }
+                }
+              }
+            },
+            "unknown" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg had"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg had"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -3416,9 +3852,21 @@
     "把 %lld 种格式交还给系统默认应用？" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hand %lld formats back to the built-in apps?"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Hand %lld format back to the built-in apps?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Hand %lld formats back to the built-in apps?"
+                }
+              }
+            }
           }
         }
       }
@@ -3524,9 +3972,21 @@
       "comment" : "菜单",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy %lld File Paths"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copy %lld File Path"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copy %lld File Paths"
+                }
+              }
+            }
           }
         }
       }
@@ -3535,9 +3995,21 @@
       "comment" : "菜单：拷贝多个文件",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy %lld Items"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copy %lld Item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copy %lld Items"
+                }
+              }
+            }
           }
         }
       }
@@ -3695,9 +4167,21 @@
     "撤销“将 %lld 项移到废纸篓”" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Undo Move %lld Items to Trash"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Undo Move %lld Item to Trash"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Undo Move %lld Items to Trash"
+                }
+              }
+            }
           }
         }
       }
@@ -4453,7 +4937,29 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Showing %1$lld of %2$lld items"
+            "value" : "Showing %1$lld of %#@total@"
+          },
+          "substitutions" : {
+            "total" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -6265,9 +6771,21 @@
     "这 %lld 个项目无法移到废纸篓" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "These %lld items couldn’t be moved to the Trash"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item couldn’t be moved to the Trash"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "These %lld items couldn’t be moved to the Trash"
+                }
+              }
+            }
           }
         }
       }
@@ -6277,7 +6795,29 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "These %1$lld formats currently open in %2$@. Only the app that opens them changes; the files stay untouched."
+            "value" : "%#@formats@ in %2$@. Only the app that opens them changes; the files stay untouched."
+          },
+          "substitutions" : {
+            "formats" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg format currently opens"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "These %arg formats currently open"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -6787,9 +7327,21 @@
       "comment" : "菜单：保护多个文件；%lld 是数量",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Protect %lld Items"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Protect %lld Item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Protect %lld Items"
+                }
+              }
+            }
           }
         }
       }
@@ -6987,9 +7539,21 @@
       "comment" : "筛选按钮摘要：选了几个标签（TX-F02）",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld tags"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tag"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tags"
+                }
+              }
+            }
           }
         }
       }
@@ -7042,9 +7606,21 @@
       "comment" : "选择应用面板，多选（TX-M17）；%lld 是数量",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose an app to open these %lld items"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Choose an app to open %lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Choose an app to open these %lld items"
+                }
+              }
+            }
           }
         }
       }
@@ -7132,7 +7708,29 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%2$lld of %1$lld items are in a location that can’t save tags"
+            "value" : "%2$lld of %#@total@ in a location that can’t save tags"
+          },
+          "substitutions" : {
+            "total" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item is"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items are"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -7143,7 +7741,29 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Added tag “%2$@” to %1$lld items"
+            "value" : "Added tag “%2$@” to %#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -7154,7 +7774,29 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Removed tag “%2$@” from %1$lld items"
+            "value" : "Removed tag “%2$@” from %#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -7163,9 +7805,21 @@
       "comment" : "多选 ⌃0（TX-G12）；%lld 是数量",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cleared all tags from %lld items"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Cleared all tags from %lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Cleared all tags from %lld items"
+                }
+              }
+            }
           }
         }
       }
@@ -7198,7 +7852,29 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ · %2$lld items"
+            "value" : "%1$@ · %#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -7209,7 +7885,29 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Removed %1$@ · %2$lld items"
+            "value" : "Removed %1$@ · %#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -7218,9 +7916,21 @@
       "comment" : "标签闪现：多选 ⌃0（TX-G27）",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tags cleared · %lld items"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tags cleared · %lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tags cleared · %lld items"
+                }
+              }
+            }
           }
         }
       }
@@ -7452,9 +8162,21 @@
       "comment" : "批量删除时选中的全是受保护的",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All %lld items are protected and weren’t deleted. Turn off Locked in Finder’s Get Info first."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item is protected and wasn’t deleted. Turn off Locked in Finder’s Get Info first."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "All %lld items are protected and weren’t deleted. Turn off Locked in Finder’s Get Info first."
+                }
+              }
+            }
           }
         }
       }

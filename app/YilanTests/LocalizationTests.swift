@@ -161,3 +161,53 @@ struct LanguageSettingsTests {
         #expect(LanguageSettings.relaunchArguments([]) == [])
     }
 }
+
+@Suite("英文的单复数：数量是 1 时不出现「1 items」")
+struct EnglishPluralTests {
+    private func en(_ key: String, _ args: CVarArg...) throws -> String {
+        let bundle = try #require(Bundle.main.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)))
+        let format = bundle.localizedString(forKey: key, value: nil, table: nil)
+        return String(format: format, locale: Locale(identifier: "en"), arguments: args)
+    }
+
+    @Test("数量为 1 和 2 时英文分别用单数和复数")
+    func singularAndPlural() throws {
+        #expect(try en("将 %lld 个项目移到废纸篓？", 1) == "Move 1 item to the Trash?")
+        #expect(try en("将 %lld 个项目移到废纸篓？", 2) == "Move 2 items to the Trash?")
+        #expect(try en("已将 %lld 项移到废纸篓", 1) == "Moved 1 item to the Trash")
+        #expect(try en("已给 %lld 项添加标签“%@”", 1, "Yellow") == "Added tag “Yellow” to 1 item")
+        #expect(try en("已给 %lld 项添加标签“%@”", 3, "Yellow") == "Added tag “Yellow” to 3 items")
+        #expect(try en("已移除 %lld 项的标签“%@”", 1, "Red") == "Removed tag “Red” from 1 item")
+        #expect(try en("已移动 %lld 项到“%@”", 1, "dest") == "Moved 1 item to “dest”")
+        #expect(try en("已移动 %lld 项到“%@”", 4, "dest") == "Moved 4 items to “dest”")
+        #expect(try en("已复制 %lld 项到“%@”", 1, "dest") == "Copied 1 item to “dest”")
+        #expect(try en("已复制 %lld 项到“%@”，其中 %lld 项重名，已加序号", 2, "dest", 1)
+                == "Copied 2 items to “dest”. 1 was renamed to avoid duplicates.")
+        #expect(try en("已停止：%lld 项已移动，%lld 项没有移动", 1, 3) == "Stopped: 1 item moved, 3 not moved")
+        #expect(try en("已拷贝 %1$lld 项，另有 %2$lld 项已经不在原处", 1, 1) == "Copied 1 item. 1 more is no longer there.")
+        #expect(try en("已给 %lld 张图片评 %lld 星", 1, 1) == "Rated 1 photo 1 star")
+        #expect(try en("已给 %lld 张图片评 %lld 星，%lld 个视频已跳过", 2, 5, 1) == "Rated 2 photos 5 stars. Skipped 1 video.")
+        #expect(try en("%lld 项里有 %lld 项所在的位置不能保存标签", 3, 1) == "1 of 3 items are in a location that can’t save tags")
+        #expect(try en("%@ · %lld 项", "Red", 1) == "Red · 1 item")
+        #expect(try en("显示 %lld / 共 %lld 个项目", 1, 1) == "Showing 1 of 1 item")
+        #expect(try en("%lld 声道", 1) == "1 Channel")
+        #expect(try en("，%lld 张受保护的照片没有删除", 1) == ". 1 protected photo was kept.")
+    }
+
+    @Test("英文里带数量的项目、照片、视频、文件、格式，都按数量变化（不是固定的复数）")
+    func noFixedPluralNouns() throws {
+        let dir = ProcessInfo.processInfo.environment["YILAN_RESOURCES_DIR"].map(URL.init(fileURLWithPath:))
+            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Yilan/Resources")
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: dir.appendingPathComponent("Localizable.xcstrings"))) as? [String: Any]
+        let strings = try #require(json?["strings"] as? [String: Any])
+        let pattern = try NSRegularExpression(pattern: "%(\\d\\$)?lld (items?|photos?|videos?|files?|formats?|tags?|Items|File Paths|Channels)\\b")
+        var fixed: [String] = []
+        for (key, value) in strings {
+            guard let en = ((value as? [String: Any])?["localizations"] as? [String: Any])?["en"] as? [String: Any],
+                  en["variations"] == nil, en["substitutions"] == nil,
+                  let text = (en["stringUnit"] as? [String: Any])?["value"] as? String else { continue }
+            if pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil { fixed.append(key) }
+        }
+        #expect(fixed.isEmpty, "\(fixed)")
+    }
+}
