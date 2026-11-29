@@ -362,10 +362,11 @@ final class TagDotButton: NSButton {
             p.lineWidth = 1.6
             p.lineCapStyle = .round
             p.lineJoinStyle = .round
-            // 视图坐标原点在左下
+            // 按钮的坐标是上下翻转的（原点在左上），勾的低点要往屏幕下方画；用 isFlipped 判断，不写死
+            let down: CGFloat = isFlipped ? 1 : -1
             p.move(to: NSPoint(x: mid.x - 3.5, y: mid.y))
-            p.line(to: NSPoint(x: mid.x - 1, y: mid.y - 2.5))
-            p.line(to: NSPoint(x: mid.x + 3.5, y: mid.y + 2.5))
+            p.line(to: NSPoint(x: mid.x - 1, y: mid.y + 2.5 * down))
+            p.line(to: NSPoint(x: mid.x + 3.5, y: mid.y - 2.5 * down))
             ink.setStroke()
             p.stroke()
         } else if dot.mark == .some {
