@@ -8,9 +8,10 @@ import SwiftUI
 /// 一次按键：键 + 完整的修饰键集合。比较、哈希只看这两样
 struct KeyChord: Hashable, Sendable {
     enum Key: Hashable, Sendable {
-        /// charactersIgnoringModifiers 的小写：字母键、⌘ 加数字 / 符号
+        /// charactersIgnoringModifiers 的小写：字母键、⌘ 加符号、⌘ 加小键盘数字
         case char(String)
-        /// 按键位认：方向键、Home / End、PageUp / PageDown、回车、空格、Esc、⌫；不带 ⌘ 时的数字键（主键盘和小键盘）、逗号 43、句号 47、斜杠 44
+        /// 按键位认：方向键、Home / End、PageUp / PageDown、回车、空格、Esc、⌫；不带 ⌘ 时的数字键（主键盘和小键盘）、逗号 43、句号 47、斜杠 44；
+        /// 带 ⌘ 时数字行的 1、2、3、0、9（`commandDigitKeys`）
         case code(UInt16)
     }
 
@@ -42,7 +43,8 @@ struct KeyChord: Hashable, Sendable {
         if flags.contains(.option) { mods.insert(.option) }
         if flags.contains(.control) { mods.insert(.control) }
         let code = event.keyCode
-        if Self.positionKeys.contains(code) || (!mods.contains(.command) && Self.typingKeys.contains(code)) {
+        if Self.positionKeys.contains(code) || (!mods.contains(.command) && Self.typingKeys.contains(code))
+            || (mods.contains(.command) && Self.commandDigitKeys.contains(code)) {
             key = .code(code)
         } else {
             // 统一转小写：按住 ⇧ 时系统给的是大写（⇧F 给「F」），大写锁定时不影响 charactersIgnoringModifiers
@@ -61,8 +63,13 @@ struct KeyChord: Hashable, Sendable {
     /// 不管带什么修饰键都按键位认的键：方向键、Home、End、PageUp、PageDown、回车、小键盘回车、空格、Esc、⌫
     static let positionKeys: Set<UInt16> = [123, 124, 125, 126, 115, 119, 116, 121, 36, 76, 49, 53, 51]
     /// 不带 ⌘ 时按键位认的键：数字键（主键盘 0–9、小键盘 0–9）、逗号 43、句号 47、斜杠 44。
-    /// 带 ⌘ 时按字符认（⌘1–⌘3、⌘0、⌘9 照 0.6 认字符）
+    /// 带 ⌘ 时按字符认，`commandDigitKeys` 除外
     static let typingKeys: Set<UInt16> = [29, 18, 19, 20, 21, 23, 22, 26, 28, 25, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92, 43, 47, 44]
+
+    /// 带 ⌘ 时也按键位认的数字行键：1 18、2 19、3 20、0 29、9 25（⌘1–⌘3 切类型、⌘0 实际大小、⌘9 适应窗口）。
+    /// 法文等键盘上数字行不按 ⇧ 打出的是符号（& é " à ç），0.6 认字符时要按 ⇧⌘ 加这几个键才响应；
+    /// 按键位认之后 ⌘ 和 ⇧⌘ 都认（判定表里两行都写明，只限这几个键）。小键盘的数字各布局一样，带 ⌘ 时仍按字符认
+    static let commandDigitKeys: Set<UInt16> = [18, 19, 20, 29, 25]
 
     /// ?、逗号、句号三个符号键（prd 1.9 第 12 条）
     enum Symbol: Sendable {
@@ -144,6 +151,12 @@ enum KeyBindings {
         [char(c, [], scope, command), char(c, [.shift], scope, command)]
     }
 
+    /// ⌘ 加数字行的键（`KeyChord.commandDigitKeys`）：⌘ 和 ⇧⌘ 两行都认。法文键盘上要按 ⇧ 才打得出数字，
+    /// 0.6 里 ⇧⌘ 加这几个键能用，这一版不能变；别的修饰键（⌥、⌃）仍不认
+    private static func commandDigits(_ scope: KeyScope, _ rows: [(UInt16, KeyCommand)]) -> [KeyBinding] {
+        rows.flatMap { c, command in [code(c, [.command], scope, command), code(c, [.command, .shift], scope, command)] }
+    }
+
     /// 数字键（主键盘和小键盘）的键码 → 数字 0–7，照 `ratingKey` / `tagKey`
     private static let digitCodes: [(code: UInt16, value: Int)] = KeyChord.typingKeys.sorted()
         .compactMap { c in BrowserModel.tagKey(c).map { (c, $0) } }
@@ -165,14 +178,14 @@ enum KeyBindings {
             char("+", [.command], .shared, .zoomIn),          // 小键盘的 +
             char("-", [.command], .shared, .zoomOut),
             char("−", [.command], .shared, .zoomOut),
-            char("0", [.command], .shared, .zoomActual),
+            char("0", [.command], .shared, .zoomActual),          // 小键盘的 0、9；数字行的见下面 commandDigits
             char("9", [.command], .shared, .zoomFit),
             // ⌘F 筛选面板；⌥⌘F（清除筛选）、⇧⌘F（幻灯片）先占住，阶段 3 接上。⌃⌘F 交回系统（KB-17）
             char("f", [.command], .shared, .filterPanel),
             char("f", [.command, .option], .shared, .swallow, repeats: false),
             char("f", [.command, .shift], .shared, .swallow, repeats: false),
             char("c", [.command], .shared, .copy),
-            char("1", [.command], .shared, .type(.all)),
+            char("1", [.command], .shared, .type(.all)),          // 小键盘的 1–3
             char("2", [.command], .shared, .type(.images)),
             char("3", [.command], .shared, .type(.videos)),
             // F 全屏；⇧F（铺满）先占住，阶段 3 接上（KB-15）
@@ -181,6 +194,7 @@ enum KeyBindings {
             char("g", [], .shared, .viewMode),
         ]
         rows += charShiftToo("i", .shared, .info)
+        rows += commandDigits(.shared, [(18, .type(.all)), (19, .type(.images)), (20, .type(.videos)), (29, .zoomActual), (25, .zoomFit)])
         // 1–5 评星、0 清除；⌃1–⌃7 打标签、⌃0 清除全部标签。按住不放的重复不算
         for (c, value) in digitCodes {
             if value <= 5 { rows.append(code(c, [], .shared, .rate(value), repeats: false)) }
@@ -227,6 +241,7 @@ enum KeyBindings {
             rows.append(code(c, [], .grid, .gridMove(direction, extend: false)))
             rows.append(code(c, [.shift], .grid, .gridMove(direction, extend: true)))
         }
+        rows += commandDigits(.grid, [(29, .swallow), (25, .swallow)])
         rows += codeShiftToo(115, .grid, .gridEdge(first: true))
         rows += codeShiftToo(119, .grid, .gridEdge(first: false))
         rows += codeShiftToo(116, .grid, .gridPage(down: false))

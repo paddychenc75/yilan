@@ -189,11 +189,86 @@ struct KeyBindingTableTests {
             let chords = KeyBindings.all.filter { $0.scope == scope }.map(\.chord)
             #expect(Set(chords).count == chords.count)
         }
-        #expect(try chord(18, "1", .command).key == .char("1"))
+        #expect(try chord(18, "1", .command).key == .code(18))                       // 数字行的 1、2、3、0、9 带 ⌘ 按键位认
+        #expect(try chord(83, "1", [.command, .numericPad]).key == .char("1"))       // 小键盘带 ⌘ 仍按字符认
+        #expect(try chord(21, "4", .command).key == .char("4"))                      // 别的数字键带 ⌘ 仍按字符认
         #expect(try chord(18, "¡", .option, ignoring: "1").key == .code(18))
         #expect(try chord(3, "F", [.command, .shift]) == KeyChord(.char("f"), [.command, .shift]))
         // typed 不参与比较
         #expect(KeyChord(.code(43), [], typed: ",") == KeyChord(.code(43), [], typed: "，"))
+    }
+}
+
+@Suite("⌘1–⌘3、⌘0、⌘9 按键位认（0.6 已有的快捷键在法文键盘上照旧）")
+struct CommandDigitKeyTests {
+    /// 字符是各布局下系统实际给的：美式数字行直接打出数字；法文（AZERTY）数字行不按 ⇧ 打出 & é " à ç，按 ⇧ 才是数字
+    @Test("美式键盘：⌘ 加数字行和小键盘都认；⇧⌘ 也认；⌥ / ⌃ 加 ⌘ 不认")
+    @MainActor
+    func usLayout() throws {
+        let rows: [(UInt16, String, Mods, KeyScope, KeyCommand?)] = [
+            (18, "1", .command, .shared, .type(.all)),
+            (19, "2", .command, .shared, .type(.images)),
+            (20, "3", .command, .shared, .type(.videos)),
+            (29, "0", .command, .shared, .zoomActual),
+            (25, "9", .command, .shared, .zoomFit),
+            (18, "!", [.command, .shift], .shared, .type(.all)),
+            (29, ")", [.command, .shift], .shared, .zoomActual),
+            (83, "1", [.command, .numericPad], .shared, .type(.all)),     // 小键盘照 0.6
+            (82, "0", [.command, .numericPad], .shared, .zoomActual),
+            (92, "9", [.command, .numericPad], .shared, .zoomFit),
+            (29, "0", .command, .grid, .swallow),
+            (25, "(", [.command, .shift], .grid, .swallow),
+            (18, "1", [.command, .option], .shared, nil),
+            (18, "1", [.command, .control], .shared, nil),
+            (18, "!", [.command, .shift, .option], .shared, nil),
+            (21, "4", .command, .shared, nil),                             // ⌘4 不是快捷键
+            (21, "$", [.command, .shift], .shared, nil),
+        ]
+        for (code, chars, mods, scope, command) in rows {
+            #expect(try lookup(code, chars, mods, scope) == command, "\(code) \(chars) \(mods.rawValue) \(scope)")
+        }
+    }
+
+    @Test("法文键盘：⇧⌘ 加数字行（0.6 能用的按法）和 ⌘ 加数字行都认；⌥⌘ 不认")
+    @MainActor
+    func frenchLayout() throws {
+        let rows: [(UInt16, String, Mods, KeyScope, KeyCommand?)] = [
+            (18, "1", [.command, .shift], .shared, .type(.all)),
+            (19, "2", [.command, .shift], .shared, .type(.images)),
+            (20, "3", [.command, .shift], .shared, .type(.videos)),
+            (29, "0", [.command, .shift], .shared, .zoomActual),
+            (25, "9", [.command, .shift], .shared, .zoomFit),
+            (18, "&", .command, .shared, .type(.all)),
+            (19, "é", .command, .shared, .type(.images)),
+            (20, "\"", .command, .shared, .type(.videos)),
+            (29, "à", .command, .shared, .zoomActual),
+            (25, "ç", .command, .shared, .zoomFit),
+            (29, "0", [.command, .shift], .grid, .swallow),
+            (25, "ç", .command, .grid, .swallow),
+            (18, "1", [.command, .shift, .option], .shared, nil),
+            (29, "à", [.command, .control], .shared, nil),
+        ]
+        for (code, chars, mods, scope, command) in rows {
+            #expect(try lookup(code, chars, mods, scope) == command, "\(code) \(chars) \(mods.rawValue) \(scope)")
+        }
+    }
+
+    @Test("走分发：法文键盘 ⇧⌘2 / ⇧⌘1、⌘ 加 & 切类型，美式 ⌘2 切类型；⌥⌘2 不切")
+    @MainActor
+    func dispatch() throws {
+        let m = try T5.model(try MetaFixtures.copy(samples))
+        #expect(m.handleKey(try T5.key(19, "2", [.command, .shift])))
+        #expect(m.filter == .images)
+        #expect(m.handleKey(try T5.key(18, "1", [.command, .shift])))
+        #expect(m.filter == .all)
+        #expect(m.handleKey(try T5.key(19, "2", .command)))
+        #expect(m.filter == .images)
+        #expect(m.handleKey(try T5.key(18, "&", .command)))
+        #expect(m.filter == .all)
+        #expect(m.handleKey(try T5.key(20, "3", .command)))      // 没有视频：认领了，类型不变（同 0.6）
+        #expect(m.filter == .all)
+        #expect(!m.handleKey(try T5.key(19, "é", [.command, .option])))
+        #expect(m.filter == .all)
     }
 }
 
