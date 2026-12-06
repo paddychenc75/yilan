@@ -100,7 +100,6 @@ extension BrowserModel {
         } else {
             select(index)
         }
-        // B1：factsRevision += 1
     }
 
     /// 重算分组，allItems = 去掉藏起来的文件后排好序
@@ -109,6 +108,7 @@ extension BrowserModel {
                                      verified: pairVerified, rejected: pairRejected)
         if next != grouping { grouping = next }
         allItems = sortedForList(grouping.visible(allFiles))
+        factsRevision &+= 1   // 筛选事实表跟着作废（B1）
     }
 
     // MARK: - 排序（B2 合并前的占位）

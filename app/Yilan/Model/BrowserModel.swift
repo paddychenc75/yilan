@@ -298,11 +298,16 @@ final class BrowserModel {
     @ObservationIgnored var stickyBatch: Set<URL> = []
     /// 结果变空前最后在看的文件：清除或放宽筛选后回到它（spec F1-03）
     @ObservationIgnored var emptyResultAnchor: MediaItem?
+    /// 筛选事实表的版本号（技术方案第三部分 3.2.2）：allItems、分组、星级、标签、锁定、拍摄信息任何一个变了加 1。
+    /// 被观察：面板、类型切换上的数字靠它知道要重算；两个缓存本身不被观察
+    var factsRevision = 0
+    @ObservationIgnored var factsCache: (revision: Int, table: FactsTable)?
+    @ObservationIgnored var facetsCache: (revision: Int, type: MediaFilter, filter: BrowseFilter, value: FilterFacets)?
 
     // MARK: 评星（BrowserModel+Rating）
 
     /// 已经读出来的星级（0 = 未评星）；没有的键表示还没读到
-    var ratings: [URL: Int] = [:]
+    var ratings: [URL: Int] = [:] { didSet { factsRevision &+= 1 } }
     /// 星级全部读完了
     var ratingsLoaded = false
     /// 当前文件夹能不能写（只读磁盘、写保护卡时 false，spec S-16）
@@ -326,12 +331,12 @@ final class BrowserModel {
     @ObservationIgnored var ownWrites = OwnWriteLedger()
     @ObservationIgnored var ratingLoadTask: Task<Void, Never>?
     /// 访达标签（v0.6 TG1，只读）：没有键 = 还没读到；读不出的文件按没有标签显示，记在 unreadableTags
-    var tags: [URL: [FinderTag]] = [:]
+    var tags: [URL: [FinderTag]] = [:] { didSet { factsRevision &+= 1 } }
     var tagsLoaded = false
     @ObservationIgnored var unreadableTags: Set<URL> = []
     @ObservationIgnored var tagLoadTask: Task<Void, Never>?
     /// 受保护（文件已锁定）的文件（v0.6 LK1）：后台读，外部改了锁定时重读
-    var protectedURLs: Set<URL> = []
+    var protectedURLs: Set<URL> = [] { didSet { factsRevision &+= 1 } }
     @ObservationIgnored var protectionLoadTask: Task<Void, Never>?
     /// 正在写标签（多选在后台逐个写）：期间不接新的标签操作
     var tagWriteBusy = false

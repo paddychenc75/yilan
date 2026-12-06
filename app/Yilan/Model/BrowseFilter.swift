@@ -51,7 +51,7 @@ enum FormatGroup: String, CaseIterable, Sendable, Identifiable {
     }
 }
 
-/// 筛选时要看的一个文件的事实：文件本身 + 星级 + 访达标签（以后加日期也放这里）
+/// 筛选时要看的一项的事实：文件本身 + 按项显示的星级、访达标签、锁定（v0.7 起只由 FactsTable.makeFacts 造）
 struct ItemFacts {
     let item: MediaItem
     /// 星级；还没读出来时 nil（按未评星算）
@@ -236,64 +236,149 @@ struct FilterFacets: Equatable {
     /// 文件夹里全部文件数
     var total = 0
 
+    /// 各类型在当前筛选条件下的结果数（类型切换上的数字，spec R6-03）：和面板的数量同一趟算出
+    var typeCounts: [MediaFilter: Int] = [.all: 0, .images: 0, .videos: 0]
+
+    /// 面板的数量和类型切换上的三个数字一趟算完（技术方案第三部分 3.2.4）：
+    /// 每项先算出它在哪几个分区不符合（位掩码）；一个都没有 → 进结果，并给每个分区里它的值加 1；
+    /// 正好一个分区不符合 → 只给那个分区里它的值加 1（「其他分区条件下的数量」）；两个及以上 → 跳过
+    static func compute(table: FactsTable, type: MediaFilter, filter: BrowseFilter) -> FilterFacets {
+        var facets = FilterFacets(total: table.facts.count)
+        facets.presentFormats = table.presentFormats
+        facets.presentTags = table.presentTags
+        facets.hasProtected = table.hasProtected
+        let ratingBit = FilterPartition.rating.bit, tagsBit = FilterPartition.tags.bit
+        let protectionBit = FilterPartition.protection.bit, formatBit = FilterPartition.format.bit
+        let unrated = RatingCriterion(mode: .unrated)
+        var all = 0, images = 0, videos = 0
+        for (row, facts) in table.facts.enumerated() {
+            let keys = table.tagKeys[row]
+            let mask = filter.failMask(facts, tagKeys: keys)
+            let isVideo = facts.item.kind == .video
+            if mask == 0 {
+                all += 1
+                if isVideo { videos += 1 } else { images += 1 }
+            }
+            guard mask & (mask &- 1) == 0, type.includes(facts.item) else { continue }   // 两个及以上不符合：跳过
+            if mask == 0 { facets.resultCount += 1 }
+            if facts.protected, mask & ~protectionBit == 0 { facets.protectedCount += 1 }
+            if !keys.isEmpty, mask & ~tagsBit == 0 {
+                for key in keys { facets.tagCounts[key, default: 0] += 1 }
+            }
+            if mask & ~ratingBit == 0 {
+                if unrated.matches(facts) { facets.unratedCount += 1 }   // 只算图片（视频没有星级）
+                if !isVideo, let r = facts.rating, (1...5).contains(r) { facets.exactCounts[r] += 1 }
+            }
+            if let group = table.formats[row], mask & ~formatBit == 0 { facets.formatCounts[group, default: 0] += 1 }
+        }
+        facets.typeCounts = [.all: all, .images: images, .videos: videos]
+        return facets
+    }
+
+    /// 不经模型、直接给几张表（测试用）：先建表，再一趟算
     static func compute(items: [MediaItem], ratings: [URL: Int], tags: [URL: [FinderTag]] = [:], protected: Set<URL> = [],
                         type: MediaFilter, filter: BrowseFilter) -> FilterFacets {
-        var noProtection = filter
-        noProtection.protection = ProtectionCriterion()
-        var facets = FilterFacets(total: items.count)
+        compute(table: FactsTable.make(items: items, ratings: ratings, tags: tags, protected: protected), type: type, filter: filter)
+    }
+
+    /// N 星及以上的数量（星上悬停的提示用）
+    func atLeastCount(_ n: Int) -> Int { exactCounts[max(1, min(5, n))...].reduce(0, +) }
+
+    /// 类型切换上的数字（测试用的直接入口）：和面板同一趟算出来的 typeCounts
+    static func typeCounts(items: [MediaItem], ratings: [URL: Int], tags: [URL: [FinderTag]] = [:], protected: Set<URL> = [],
+                           filter: BrowseFilter) -> [MediaFilter: Int] {
+        compute(items: items, ratings: ratings, tags: tags, protected: protected, type: .all, filter: filter).typeCounts
+    }
+}
+
+/// 一趟算数量时的分区：每个分区占位掩码的一位（技术方案第三部分 3.2.4）。阶段 2 加拍摄信息的五个
+enum FilterPartition: Int, CaseIterable, Sendable {
+    case rating, tags, protection, format
+
+    var bit: UInt32 { 1 << UInt32(rawValue) }
+}
+
+extension BrowseFilter {
+    /// 这一项在哪几个分区不符合（位见 FilterPartition）；0 = 全部符合，和 matches 是同一个判断。
+    /// tagKeys：表里预先算好的这一项的标签键（去重），免得每次比都重新认一遍标签
+    func failMask(_ facts: ItemFacts, tagKeys: [TagKey]) -> UInt32 {
+        var mask: UInt32 = 0
+        if rating.isActive, !rating.matches(facts) { mask |= FilterPartition.rating.bit }
+        if tags.isActive, !tagKeys.contains(where: tags.selected.contains) { mask |= FilterPartition.tags.bit }
+        if protection.isActive, !protection.matches(facts) { mask |= FilterPartition.protection.bit }
+        if format.isActive, !format.matches(facts) { mask |= FilterPartition.format.bit }
+        return mask
+    }
+}
+
+/// 筛选用的事实表（技术方案第三部分 3.2.2）：和 allItems 一一对应，结果、数量、类型切换上的数字都从它算。
+/// 模型上按 factsRevision 缓存，只在 `BrowserModel.makeFactsTable()` 里建（测试可以直接 make）
+struct FactsTable {
+    /// 每一项的事实，顺序和建表时的 items 相同
+    let facts: [ItemFacts]
+    /// 每一项的标签键（去重，保持第一次出现的顺序）
+    let tagKeys: [[TagKey]]
+    /// 每一项的格式分组
+    let formats: [FormatGroup?]
+    /// 地址 → 行号
+    let rows: [URL: Int]
+    /// 文件夹里实际有的格式（按固定顺序，不看类型和筛选）
+    let presentFormats: [FormatGroup]
+    /// 文件夹里出现过的标签（不看类型和筛选）：颜色标签按红橙黄绿蓝紫灰在前，其余按名字（spec TG4-02、TG4-04）
+    let presentTags: [TagFacet]
+    /// 文件夹里有受保护的文件（LK2-01）
+    let hasProtected: Bool
+
+    static let empty = make(items: [], ratings: [:], tags: [:], protected: [])
+
+    /// 星级、标签、锁定都按项给（模型传 display*）
+    static func make(items: [MediaItem], ratings: [URL: Int], tags: [URL: [FinderTag]], protected: Set<URL>) -> FactsTable {
+        var facts: [ItemFacts] = [], tagKeys: [[TagKey]] = [], formats: [FormatGroup?] = []
+        facts.reserveCapacity(items.count)
+        tagKeys.reserveCapacity(items.count)
+        formats.reserveCapacity(items.count)
+        var rows: [URL: Int] = [:]
+        rows.reserveCapacity(items.count)
         var present = Set<FormatGroup>()
         // 每个标签第一次出现时的颜色（自定义标签带它自己的色点）
         var tagColors: [TagKey: TagColor?] = [:]
-        var noTags = filter
-        noTags.tags = TagCriterion()
-        var unratedOnly = filter
-        unratedOnly.rating = RatingCriterion(mode: .unrated)
-        var noFormat = filter
-        noFormat.format = FormatCriterion()
-        var noRating = filter
-        noRating.rating = RatingCriterion()
+        var hasProtected = false
         for item in items {
+            let f = makeFacts(item, rating: ratings[item.url], tags: tags[item.url], protected: protected.contains(item.url))
+            var keys: [TagKey] = []
+            for tag in f.tags ?? [] {
+                let key = tag.key
+                if tagColors[key] == nil { tagColors[key] = .some(tag.color) }
+                if !keys.contains(key) { keys.append(key) }
+            }
             let group = FormatGroup.of(item)
             if let group { present.insert(group) }
-            let itemTags = tags[item.url]
-            for tag in itemTags ?? [] where tagColors[tag.key] == nil { tagColors[tag.key] = .some(tag.color) }
-            let isProtected = protected.contains(item.url)
-            if isProtected { facets.hasProtected = true }
-            guard type.includes(item) else { continue }
-            let facts = ItemFacts(item: item, rating: ratings[item.url], tags: itemTags, protected: isProtected)
-            if isProtected, noProtection.matches(facts) { facets.protectedCount += 1 }
-            if let itemTags, !itemTags.isEmpty, noTags.matches(facts) {
-                for key in Set(itemTags.map(\.key)) { facets.tagCounts[key, default: 0] += 1 }
-            }
-            if filter.matches(facts) { facets.resultCount += 1 }
-            if unratedOnly.matches(facts) { facets.unratedCount += 1 }   // 只算图片（视频没有星级）
-            if let group, noFormat.matches(facts) { facets.formatCounts[group, default: 0] += 1 }
-            if item.kind != .video, noRating.matches(facts), let r = facts.rating, (1...5).contains(r) { facets.exactCounts[r] += 1 }
+            if f.protected { hasProtected = true }
+            if rows[item.url] == nil { rows[item.url] = facts.count }
+            facts.append(f)
+            tagKeys.append(keys)
+            formats.append(group)
         }
-        facets.presentFormats = FormatGroup.allCases.filter(present.contains)
         // 颜色标签（七个）按红橙黄绿蓝紫灰在前，自定义标签（带色的、无色的）按名字在后
         let colorTags = tagColors.keys.compactMap { key -> TagColor? in if case .color(let c) = key { c } else { nil } }.sorted()
         let customTags = tagColors.compactMap { key, color -> TagFacet? in
             guard case .name(let n) = key else { return nil }
             return TagFacet(key: key, name: n, color: color ?? nil)
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        facets.presentTags = colorTags.map { TagFacet(key: .color($0), name: TagNaming.current.name($0), color: $0) } + customTags
-        return facets
+        return FactsTable(facts: facts, tagKeys: tagKeys, formats: formats, rows: rows,
+                          presentFormats: FormatGroup.allCases.filter(present.contains),
+                          presentTags: colorTags.map { TagFacet(key: .color($0), name: TagNaming.current.name($0), color: $0) } + customTags,
+                          hasProtected: hasProtected)
     }
 
-    /// N 星及以上的数量（星上悬停的提示用）
-    func atLeastCount(_ n: Int) -> Int { exactCounts[max(1, min(5, n))...].reduce(0, +) }
+    /// 一项的事实：只有这里造 ItemFacts（表里的每一行、不在表里的单个文件都走它）
+    static func makeFacts(_ item: MediaItem, rating: Int?, tags: [FinderTag]?, protected: Bool) -> ItemFacts {
+        ItemFacts(item: item, rating: rating, tags: tags, protected: protected)
+    }
 
-    /// 类型切换上的数字：各类型在当前筛选条件下的结果数（spec R6-03）
-    static func typeCounts(items: [MediaItem], ratings: [URL: Int], tags: [URL: [FinderTag]] = [:], protected: Set<URL> = [],
-                           filter: BrowseFilter) -> [MediaFilter: Int] {
-        var counts: [MediaFilter: Int] = [.all: 0, .images: 0, .videos: 0]
-        for item in items where filter.matches(ItemFacts(item: item, rating: ratings[item.url], tags: tags[item.url],
-                                                          protected: protected.contains(item.url))) {
-            counts[.all, default: 0] += 1
-            counts[item.kind == .video ? .videos : .images, default: 0] += 1
-        }
-        return counts
+    /// 表里这一项（同一个文件的同一个版本）的行号
+    func row(of item: MediaItem) -> Int? {
+        rows[item.url].flatMap { facts[$0].item == item ? $0 : nil }
     }
 }
 

@@ -2,31 +2,63 @@ import SwiftUI
 
 /// 筛选：结果列表、面板、改条件后的选中、暂留（spec 第 6 节）
 extension BrowserModel {
-    /// 这个文件符合星级、格式条件（不看类型）
+    // MARK: - 事实表和缓存（技术方案第三部分 3.2.2）
+
+    /// 当前版本的事实表：factsRevision 没变就用缓存。先读 factsRevision，界面据此知道要跟着它重画
+    func factsTable() -> FactsTable {
+        let revision = factsRevision
+        if let cache = factsCache, cache.revision == revision { return cache.table }
+        let table = makeFactsTable()
+        factsCache = (revision, table)
+        return table
+    }
+
+    /// 只在这里建表：按项显示的星级、标签、锁定（C 的 display*）
+    func makeFactsTable() -> FactsTable {
+        FactsTable.make(items: allItems, ratings: displayRatings, tags: displayTags, protected: displayProtected)
+    }
+
+    /// 当前类型、当前条件下的数量（面板 + 类型切换上的数字，一趟算出），按版本号、类型、条件缓存
+    private func currentFacets() -> FilterFacets {
+        let table = factsTable()
+        let revision = factsRevision
+        if let cache = facetsCache, cache.revision == revision, cache.type == filter, cache.filter == browseFilter { return cache.value }
+        let value = FilterFacets.compute(table: table, type: filter, filter: browseFilter)
+        facetsCache = (revision, filter, browseFilter, value)
+        return value
+    }
+
+    /// 这个文件符合筛选条件（不看类型）。在表里就用表里的那一行，不在（刚扫到、还没进列表）就现查这一项
     func matchesBrowseFilter(_ item: MediaItem) -> Bool {
-        browseFilter.matches(ItemFacts(item: item, rating: ratings[item.url], tags: tags[item.url], protected: protectedURLs.contains(item.url)))
+        let table = factsTable()
+        if let row = table.row(of: item) { return browseFilter.failMask(table.facts[row], tagKeys: table.tagKeys[row]) == 0 }
+        let protected = grouping.files(of: item).contains { protectedURLs.contains($0.url) }
+        return browseFilter.matches(FactsTable.makeFacts(item, rating: displayRating(for: item), tags: displayTags(for: item),
+                                                         protected: protected))
     }
 
     /// 结果列表 = 类型 ∧ 筛选，再把暂留的文件按原来的位置放回去
     func resultList() -> [MediaItem] {
-        let active = browseFilter.isActive
-        return allItems.filter { item in
-            guard filter.includes(item) else { return false }
-            if !active || item.url == stickyURL || stickyBatch.contains(item.url) { return true }
-            return matchesBrowseFilter(item)
+        guard browseFilter.isActive else { return filter.apply(allItems) }
+        let table = factsTable()
+        let f = browseFilter
+        var result: [MediaItem] = []
+        for (row, facts) in table.facts.enumerated() where filter.includes(facts.item) {
+            let item = facts.item
+            if item.url == stickyURL || stickyBatch.contains(item.url) || f.failMask(facts, tagKeys: table.tagKeys[row]) == 0 {
+                result.append(item)
+            }
         }
+        return result
     }
 
     /// 类型切换上的数字：没有筛选时就是文件夹里的数量，有筛选时是结果里的数量（spec R6-03）
     var filteredCounts: [MediaFilter: Int] {
-        browseFilter.isActive ? FilterFacets.typeCounts(items: allItems, ratings: ratings, tags: tags, protected: protectedURLs, filter: browseFilter) : counts
+        browseFilter.isActive ? currentFacets().typeCounts : counts
     }
 
     /// 面板里的各项数量
-    var filterFacets: FilterFacets {
-        FilterFacets.compute(items: allItems, ratings: ratings, tags: thumbnailTags, protected: protectedURLs,
-                             type: filter, filter: browseFilter)
-    }
+    var filterFacets: FilterFacets { currentFacets() }
 
     /// 结果为空：显示“没有符合条件的文件”卡片（spec F-05）
     var showsEmptyFilterResult: Bool {
