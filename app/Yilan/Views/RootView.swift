@@ -669,7 +669,9 @@ struct RootView: View {
             if isVideo {
                 // 浮在画面上，按窗口（铺满让开面板时按面板左边那块）水平居中（VX-02、VX-89）
                 VideoControlBar(video: model.video, settings: model.settings,
-                                onHold: { model.setFloatingBarHold($0, $1) })
+                                onHold: { model.setFloatingBarHold($0, $1) },
+                                fill: model.isFullScreen ? .disabled : model.fillWindow ? .on : .off,
+                                onToggleFill: { model.toggleFillWindow() })
                     .frame(width: layout.floatingBarWidth)
                     .onHover {
                         model.setHovering("vbar", $0)
@@ -826,7 +828,8 @@ struct RootView: View {
                 // 编辑保存后的提示条：缩略图栏上方 16（设计稿 edit 08）
                 EditToastView(toast: toast, maxWidth: size.width - 64) { model.performToastAction($0) }
                     .onHover { model.toastHovered = $0 }
-                    .padding(.bottom, model.isGrid ? 16 + GridInfoBar.height + 16 : model.stripVisible && !layout.edgeless ? Theme.imageInsetBottom + 16 : 40)
+                    .padding(.bottom, model.isGrid ? 16 + GridInfoBar.height + 16
+                             : layout.bottomToastOffset(isVideo: isVideo, stripVisible: model.stripVisible, barBottom: videoBarBottom(layout)))
                     .frame(width: size.width, height: size.height, alignment: .bottom)
                     .transition(.opacity)
                     .id(toast.serial)
@@ -1173,6 +1176,13 @@ struct StageLayout {
         let dock = stripShown ? Theme.imageInsetBottom : 0
         let bar = isVideo && !avoidsPanel ? barBottom + Theme.videoBarHeight : 0
         return max(dock, bar)
+    }
+
+    /// 底部提示条（编辑保存、存当前画面等）底边离窗口底边（VX-33、VT-39）：视频上在控制条上方 12
+    /// （平时 202、T 收起 94、铺满 74、缩略图栏浮出来时 202），控制条淡没淡出都是这里；照片上照 0.6（缩略图栏上方 16，否则 40）
+    func bottomToastOffset(isVideo: Bool, stripVisible: Bool, barBottom: CGFloat) -> CGFloat {
+        if isVideo { return barBottom + Theme.videoBarHeight + 12 }
+        return stripVisible && !edgeless ? Theme.imageInsetBottom + 16 : 40
     }
 
     /// 信息面板底边离窗口底边至少多少：在底部控件上面留 12；没有底部控件时距底 16

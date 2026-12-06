@@ -1,0 +1,118 @@
+import AppKit
+import Foundation
+import SwiftUI
+import Testing
+@testable import Yilan
+
+/// 视频控制条本身（v0.7 VX-04 至 VX-06、VX-42 至 VX-45、VT-01、VT-05、VT-06；技术方案第二部分 3.2、3.6）
+@Suite("视频控制条：倍速按钮、铺满按钮、窄窗口收音量")
+@MainActor
+struct VideoControlBarTests {
+    private func bar(_ fill: FillButtonState = .off) -> VideoControlBar {
+        let settings = AppSettings(defaults: UserDefaults(suiteName: "VideoControlBarTests-\(UUID().uuidString)")!)
+        let video = VideoPlayerController(loopAtEnd: { false }, autoplay: { false })
+        return VideoControlBar(video: video, settings: settings, fill: fill)
+    }
+
+    /// 一整排按钮最少要多宽（进度条按最短 120 算），再加控制条左右的留白 7 + 14
+    private func needed(showsVolume: Bool) -> CGFloat {
+        NSHostingView(rootView: bar().row(showsVolume: showsVolume)).fittingSize.width + 21
+    }
+
+    @Test("VX-06：宽 640 放得下音量滑杆；窗口宽 480（控制条 416）时先收起音量滑杆，只留喇叭，进度条不短于 120")
+    func narrowHidesVolume() {
+        let withVolume = needed(showsVolume: true)
+        let withoutVolume = needed(showsVolume: false)
+        #expect(withVolume <= 640)
+        // 设计稿 433：窗口 480、控制条 416 时已经收起音量
+        let narrow = StageLayout(size: CGSize(width: 480, height: 600), mode: .normal, panelOpen: false).floatingBarWidth
+        #expect(narrow == 416)
+        #expect(withVolume > narrow)
+        #expect(withoutVolume <= narrow)
+        // 收起的只是滑杆（56 + 间距 12）
+        #expect(abs(withVolume - withoutVolume - 68) < 1)
+        #expect(VideoControlBar.minTrackWidth == 120)
+    }
+
+    @Test("VX-42 至 VX-44：铺满按钮三种状态的提示和辅助功能名称")
+    func fillButtonTexts() {
+        #expect(FillButtonState.off.help == String(localized: "铺满窗口（⇧F）"))
+        #expect(FillButtonState.on.help == String(localized: "退出铺满窗口（⇧F）"))
+        #expect(FillButtonState.disabled.help == String(localized: "全屏时画面已经占满"))
+        #expect(FillButtonState.off.accessibilityLabel == String(localized: "铺满窗口"))
+        #expect(FillButtonState.on.accessibilityLabel == String(localized: "退出铺满窗口"))
+        #expect(FillButtonState.disabled.accessibilityLabel == String(localized: "铺满窗口"))
+    }
+
+    @Test("VX-44：全屏时点铺满按钮没有反应；没铺满、铺满中点了才开关")
+    func disabledDoesNothing() {
+        var calls = 0
+        for state in [FillButtonState.off, .on, .disabled] {
+            var b = bar(state)
+            b.onToggleFill = { calls += 1 }
+            b.tapFill()
+        }
+        #expect(calls == 2)
+    }
+
+    @Test("VX-43、VT-05：亮着、悬停的底色（白 26% / 16% / 34%），平时没有底")
+    func buttonFills() {
+        #expect(FloatingBarButtonFill.opacity(on: false, hovering: false) == 0)
+        #expect(FloatingBarButtonFill.opacity(on: false, hovering: true) == 0.16)
+        #expect(FloatingBarButtonFill.opacity(on: true, hovering: false) == 0.26)
+        #expect(FloatingBarButtonFill.opacity(on: true, hovering: true) == 0.34)
+    }
+
+    @Test("VT-01：倍速按钮先显示 1×（倍速功能在 A8）")
+    func speedPlaceholder() {
+        #expect(bar().speedLabel == "1×")
+    }
+
+    @Test("铺满按钮的图形：没铺满角标朝外、铺满中朝里，都在 24 × 24 的框里")
+    func fillGlyph() {
+        let rect = CGRect(x: 0, y: 0, width: 24, height: 24)
+        for inward in [false, true] {
+            let box = FillGlyph(inward: inward).path(in: rect).boundingRect
+            #expect(box.minX >= 2.5 && box.maxX <= 21.5 && box.minY >= 4.5 && box.maxY <= 19.5)
+        }
+        #expect(FillGlyph(inward: false).path(in: rect) != FillGlyph(inward: true).path(in: rect))
+    }
+}
+
+/// 提示条、信息面板跟着控制条的新位置走（VX-33；技术方案第二部分 3.2）
+@Suite("底部提示条、信息面板的位置")
+struct BottomToastPlacementTests {
+    private let size = CGSize(width: 1200, height: 800)
+
+    @Test("VX-33：视频上提示条在控制条上方 12：平时 202、T 收起 94、铺满 74、浮出缩略图栏时 202")
+    func videoToast() {
+        let normal = StageLayout(size: size, mode: .normal, panelOpen: false)
+        let fill = StageLayout(size: size, mode: .fill, panelOpen: false)
+        func bar(_ mode: StageMode, _ shown: Bool) -> CGFloat { StageLayout.floatingBarBottom(mode: mode, stripShown: shown) }
+        #expect(normal.bottomToastOffset(isVideo: true, stripVisible: true, barBottom: bar(.normal, true)) == 202)
+        #expect(normal.bottomToastOffset(isVideo: true, stripVisible: false, barBottom: bar(.normal, false)) == 94)
+        #expect(fill.bottomToastOffset(isVideo: true, stripVisible: true, barBottom: bar(.fill, false)) == 74)
+        #expect(fill.bottomToastOffset(isVideo: true, stripVisible: true, barBottom: bar(.fill, true)) == 202)
+    }
+
+    @Test("照片上照 0.6：缩略图栏显示 148，收起或四周收起时 40")
+    func photoToast() {
+        let normal = StageLayout(size: size, mode: .normal, panelOpen: false)
+        let fill = StageLayout(size: size, mode: .fill, panelOpen: false)
+        #expect(normal.bottomToastOffset(isVideo: false, stripVisible: true, barBottom: 144) == 148)
+        #expect(normal.bottomToastOffset(isVideo: false, stripVisible: false, barBottom: 36) == 40)
+        #expect(fill.bottomToastOffset(isVideo: false, stripVisible: true, barBottom: 16) == 40)
+    }
+
+    @Test("信息面板停在控制条上沿再往上 12：平时 144 + 46、铺满 16 + 46；铺满且让开面板时不算控制条")
+    func panelAboveBar() {
+        let normal = StageLayout(size: size, mode: .normal, panelOpen: true)
+        let top = normal.bottomChromeTop(isVideo: true, stripShown: true, barBottom: 144)
+        #expect(StageLayout.panelBottomMargin(chromeTop: top) == CGFloat(202))
+        let fillNarrow = StageLayout(size: CGSize(width: 640, height: 600), mode: .fill, panelOpen: true)
+        #expect(!fillNarrow.avoidsPanel)
+        #expect(StageLayout.panelBottomMargin(chromeTop: fillNarrow.bottomChromeTop(isVideo: true, stripShown: false, barBottom: 16)) == CGFloat(74))
+        let fillWide = StageLayout(size: size, mode: .fill, panelOpen: true)
+        #expect(StageLayout.panelBottomMargin(chromeTop: fillWide.bottomChromeTop(isVideo: true, stripShown: false, barBottom: 16)) == 16)
+    }
+}

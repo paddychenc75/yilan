@@ -8287,6 +8287,50 @@
           }
         }
       }
+    },
+    "铺满窗口（⇧F）" : {
+      "comment" : "视频控制条铺满按钮的悬停提示：没铺满（VX-42）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill Window (⇧F)"
+          }
+        }
+      }
+    },
+    "退出铺满窗口（⇧F）" : {
+      "comment" : "视频控制条铺满按钮的悬停提示：已铺满（VX-43）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exit Fill Window (⇧F)"
+          }
+        }
+      }
+    },
+    "全屏时画面已经占满" : {
+      "comment" : "视频控制条铺满按钮的悬停提示：全屏时按钮是灰的（VX-44）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already filling the screen"
+          }
+        }
+      }
+    },
+    "播放速度" : {
+      "comment" : "视频控制条倍速按钮的悬停提示、辅助功能名称；倍速菜单的标题（VT-02、VT-06）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback Speed"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

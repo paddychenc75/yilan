@@ -1,13 +1,67 @@
 import SwiftUI
 
-/// 视频控制条（设计稿 .vbar）：高 46，常规玻璃胶囊；播放键、当前时间、进度条、总时长、循环、音量
+/// 控制条最右端铺满按钮的三种样子（VX-42 至 VX-44）
+enum FillButtonState: Equatable {
+    /// 没铺满：点了进入铺满
+    case off
+    /// 铺满中：亮着，图形换成向里收的箭头
+    case on
+    /// 全屏：灰的，点了没有反应
+    case disabled
+
+    /// 鼠标停在上面的提示（设计稿 433）
+    var help: String {
+        switch self {
+        case .off: String(localized: "铺满窗口（⇧F）")
+        case .on: String(localized: "退出铺满窗口（⇧F）")
+        case .disabled: String(localized: "全屏时画面已经占满")
+        }
+    }
+
+    /// 辅助功能名称（复用菜单项的两条）
+    var accessibilityLabel: String {
+        self == .on ? String(localized: "退出铺满窗口") : String(localized: "铺满窗口")
+    }
+}
+
+/// 视频控制条（设计稿 v0.7 .vbar，画板 403、433）：高 46，常规玻璃胶囊；从左到右：播放键、当前时间、进度条、
+/// 总时长、倍速、循环、静音和音量、铺满窗口（VX-05）。窄的时候先收起音量滑杆，只留喇叭（VX-06）
 struct VideoControlBar: View {
     let video: VideoPlayerController
     @Bindable var settings: AppSettings
-    /// 拖进度、拖音量的开始和结束：控制条在这期间不淡出（VX-13）
+    /// 拖进度、拖音量、倍速菜单开着：控制条在这期间不淡出（VX-13）
     var onHold: (FloatingBarHold, Bool) -> Void = { _, _ in }
+    var fill: FillButtonState = .off
+    var onToggleFill: () -> Void = {}
+    /// 倍速按钮上的字和点它要做的事（倍速功能是 A8，这里先只有按钮，固定「1×」）
+    var speedLabel = "1×"
+    var onSpeed: () -> Void = {}
+    /// 倍速菜单（A8 给）：从倍速按钮上方弹出，菜单下沿离按钮下沿 34（设计稿 v1spMenu）
+    var speedMenu: AnyView?
+
+    /// 进度条最短 120：再短就先收起音量滑杆（VX-06）
+    static let minTrackWidth: CGFloat = 120
 
     var body: some View {
+        // 两个候选：带音量滑杆的、不带的；倍速、铺满按钮两个候选里都有（技术方案 3.2）
+        ViewThatFits(in: .horizontal) {
+            row(showsVolume: true)
+            row(showsVolume: false)
+        }
+        .padding(.leading, 7)
+        .padding(.trailing, 14)
+        .frame(height: 46)
+        .regularGlass(Capsule())
+        .onChange(of: speedMenu != nil) { _, open in onHold(.speedMenu, open) }
+    }
+
+    /// 点铺满按钮：全屏时灰的，点了没有反应（VX-44）
+    func tapFill() {
+        if fill != .disabled { onToggleFill() }
+    }
+
+    /// 一整排按钮（测试也用它量宽度）
+    func row(showsVolume: Bool) -> some View {
         HStack(spacing: 12) {
             Button(action: video.togglePlay) {
                 Image(systemName: video.isPlaying ? "pause.fill" : "play.fill")
@@ -27,10 +81,24 @@ struct VideoControlBar: View {
                 .monospacedDigit()
 
             ScrubTrack(video: video, onHold: onHold)
+                .frame(minWidth: Self.minTrackWidth)
 
             Text(verbatim: Formatting.duration(video.duration))
                 .font(Theme.mono(11.5))
                 .foregroundStyle(Theme.text2)
+
+            // 倍速按钮：挨着总时长（VT-01）；不是 1× 时亮着（VT-05）
+            Button(action: onSpeed) { SpeedButtonLabel(text: speedLabel, isOn: speedLabel != "1×") }
+                .buttonStyle(.plain)
+                .padding(.horizontal, -4)
+                .overlay(alignment: .bottom) {
+                    if let speedMenu {
+                        speedMenu.fixedSize().offset(y: -34)
+                    }
+                }
+                .help(Text("播放速度"))
+                .accessibilityLabel(Text("播放速度"))
+                .accessibilityValue(Text(verbatim: speedLabel))
 
             Button { settings.loopVideo.toggle() } label: {
                 Image(systemName: "repeat")
@@ -44,24 +112,106 @@ struct VideoControlBar: View {
             .accessibilityLabel("循环播放")
             .accessibilityValue(settings.loopVideo ? "开" : "关")
 
-            HStack(spacing: 8) {
-                Button(action: video.toggleMute) {
-                    Image(systemName: video.isMuted || video.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(Theme.text2)
-                        .frame(width: 20, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(video.isMuted ? "取消静音（M）" : "静音（M）")
-                .accessibilityLabel(video.isMuted ? "取消静音" : "静音")
+            // 窄的时候收起音量滑杆，喇叭仍可点（VX-06）
+            Button(action: video.toggleMute) {
+                Image(systemName: video.isMuted || video.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Theme.text2)
+                    .frame(width: 20, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(video.isMuted ? "取消静音（M）" : "静音（M）")
+            .accessibilityLabel(video.isMuted ? "取消静音" : "静音")
+            if showsVolume {
                 VolumeSlider(video: video, onHold: onHold)
             }
+
+            // 铺满按钮：最右端（VX-42 至 VX-45）
+            Button(action: tapFill) {
+                FillButtonLabel(state: fill)
+            }
+            .buttonStyle(.plain)
+            .padding(.leading, -2)
+            .padding(.trailing, -7)
+            .help(fill.help)
+            .accessibilityLabel(fill.accessibilityLabel)
+            .accessibilityAddTraits(fill == .on ? .isSelected : [])
         }
-        .padding(.leading, 7)
-        .padding(.trailing, 14)
-        .frame(height: 46)
-        .regularGlass(Capsule())
+    }
+}
+
+/// 倍速按钮（设计稿 .v1sp）：高 24、最小宽 34、圆角 12，等宽 11.5 粗；
+/// 平时灰白字，亮着白字 + 白 26% 底；悬停白字 + 白 16% 底（亮着时 34%）；按下略缩
+struct SpeedButtonLabel: View {
+    let text: String
+    let isOn: Bool
+    @State private var hovering = false
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(Theme.mono(11.5, .semibold))
+            .foregroundStyle(isOn || hovering ? Color.white : Theme.text2)
+            .padding(.horizontal, 7)
+            .frame(minWidth: 34, minHeight: 24, maxHeight: 24)
+            .background(Capsule().fill(Color.white.opacity(FloatingBarButtonFill.opacity(on: isOn, hovering: hovering))))
+            .contentShape(Capsule())
+            .onHover { hovering = $0 }
+    }
+}
+
+/// 铺满按钮（设计稿 .v1fl）：28 × 28 圆，图形 17；亮着、悬停的底色同倍速按钮；全屏时图形 32%
+struct FillButtonLabel: View {
+    let state: FillButtonState
+    @State private var hovering = false
+
+    var body: some View {
+        let hot = state != .disabled && hovering
+        FillGlyph(inward: state == .on)
+            .stroke(style: StrokeStyle(lineWidth: 1.8 * 17 / 24, lineCap: .round, lineJoin: .round))
+            .frame(width: 17, height: 17)
+            .foregroundStyle(state == .on || hot ? Color.white : Theme.text2)
+            .opacity(state == .disabled ? 0.32 : 1)
+            .frame(width: 28, height: 28)
+            .background(Circle().fill(Color.white.opacity(FloatingBarButtonFill.opacity(on: state == .on, hovering: hot))))
+            .contentShape(Circle())
+            .onHover { hovering = $0 }
+    }
+}
+
+/// 控制条上亮着、悬停的底色（设计稿 .v1sp / .v1fl 的 on、hov）
+enum FloatingBarButtonFill {
+    static func opacity(on: Bool, hovering: Bool) -> Double {
+        switch (on, hovering) {
+        case (true, true): 0.34
+        case (true, false): 0.26
+        case (false, true): 0.16
+        case (false, false): 0
+        }
+    }
+}
+
+/// 铺满按钮的图形（设计稿 I7.fill / I7.unfill，24 × 24 的画布）：一个圆角框，右上、左下两个角标。
+/// 没铺满时角标朝外（长大），铺满中朝里（收回），和全屏的对角箭头区分开
+struct FillGlyph: Shape {
+    let inward: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let k = min(rect.width, rect.height) / 24
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * k, y: rect.minY + y * k) }
+        var path = Path()
+        path.addRoundedRect(in: CGRect(origin: p(2.6, 4.6), size: CGSize(width: 18.8 * k, height: 14.8 * k)),
+                            cornerSize: CGSize(width: 3.2 * k, height: 3.2 * k), style: .continuous)
+        if inward {
+            // M17.2 11.6h-3.4V8.2  M6.8 12.4h3.4v3.4
+            path.move(to: p(17.2, 11.6)); path.addLine(to: p(13.8, 11.6)); path.addLine(to: p(13.8, 8.2))
+            path.move(to: p(6.8, 12.4)); path.addLine(to: p(10.2, 12.4)); path.addLine(to: p(10.2, 15.8))
+        } else {
+            // M13.6 8.6h3.4V12  M10.4 15.4H7V12
+            path.move(to: p(13.6, 8.6)); path.addLine(to: p(17, 8.6)); path.addLine(to: p(17, 12))
+            path.move(to: p(10.4, 15.4)); path.addLine(to: p(7, 15.4)); path.addLine(to: p(7, 12))
+        }
+        return path
     }
 }
 
