@@ -486,13 +486,13 @@ struct FloatingPanelLayoutTests {
         for fullScreen in [false, true] {
             for w in widths {
                 let size = CGSize(width: w, height: 800)
-                let closed = StageLayout(size: size, fullScreen: fullScreen, panelOpen: false)
-                let open = StageLayout(size: size, fullScreen: fullScreen, panelOpen: true)
+                let closed = StageLayout(size: size, mode: fullScreen ? .fullScreen : .normal, panelOpen: false)
+                let open = StageLayout(size: size, mode: fullScreen ? .fullScreen : .normal, panelOpen: true)
                 #expect(open.imageSideInset == closed.imageSideInset)
                 #expect(open.leftArrowX == closed.leftArrowX)
             }
         }
-        #expect(StageLayout(size: CGSize(width: 1280, height: 800), fullScreen: false, panelOpen: true).imageSideInset
+        #expect(StageLayout(size: CGSize(width: 1280, height: 800), mode: .normal, panelOpen: true).imageSideInset
             == Theme.imageInsetSide)
     }
 
@@ -502,34 +502,34 @@ struct FloatingPanelLayoutTests {
         for fullScreen in [false, true] {
             for w in widths {
                 let size = CGSize(width: w, height: 800)
-                let open = StageLayout(size: size, fullScreen: fullScreen, panelOpen: true)
-                let closed = StageLayout(size: size, fullScreen: fullScreen, panelOpen: false)
+                let open = StageLayout(size: size, mode: fullScreen ? .fullScreen : .normal, panelOpen: true)
+                let closed = StageLayout(size: size, mode: fullScreen ? .fullScreen : .normal, panelOpen: false)
                 #expect(open.panelLeft == w - InfoPanel.trailing - InfoPanel.width)
                 #expect(open.rightArrowX == closed.rightArrowX)        // 开关面板箭头不动
                 #expect(w - (closed.rightArrowX + half) == closed.edge)
                 #expect(open.rightArrowX - half >= open.panelLeft)      // 在面板下面
             }
         }
-        #expect(StageLayout(size: CGSize(width: 1280, height: 800), fullScreen: false, panelOpen: false).edge == 20)
-        #expect(StageLayout(size: CGSize(width: 1280, height: 800), fullScreen: true, panelOpen: false).edge == 24)
+        #expect(StageLayout(size: CGSize(width: 1280, height: 800), mode: .normal, panelOpen: false).edge == 20)
+        #expect(StageLayout(size: CGSize(width: 1280, height: 800), mode: .fullScreen, panelOpen: false).edge == 24)
     }
 
     @Test("面板高度：不盖住缩略图栏和视频控制条；底部控件没显示时到距底 16")
     func panelStopsAboveBottomChrome() {
+        let layout = StageLayout(size: CGSize(width: 1280, height: 800), mode: .normal, panelOpen: true)
         // 照片 + 缩略图栏：缩略图栏上沿 132，面板到 144
-        let dock = StageLayout.bottomChromeTop(isVideo: false, stripVisible: true, shown: true)
+        let dock = layout.bottomChromeTop(isVideo: false, stripShown: true, barBottom: Theme.videoBarBottom)
         #expect(dock == Theme.imageInsetBottom)
         #expect(StageLayout.panelBottomMargin(chromeTop: dock) == 144)
-        // 视频 + 缩略图栏：控制条上沿 128 + 46
-        let vbar = StageLayout.bottomChromeTop(isVideo: true, stripVisible: true, shown: true)
+        // 视频 + 缩略图栏：控制条上沿 144 + 46（v0.7 VX-03）
+        let vbar = layout.bottomChromeTop(isVideo: true, stripShown: true, barBottom: Theme.videoBarBottom)
         #expect(vbar == Theme.videoBarBottom + Theme.videoBarHeight)
         #expect(StageLayout.panelBottomMargin(chromeTop: vbar) == vbar + 12)
-        // 视频、没有缩略图栏：控制条距底 16
-        #expect(StageLayout.bottomChromeTop(isVideo: true, stripVisible: false, shown: true)
+        // 视频、T 收起缩略图栏：控制条距底 36
+        #expect(layout.bottomChromeTop(isVideo: true, stripShown: false, barBottom: Theme.videoBarBottomNoStrip)
             == Theme.videoBarBottomNoStrip + Theme.videoBarHeight)
-        // 缩略图栏关掉、或全屏时底部控件藏起来：到距底 16
-        #expect(StageLayout.panelBottomMargin(chromeTop: StageLayout.bottomChromeTop(isVideo: false, stripVisible: false, shown: true)) == 16)
-        #expect(StageLayout.panelBottomMargin(chromeTop: StageLayout.bottomChromeTop(isVideo: true, stripVisible: true, shown: false)) == 16)
+        // 照片、缩略图栏关掉或全屏时没浮出来：到距底 16
+        #expect(StageLayout.panelBottomMargin(chromeTop: layout.bottomChromeTop(isVideo: false, stripShown: false, barBottom: 16)) == 16)
     }
 }
 

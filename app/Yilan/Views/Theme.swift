@@ -32,11 +32,13 @@ enum Theme {
     static let imageInsetSide: CGFloat = 32
     static let imageInsetBottom: CGFloat = 132          // 缩略图栏上方
     static let imageInsetBottomNoStrip: CGFloat = 24
-    // 视频控制条（设计稿 .vbar）：高 46，宽 580，距底 128（缩略图栏上方）；图片区再让出 58
+    // 视频控制条（v0.7 设计稿 402、403）：高 46，最宽 640，浮在画面上、不占位置（画面区和照片相同，VX-01）。
+    // 底边距窗口底：缩略图栏显示着 144（缩略图栏上沿再往上 16），平时用 T 收起时 36，铺满和全屏 16（VX-03）
     static let videoBarHeight: CGFloat = 46
-    static let videoBarWidth: CGFloat = 580
-    static let videoBarBottom: CGFloat = 128
-    static let videoBarBottomNoStrip: CGFloat = 16
+    static let videoBarWidth: CGFloat = 640
+    static let videoBarBottom: CGFloat = 144
+    static let videoBarBottomNoStrip: CGFloat = 36
+    static let videoBarBottomFill: CGFloat = 16
     static let compactWidth: CGFloat = 900              // 小于这个宽度：隐藏文件名，分段控件只显示图标
     static let dockMaxWidth: CGFloat = 900
     static let dockFullScreenWidth: CGFloat = 960      // 全屏时的缩略图栏宽度

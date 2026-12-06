@@ -42,6 +42,8 @@ extension BrowserModel {
             // 画廊视图全屏时：先退出全屏，再切（spec V1-19）
             // 过渡图要在退出全屏、清掉大图之前拍下（spec V2-03）
             let transition = makeViewSwitch(to: .grid, target: current?.url)
+            // 铺满时切到图标视图等于关掉开关（VX-57）；用切视图自己的过渡，不另播退出铺满（VX-88）
+            fillWindow = false
             if isFullScreen { toggleFullScreen() }
             let cur = current
             suspendStage()

@@ -373,7 +373,7 @@ struct NoSimpleModeKeyTests {
         AppSettings.Key.autoAdvanceAfterRating, AppSettings.Key.flashRatingOnStage, AppSettings.Key.autoCheckUpdates,
         AppSettings.Key.ratingStorage, AppSettings.Key.lastLaunchedVersion, AppSettings.Key.didShowSidecarHint,
         AppSettings.Key.didShowCameraPreviewHint, AppSettings.Key.lastViewMode, AppSettings.Key.openFolderView,
-        AppSettings.Key.gridSize, AppSettings.Key.lastTransferFolder,
+        AppSettings.Key.gridSize, AppSettings.Key.lastTransferFolder, AppSettings.Key.fillWindow,
     ]
 
     @Test("现用的键名不和已退役的重复；手列的个数和源码里 Key 的个数对得上（SM-20）")

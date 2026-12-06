@@ -114,8 +114,10 @@ enum KeyCommand: Hashable, Sendable {
     case filterPanel, type(MediaFilter), copy
     case previous, next, first, last
     case strip, rotate(Int), info, fullScreen, viewMode, edit, spaceBack
+    /// ⇧F：铺满窗口（v0.7 VX-48）
+    case fillWindow
     case selectAll, deselectAll, gridMove(GridSelection.Direction, extend: Bool), gridEdge(first: Bool), gridPage(down: Bool), gridOpen
-    /// 认领但什么都不做（不交回系统、不发提示音）。⇧F、⌥⌘F、⇧⌘F 先这样占住，阶段 3 接上铺满、清除筛选、幻灯片
+    /// 认领但什么都不做（不交回系统、不发提示音）。⌥⌘F、⇧⌘F 先这样占住，阶段 3 接上清除筛选、幻灯片
     case swallow
 }
 
@@ -188,9 +190,9 @@ enum KeyBindings {
             char("1", [.command], .shared, .type(.all)),          // 小键盘的 1–3
             char("2", [.command], .shared, .type(.images)),
             char("3", [.command], .shared, .type(.videos)),
-            // F 全屏；⇧F（铺满）先占住，阶段 3 接上（KB-15）
+            // F 全屏；⇧F 铺满窗口，不再进全屏（KB-15、VX-48）。按住不放的重复不算
             char("f", [], .shared, .fullScreen),
-            char("f", [.shift], .shared, .swallow, repeats: false),
+            char("f", [.shift], .shared, .fillWindow, repeats: false),
             char("g", [], .shared, .viewMode),
         ]
         rows += charShiftToo("i", .shared, .info)
@@ -390,6 +392,7 @@ extension BrowserModel {
         case .rotate(let turns): rotate(turns)
         case .info: toggleInfo()
         case .fullScreen: toggleFullScreen()
+        case .fillWindow: toggleFillWindow()  // 图标视图、编辑、全屏、幻灯片中没有反应（VX-49、VX-59）
         case .viewMode: toggleViewMode()      // G：画廊视图 ↔ 图标视图（spec K-01）
         case .edit: enterEdit()               // 不能编辑的文件上无反应（spec ED-02）
         case .spaceBack:
@@ -432,7 +435,8 @@ extension BrowserModel {
         // 阶段 3（B）：退出幻灯片 —— if slideshow != nil { stopSlideshow(); return true }
         if filterPanelOpen { closeFilterPanel(); return true }
         if infoVisible { setInfoVisible(false); return true }
-        // 阶段 2（A）：退出铺满（全屏时没有这一步） —— if !isFullScreen, fillWindow { toggleFillWindow(); return true }
+        // 退出铺满（全屏时没有这一步，VX-53、VX-55）
+        if !isFullScreen, fillWindow, canToggleFillWindow { toggleFillWindow(); return true }
         if isFullScreen { toggleFullScreen(); return true }
         // 从图标视图进来的：回去（spec V3-04）
         if cameFromGrid { returnToGrid(); return true }

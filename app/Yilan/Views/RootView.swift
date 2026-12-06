@@ -24,7 +24,7 @@ struct RootView: View {
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            let layout = StageLayout(size: size, fullScreen: model.isFullScreen, panelOpen: showsInfoPanel)
+            let layout = StageLayout(size: size, mode: model.stageMode, panelOpen: showsInfoPanel)
             ZStack {
               if model.isGrid {
                 // 图标视图：纯色背景，不用环境光（spec V1-09）
@@ -215,11 +215,9 @@ struct RootView: View {
         )
     }
 
-    /// 浏览时图片区距窗口四边
+    /// 浏览时图片区距窗口四边：照片和视频相同（VX-01），铺满和全屏四边为 0（VX-22）
     private func galleryInsets(_ layout: StageLayout) -> NSEdgeInsets {
-        let fs = layout.fullScreen
-        return NSEdgeInsets(top: fs ? 0 : Theme.imageInsetTop, left: layout.imageSideInset,
-                            bottom: fs ? 0 : bottomInset, right: layout.imageSideInset)
+        layout.stageInsets(stripVisible: model.stripVisible, hasCurrent: model.current != nil)
     }
 
     // MARK: - 视图切换动画（spec V2-03）
@@ -258,16 +256,17 @@ struct RootView: View {
         return t.url
     }
 
-    private var bottomInset: CGFloat {
-        if isVideo { return videoBarBottom + Theme.videoBarHeight + 16 }   // 设计稿：视频时图片区再让出 58
-        return model.stripVisible && model.current != nil ? Theme.imageInsetBottom : Theme.imageInsetBottomNoStrip
-    }
-
     /// 当前是能播放的视频（出错的不算）
     private var isVideo: Bool { model.current?.kind == .video && model.failure == nil }
 
-    private var videoBarBottom: CGFloat {
-        model.stripVisible ? Theme.videoBarBottom : Theme.videoBarBottomNoStrip
+    /// 缩略图栏此刻真的在屏幕上（StageLayout.floatingBarBottom 的 stripShown）
+    private func stripShown(_ layout: StageLayout) -> Bool {
+        layout.edgeless ? model.stripVisible && model.fullScreenBottomRevealed : model.stripVisible
+    }
+
+    /// 视频控制条底边离窗口底边：144 / 36 / 16（VX-03）
+    private func videoBarBottom(_ layout: StageLayout) -> CGFloat {
+        StageLayout.floatingBarBottom(mode: layout.mode, stripShown: stripShown(layout))
     }
 
     /// 播放器画面盖在当前视频的静帧上
@@ -294,29 +293,40 @@ struct RootView: View {
         isVideo && model.displayedItem == model.current && model.displayed != nil && !model.video.isPlaying
     }
 
-    private func imageAreaCenterY(_ layout: StageLayout) -> CGFloat {
-        if layout.fullScreen { return layout.size.height / 2 }
-        return Theme.imageInsetTop + (layout.size.height - Theme.imageInsetTop - bottomInset) / 2
+    /// 画面区的中心（大播放钮）
+    private func stageCenter(_ layout: StageLayout) -> CGPoint {
+        layout.stageCenter(stripVisible: model.stripVisible, hasCurrent: model.current != nil)
     }
 
     // MARK: - 控件显示规则
 
-    /// 顶部一排：窗口里随自动隐藏；全屏时鼠标碰到顶边才出现
+    /// 顶部一排：窗口里随自动隐藏；全屏时鼠标碰到顶边才出现；铺满时收起（VX-22）
     private var topVisible: Bool {
         if model.edit != nil { return true }   // 编辑中顶部栏一直在
-        return model.isFullScreen ? model.fullScreenTopRevealed : model.chromeVisible
+        switch model.stageMode {
+        case .normal: return model.chromeVisible
+        case .fill: return false
+        case .fullScreen: return model.fullScreenTopRevealed
+        }
     }
 
-    /// 缩略图栏、视频控制条：全屏时鼠标进入底部 120 点才出现
+    /// 缩略图栏、视频控制条：全屏时鼠标进入底部 120 点才出现；铺满时收起
     private var bottomVisible: Bool {
-        model.isFullScreen ? model.fullScreenBottomRevealed : model.chromeVisible
+        switch model.stageMode {
+        case .normal: return model.chromeVisible
+        case .fill: return false
+        case .fullScreen: return model.fullScreenBottomRevealed
+        }
     }
 
-    /// 左右箭头：全屏时鼠标在动、或者上下控件出现时显示
+    /// 左右箭头：全屏时鼠标在动、或者上下控件出现时显示；铺满时始终不显示（VX-22）
     private var arrowsVisible: Bool {
-        model.isFullScreen
-            ? model.fullScreenArrowsVisible || model.fullScreenBottomRevealed || model.fullScreenTopRevealed
-            : model.chromeVisible
+        switch model.stageMode {
+        case .normal: return model.chromeVisible
+        case .fill: return false
+        case .fullScreen:
+            return model.fullScreenArrowsVisible || model.fullScreenBottomRevealed || model.fullScreenTopRevealed
+        }
     }
 
     /// 全屏时菜单栏的高度：标题栏控件放在菜单栏下面
@@ -380,8 +390,8 @@ struct RootView: View {
                         if let content = gridCounter { GridCounterPill(content: content, short: tier.counterShort) }
                     } else if let i = model.currentIndex {
                         CounterPill(index: i, total: model.items.count,
-                                    rating: !model.stripVisible || layout.fullScreen ? model.currentRating : nil,
-                                    tag: (!model.stripVisible || layout.fullScreen) && model.showingCameraPreview ? Self.previewTagText : nil,
+                                    rating: !model.stripVisible || layout.edgeless ? model.currentRating : nil,
+                                    tag: (!model.stripVisible || layout.edgeless) && model.showingCameraPreview ? Self.previewTagText : nil,
                                     short: tier.counterShort)
                     }
                     // 欢迎界面不显示工具组（设计稿“首次启动 · 欢迎”）
@@ -601,11 +611,11 @@ struct RootView: View {
                     if showsVideoGlyph {
                         VideoPosterOverlay { model.video.play() }
                             .onHover { model.setHovering("bigplay", $0) }
-                            .position(x: size.width / 2, y: imageAreaCenterY(layout))
+                            .position(stageCenter(layout))
                     }
                 }
-                .opacity(model.chromeVisible || layout.fullScreen ? 1 : 0)
-                .allowsHitTesting(model.chromeVisible || layout.fullScreen)
+                .opacity(model.chromeVisible || layout.edgeless ? 1 : 0)
+                .allowsHitTesting(model.chromeVisible || layout.edgeless)
 
                 bottomControls(layout)
                     .frame(width: size.width, height: size.height)
@@ -625,7 +635,7 @@ struct RootView: View {
         let visible = model.ratingFlash != nil && model.pendingDelete == nil
         StarBar(rating: model.ratingFlash?.value ?? model.currentRating ?? 0, enabled: true, flash: model.ratingFlash)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .padding(.bottom, StarBar.bottomOffset(stripVisible: model.stripVisible, fullScreen: layout.fullScreen))
+            .padding(.bottom, StarBar.bottomOffset(stripVisible: model.stripVisible, fullScreen: layout.edgeless))
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(false)
             .animation(.easeOut(duration: 0.2), value: visible)
@@ -633,7 +643,7 @@ struct RootView: View {
         if let flash = model.tagFlash, model.pendingDelete == nil {
             TagFlashView(flash: flash)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, StarBar.bottomOffset(stripVisible: model.stripVisible, fullScreen: layout.fullScreen))
+                .padding(.bottom, StarBar.bottomOffset(stripVisible: model.stripVisible, fullScreen: layout.edgeless))
                 .transition(.opacity)
                 .id(flash.serial)
         }
@@ -643,13 +653,17 @@ struct RootView: View {
         let fs = layout.fullScreen
         return ZStack(alignment: .bottom) {
             if isVideo {
+                // 浮在画面上，按窗口（铺满让开面板时按面板左边那块）水平居中（VX-02、VX-89）
                 VideoControlBar(video: model.video, settings: model.settings)
-                    .frame(width: min(Theme.videoBarWidth, layout.size.width - 64))
+                    .frame(width: layout.floatingBarWidth)
                     .onHover {
                         model.setHovering("vbar", $0)
                         model.setFullScreenDockHover($0)
                     }
-                    .padding(.bottom, videoBarBottom)
+                    .padding(.bottom, videoBarBottom(layout))
+                    .frame(width: layout.size.width, alignment: .leading)
+                    .offset(x: layout.floatingBarCenterX - layout.floatingBarWidth / 2)
+                    .animation(.easeOut(duration: 0.25), value: videoBarBottom(layout))
                     .transition(.opacity)
             }
             if model.stripVisible {
@@ -691,10 +705,8 @@ struct RootView: View {
 
     private func arrows(_ layout: StageLayout) -> some View {
         let size = layout.size
-        // 箭头高度固定按“图片”的画面区域算，不随视频播放条让出的空间变化，切换图片/视频时箭头不跳
-        let photoBottom = model.stripVisible ? Theme.imageInsetBottom : Theme.imageInsetBottomNoStrip
-        let y = layout.fullScreen ? size.height / 2
-            : Theme.imageInsetTop + (size.height - Theme.imageInsetTop - photoBottom) / 2
+        // 箭头高度在画面区的中线上（照片和视频的画面区相同，切换时箭头不跳）
+        let y = stageCenter(layout).y
         // 全屏时离边 24，窗口里离边 20。信息面板打开时右箭头不移动，留在原处被面板盖住：
         // 同时淡出并且不接收点击，免得透过玻璃面板隐约看到它（跟面板一起动画，见 setInfoVisible 里的 withAnimation）
         return ZStack {
@@ -721,8 +733,7 @@ struct RootView: View {
                 // 缩略图栏关掉、或全屏时底部控件没出现，可以到距底 16。放不下的内容在面板里滚动
                 // 图标视图：到信息条上沿（距底 16 + 高 40）
                 let chromeTop = model.isGrid ? 16 + GridInfoBar.height
-                    : StageLayout.bottomChromeTop(isVideo: isVideo, stripVisible: model.stripVisible,
-                                                  shown: layout.fullScreen ? bottomVisible : true)
+                    : layout.bottomChromeTop(isVideo: isVideo, stripShown: stripShown(layout), barBottom: videoBarBottom(layout))
                 if model.isGrid, model.current == nil {
                     gridSummaryPanel
                         .onHover { model.setHovering("info", $0) }
@@ -791,7 +802,7 @@ struct RootView: View {
                 // 编辑保存后的提示条：缩略图栏上方 16（设计稿 edit 08）
                 EditToastView(toast: toast, maxWidth: size.width - 64) { model.performToastAction($0) }
                     .onHover { model.toastHovered = $0 }
-                    .padding(.bottom, model.isGrid ? 16 + GridInfoBar.height + 16 : model.stripVisible && !layout.fullScreen ? Theme.imageInsetBottom + 16 : 40)
+                    .padding(.bottom, model.isGrid ? 16 + GridInfoBar.height + 16 : model.stripVisible && !layout.edgeless ? Theme.imageInsetBottom + 16 : 40)
                     .frame(width: size.width, height: size.height, alignment: .bottom)
                     .transition(.opacity)
                     .id(toast.serial)
@@ -1056,34 +1067,88 @@ enum GridStage {
     static var background: some View { color }
 }
 
-/// 舞台布局规则（设计稿 08 · 信息面板）：信息面板在任何窗口宽度下都浮在图片上。
+/// 舞台布局规则。平时和全屏（设计稿 08 · 信息面板）：信息面板在任何窗口宽度下都浮在图片上，
 /// 图片、视频、缩略图栏、视频控制条都按整个窗口居中，开关面板时不移动；
-/// 右箭头也不移动，面板打开时留在原处被面板盖住（隐藏且不能点）
+/// 右箭头也不移动，面板打开时留在原处被面板盖住（隐藏且不能点）。
+/// 铺满窗口（v0.7 VX-89 至 VX-92）：面板开着、面板左边还够 320 时，画面和控制条让到面板左边那块里居中。
+/// 所有数字集中在这里（纯计算，能单独测），RootView 不再自己加减
 struct StageLayout {
     let size: CGSize
-    let fullScreen: Bool
+    let mode: StageMode
     let panelOpen: Bool
+
+    /// 全屏特有的处理（菜单栏高度的偏移、缩略图栏用全屏的宽度、顶部栏滑入滑出）仍按这个判断
+    var fullScreen: Bool { mode == .fullScreen }
+    /// 四周收起（铺满、全屏）：画面四边为 0，顶部栏和缩略图栏要鼠标到边缘才出来
+    var edgeless: Bool { mode != .normal }
 
     /// 箭头按钮直径
     nonisolated static let arrowSize: CGFloat = 44
+    /// 铺满时画面右边给信息面板让出的宽度：面板宽 + 面板离窗口右边 + 再留 16（设计稿 infoAvoid）
+    nonisolated static let fillPanelAvoid: CGFloat = InfoPanel.trailing + InfoPanel.width + 16
+    /// 面板左边剩下的宽度不足这个数时不让，面板盖在画面上（VX-91）
+    nonisolated static let fillMinRegion: CGFloat = 320
 
     /// 箭头离窗口边：全屏 24，窗口里 20
     var edge: CGFloat { fullScreen ? 24 : 20 }
     /// 图片区左右边距：和面板无关
-    var imageSideInset: CGFloat { fullScreen ? 0 : Theme.imageInsetSide }
+    var imageSideInset: CGFloat { edgeless ? 0 : Theme.imageInsetSide }
     /// 面板左边的 x
     var panelLeft: CGFloat { size.width - InfoPanel.trailing - InfoPanel.width }
     /// 箭头中心的 x
     var leftArrowX: CGFloat { edge + Self.arrowSize / 2 }
     var rightArrowX: CGFloat { size.width - edge - Self.arrowSize / 2 }
 
-    /// 底部控件（视频控制条或缩略图栏）上沿离窗口底边的距离；没有显示底部控件时是 0
-    static func bottomChromeTop(isVideo: Bool, stripVisible: Bool, shown: Bool) -> CGFloat {
-        guard shown else { return 0 }
-        if isVideo {
-            return (stripVisible ? Theme.videoBarBottom : Theme.videoBarBottomNoStrip) + Theme.videoBarHeight
+    /// 铺满且画面让开信息面板（VX-89、VX-91）。全屏、平时都不让（VX-92、VX-97）
+    var avoidsPanel: Bool {
+        mode == .fill && panelOpen && size.width - Self.fillPanelAvoid >= Self.fillMinRegion
+    }
+
+    /// 画面可以占的区域离窗口四边（给 ImageStage 的 insets）。和「是不是视频」「在不在播」无关（VX-01、VX-08）
+    func stageInsets(stripVisible: Bool, hasCurrent: Bool) -> NSEdgeInsets {
+        switch mode {
+        case .normal:
+            let bottom = stripVisible && hasCurrent ? Theme.imageInsetBottom : Theme.imageInsetBottomNoStrip
+            return NSEdgeInsets(top: Theme.imageInsetTop, left: Theme.imageInsetSide, bottom: bottom, right: Theme.imageInsetSide)
+        case .fill:
+            return NSEdgeInsets(top: 0, left: 0, bottom: 0, right: avoidsPanel ? Self.fillPanelAvoid : 0)
+        case .fullScreen:
+            return NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
         }
-        return stripVisible ? Theme.imageInsetBottom : 0
+    }
+
+    /// 控制条（视频的、幻灯片的）和提示在哪块区域里水平居中：平时和全屏是整个窗口；
+    /// 铺满且让开面板时是面板左边那块（VX-89）
+    var barRegion: (minX: CGFloat, width: CGFloat) {
+        avoidsPanel ? (0, size.width - Self.fillPanelAvoid) : (0, size.width)
+    }
+
+    /// 控制条宽：最多 640，区域宽 − 64（VX-04、VX-89）
+    var floatingBarWidth: CGFloat { max(0, min(Theme.videoBarWidth, barRegion.width - 64)) }
+
+    /// 控制条中心的 x（按窗口算、不按画面算，VX-02）
+    var floatingBarCenterX: CGFloat { barRegion.minX + barRegion.width / 2 }
+
+    /// 控制条底边离窗口底边（VX-03、VX-67、VX-69）。
+    /// stripShown = 缩略图栏此刻真的在屏幕上：平时看 stripVisible（自动隐藏控件藏起它时仍算在，控制条不跟着掉）；
+    /// 铺满 / 全屏看 stripVisible && 底部边缘叫出来了（T 收起时永远为假，控制条留在 16）
+    static func floatingBarBottom(mode: StageMode, stripShown: Bool) -> CGFloat {
+        if stripShown { return Theme.videoBarBottom }
+        return mode == .normal ? Theme.videoBarBottomNoStrip : Theme.videoBarBottomFill
+    }
+
+    /// 画面区中心（大播放钮的位置）
+    func stageCenter(stripVisible: Bool, hasCurrent: Bool) -> CGPoint {
+        let i = stageInsets(stripVisible: stripVisible, hasCurrent: hasCurrent)
+        return CGPoint(x: i.left + (size.width - i.left - i.right) / 2, y: i.top + (size.height - i.top - i.bottom) / 2)
+    }
+
+    /// 底部控件（缩略图栏、视频控制条）上沿离窗口底边的距离；都没有时是 0。
+    /// stripShown 同 floatingBarBottom；barBottom 是控制条此刻的底边距。铺满且让开面板时控制条在面板左边，不算
+    func bottomChromeTop(isVideo: Bool, stripShown: Bool, barBottom: CGFloat) -> CGFloat {
+        let dock = stripShown ? Theme.imageInsetBottom : 0
+        let bar = isVideo && !avoidsPanel ? barBottom + Theme.videoBarHeight : 0
+        return max(dock, bar)
     }
 
     /// 信息面板底边离窗口底边至少多少：在底部控件上面留 12；没有底部控件时距底 16

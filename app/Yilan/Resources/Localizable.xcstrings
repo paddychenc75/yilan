@@ -8265,6 +8265,28 @@
           }
         }
       }
+    },
+    "铺满窗口" : {
+      "comment" : "菜单栏「显示」、大图右键菜单：没铺满时（VX-46、VX-47）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill Window"
+          }
+        }
+      }
+    },
+    "退出铺满窗口" : {
+      "comment" : "菜单栏「显示」、大图右键菜单：已铺满时（VX-46、VX-47）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exit Fill Window"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

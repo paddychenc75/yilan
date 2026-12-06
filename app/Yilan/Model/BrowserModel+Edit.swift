@@ -43,6 +43,8 @@ extension BrowserModel {
         let session = EditSession(item: item, imageSize: PixelSize(shown.pixelSize), turns: rotation)
         session.originalProtected = isProtected(item)
         withAnimation(.easeOut(duration: 0.2)) { edit = session }
+        // 确实进入编辑了：等于关掉铺满开关（VX-58）。不能编辑的文件在上面已经返回，开关不动
+        fillWindow = false
         noteMouseActivity()
         let url = item.url
         Task {

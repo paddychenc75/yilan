@@ -34,6 +34,8 @@ final class AppSettings {
         static let gridSize = "gridSize"
         /// 「复制到 / 移动到文件夹」上次选的目标文件夹（spec R9-02）
         static let lastTransferFolder = "lastTransferFolder"
+        /// 「铺满窗口」开关（v0.7 VX-21、VX-27）
+        static let fillWindow = "fillWindow"
     }
 
     /// 已经不用的键名（v0.7 去掉简洁模式，spec SM-20）。老用户的偏好里还有这些键，不能拿来存别的东西；
@@ -97,6 +99,10 @@ final class AppSettings {
     /// 图标视图的缩略图大小（spec V5-03）
     var gridSize: GridSize { didSet { defaults.set(gridSize.rawValue, forKey: Key.gridSize) } }
 
+    /// 大图视图铺满窗口（v0.7 VX-21，默认关）。退出一览时记下，下次打开仍然铺满（VX-27）；
+    /// 幻灯片带来的铺满不写这里（VX-28）
+    var fillWindow: Bool { didSet { defaults.set(fillWindow, forKey: Key.fillWindow) } }
+
     /// 「复制到 / 移动到文件夹」上次选的目标文件夹，选文件夹面板默认停在这里（spec R9-02）
     var lastTransferFolder: URL? {
         get { defaults.string(forKey: Key.lastTransferFolder).map { URL(fileURLWithPath: $0, isDirectory: true) } }
@@ -134,6 +140,7 @@ final class AppSettings {
             Key.flashRatingOnStage: true,
             Key.autoCheckUpdates: true,
             Key.didShowSidecarHint: false,
+            Key.fillWindow: false,
         ])
         loopVideo = defaults.bool(forKey: Key.loopVideo)
         autoplayVideo = defaults.bool(forKey: Key.autoplayVideo)
@@ -159,6 +166,7 @@ final class AppSettings {
         lastViewMode = defaults.string(forKey: Key.lastViewMode).flatMap(ViewMode.init(rawValue:)) ?? .gallery
         openFolderView = defaults.string(forKey: Key.openFolderView).flatMap(OpenFolderView.init(rawValue:)) ?? .last
         gridSize = GridSize(rawValue: defaults.integer(forKey: Key.gridSize)) ?? .default
+        fillWindow = defaults.bool(forKey: Key.fillWindow)
     }
 
     /// 上次运行的版本号；nil = 没记过（全新安装，或 v0.2 及更早）

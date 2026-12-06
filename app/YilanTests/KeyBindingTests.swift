@@ -136,11 +136,11 @@ struct KeyBindingTableTests {
         }
     }
 
-    @Test("F / ⇧F、⌘F / ⌥⌘F / ⇧⌘F / ⌃⌘F 分开：新组合先吞掉，⌃⌘F 交回系统（KB-15 至 KB-17）")
+    @Test("F / ⇧F、⌘F / ⌥⌘F / ⇧⌘F / ⌃⌘F 分开：⇧F 是铺满（v0.7 A1），其余新组合先吞掉，⌃⌘F 交回系统（KB-15 至 KB-17）")
     @MainActor
     func fKeys() throws {
         #expect(try lookup(3, "f", [], .shared) == .fullScreen)
-        #expect(try lookup(3, "F", .shift, .shared) == .swallow)
+        #expect(try lookup(3, "F", .shift, .shared) == .fillWindow)
         #expect(try lookup(3, "f", .command, .shared) == .filterPanel)
         #expect(try lookup(3, "ƒ", [.command, .option], .shared, ignoring: "f") == .swallow)
         #expect(try lookup(3, "F", [.command, .shift], .shared) == .swallow)
@@ -148,7 +148,7 @@ struct KeyBindingTableTests {
         for scope in [KeyScope.gallery, .grid] {
             #expect(try lookup(3, "\u{6}", [.command, .control], scope, ignoring: "f") == nil)
         }
-        for binding in KeyBindings.all where binding.command == .swallow && binding.chord.key == .char("f") {
+        for binding in KeyBindings.all where (binding.command == .swallow || binding.command == .fillWindow) && binding.chord.key == .char("f") {
             #expect(!binding.allowsRepeat)
         }
     }
@@ -315,7 +315,7 @@ struct KeySymbolMatchTests {
 
 @Suite("按键分发：修饰键不严的组合（D0-2）")
 struct KeyDispatchStrictTests {
-    @Test("⇧F、⌥⌘F、⇧⌘F 吞掉且什么都不做；⌘F 开关筛选面板；⌃⌘F 交回系统")
+    @Test("⌥⌘F、⇧⌘F 吞掉且什么都不做；⇧F 大图里开关铺满、图标视图里没有反应（v0.7 A1）；⌘F 开关筛选面板；⌃⌘F 交回系统")
     @MainActor
     func fFamily() throws {
         let m = try T5.model(try MetaFixtures.copy(samples))
@@ -326,6 +326,9 @@ struct KeyDispatchStrictTests {
                 #expect(m.filterPanelOpen == open)
                 let before = State(m)
                 #expect(m.handleKey(try T5.key(3, "F", .shift)))
+                #expect(m.fillWindow == !grid)
+                if !grid { #expect(m.handleKey(try T5.key(3, "F", .shift))) }   // 再按一次退出铺满
+                #expect(!m.fillWindow)
                 #expect(m.handleKey(try keyEvent(3, "ƒ", [.command, .option], ignoring: "f")))
                 #expect(m.handleKey(try T5.key(3, "F", [.command, .shift])))
                 #expect(!m.handleKey(try keyEvent(3, "\u{6}", [.command, .control], ignoring: "f")))
