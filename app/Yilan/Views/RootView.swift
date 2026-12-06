@@ -664,7 +664,7 @@ struct RootView: View {
                     width: fs ? min(Theme.dockFullScreenWidth, layout.size.width - 48)
                         : min(layout.size.width - 64, Theme.dockMaxWidth),
                     fresh: model.freshURLs,
-                    ratings: model.ratings,
+                    ratings: model.displayRatings,
                     onSelect: { model.select($0) },
                     // 缩略图上点右键：先切到那一张，再弹菜单（spec M2-01）
                     onContext: { index in
@@ -673,8 +673,8 @@ struct RootView: View {
                         ContextMenuPresenter.show(model.fileMenu(.single), upward: true, openWith: { model.openWithItems() }) { model.perform($0) }
                     },
                     previewSeen: model.cameraPreviewSeen,
-                    tags: model.thumbnailTags,
-                    protectedURLs: model.protectedURLs,
+                    tags: model.displayTags,
+                    protectedURLs: model.displayProtected,
                     previewPopover: previewPopoverHook,
                     tagsPanel: tagsPanelHook
                 )
@@ -908,11 +908,11 @@ struct RootView: View {
         let width = gridWidth(size)
         return ZStack(alignment: .topLeading) {
             GridCollection(model: model, items: model.items, selection: model.grid.selection,
-                           ratings: model.ratings, size: model.gridSize,
+                           ratings: model.displayRatings, size: model.gridSize,
                            viewport: CGSize(width: width, height: size.height), scrollRequest: model.gridScrollRequest,
                            dimmed: model.gridDragging, hiddenThumbnail: gridHiddenThumbnail(layout),
-                           previewSeen: model.cameraPreviewSeen, tags: model.thumbnailTags,
-                           protectedURLs: model.protectedURLs)
+                           previewSeen: model.cameraPreviewSeen, tags: model.displayTags,
+                           protectedURLs: model.displayProtected)
                 .frame(width: width, height: size.height)
             // 顶部和底部各一段渐暗（spec V1-09）
             VStack(spacing: 0) {

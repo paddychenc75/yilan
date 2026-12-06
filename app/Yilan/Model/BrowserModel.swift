@@ -65,7 +65,9 @@ final class BrowserModel {
     // MARK: 文件夹
 
     private(set) var folderURL: URL?
-    private(set) var allItems: [MediaItem] = []
+    /// 全部项（v0.7 起含义变了）：`grouping.visible(allFiles)` 排好序，合成一项时藏起来的那个文件不在里面。
+    /// 只在 BrowserModel+List 里生成
+    internal(set) var allItems: [MediaItem] = []
     /// 当前类型下的列表；缩略图栏、序号、上下切换都只针对它
     internal(set) var items: [MediaItem] = [] {
         // 图标视图里列表一变，选中集合跟着收拾（spec V8-02、V8-04）
@@ -80,7 +82,7 @@ final class BrowserModel {
     @ObservationIgnored var selectedItemsCache: (items: Int, grid: Int, value: [MediaItem])?
     @ObservationIgnored var selectionSummaryCache: (items: Int, grid: Int, value: GridSummary)?
     @ObservationIgnored var listSummaryCache: (items: Int, value: GridSummary)?
-    private(set) var filter: MediaFilter
+    internal(set) var filter: MediaFilter
     internal(set) var currentIndex: Int?
     private(set) var counts: [MediaFilter: Int] = [.all: 0, .images: 0, .videos: 0]
     private(set) var hasOpenedFolder = false
@@ -96,6 +98,19 @@ final class BrowserModel {
     /// 箭头是否可用：设置里打开“循环到第一个”后，两头也可以继续切
     var canGoPrevious: Bool { currentIndex.flatMap { Navigation.target(from: $0, delta: -1, count: items.count, wrap: settings.wrapAround) } != nil }
     var canGoNext: Bool { currentIndex.flatMap { Navigation.target(from: $0, delta: 1, count: items.count, wrap: settings.wrapAround) } != nil }
+
+    // MARK: 列表和同名文件合成（BrowserModel+List）
+
+    /// 磁盘上全部支持的文件，按名称的自然顺序（`FolderScanner.scan` 的原样结果）；合成一项时藏起来的那个也在里面。
+    /// 文件夹同步、小文件索引、读星级 / 标签 / 锁定都对它做
+    internal(set) var allFiles: [MediaItem] = []
+    /// 谁和谁合成一项：allFiles、开关、验明结论任何一个变了就重算
+    internal(set) var grouping = FileGrouping.empty
+    /// 验明过的一对、验不过的一对（换文件夹时清空；关掉开关不清，重新打开不用再验）
+    @ObservationIgnored var pairVerified: Set<PairKey> = []
+    @ObservationIgnored var pairRejected: Set<PairKey> = []
+    /// 扫描时顺带记下的相机附带文件名（.LRF / .LRV / .THM）
+    @ObservationIgnored var companionNames: [String] = []
 
     // MARK: 大图
 
@@ -445,14 +460,16 @@ final class BrowserModel {
             resetProtection()
             resetBrowseFilter()
             resetGridSelection()
+            resetPairs()
         }
         folderURL = result.folder
-        allItems = result.items
+        adoptScannedFiles(result.items)
         sidecars = result.sidecars
         folderWritable = SafeReplace.isWritable(folder: result.folder)
         hasOpenedFolder = true
         recount()
-        let opened = result.initialIndex.map { result.items[$0] }
+        // 打开的是合成一项里藏起来的那个文件（从访达双击 RAW、实况的小视频）：停在这一项上（PR-284）
+        let opened = result.initialIndex.map { shownItem(for: result.items[$0]) }
         // 记住的类型里没有内容，或者打开的文件不属于这个类型时，回到“全部”
         if counts[filter] == 0 || (opened.map { !filter.includes($0) } ?? false) {
             filter = .all
@@ -476,25 +493,6 @@ final class BrowserModel {
             .images: allItems.lazy.filter { $0.kind == .image }.count,
             .videos: allItems.lazy.filter { $0.kind == .video }.count,
         ]
-    }
-
-    /// 文件夹内容变了（删除、撤销、外部增删）：换成新的列表，并显示 target
-    /// （target 不在当前类型里时回到“全部”）。当前项没变时不重新加载
-    func replaceItems(_ newAll: [MediaItem], showing target: MediaItem?) {
-        let previous = current
-        allItems = newAll
-        recount()
-        if let target, !filter.includes(target) { filter = .all }
-        if counts[filter] == 0 { filter = .all }
-        // 筛选中放回来的文件不符合条件：暂留显示（spec F-09）
-        if let target, browseFilter.isActive, !matchesBrowseFilter(target) { stickyURL = target.url }
-        items = resultList()
-        let index = target.flatMap { t in items.firstIndex(of: t) }
-        if let index, items[index] == previous {
-            currentIndex = index   // 同一个文件，只是位置变了：不重新加载
-        } else {
-            select(index)
-        }
     }
 
     func showOpenPanel() {

@@ -14,7 +14,7 @@ extension BrowserModel {
     /// 打开文件夹后在后台读锁定状态（每 256 个一批，一次 lstat；不挡缩略图，LK1-01）
     func loadProtection() {
         protectionLoadTask?.cancel()
-        let urls = allItems.map(\.url)
+        let urls = allFiles.map(\.url)
         guard !urls.isEmpty else { return }
         protectionLoadTask = Task {
             var start = 0

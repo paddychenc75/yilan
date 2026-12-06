@@ -110,7 +110,7 @@ extension BrowserModel {
         guard let here = folderURL, Self.sameFolder(here, folder), !added.isEmpty else { return }
         for side in result.placed.compactMap(\.sidecar) { sidecars.noteWritten(side.destination) }
         let urls = Set(added.map(\.url))
-        replaceItems(FolderScanner.naturalSorted(allItems.filter { !urls.contains($0.url) } + added), showing: isGrid ? nil : current)
+        replaceFiles(filesInserting(added, removing: urls), showing: isGrid ? nil : current)
     }
 
     private func finishCopy(_ result: BatchTransfer.Result, added: [MediaItem], to folder: URL) {
@@ -160,7 +160,7 @@ extension BrowserModel {
             }
             forgetMetadata(for: gone)
             // 列表一次性更新，选中集合里移走的自动去掉（spec R9-08）
-            replaceItems(allItems.filter { !gone.contains($0.url) }, showing: target)
+            replaceFiles(allFiles.filter { !gone.contains($0.url) }, showing: target)
         }
         let name = folder.lastPathComponent
         if !result.failed.isEmpty {
@@ -212,15 +212,15 @@ extension BrowserModel {
         }
         if !here.isEmpty {
             let urls = Set(here.map(\.url))
-            let newAll = FolderScanner.naturalSorted(allItems.filter { !urls.contains($0.url) } + here)
+            let newAll = filesInserting(here, removing: urls)
             if isGrid {
-                replaceItems(newAll, showing: nil)
+                replaceFiles(newAll, showing: nil)
                 // 移回来的文件全部选中，第一张滚到可见
                 let visible = Set(itemURLs).intersection(urls)
                 setGridSelection(GridSelection.replace(with: visible, state: grid, items: itemURLs))
                 if let first = items.first(where: { visible.contains($0.url) }) { requestGridScroll(to: first.url) }
             } else {
-                replaceItems(newAll, showing: FolderScanner.naturalSorted(here).first)
+                replaceFiles(newAll, showing: Self.firstByName(here))
             }
         }
         if restore.failed.isEmpty {

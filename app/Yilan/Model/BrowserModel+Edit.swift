@@ -166,7 +166,7 @@ extension BrowserModel {
         // 星级带到存出的文件里：用内存里已知的值
         let rating = ratings[item.url] ?? 0, ratingFromSidecar = ratingInfo[item.url]?.sidecar != nil
         let mode2 = settings.ratingStorage
-        let media = allItems
+        let media = allFiles
         let sidecarList = Array(sidecars.entries.values)
         let folder = item.url.deletingLastPathComponent()
         trashBusy = true
@@ -245,7 +245,7 @@ extension BrowserModel {
             undoHistory.push(.edit(.replace(entry)))
             forgetCaches(for: [original.url])
             if let fresh = outcome.item {
-                replaceItems(allItems.map { $0.url == original.url ? fresh : $0 }, showing: fresh)
+                replaceFiles(allFiles.map { $0.url == original.url ? fresh : $0 }, showing: fresh)
             }
             showToast(symbol: "checkmark.circle", text: String(localized: "已替换原图，原图在废纸篓"),
                       action: .undoEdit, bottom: true, duration: 6)
@@ -256,9 +256,7 @@ extension BrowserModel {
             let sidecar = outcome.rating?.createdSidecar
             undoHistory.push(.edit(.copy(original: original, created: outcome.url, sidecar: sidecar)))
             if let fresh = outcome.item, isInCurrentFolder(fresh.url) {
-                var all = allItems.filter { $0.url != fresh.url }
-                all.append(fresh)
-                replaceItems(FolderScanner.naturalSorted(all), showing: fresh)
+                noteCreatedFile(fresh, reveal: true)
                 markFresh([fresh.url])
                 showToast(symbol: "checkmark.circle",
                           text: String(localized: "已另存为「\(name)」，原图在左边一张", comment: "另存副本成功；%@ 是新文件名"),
@@ -315,8 +313,8 @@ extension BrowserModel {
             if case .failure(let error) = result { return showUndoFailure(error) }
             if let sidecar { sidecars.noteRemoved(sidecar) }
             forgetCaches(for: [created])
-            let all = allItems.filter { $0.url != created }
-            replaceItems(all, showing: all.first { $0.url == original.url } ?? current)
+            let all = allFiles.filter { $0.url != created }
+            replaceFiles(all, showing: all.first { $0.url == original.url } ?? current)
         case .replace(let trashEntry):
             let url = trashEntry.item.url
             let result = await Task.detached(priority: .userInitiated) { () -> Result<MediaItem?, Error> in
@@ -335,7 +333,7 @@ extension BrowserModel {
             case .success(let restored):
                 forgetCaches(for: [url])
                 guard let restored else { return }
-                replaceItems(allItems.map { $0.url == url ? restored : $0 }, showing: restored)
+                replaceFiles(allFiles.map { $0.url == url ? restored : $0 }, showing: restored)
                 rereadRatings([restored])
             }
         case .rotation(let url, let old, let new, let backup):
@@ -378,7 +376,7 @@ extension BrowserModel {
     private func refreshAfterRewrite(_ url: URL, fresh: MediaItem?) {
         forgetCaches(for: [url])
         guard let fresh else { return }
-        replaceItems(allItems.map { $0.url == url ? fresh : $0 }, showing: fresh)
+        replaceFiles(allFiles.map { $0.url == url ? fresh : $0 }, showing: fresh)
     }
 
     // MARK: - 浏览时的「保存旋转」（spec ED-41 ~ ED-44）

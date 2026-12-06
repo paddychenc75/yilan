@@ -46,7 +46,7 @@ extension BrowserModel {
     /// 路径是 FSEvents 给的真实路径（/private/var/…），和列表里的地址按真实路径比
     func folderAttributesDidChange(realPaths: Set<String>) {
         let wanted = Set(realPaths.map { $0.lowercased() })
-        let urls = allItems.map(\.url).filter { wanted.contains($0.resolvingSymlinksInPath().path.lowercased()) }
+        let urls = allFiles.map(\.url).filter { wanted.contains($0.resolvingSymlinksInPath().path.lowercased()) }
         rereadTags(urls)
         // 锁定变化报的是 InodeMetaMod（实验 T3）：也重读锁定状态
         rereadProtection(urls)
@@ -56,7 +56,7 @@ extension BrowserModel {
     /// 当前文件还在就不动；被改名时继续显示它；被删除或移走时显示相邻的一个
     func applySync(_ scannedItems: [MediaItem], sidecars newSidecars: SidecarIndex? = nil) {
         // 一览自己写星级改了的文件（大小变了、修改时间没变）：当作没变，沿用原来的条目（技术方案 3.4、4.5）
-        let oldByPath = Dictionary(allItems.map { ($0.url.path, $0) }, uniquingKeysWith: { a, _ in a })
+        let oldByPath = Dictionary(allFiles.map { ($0.url.path, $0) }, uniquingKeysWith: { a, _ in a })
         let scanned = scannedItems.map { item -> MediaItem in
             guard let old = oldByPath[item.url.path], old.fileSize != item.fileSize || old.modificationDate != item.modificationDate,
                   ownWrites.consume(path: item.url.path, size: item.fileSize, modificationDate: item.modificationDate)
@@ -74,7 +74,7 @@ extension BrowserModel {
             }
             sidecars = newSidecars
         }
-        let diff = FolderDiff(old: allItems, new: scanned)
+        let diff = FolderDiff(old: allFiles, new: scanned)
         // 内容被其他程序改了的文件、新出现的文件：重读星级
         reread += diff.modified + diff.added + diff.renamed.values
         rereadRatings(Array(Set(reread)))
@@ -115,7 +115,7 @@ extension BrowserModel {
         }
         // 改名的文件如果在选中里，改名后仍然选中（spec V8-04）
         if viewMode == .grid { gridPendingRenames = Dictionary(uniqueKeysWithValues: diff.renamed.map { ($0.key.url, $0.value.url) }) }
-        replaceItems(scanned, showing: target)
+        replaceFiles(scanned, showing: target)
 
         if currentGone {
             let detail: String? = switch replacement?.isNext {

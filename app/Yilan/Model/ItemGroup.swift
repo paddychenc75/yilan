@@ -91,26 +91,36 @@ struct FileGrouping: Sendable, Equatable {
         guard settings != .off else { return .empty }
         var result = FileGrouping()
 
-        // 1. 按「文件夹 + 去掉扩展名的名字（小写）」分桶（PR-01、PR-02）
-        var buckets: [String: [MediaItem]] = [:]
-        for item in files { buckets[bucketKey(item.url), default: []].append(item) }
+        // 1. 按「文件夹 + 去掉扩展名的名字（小写）」分桶（PR-01、PR-02）。每个文件的桶名、扩展名只算一次（一万个文件时这是大头）
+        var folders: [Substring: String] = [:]
+        let names = files.map { nameParts($0.url, folders: &folders) }
+        var buckets: [String: [Int]] = [:]
+        buckets.reserveCapacity(files.count)
+        result.groupsByShown.reserveCapacity(files.count / 2)
+        result.shownByOther.reserveCapacity(files.count / 2)
+        for (i, part) in names.enumerated() { buckets[part.key, default: []].append(i) }
 
         // 2–4. 桶里正好两个才看（G6）；先中先得：实况 → RAW + JPEG
-        for item in files {
-            guard let bucket = buckets[bucketKey(item.url)], bucket.count == 2, bucket[0] == item else { continue }
-            guard let (kind, shown, other) = classify(bucket[0], bucket[1]) else { continue }
+        var shownIndices: [Int] = []
+        for i in files.indices {
+            guard let bucket = buckets[names[i].key], bucket.count == 2, bucket[0] == i else { continue }
+            let (a, b) = (bucket[0], bucket[1])
+            guard let (kind, shownFirst) = classify(files[a], ext: names[a].ext, files[b], ext: names[b].ext) else { continue }
             switch kind {
             case .livePhoto: guard settings.livePhoto else { continue }
             case .rawPlusJPEG: guard settings.rawPlusJPEG else { continue }
             }
+            let (shownIndex, otherIndex) = shownFirst ? (a, b) : (b, a)
+            let shown = files[shownIndex], other = files[otherIndex]
             let key = PairKey(shown: shown, other: other)
             guard !rejected.contains(key) else { continue }
             let group = ItemGroup(kind: kind, shown: shown, other: other, state: verified.contains(key) ? .verified : .candidate)
             result.groupsByShown[shown.url] = group
             result.shownByOther[other.url] = shown.url
+            shownIndices.append(shownIndex)
         }
         // 按 files 的顺序记下显示文件
-        result.groupOrder = files.map(\.url).filter { result.groupsByShown[$0] != nil }
+        result.groupOrder = shownIndices.sorted().map { files[$0].url }
 
         // 附带文件（PR-243 至 PR-247）
         if settings.companions {
@@ -149,6 +159,15 @@ struct FileGrouping: Sendable, Equatable {
         shownByOther.isEmpty ? files : files.filter { shownByOther[$0.url] == nil }
     }
 
+    /// 一个分组都没有（开关全关时恒为真）：列表、display* 直接用按文件的结果，不做任何合并
+    var isEmpty: Bool { groupsByShown.isEmpty }
+
+    /// 全部分组，按 files 的顺序
+    var groups: [ItemGroup] { groupOrder.compactMap { groupsByShown[$0] } }
+
+    /// 逐个看全部分组，不排顺序（display* 合并星级、标签、锁定时用，一万个文件时省一趟查表）
+    func forEachGroup(_ body: (ItemGroup) -> Void) { groupsByShown.values.forEach(body) }
+
     /// 还没验明的分组（后台验明时遍历），按 files 的顺序
     var candidates: [ItemGroup] {
         groupOrder.compactMap { groupsByShown[$0] }.filter { $0.state == .candidate }
@@ -161,21 +180,35 @@ struct FileGrouping: Sendable, Equatable {
 
     // MARK: - 内部
 
-    private static func bucketKey(_ url: URL) -> String {
-        url.deletingLastPathComponent().standardizedFileURL.path + "/" + SidecarIndex.base(of: url)
+    /// 一个文件的桶名「规整后的文件夹路径/去掉扩展名的名字（小写）」和小写的扩展名。
+    /// 名字部分和 `SidecarIndex.base(of:)`、扩展名和 `URL.pathExtension` 对有扩展名的文件一样（按最后一个「.」切），
+    /// 只是直接在路径字符串上切、不走 URL 的方法（一万个文件时 URL 的方法要几十毫秒）。
+    /// folders：文件夹路径 → 规整后的路径，同一个文件夹只规整一次
+    private static func nameParts(_ url: URL, folders: inout [Substring: String]) -> (key: String, ext: String) {
+        let path = url.path
+        guard let slash = path.lastIndex(of: "/") else { return (SidecarIndex.base(of: url), url.pathExtension.lowercased()) }
+        let raw = path[..<slash]
+        let folder: String
+        if let known = folders[raw] { folder = known } else {
+            folder = url.deletingLastPathComponent().standardizedFileURL.path
+            folders[raw] = folder
+        }
+        let name = path[path.index(after: slash)...]
+        // 「.jpg」这种只有扩展名的名字：URL 不把它当扩展名，整个都是名字
+        guard let dot = name.lastIndex(of: "."), dot > name.startIndex else { return (folder + "/" + name.lowercased(), "") }
+        return (folder + "/" + name[..<dot].lowercased(), name[name.index(after: dot)...].lowercased())
     }
 
-    /// 两个同名文件能不能合成、合成哪种、谁显示（技术方案第四部分 3.2 第 3 步，先中先得）
-    private static func classify(_ a: MediaItem, _ b: MediaItem) -> (GroupKind, shown: MediaItem, other: MediaItem)? {
+    /// 两个同名文件能不能合成、合成哪种、a 是不是显示的那个（技术方案第四部分 3.2 第 3 步，先中先得）。
+    /// aExt、bExt：小写的扩展名
+    private static func classify(_ a: MediaItem, ext aExt: String, _ b: MediaItem, ext bExt: String) -> (GroupKind, aShown: Bool)? {
         // 照片（.standard 或 .raw；GIF、SVG 不算，PR-297）+ .MOV（MP4、M4V 不算，PR-09）→ 实况候选，显示照片
         func isPhoto(_ item: MediaItem) -> Bool { item.format == .standard || item.format == .raw }
-        func isLiveVideo(_ item: MediaItem) -> Bool { liveVideoExtensions.contains(item.url.pathExtension.lowercased()) }
-        if isPhoto(a), isLiveVideo(b) { return (.livePhoto, a, b) }
-        if isPhoto(b), isLiveVideo(a) { return (.livePhoto, b, a) }
+        if isPhoto(a), liveVideoExtensions.contains(bExt) { return (.livePhoto, true) }
+        if isPhoto(b), liveVideoExtensions.contains(aExt) { return (.livePhoto, false) }
         // RAW + JPEG / HEIF → 显示 JPEG / HEIF
-        func isRawPartner(_ item: MediaItem) -> Bool { rawPartnerExtensions.contains(item.url.pathExtension.lowercased()) }
-        if a.format == .raw, isRawPartner(b) { return (.rawPlusJPEG, b, a) }
-        if b.format == .raw, isRawPartner(a) { return (.rawPlusJPEG, a, b) }
+        if a.format == .raw, rawPartnerExtensions.contains(bExt) { return (.rawPlusJPEG, false) }
+        if b.format == .raw, rawPartnerExtensions.contains(aExt) { return (.rawPlusJPEG, true) }
         // 两个 RAW、JPEG + HEIF、PNG + RAW、MP4 + MOV……：不成组
         return nil
     }

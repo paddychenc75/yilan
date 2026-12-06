@@ -27,7 +27,7 @@ extension BrowserModel {
     // MARK: - 状态
 
     /// 当前文件的星级（还没读出来时 nil；视频永远 nil）
-    var currentRating: Int? { current.flatMap { $0.kind == .image ? ratings[$0.url] : nil } }
+    var currentRating: Int? { current.flatMap { $0.kind == .image ? displayRating(for: $0) : nil } }
 
     /// 当前文件是图片（v0.3 只给图片评星）
     var currentIsRatable: Bool { current.map(RatingFileIO.isRatable) ?? false }
@@ -205,7 +205,7 @@ extension BrowserModel {
     /// 按离当前位置的远近在后台读，4 路并行，每读完一批交回主线程
     func loadRatings() {
         ratingLoadTask?.cancel()
-        let all = allItems
+        let all = allFiles
         let index = sidecars
         let center = current.flatMap { all.firstIndex(of: $0) } ?? 0
         let missing = all.filter { $0.kind == .image && ratings[$0.url] == nil }

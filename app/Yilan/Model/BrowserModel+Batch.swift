@@ -189,7 +189,7 @@ extension BrowserModel {
             if isGrid, let first = items.first(where: { gone.contains($0.url) }) { grid.focus = first.url }
             forgetMetadata(for: gone)
             // 列表一次性更新：被移走的格子同时消失（spec X3-09）；选中集合里移走的自动去掉，移不走和没动的保持选中
-            replaceItems(allItems.filter { !gone.contains($0.url) }, showing: isGrid ? nil : current)
+            replaceFiles(allFiles.filter { !gone.contains($0.url) }, showing: isGrid ? nil : current)
         }
         if !result.failed.isEmpty {
             for f in result.failed { Log.app.error("移到废纸篓失败 \(f.item.name, privacy: .public)：\(f.reason, privacy: .public)") }
@@ -259,15 +259,15 @@ extension BrowserModel {
         }
         if !here.isEmpty {
             let urls = Set(here.map(\.url))
-            let newAll = FolderScanner.naturalSorted(allItems.filter { !urls.contains($0.url) } + here)
+            let newAll = filesInserting(here, removing: urls)
             if isGrid {
-                replaceItems(newAll, showing: nil)
+                replaceFiles(newAll, showing: nil)
                 // 放回的文件全部选中，第一张滚到可见
                 let visible = Set(itemURLs).intersection(urls)
                 setGridSelection(GridSelection.replace(with: visible, state: grid, items: itemURLs))
                 if let first = items.first(where: { visible.contains($0.url) }) { requestGridScroll(to: first.url) }
             } else {
-                replaceItems(newAll, showing: FolderScanner.naturalSorted(here).first)
+                replaceFiles(newAll, showing: Self.firstByName(here))
             }
         }
         if restore.failed.isEmpty {

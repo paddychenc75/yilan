@@ -24,7 +24,7 @@ extension BrowserModel {
         // 星级带到导出的 JPEG：用内存里已知的值
         let rating = ratings[item.url] ?? 0
         let storage = settings.ratingStorage
-        let media = allItems
+        let media = allFiles
         let sidecarList = Array(sidecars.entries.values)
         exportingURL = item.url
         localChangeSerial += 1
@@ -75,11 +75,9 @@ extension BrowserModel {
         }
         noteRatingWrite(outcome.rating, url: url, rating: outcome.sourceRating)
         undoHistory.push(.edit(.export(original: raw, created: url, sidecar: outcome.rating?.createdSidecar)))
-        var all = allItems.filter { $0.url != url }
-        all.append(fresh)
         // 用户已经翻到别的文件、或者当前筛选条件把 JPEG 挡在外面：不跳，只提示
         let jump = current?.url == raw.url && filter.includes(fresh) && matchesBrowseFilter(fresh)
-        replaceItems(FolderScanner.naturalSorted(all), showing: jump ? fresh : current)
+        noteCreatedFile(fresh, reveal: jump)
         // 图标视图里选中集合说了算：改成只选中新文件，并滚到看得见
         if jump, isGrid { setGridSelection(GridSelection.click(fresh.url), scrollToFocus: true) }
         markFresh([url])

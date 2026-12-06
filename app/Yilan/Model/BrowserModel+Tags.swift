@@ -15,7 +15,7 @@ extension BrowserModel {
     /// 按离当前位置的远近在后台每 64 个一批读，读完一批交回主线程
     func loadTags() {
         tagLoadTask?.cancel()
-        let all = allItems
+        let all = allFiles
         let center = current.flatMap { all.firstIndex(of: $0) } ?? 0
         let missing = all.filter { tags[$0.url] == nil }
         guard !missing.isEmpty else { tagsLoaded = true; return }
@@ -94,7 +94,7 @@ extension BrowserModel {
 
     /// 这个文件的标签（还没读到时为空）
     func displayedTags(for item: MediaItem) -> [FinderTag] {
-        tags[item.url] ?? []
+        displayTags(for: item) ?? []
     }
 
     /// 当前文件的标签（信息行、信息面板、「拷贝信息」）

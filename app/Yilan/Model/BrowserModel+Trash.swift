@@ -77,7 +77,7 @@ extension BrowserModel {
 
     /// 从列表里拿掉删除的文件，显示相邻的一个
     private func removeAfterDelete(_ item: MediaItem) {
-        let newAll = allItems.filter { $0.url != item.url }
+        let newAll = allFiles.filter { $0.url != item.url }
         var target = current
         if current?.url == item.url {
             let oldIndex = items.firstIndex { $0.url == item.url } ?? currentIndex ?? 0
@@ -85,7 +85,7 @@ extension BrowserModel {
             target = DeleteSelection.index(afterRemoving: oldIndex, newCount: newList.count).map { newList[$0] }
         }
         forgetMetadata(for: [item.url])
-        replaceItems(newAll, showing: target)
+        replaceFiles(newAll, showing: target)
     }
 
     /// ⌘Z / 提示条里的“撤销”：把最近删除的文件从废纸篓放回原处并显示它
@@ -113,9 +113,7 @@ extension BrowserModel {
             guard let restored, let folder = folderURL,
                   restored.url.deletingLastPathComponent().resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path
             else { return }
-            var newAll = allItems.filter { $0.url != restored.url }
-            newAll.append(restored)
-            replaceItems(FolderScanner.naturalSorted(newAll), showing: restored)
+            replaceFiles(filesInserting([restored], removing: [restored.url]), showing: restored)
         case .failure(let error):
             Log.app.error("撤销删除失败 \(entry.item.name, privacy: .public)：\(error.localizedDescription, privacy: .public)")
             showToast(symbol: "exclamationmark.triangle",
