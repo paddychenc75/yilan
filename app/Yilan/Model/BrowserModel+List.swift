@@ -111,12 +111,12 @@ extension BrowserModel {
         factsRevision &+= 1   // 筛选事实表跟着作废（B1）
     }
 
-    // MARK: - 排序（B2 合并前的占位）
+    // MARK: - 排序
 
-    /// 按列表现在实际的顺序排。B2 / B8（`Model/SortOrder.swift`、`BrowserModel+Sort.swift`）合并时换成
-    /// `ItemSorter.sorted(visible, by: listSortOrder, capture: captureRecords)`；在那之前只有「名称升序」一种，
-    /// 而 allFiles 本来就按名称排好、visible 保持原顺序，所以原样返回（主线程不做字符串排序）
-    private func sortedForList(_ visible: [MediaItem]) -> [MediaItem] { visible }
+    /// 按列表现在实际的顺序（listSortOrder）排。visible 保持 allFiles 的名称顺序，按名称时不做字符串比较
+    private func sortedForList(_ visible: [MediaItem]) -> [MediaItem] {
+        ItemSorter.sorted(visible, by: listSortOrder, capture: [:])
+    }
 
     // MARK: - 拍摄信息（B4 合并前的占位）
 

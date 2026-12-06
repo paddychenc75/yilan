@@ -304,6 +304,13 @@ final class BrowserModel {
     @ObservationIgnored var factsCache: (revision: Int, table: FactsTable)?
     @ObservationIgnored var facetsCache: (revision: Int, type: MediaFilter, filter: BrowseFilter, value: FilterFacets)?
 
+    // MARK: 排序（BrowserModel+Sort）
+
+    /// 用户选的排序（B2 只有名称升序；改排序、每个文件夹各记是 B8）
+    var sortOrder = SortOrder.nameAscending
+    /// 不为 nil = 正在等拍摄信息读完，列表暂时保持这个顺序（ST-21、ST-24，B8）
+    @ObservationIgnored var sortHeldOrder: SortOrder?
+
     // MARK: 评星（BrowserModel+Rating）
 
     /// 已经读出来的星级（0 = 未评星）；没有的键表示还没读到
