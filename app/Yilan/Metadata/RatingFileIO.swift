@@ -242,6 +242,16 @@ struct FileStamp: Hashable, Sendable {
     }
 }
 
+extension FileStamp {
+    /// 不碰磁盘：用扫描时已经拿到的路径、大小、修改时间拼（v0.7，同名文件合成一项的 `PairKey` 用）。`exists` 恒为 true。
+    ///
+    /// 注意：`init(url:)` 的 `path` 解析过符号链接，这个不解析，**两种构造出来的值不能互相比较**。
+    /// `PairKey` 两边都只用这个；`OwnWriteLedger`（文件夹同步的账本）只用 `init(url:)`，不混用
+    init(item: MediaItem) {
+        self.init(path: item.url.path, exists: true, size: item.fileSize, modificationDate: item.modificationDate)
+    }
+}
+
 /// 一览自己写过的文件：扫描到同样状态时不算“被其他程序修改”
 struct OwnWriteLedger: Sendable {
     private var stamps: [String: FileStamp] = [:]
