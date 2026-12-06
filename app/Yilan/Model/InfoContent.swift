@@ -99,6 +99,11 @@ enum InfoFormat {
         return f.string(from: date)
     }
 
+    /// 拍摄信息的墙上时间（CaptureRecord.wallClock，当地时间当成 GMT 的秒数）→“2026-10-14 11:20”
+    static func wallClockDate(_ wallClock: Double) -> String {
+        captureDate(Date(timeIntervalSince1970: wallClock), timeZone: TimeZone(secondsFromGMT: 0)!)
+    }
+
     /// EXIF 时间“2026:10:14 11:20:36”→“2026-10-14 11:20”（EXIF 没有时区，照原样显示）
     static func exifDate(_ raw: String) -> String? {
         let parts = raw.trimmingCharacters(in: .whitespaces).split(separator: " ")

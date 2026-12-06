@@ -106,7 +106,8 @@ enum MetadataReader {
     static func readImage(_ url: URL, into meta: inout MediaMetadata) {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
         else { return }
-        let index = CGImageSourceGetPrimaryImageIndex(source)
+        // RAW 不调 CGImageSourceGetPrimaryImageIndex：冷读贵 2.9 倍、内存峰值高一倍（v0.7 实验 1 结论 2）
+        let index = SupportedFormats.raw.contains(url.pathExtension.lowercased()) ? 0 : CGImageSourceGetPrimaryImageIndex(source)
         guard let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any] else { return }
         apply(imageProperties: props, to: &meta)
     }
@@ -114,15 +115,13 @@ enum MetadataReader {
     /// 把 ImageIO 的属性字典整理进 meta（单独拿出来，方便测试）
     static func apply(imageProperties props: [CFString: Any], to meta: inout MediaMetadata) {
         let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
-        let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
         let gps = props[kCGImagePropertyGPSDictionary] as? [CFString: Any] ?? [:]
+        // 相机、镜头、焦距、转正后的宽高和拍摄信息索引共用一份取法（v0.7 FL-10，技术方案第三部分 3.1.2）
+        let record = CaptureReader.record(imageProperties: props)
 
-        if let w = number(props[kCGImagePropertyPixelWidth]), let h = number(props[kCGImagePropertyPixelHeight]) {
-            // 方向 5–8 是转了 90°：显示出来的宽高互换
-            let orientation = number(props[kCGImagePropertyOrientation]) ?? 1
-            let swapped = (5...8).contains(Int(orientation))
-            meta.pixelWidth = Int(swapped ? h : w)
-            meta.pixelHeight = Int(swapped ? w : h)
+        if let w = record.displayWidth, let h = record.displayHeight {
+            meta.pixelWidth = w
+            meta.pixelHeight = h
         }
         if let profile = props[kCGImagePropertyProfileName] as? String {
             meta.colorProfile = InfoFormat.profileName(profile)
@@ -130,16 +129,14 @@ enum MetadataReader {
 
         var capture = MediaMetadata.CaptureInfo()
         capture.date = (exif[kCGImagePropertyExifDateTimeOriginal] as? String).flatMap(InfoFormat.exifDate)
-        let model = tiff[kCGImagePropertyTIFFModel] as? String
-        capture.camera = InfoFormat.cameraName(make: tiff[kCGImagePropertyTIFFMake] as? String, model: model)
-        capture.lens = (exif[kCGImagePropertyExifLensModel] as? String).map { InfoFormat.lensName($0, model: model) }
+        capture.camera = record.camera
+        capture.lens = record.lens
         capture.fNumber = number(exif[kCGImagePropertyExifFNumber]).flatMap { $0 > 0 ? $0 : nil }
         capture.exposureTime = number(exif[kCGImagePropertyExifExposureTime]).flatMap { $0 > 0 ? $0 : nil }
         if let isos = exif[kCGImagePropertyExifISOSpeedRatings] as? [Any], let iso = isos.first.flatMap(number), iso > 0 {
             capture.iso = Int(iso)
         }
-        let focal35 = number(exif[kCGImagePropertyExifFocalLenIn35mmFilm]).flatMap { $0 > 0 ? $0 : nil }
-        capture.focalLength = focal35 ?? number(exif[kCGImagePropertyExifFocalLength]).flatMap { $0 > 0 ? $0 : nil }
+        capture.focalLength = record.focalLength
         capture.exposureBias = number(exif[kCGImagePropertyExifExposureBiasValue])
         if let flash = number(exif[kCGImagePropertyExifFlash]) { capture.flashFired = Int(flash) & 1 == 1 }
         if let wb = number(exif[kCGImagePropertyExifWhiteBalance]) { capture.whiteBalanceManual = Int(wb) == 1 }
@@ -154,7 +151,7 @@ enum MetadataReader {
         }
     }
 
-    private static func number(_ value: Any?) -> Double? {
+    static func number(_ value: Any?) -> Double? {
         switch value {
         case let n as NSNumber: n.doubleValue
         case let s as String: Double(s)
@@ -171,9 +168,12 @@ enum MetadataReader {
             info.duration = duration.seconds
         }
         var totalRate: Double = 0
+        var naturalSize = CGSize.zero, preferredTransform = CGAffineTransform.identity
         if let track = try? await asset.loadTracks(withMediaType: .video).first,
            let (size, transform, fps, rate, formats) = try? await track.load(
                .naturalSize, .preferredTransform, .nominalFrameRate, .estimatedDataRate, .formatDescriptions) {
+            naturalSize = size
+            preferredTransform = transform
             let shown = CGRect(origin: .zero, size: size).applying(transform)
             meta.pixelWidth = Int(abs(shown.width).rounded())
             meta.pixelHeight = Int(abs(shown.height).rounded())
@@ -202,22 +202,27 @@ enum MetadataReader {
         }
         meta.video = info
 
-        // 拍摄信息：手机拍的视频带拍摄时间、机型和坐标
+        // 拍摄信息：手机拍的视频带拍摄时间、机型和坐标。时间和相机和拍摄信息索引共用一份取法（v0.7 FL-10、FL-14）：
+        // 创建时间带时区的显示拍摄地的时间，不带的按这台 Mac 当前的时区（和 0.6 相同）
         let items = (try? await asset.load(.metadata)) ?? []
+        var creation: Date?
+        if let item = (try? await asset.load(.creationDate)) ?? nil { creation = try? await item.load(.dateValue) }
+        let record = CaptureReader.record(
+            videoCreation: creation,
+            creationString: await string(items, [.quickTimeMetadataCreationDate, .isoUserDataDate]),
+            make: await string(items, [.quickTimeMetadataMake, .commonIdentifierMake]),
+            model: await string(items, [.quickTimeMetadataModel, .commonIdentifierModel]),
+            contentID: nil, naturalSize: naturalSize, transform: preferredTransform, localZone: .autoupdatingCurrent)
         var capture = MediaMetadata.CaptureInfo()
-        if let item = (try? await asset.load(.creationDate)) ?? nil, let date = try? await item.load(.dateValue) {
-            capture.date = InfoFormat.captureDate(date)
-        }
-        let model = await string(items, [.quickTimeMetadataModel, .commonIdentifierModel])
-        let make = await string(items, [.quickTimeMetadataMake, .commonIdentifierMake])
-        capture.camera = InfoFormat.cameraName(make: make, model: model)
+        capture.date = record.wallClock.map(InfoFormat.wallClockDate)
+        capture.camera = record.camera
         meta.capture = capture.isEmpty ? nil : capture
         if let iso6709 = await string(items, [.quickTimeMetadataLocationISO6709, .commonIdentifierLocation]) {
             meta.location = InfoFormat.parseISO6709(iso6709)
         }
     }
 
-    private static func string(_ items: [AVMetadataItem], _ identifiers: [AVMetadataIdentifier]) async -> String? {
+    static func string(_ items: [AVMetadataItem], _ identifiers: [AVMetadataIdentifier]) async -> String? {
         for id in identifiers {
             for item in AVMetadataItem.metadataItems(from: items, filteredByIdentifier: id) {
                 if let value = try? await item.load(.stringValue), !value.isEmpty { return value }
