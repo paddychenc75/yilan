@@ -115,6 +115,8 @@ extension BrowserModel {
         }
         // 改名的文件如果在选中里，改名后仍然选中（spec V8-04）
         if viewMode == .grid { gridPendingRenames = Dictionary(uniqueKeysWithValues: diff.renamed.map { ($0.key.url, $0.value.url) }) }
+        // 改名的文件拍摄信息不重读：记录先搬到新地址，replaceFiles 末尾的对账就认得它（B4，FL-23）
+        moveCaptureRecords(Dictionary(diff.renamed.map { ($0.key.url, $0.value.url) }, uniquingKeysWith: { a, _ in a }))
         replaceFiles(scanned, showing: target)
 
         if currentGone {

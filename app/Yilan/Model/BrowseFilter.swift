@@ -60,6 +60,8 @@ struct ItemFacts {
     var tags: [FinderTag]? = nil
     /// 受保护（文件已锁定）
     var protected = false
+    /// 拍摄信息；nil = 还没读出来（阶段 2 的五个拍摄信息条件用）
+    var capture: CaptureRecord? = nil
 }
 
 /// 一种筛选条件（技术方案 4.3）：以后加色标、日期，就再写一个实现这个协议的类型
@@ -331,8 +333,9 @@ struct FactsTable {
 
     static let empty = make(items: [], ratings: [:], tags: [:], protected: [])
 
-    /// 星级、标签、锁定都按项给（模型传 display*）
-    static func make(items: [MediaItem], ratings: [URL: Int], tags: [URL: [FinderTag]], protected: Set<URL>) -> FactsTable {
+    /// 星级、标签、锁定都按项给（模型传 display*）；拍摄信息按显示文件的地址查
+    static func make(items: [MediaItem], ratings: [URL: Int], tags: [URL: [FinderTag]], protected: Set<URL>,
+                     capture: [URL: CaptureRecord] = [:]) -> FactsTable {
         var facts: [ItemFacts] = [], tagKeys: [[TagKey]] = [], formats: [FormatGroup?] = []
         facts.reserveCapacity(items.count)
         tagKeys.reserveCapacity(items.count)
@@ -344,7 +347,8 @@ struct FactsTable {
         var tagColors: [TagKey: TagColor?] = [:]
         var hasProtected = false
         for item in items {
-            let f = makeFacts(item, rating: ratings[item.url], tags: tags[item.url], protected: protected.contains(item.url))
+            let f = makeFacts(item, rating: ratings[item.url], tags: tags[item.url], protected: protected.contains(item.url),
+                              capture: capture[item.url])
             var keys: [TagKey] = []
             for tag in f.tags ?? [] {
                 let key = tag.key
@@ -372,8 +376,9 @@ struct FactsTable {
     }
 
     /// 一项的事实：只有这里造 ItemFacts（表里的每一行、不在表里的单个文件都走它）
-    static func makeFacts(_ item: MediaItem, rating: Int?, tags: [FinderTag]?, protected: Bool) -> ItemFacts {
-        ItemFacts(item: item, rating: rating, tags: tags, protected: protected)
+    static func makeFacts(_ item: MediaItem, rating: Int?, tags: [FinderTag]?, protected: Bool,
+                          capture: CaptureRecord? = nil) -> ItemFacts {
+        ItemFacts(item: item, rating: rating, tags: tags, protected: protected, capture: capture)
     }
 
     /// 表里这一项（同一个文件的同一个版本）的行号

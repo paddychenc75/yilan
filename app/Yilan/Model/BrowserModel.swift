@@ -304,6 +304,29 @@ final class BrowserModel {
     @ObservationIgnored var factsCache: (revision: Int, table: FactsTable)?
     @ObservationIgnored var facetsCache: (revision: Int, type: MediaFilter, filter: BrowseFilter, value: FilterFacets)?
 
+    // MARK: 拍摄信息（BrowserModel+Capture）
+
+    /// 每个文件的拍摄信息（只放内存）。不被观察：界面只通过 factsRevision 知道它变了
+    @ObservationIgnored var captureRecords: [URL: CaptureRecord] = [:]
+    /// 每条记录是文件哪个版本的（大小 + 修改时间）
+    @ObservationIgnored var captureStamps: [URL: CaptureStamp] = [:]
+    /// 还没读到的文件和要读的版本
+    @ObservationIgnored var capturePending: [URL: CaptureStamp] = [:]
+    /// 第一遍读取的进度：开始 0.3 秒后还没读完才有值，读完置空
+    var captureProgress: CaptureProgress?
+    /// 第一遍读完；之后新来的文件不会让它变回 false
+    var captureComplete = false
+    @ObservationIgnored var captureStarted = false
+    /// 这次打开期间连续超时、认为盘不在了（FL-108）
+    @ObservationIgnored var captureDiskGone = false
+    @ObservationIgnored var captureLoadTask: Task<Void, Never>?
+    /// 换文件夹加 1：上一个文件夹读回来的结果对不上就丢
+    @ObservationIgnored var captureGeneration = 0
+    @ObservationIgnored var captureCounter = CaptureProgress(done: 0, total: 0)
+    /// 读取的调度（让位、超时）和本次运行里读过的结果；测试换成假的
+    @ObservationIgnored var captureScheduler = CaptureScheduler()
+    @ObservationIgnored var captureMemo = CaptureMemo.shared
+
     // MARK: 排序（BrowserModel+Sort）
 
     /// 用户选的排序（B2 只有名称升序；改排序、每个文件夹各记是 B8）
@@ -468,6 +491,7 @@ final class BrowserModel {
         Perf.mark("folder scanned")
         if result.folder.standardizedFileURL.path != folderURL?.standardizedFileURL.path {
             resetRatings()
+            resetCapture()
             resetTags()
             resetProtection()
             resetBrowseFilter()
@@ -496,6 +520,7 @@ final class BrowserModel {
         loadRatings()
         loadTags()
         loadProtection()
+        loadCapture()
     }
 
     /// 按 allItems 重新数“全部 / 图片 / 视频”
@@ -574,6 +599,7 @@ final class BrowserModel {
         emptyResultAnchor = nil
         guard index != currentIndex || displayedItem != items[index] else { return }
         Perf.beginSwitch(to: items[index].url)
+        captureScheduler.noteUserActivity()   // 翻图时读拍摄信息让位（B4）
         // 同一个文件换了版本（原地改写）：旧画面先按刚才的显示方向留着，新内容解码好再换上
         let carriedTurns = items[index].url == displayedItem?.url ? rotation : 0
         currentIndex = index

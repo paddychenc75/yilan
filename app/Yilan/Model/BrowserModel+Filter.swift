@@ -15,7 +15,8 @@ extension BrowserModel {
 
     /// 只在这里建表：按项显示的星级、标签、锁定（C 的 display*）
     func makeFactsTable() -> FactsTable {
-        FactsTable.make(items: allItems, ratings: displayRatings, tags: displayTags, protected: displayProtected)
+        FactsTable.make(items: allItems, ratings: displayRatings, tags: displayTags, protected: displayProtected,
+                        capture: captureRecords)
     }
 
     /// 当前类型、当前条件下的数量（面板 + 类型切换上的数字，一趟算出），按版本号、类型、条件缓存
@@ -34,7 +35,7 @@ extension BrowserModel {
         if let row = table.row(of: item) { return browseFilter.failMask(table.facts[row], tagKeys: table.tagKeys[row]) == 0 }
         let protected = grouping.files(of: item).contains { protectedURLs.contains($0.url) }
         return browseFilter.matches(FactsTable.makeFacts(item, rating: displayRating(for: item), tags: displayTags(for: item),
-                                                         protected: protected))
+                                                         protected: protected, capture: captureRecords[item.url]))
     }
 
     /// 结果列表 = 类型 ∧ 筛选，再把暂留的文件按原来的位置放回去

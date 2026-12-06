@@ -30,6 +30,9 @@ enum Perf {
         .first { $0.hasPrefix("--perf-step=") }
         .flatMap { Int($0.split(separator: "=").last ?? "") } ?? 1
 
+    /// 不读拍摄信息（`--perf-no-capture`）：和照常读的同一个程序比「读取期间翻图」（技术方案第三部分第 6 节）
+    static let captureDisabled = CommandLine.arguments.contains("--perf-no-capture")
+
     private static var pending: (url: URL, start: CFTimeInterval, state: OSSignpostIntervalState)?
     /// 数据已经解码好、等待贴到画面上的文件
     private static var readyURL: URL?
@@ -65,6 +68,13 @@ enum Perf {
     static func mark(_ name: StaticString) {
         signposter.emitEvent(name)
         if enabled { out(String(format: "[perf] %@ at %.0f ms since launch", "\(name)", msSinceProcessStart())) }
+    }
+
+    /// 拍摄信息第一遍读完（文件数、用时）
+    static func captureDone(files: Int, elapsed: Duration) {
+        signposter.emitEvent("capture done")
+        let ms = Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
+        if enabled { out(String(format: "[perf] capture done: %d files in %.0f ms", files, ms)) }
     }
 
     /// 开始切换到某个文件

@@ -115,14 +115,8 @@ extension BrowserModel {
 
     /// 按列表现在实际的顺序（listSortOrder）排。visible 保持 allFiles 的名称顺序，按名称时不做字符串比较
     private func sortedForList(_ visible: [MediaItem]) -> [MediaItem] {
-        ItemSorter.sorted(visible, by: listSortOrder, capture: [:])
+        ItemSorter.sorted(visible, by: listSortOrder, capture: captureRecords)
     }
-
-    // MARK: - 拍摄信息（B4 合并前的占位）
-
-    /// B4 提供（`BrowserModel+Capture.swift`）：把 allFiles 和拍摄信息索引对账。同步，返回前不排版、不改 allFiles。
-    /// B4 合并时把这个空实现搬走换成真的
-    func captureFilesDidChange() {}
 
     // MARK: - 按项显示的星级、标签、锁定
 

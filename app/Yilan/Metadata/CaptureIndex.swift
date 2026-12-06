@@ -5,7 +5,8 @@ import ImageIO
 // 拍摄信息（v0.7 FL9、ST、PR1，技术方案第一部分 2.2、第三部分 3.1）：一个文件只打开一次，把筛选、排序、配对要的字段一起读出来。
 // 这个文件只读不写：只用 CGImageSourceCreateWithURL、CGImageSourceCopyPropertiesAtIndex、AVURLAsset、
 // EmbeddedPreview.largestInfo（只读映射）四个只读入口（技术方案第三部分第 5 节，有源码扫描测试守着）。
-// 阶段 0（B3）只有读一个文件的函数和类型；后台索引的驱动、并发、CaptureMemo 是 B4。
+// 读一个文件是 B3；后台索引的调度（CaptureScheduler）、本次运行里记住读过的（CaptureMemo）是 B4，
+// 驱动和增量对账在 Model/BrowserModel+Capture.swift。
 
 /// 一个文件的拍摄信息。读不出来的字段是 nil；整个文件读不出来就是全空的记录（FL-09）
 struct CaptureRecord: Sendable, Equatable, Codable {
@@ -35,7 +36,8 @@ enum CaptureReader {
 
     /// 读一个文件。图片在专用队列上同步读，视频走 AVFoundation 的异步接口。读不出来返回空记录（FL-09），不抛错。
     /// 不依赖索引：不排索引的队、不读不写索引和 CaptureMemo。C 的当场验明、A 的「存当前画面」（VT-70）可以直接调
-    static func read(_ item: MediaItem) async -> CaptureRecord {
+    /// embeddedFallback：系统读不出属性的 RAW 要不要接着扫整个文件找内嵌预览（索引第一遍传 false，排到最后单独补，见 CaptureScheduler）
+    static func read(_ item: MediaItem, embeddedFallback: Bool = true) async -> CaptureRecord {
         switch item.format {
         case .video:
             return await readVideo(item.url)
@@ -43,13 +45,18 @@ enum CaptureReader {
             return CaptureRecord()   // ImageIO 读不了 SVG，不属于任何方向（FL-45、FL-114）
         case .standard, .raw, .gif:
             return await withCheckedContinuation { continuation in
-                imageQueue.async { continuation.resume(returning: readImage(item)) }
+                imageQueue.async { continuation.resume(returning: readImage(item, embeddedFallback: embeddedFallback)) }
             }
         }
     }
 
+    /// 这条记录是系统读不出属性的 RAW 读出来的，还要走内嵌预览补（索引把它们排在最后）
+    static func needsEmbeddedFallback(_ item: MediaItem, _ record: CaptureRecord) -> Bool {
+        item.format == .raw && record.displayWidth == nil
+    }
+
     /// 读一张图片（同步，会碰磁盘，不要在主线程调）
-    static func readImage(_ item: MediaItem) -> CaptureRecord {
+    static func readImage(_ item: MediaItem, embeddedFallback: Bool = true) -> CaptureRecord {
         var record = CaptureRecord()
         let noCache = [kCGImageSourceShouldCache: false] as CFDictionary
         if let source = CGImageSourceCreateWithURL(item.url as CFURL, noCache) {
@@ -62,8 +69,8 @@ enum CaptureReader {
         // RAW 读不出时区偏移（实验 2 结论 3），一律 nil
         record.zoneOffset = nil
         // 系统读不出属性的 RAW（本机的适马 X3F；macOS 15 上的富士压缩 RAW 等）：用最大那张内嵌 JPEG 自己带的属性，宽高用它的（FL-17）。
-        // 要把整个文件读一遍（冷读 14–90 毫秒），B4 的索引把这一步排在最后
-        if record.displayWidth == nil, let preview = EmbeddedPreview.largestInfo(url: item.url) {
+        // 要把整个文件读一遍（冷读 14–90 毫秒），索引把这一步排在最后（embeddedFallback 为 false 时不做）
+        if embeddedFallback, record.displayWidth == nil, let preview = EmbeddedPreview.largestInfo(url: item.url) {
             var fallback = self.record(imageProperties: preview.properties)
             fallback.displayWidth = Int(preview.size.width.rounded())
             fallback.displayHeight = Int(preview.size.height.rounded())
@@ -254,5 +261,357 @@ private extension CaptureRecord {
                       focalLength: focalLength ?? other.focalLength,
                       displayWidth: displayWidth ?? other.displayWidth, displayHeight: displayHeight ?? other.displayHeight,
                       livePhotoID: livePhotoID ?? other.livePhotoID)
+    }
+}
+
+// MARK: - 本次运行里记住读过的（B4）
+
+/// 拍摄信息记录对应文件的哪个版本：大小 + 修改时间（路径是表的键，改名时记录跟着搬，版本不变）
+struct CaptureStamp: Hashable, Sendable {
+    let size: Int64
+    let modificationDate: Date
+
+    init(_ item: MediaItem) {
+        size = item.fileSize
+        modificationDate = item.modificationDate
+    }
+}
+
+/// 本次运行里读过的结果（技术方案第三部分 3.1.1）：键是路径 + 大小 + 修改时间，文件一变键就对不上，自然作废。只在内存里，
+/// 不落盘。回到看过的文件夹、撤销删除都不用重读。超过上限按整个文件夹丢最久没用过的
+final class CaptureMemo: @unchecked Sendable {
+    static let shared = CaptureMemo()
+    /// 一条约 200 字节，上限约 4 MB
+    static let limit = 20_000
+
+    private struct Key: Hashable {
+        let name: String
+        let stamp: CaptureStamp
+    }
+
+    private let lock = NSLock()
+    private let limit: Int
+    /// 文件夹路径 → 这个文件夹里的记录
+    private var folders: [String: [Key: CaptureRecord]] = [:]
+    /// 文件夹从最久没用到最近用过
+    private var order: [String] = []
+    private var total = 0
+
+    init(limit: Int = CaptureMemo.limit) {
+        self.limit = limit
+    }
+
+    func lookup(_ item: MediaItem) -> CaptureRecord? {
+        let (folder, key) = Self.key(item)
+        return lock.withLock {
+            guard let record = folders[folder]?[key] else { return nil }
+            touch(folder)
+            return record
+        }
+    }
+
+    func store(_ record: CaptureRecord, for item: MediaItem) {
+        let (folder, key) = Self.key(item)
+        lock.withLock {
+            touch(folder)
+            if folders[folder]?[key] == nil {
+                // 满了：先丢别的文件夹（最久没用过的先丢）；只剩这一个文件夹还满着就不再记
+                while total >= limit, let oldest = order.first, oldest != folder {
+                    total -= folders.removeValue(forKey: oldest)?.count ?? 0
+                    order.removeFirst()
+                }
+                guard total < limit else { return }
+                total += 1
+            }
+            folders[folder, default: [:]][key] = record
+        }
+    }
+
+    /// 记了多少条（测试用）
+    var count: Int { lock.withLock { total } }
+
+    private func touch(_ folder: String) {
+        if order.last == folder { return }
+        order.removeAll { $0 == folder }
+        order.append(folder)
+    }
+
+    private static func key(_ item: MediaItem) -> (String, Key) {
+        (item.url.deletingLastPathComponent().path, Key(name: item.url.lastPathComponent, stamp: CaptureStamp(item)))
+    }
+}
+
+// MARK: - 后台读取的调度（B4）
+
+/// 把一组文件的拍摄信息读出来（技术方案第三部分 3.1.3、3.1.5、3.1.6）：
+/// - N 路抢同一个队列，优先级 .utility；图片的同步读取在 CaptureReader 的专用队列上，不占 Swift 并发的线程池；
+/// - 用户在翻图时（noteUserActivity 之后 0.3 秒内）只留第 0 路继续读，其余几路睡到不忙为止；
+/// - 系统读不出属性的 RAW 第一遍只记下，全部读完后再单独几路走内嵌预览补；
+/// - 单个文件 fileTimeout 没回来就放弃（空记录）；连续 2 个超时认为盘不在了，剩下的全部记成空记录，结束；
+/// - 读出来的攒够 flushEvery 个或过了 flushInterval 交一次（deliver）。
+/// 不碰索引的表和 CaptureMemo，读到什么都交给 deliver
+final class CaptureScheduler: @unchecked Sendable {
+    /// 读一个文件：(文件, 是否走内嵌预览的退路) → 记录。测试换成假的
+    typealias Reader = @Sendable (MediaItem, Bool) async -> CaptureRecord
+    typealias Deliver = @Sendable ([(MediaItem, CaptureRecord)]) async -> Void
+
+    /// 开始读之后过了这么久还没读完，才显示进度（FL-07、ST-24）
+    static let progressDelay: Duration = .milliseconds(300)
+    /// 单个文件读这么久没回来就放弃（FL-108，方案定的数）
+    static let fileTimeout: Duration = .seconds(10)
+    /// 连续这么多个文件超时，认为盘不在了（FL-108，方案定的数）
+    static let timeoutsMeaningGone = 2
+    /// 用户翻一张图后，这么久之内算在忙
+    static let yieldWindow: Duration = .milliseconds(300)
+    /// 第一遍读取时回主线程的节奏：攒够 200 个或过了 0.25 秒
+    static let batchSize = 200
+    static let batchInterval: Duration = .milliseconds(250)
+    /// 内置盘的并发：核数的一半，最多 4 路
+    static var internalLanes: Int { min(4, max(1, ProcessInfo.processInfo.activeProcessorCount / 2)) }
+
+    /// 一次读取的结果
+    struct Outcome: Sendable, Equatable {
+        var read = 0
+        var timedOut = 0
+        var diskGone = false
+        var cancelled = false
+    }
+
+    let reader: Reader
+    let fileTimeout: Duration
+    let yieldWindow: Duration
+    private let lock = NSLock()
+    private var busyUntil: ContinuousClock.Instant?
+    private var reading = 0
+    private var peak = 0
+
+    init(fileTimeout: Duration = CaptureScheduler.fileTimeout, yieldWindow: Duration = CaptureScheduler.yieldWindow,
+         reader: @escaping Reader = { await CaptureReader.read($0, embeddedFallback: $1) }) {
+        self.reader = reader
+        self.fileTimeout = fileTimeout
+        self.yieldWindow = yieldWindow
+    }
+
+    // MARK: 让位
+
+    /// 用户在翻图（BrowserModel.select 里调）：接下来 yieldWindow 之内只留 1 路
+    func noteUserActivity() {
+        let until = ContinuousClock.now + yieldWindow
+        lock.withLock { busyUntil = until }
+    }
+
+    var isBusy: Bool { lock.withLock { busyUntil.map { $0 > .now } ?? false } }
+
+    /// 正在读的文件数、上次清零以来同时在读的最多个数（测试用）
+    var activeReads: Int { lock.withLock { reading } }
+    func takePeakReads() -> Int { lock.withLock { defer { peak = reading }; return peak } }
+
+    // MARK: 读
+
+    /// 读 items（已按先读哪个排好）。第 0 路不让位；fallbackLanes 是内嵌预览那一遍的并发
+    func run(_ items: [MediaItem], lanes: Int, fallbackLanes: Int, flushEvery: Int = CaptureScheduler.batchSize,
+             flushInterval: Duration = CaptureScheduler.batchInterval, deliver: @escaping Deliver) async -> Outcome {
+        let state = RunState(items)
+        await pass(state, lanes: lanes, embeddedFallback: false, flushEvery: flushEvery, flushInterval: flushInterval, deliver: deliver)
+        if !Task.isCancelled, !state.gone {
+            state.startFallbackPass()
+            await pass(state, lanes: fallbackLanes, embeddedFallback: true, flushEvery: flushEvery, flushInterval: flushInterval,
+                       deliver: deliver)
+        }
+        var outcome = state.outcome
+        if Task.isCancelled {
+            outcome.cancelled = true
+            return outcome
+        }
+        // 盘不在了：没读到的全部记成空记录（FL-108）
+        var rest = state.takeAll()
+        if state.gone { rest += state.takeUnread().map { ($0, CaptureRecord()) } }
+        if !rest.isEmpty { await deliver(rest) }
+        return outcome
+    }
+
+    private func pass(_ state: RunState, lanes: Int, embeddedFallback: Bool, flushEvery: Int, flushInterval: Duration,
+                      deliver: @escaping Deliver) async {
+        await withTaskGroup(of: Void.self) { group in
+            for lane in 0..<max(1, lanes) {
+                group.addTask(priority: .utility) {
+                    while !Task.isCancelled {
+                        if lane > 0 { await self.waitWhileBusy() }
+                        guard !Task.isCancelled, let item = state.next() else { return }
+                        switch await self.readWithTimeout(item, embeddedFallback: embeddedFallback) {
+                        case .cancelled:
+                            return
+                        case .timedOut:
+                            state.finish(item, CaptureRecord(), timedOut: true)
+                        case .record(let record):
+                            if !embeddedFallback, CaptureReader.needsEmbeddedFallback(item, record) {
+                                state.deferToFallback(item)
+                            } else {
+                                state.finish(item, record, timedOut: false)
+                            }
+                        }
+                        if let batch = state.takeBatch(every: flushEvery, interval: flushInterval) { await deliver(batch) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func waitWhileBusy() async {
+        while !Task.isCancelled {
+            guard let until = lock.withLock({ busyUntil }), until > .now else { return }
+            try? await Task.sleep(until: until, clock: .continuous)
+        }
+    }
+
+    private enum ReadResult: Sendable {
+        case record(CaptureRecord)
+        case timedOut
+        case cancelled
+    }
+
+    /// 读一个文件，最多等 fileTimeout；被取消时不等它读完。卡住的那次读取留在读取队列上自己结束，结果丢掉
+    private func readWithTimeout(_ item: MediaItem, embeddedFallback: Bool) async -> ReadResult {
+        let reader = self.reader, timeout = fileTimeout
+        lock.withLock {
+            reading += 1
+            peak = max(peak, reading)
+        }
+        defer { lock.withLock { reading -= 1 } }
+        let once = ResumeOnce<ReadResult>()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                once.set(continuation)
+                let timer = Task.detached(priority: .utility) {
+                    do {
+                        try await Task.sleep(for: timeout)
+                        once.resume(.timedOut)
+                    } catch {}
+                }
+                Task.detached(priority: .utility) {
+                    let record = await reader(item, embeddedFallback)
+                    timer.cancel()
+                    once.resume(.record(record))
+                }
+            }
+        } onCancel: {
+            once.resume(.cancelled)
+        }
+    }
+
+    /// 一次 run 的共享状态（几路一起用，一把锁）
+    private final class RunState: @unchecked Sendable {
+        private let lock = NSLock()
+        private var queue: [MediaItem]
+        private var nextIndex = 0
+        private var fallback: [MediaItem] = []
+        private var buffer: [(MediaItem, CaptureRecord)] = []
+        private var lastFlush = ContinuousClock.now
+        private var consecutiveTimeouts = 0
+        private var stats = Outcome()
+        private var isGone = false
+
+        init(_ items: [MediaItem]) { queue = items }
+
+        var gone: Bool { lock.withLock { isGone } }
+        var outcome: Outcome { lock.withLock { var o = stats; o.diskGone = isGone; return o } }
+
+        func next() -> MediaItem? {
+            lock.withLock {
+                guard !isGone, nextIndex < queue.count else { return nil }
+                defer { nextIndex += 1 }
+                return queue[nextIndex]
+            }
+        }
+
+        func finish(_ item: MediaItem, _ record: CaptureRecord, timedOut: Bool) {
+            lock.withLock {
+                buffer.append((item, record))
+                if timedOut {
+                    stats.timedOut += 1
+                    consecutiveTimeouts += 1
+                    if consecutiveTimeouts >= CaptureScheduler.timeoutsMeaningGone { isGone = true }
+                } else {
+                    stats.read += 1
+                    consecutiveTimeouts = 0
+                }
+            }
+        }
+
+        func deferToFallback(_ item: MediaItem) {
+            lock.withLock {
+                fallback.append(item)
+                consecutiveTimeouts = 0
+            }
+        }
+
+        /// 第一遍读完：换成内嵌预览那一批
+        func startFallbackPass() {
+            lock.withLock {
+                queue = fallback
+                fallback = []
+                nextIndex = 0
+            }
+        }
+
+        func takeBatch(every: Int, interval: Duration) -> [(MediaItem, CaptureRecord)]? {
+            lock.withLock {
+                guard !buffer.isEmpty, buffer.count >= every || ContinuousClock.now - lastFlush >= interval else { return nil }
+                lastFlush = .now
+                defer { buffer = [] }
+                return buffer
+            }
+        }
+
+        func takeAll() -> [(MediaItem, CaptureRecord)] {
+            lock.withLock {
+                defer { buffer = [] }
+                return buffer
+            }
+        }
+
+        /// 还没读到的：队列里没取的 + 等着补内嵌预览的
+        func takeUnread() -> [MediaItem] {
+            lock.withLock {
+                defer {
+                    nextIndex = queue.count
+                    fallback = []
+                }
+                return Array(queue[min(nextIndex, queue.count)...]) + fallback
+            }
+        }
+    }
+}
+
+/// 只接第一次 resume：读完、超时、取消谁先到算谁的
+private final class ResumeOnce<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, Never>?
+    private var early: T?
+    private var done = false
+
+    func set(_ c: CheckedContinuation<T, Never>) {
+        lock.lock()
+        if let early {
+            lock.unlock()
+            c.resume(returning: early)
+            return
+        }
+        continuation = c
+        lock.unlock()
+    }
+
+    func resume(_ value: T) {
+        lock.lock()
+        guard !done else { lock.unlock(); return }
+        done = true
+        if let c = continuation {
+            continuation = nil
+            lock.unlock()
+            c.resume(returning: value)
+        } else {
+            early = value
+            lock.unlock()
+        }
     }
 }
