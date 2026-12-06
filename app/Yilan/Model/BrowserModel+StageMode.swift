@@ -41,6 +41,56 @@ extension BrowserModel {
         // 顶部栏、缩略图栏、信息行和画面一起 0.25 秒过渡（VX-83、VX-84）
         resetEdgeReveal()
         withAnimation(.easeOut(duration: 0.25)) { fillWindow.toggle() }
+        if fillWindow {
+            // 第一次打开铺满：出提示，记成出现过（VX-36、VX-37）。幻灯片不经过这里，条件里再写一遍（VX-39）
+            if !settings.didShowFillHint, slideshow == nil {
+                settings.didShowFillHint = true
+                showFillHint(.first)
+            }
+        } else {
+            dismissFillHint()
+        }
+    }
+}
+
+// 铺满窗口的提示（VX-36 至 VX-41、VX-75、VX-98）
+extension BrowserModel {
+    /// 打星、打标签的闪现在上方（铺满、全屏的大图视图）
+    var flashesAtTop: Bool { viewMode == .gallery && stageMode != .normal }
+
+    /// 出一种提示，到时间淡出。全屏里不出（VX-98），幻灯片不出（VX-39）
+    func showFillHint(_ hint: FillHint) {
+        guard !isFullScreen, slideshow == nil else { return }
+        fillHintTask?.cancel()
+        withAnimation(.easeOut(duration: 0.2)) { fillHint = hint }
+        if ShotHooks.fillState != nil { return }   // 截图时一直留着
+        fillHintTask = Task {
+            try? await Task.sleep(for: hint.duration)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.35)) { fillHint = nil }
+        }
+    }
+
+    /// 按任意键、点一下鼠标、星级闪现顶掉、退出铺满、进全屏：立刻消失，不再回来（VX-38、VX-75）
+    func dismissFillHint() {
+        fillHintTask?.cancel()
+        fillHintTask = nil
+        guard fillHint != nil else { return }
+        withAnimation(.easeOut(duration: 0.15)) { fillHint = nil }
+    }
+
+    /// 窗口打开了：这次打开还没判断过短提示
+    func fillWindowOpened() {
+        fillRestoredHintPending = true
+        checkRestoredFillHint()
+    }
+
+    /// 窗口第一次显示出当前文件时：铺满的开关已经是开的，出 2 秒短提示（VX-40）。
+    /// 只判断一次：全屏里不出、之后退出全屏也不补（VX-98）
+    func checkRestoredFillHint() {
+        guard fillRestoredHintPending, current != nil else { return }
+        fillRestoredHintPending = false
+        if stageMode == .fill, fillWindow, fillHint == nil { showFillHint(.restored) }
     }
 }
 

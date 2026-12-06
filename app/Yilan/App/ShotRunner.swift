@@ -47,7 +47,8 @@ enum ShotRunner {
 
     static func run(model: BrowserModel) {
         #if DEBUG
-        guard ShotHooks.openInfo || ShotHooks.deleteState != nil || ShotHooks.fullScreenState != nil || ShotHooks.dumpMenus
+        guard ShotHooks.openInfo || ShotHooks.deleteState != nil || ShotHooks.fullScreenState != nil || ShotHooks.fillState != nil
+                || ShotHooks.dumpMenus
                 || ShotHooks.windowSize != nil || ShotHooks.anyRatingShot || ShotHooks.view != nil
         else { return }
         Task { @MainActor in
@@ -64,6 +65,13 @@ enum ShotRunner {
                 try? await Task.sleep(for: .seconds(1.2))
             }
             if ShotHooks.stripHidden { model.stripVisible = false }
+            // 铺满窗口和它的两种提示（v0.7 VX-36、VX-40）
+            if let fill = ShotHooks.fillState {
+                if !model.fillWindow { model.toggleFillWindow() }
+                model.dismissFillHint()
+                if fill == "first" { model.showFillHint(.first) }
+                if fill == "restored" { model.showFillHint(.restored) }
+            }
             if ShotHooks.view == "grid" {
                 if let raw = ShotHooks.gridSize, let size = GridSize(rawValue: raw) { model.setGridSize(size) }
                 model.setViewMode(.grid, remember: false)

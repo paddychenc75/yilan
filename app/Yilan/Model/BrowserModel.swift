@@ -402,6 +402,11 @@ final class BrowserModel {
     @ObservationIgnored var floatingBarHolds: Set<FloatingBarHold> = []
     @ObservationIgnored var floatingBarDeadline = ContinuousClock.now
     @ObservationIgnored var floatingBarTask: Task<Void, Never>?
+    /// 铺满窗口的提示（VX-36、VX-40）：此刻显示的是哪一种
+    var fillHint: FillHint?
+    @ObservationIgnored var fillHintTask: Task<Void, Never>?
+    /// 这次打开窗口后还没判断过要不要出「打开窗口时已经铺满」的短提示（每次打开窗口一次，不存盘）
+    @ObservationIgnored var fillRestoredHintPending = true
     /// 主窗口是否是键盘焦点窗口（设置窗口在前面时，菜单里的单键快捷键不能删文件）
     var mainWindowIsKey = true
     @ObservationIgnored weak var window: NSWindow?

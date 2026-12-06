@@ -165,26 +165,29 @@ extension BrowserModel {
 
     // MARK: - 按键评星的闪现
 
-    /// 按 0–5 后画面底部的胶囊闪现约 1 秒（spec R3a）；设置里关掉时不闪。
+    /// 按 0–5 后画面上的胶囊闪现（spec R3a）：平时约 1 秒，铺满、全屏在上方 0.8 秒（VX-72、VX-79）；
+    /// 设置里关掉时不闪，但铺满时不看这个设置、始终闪（VX-76）。
+    /// 新位置在控制条上方，不再压住进度条的时间气泡，鼠标在控制条上也照常闪。
     /// value 为 nil 时显示当前文件自己的星级（自动下一张时）
     func flash(_ value: Int?, count: Int? = nil) {
-        guard settings.flashRatingOnStage, !hoveringVideoBar else { return }
+        guard settings.flashRatingOnStage || (viewMode == .gallery && stageMode == .fill) else { return }
         serial += 1
         tagFlash = nil   // 标签闪现和评星闪现不同时出现，后按的替换先按的（TG8-07）
+        dismissFillHint()   // 星级提示顶掉铺满的提示，被顶掉的不再回来（VX-75）
         ratingFlash = RatingFlash(value: value ?? currentRating ?? 0, serial: serial, count: count)
         flashTask?.cancel()
         if ShotHooks.holdFlash { return }
+        let duration = StarBar.flashDuration(atTop: flashesAtTop)
         flashTask = Task {
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: duration)
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.3)) { ratingFlash = nil }
         }
     }
 
-    /// 鼠标在视频进度条上时不闪现（不挡时间气泡）
+    /// 鼠标在视频控制条上（标签闪现仍照 0.6 不闪；星级闪现已经挪到控制条上方，不受影响）
     func setHoveringVideoBar(_ hovering: Bool) {
         hoveringVideoBar = hovering
-        if hovering, ratingFlash != nil { ratingFlash = nil }
     }
 
     // MARK: - 读取

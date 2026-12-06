@@ -9,6 +9,7 @@ import Foundation
 /// `--shot-delete=confirm` 显示删除确认框；`--shot-delete=after` 真的删除当前文件
 ///   （只对 /tmp 下的测试副本生效，移到 /tmp 下的假废纸篓，不进用户的废纸篓）；
 /// `--shot-fullscreen=idle|top|bottom` 启动后进入全屏，并固定成静止 / 顶部 / 底部出现控件的样子；
+/// `--shot-fill=on|first|restored` 启动后进入铺满窗口（first / restored 再摆出对应的提示并一直留着）；
 /// `--shot-menus` 启动后把菜单栏的内容打印到标准输出（检查菜单项和快捷键）；
 /// `--shot-window=1000x760` 启动后把窗口内容区改成这个大小（截窄窗口、中等宽度）；
 /// `--shot-rating=4` 启动后给当前文件评 4 星（会写进 /tmp 下的测试副本）；`--shot-stars` 一直显示画面五星；
@@ -31,6 +32,7 @@ enum ShotHooks {
     static let openInfo = CommandLine.arguments.contains("--shot-info")
     static let deleteState: String? = value("shot-delete")
     static let fullScreenState: String? = value("shot-fullscreen")
+    static let fillState: String? = value("shot-fill")
     static let dumpMenus = CommandLine.arguments.contains("--shot-menus")
     static let rating: Int? = value("shot-rating").flatMap(Int.init)
     static let showStars = CommandLine.arguments.contains("--shot-stars")
@@ -75,6 +77,7 @@ enum ShotHooks {
     static let openInfo = false
     static let deleteState: String? = nil
     static let fullScreenState: String? = nil
+    static let fillState: String? = nil
     static let dumpMenus = false
     static let windowSize: CGSize? = nil
     static let rating: Int? = nil

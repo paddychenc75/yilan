@@ -86,11 +86,14 @@ struct RootView: View {
         }, onMouseExited: { model.edgeMouseExited() }))
         .onAppear {
             monitors.install(model: model, window: { window })
+            // 打开窗口时铺满的开关已经是开的：出 2 秒短提示（VX-40）
+            model.fillWindowOpened()
             if ShotHooks.openSettings { SettingsWindow.shared.show() }
             if let path = ShotHooks.dropPath { drop = DropSummary.describe(URL(fileURLWithPath: path)) }
             ShotRunner.run(model: model)
         }
         .onDisappear { monitors.remove() }
+        .onChange(of: model.current != nil) { _, has in if has { model.checkRestoredFillHint() } }
         // 红绿灯跟着顶部栏：铺满时顶部栏没出来，红绿灯也藏着（VX-22）
         .onChange(of: topVisible) { _, visible in setTrafficLights(visible: visible) }
         // 钉住顶部栏、缩略图栏的面板关掉了：鼠标不在感应区里的立刻收回（VX-66）
@@ -640,28 +643,45 @@ struct RootView: View {
                     .allowsHitTesting(model.floatingBarVisible)
 
                 starBar(layout)
+                fillHintLayer(layout)
+                    .animation(.easeOut(duration: 0.2), value: model.fillHint)
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
         }
     }
 
-    /// 按键评星的闪现胶囊（spec R3a）：只在按 0–5 后的约 1 秒出现，不能点；水平居中，底边按缩略图栏 / 视频控制条让开
+    /// 按键评星的闪现胶囊（spec R3a）：只在按 0–5 后出现，不能点。平时在底部（照片按缩略图栏让开，视频在控制条上方 12）；
+    /// 铺满、全屏在上方居中、距顶 28（VX-72、VX-79），水平按控制条那块区域居中（铺满让开面板时是面板左边）
     @ViewBuilder
     private func starBar(_ layout: StageLayout) -> some View {
         let visible = model.ratingFlash != nil && model.pendingDelete == nil
+        let placement = StarBar.flashPlacement(mode: layout.mode, isVideo: isVideo, stripVisible: model.stripVisible)
         StarBar(rating: model.ratingFlash?.value ?? model.currentRating ?? 0, enabled: true, flash: model.ratingFlash)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .padding(.bottom, StarBar.bottomOffset(stripVisible: model.stripVisible, fullScreen: layout.edgeless))
+            .modifier(FlashPlacing(placement: placement, layout: layout))
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(false)
             .animation(.easeOut(duration: 0.2), value: visible)
-        // ⌃ 快捷键的标签闪现：位置同评星闪现（TG8-05）
+        // ⌃ 快捷键的标签闪现：位置同评星闪现（TG8-05、VX-78）
         if let flash = model.tagFlash, model.pendingDelete == nil {
             TagFlashView(flash: flash)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, StarBar.bottomOffset(stripVisible: model.stripVisible, fullScreen: layout.edgeless))
+                .modifier(FlashPlacing(placement: placement, layout: layout))
                 .transition(.opacity)
                 .id(flash.serial)
+        }
+    }
+
+    /// 铺满窗口的提示（VX-36、VX-40）：上方居中、距顶 28，按控制条那块区域居中；最宽为区域宽 − 32（VX-41）
+    @ViewBuilder
+    private func fillHintLayer(_ layout: StageLayout) -> some View {
+        if let hint = model.fillHint, model.stageMode == .fill {
+            let region = layout.barRegion
+            FillHintView(hint: hint, maxWidth: region.width - 32)
+                .frame(width: region.width)
+                .padding(.top, FillHint.top)
+                .offset(x: region.minX)
+                .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+                .transition(.opacity)
+                .allowsHitTesting(false)
         }
     }
 
@@ -1200,6 +1220,28 @@ struct StageLayout {
     }
 }
 
+/// 把闪现（星级、标签）摆到 StarBar.flashPlacement 给的位置
+private struct FlashPlacing: ViewModifier {
+    let placement: FlashPlacement
+    let layout: StageLayout
+
+    func body(content: Content) -> some View {
+        switch placement {
+        case .bottom(let b):
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, b)
+        case .top(let t):
+            let region = layout.barRegion
+            content
+                .frame(width: region.width)
+                .padding(.top, t)
+                .offset(x: region.minX)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+}
+
 /// 窗口里哪一块算「大图区」（右键菜单用，spec M1-01）：顶部栏、缩略图栏、信息面板以外的地方。
 /// 铺满时没浮出来的顶部栏、缩略图栏的位置算大图区（topShown、stripShown 传「此刻在不在屏幕上」）；
 /// 全屏照 0.6：顶部不排除、缩略图栏按 T 的开关算
@@ -1290,12 +1332,15 @@ final class EventMonitors {
         tokens.append(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             // 只处理主窗口里、没有弹出面板时的按键
             guard let w = window(), event.window === w, w.attachedSheet == nil else { return event }
+            // 按任意键铺满的提示立刻消失，这次按键照常起作用（VX-38）
+            model.dismissFillHint()
             return model.handleKey(event) ? nil : event
         } as Any)
         // 大图区的右键菜单（spec M1）。在窗口层面接：箭头、播放按钮、出错卡片这些盖在大图上的控件上点右键也要弹（spec M1-03）
         tokens.append(NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { event in
             guard ContextClick.matches(event), let w = window(), event.window === w, w.attachedSheet == nil,
                   let content = w.contentView, !model.isGrid, model.canShowContextMenu else { return event }
+            model.dismissFillHint()   // 这个监听吃掉事件时后面的监听收不到，在这里也关一次（VX-38）
             let size = content.bounds.size
             let p = event.locationInWindow
             guard StageZones.isStage(x: p.x, yFromTop: size.height - p.y, size: size, mode: model.stageMode,
@@ -1305,8 +1350,10 @@ final class EventMonitors {
             ContextMenuPresenter.show(model.fileMenu(.single), openWith: { model.openWithItems() }) { model.perform($0) }
             return nil
         } as Any)
-        tokens.append(NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .scrollWheel, .leftMouseDown]) { event in
+        tokens.append(NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .scrollWheel, .leftMouseDown, .rightMouseDown]) { event in
             if let w = window(), event.window === w {
+                // 点一下鼠标铺满的提示立刻消失，这次点击照常起作用（VX-38）
+                if event.type == .leftMouseDown || event.type == .rightMouseDown { model.dismissFillHint() }
                 model.noteMouseActivity()
                 model.noteFloatingBarActivity()
                 if model.stageMode != .normal, event.type == .mouseMoved || event.type == .leftMouseDragged {

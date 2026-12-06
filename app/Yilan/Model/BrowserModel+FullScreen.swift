@@ -41,5 +41,6 @@ extension BrowserModel {
     private func fullScreenChanged(_ fullScreen: Bool) {
         isFullScreen = fullScreen
         resetEdgeReveal()
+        if fullScreen { dismissFillHint() }   // 全屏里不显示铺满的提示（VX-98）
     }
 }

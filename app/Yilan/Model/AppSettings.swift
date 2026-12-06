@@ -36,6 +36,8 @@ final class AppSettings {
         static let lastTransferFolder = "lastTransferFolder"
         /// 「铺满窗口」开关（v0.7 VX-21、VX-27）
         static let fillWindow = "fillWindow"
+        /// 第一次打开铺满的提示已经出现过（v0.7 VX-37）
+        static let didShowFillHint = "didShowFillHint"
     }
 
     /// 已经不用的键名（v0.7 去掉简洁模式，spec SM-20）。老用户的偏好里还有这些键，不能拿来存别的东西；
@@ -102,6 +104,8 @@ final class AppSettings {
     /// 大图视图铺满窗口（v0.7 VX-21，默认关）。退出一览时记下，下次打开仍然铺满（VX-27）；
     /// 幻灯片带来的铺满不写这里（VX-28）
     var fillWindow: Bool { didSet { defaults.set(fillWindow, forKey: Key.fillWindow) } }
+    /// 第一次打开铺满的提示已经出现过（VX-37）；从幻灯片进入的铺满不算（VX-39）
+    var didShowFillHint: Bool { didSet { defaults.set(didShowFillHint, forKey: Key.didShowFillHint) } }
 
     /// 「复制到 / 移动到文件夹」上次选的目标文件夹，选文件夹面板默认停在这里（spec R9-02）
     var lastTransferFolder: URL? {
@@ -141,6 +145,7 @@ final class AppSettings {
             Key.autoCheckUpdates: true,
             Key.didShowSidecarHint: false,
             Key.fillWindow: false,
+            Key.didShowFillHint: false,
         ])
         loopVideo = defaults.bool(forKey: Key.loopVideo)
         autoplayVideo = defaults.bool(forKey: Key.autoplayVideo)
@@ -167,6 +172,7 @@ final class AppSettings {
         openFolderView = defaults.string(forKey: Key.openFolderView).flatMap(OpenFolderView.init(rawValue:)) ?? .last
         gridSize = GridSize(rawValue: defaults.integer(forKey: Key.gridSize)) ?? .default
         fillWindow = defaults.bool(forKey: Key.fillWindow)
+        didShowFillHint = defaults.bool(forKey: Key.didShowFillHint)
     }
 
     /// 上次运行的版本号；nil = 没记过（全新安装，或 v0.2 及更早）

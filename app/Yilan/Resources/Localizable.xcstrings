@@ -8331,6 +8331,39 @@
           }
         }
       }
+    },
+    "已铺满窗口 · 按 [Esc] 退出" : {
+      "comment" : "第一次进入铺满时的提示标题（VX-36）；方括号里的是键帽，不要翻译方括号里的按键",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filling the window · Press [Esc] to exit"
+          }
+        }
+      }
+    },
+    "把鼠标移到窗口的上边缘或下边缘，可以叫出按钮和缩略图栏" : {
+      "comment" : "第一次进入铺满时的提示第二行（VX-36）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move the pointer to the top or bottom edge to show the buttons and thumbnails."
+          }
+        }
+      }
+    },
+    "铺满窗口 · 按 [Esc] 退出" : {
+      "comment" : "打开窗口时已经铺满的短提示（VX-40）；方括号里的是键帽，不要翻译方括号里的按键",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filling the window · Press [Esc] to exit"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

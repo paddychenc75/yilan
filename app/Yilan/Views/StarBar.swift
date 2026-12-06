@@ -130,10 +130,25 @@ struct StarBar: View {
             .accessibilityHidden(true)
     }
 
-    /// 胶囊底边离窗口底边（spec R3a-02）：缩略图栏显示 140，隐藏 32，全屏 140（只有图片能评星，不再有视频的位置）
-    static func bottomOffset(stripVisible: Bool, fullScreen: Bool) -> CGFloat {
-        fullScreen || stripVisible ? 140 : 32
+    /// 按键评星、打标签的闪现放在哪（VX-72、VX-78、VX-79、VR-06；技术方案第二部分 3.6）：
+    /// 平时照片在底部 140 / 32（缩略图栏显示 / 收起，同 0.6）；平时视频在控制条上方 12（202 / 94，控制条淡没淡出都是这里）；
+    /// 铺满和全屏都在上方居中、距窗口顶 28
+    static func flashPlacement(mode: StageMode, isVideo: Bool, stripVisible: Bool) -> FlashPlacement {
+        guard mode == .normal else { return .top(FillHint.top) }
+        if isVideo {
+            return .bottom(StageLayout.floatingBarBottom(mode: .normal, stripShown: stripVisible) + Theme.videoBarHeight + 12)
+        }
+        return .bottom(stripVisible ? 140 : 32)
     }
+
+    /// 闪现停多久：在上方的 0.8 秒（VX-72、VX-79），在底部的照 0.6 约 1 秒
+    static func flashDuration(atTop: Bool) -> Duration { atTop ? .milliseconds(800) : .seconds(1) }
+}
+
+/// 闪现的位置：底部（底边离窗口底）或顶部（上边离窗口顶）
+enum FlashPlacement: Equatable {
+    case bottom(CGFloat)
+    case top(CGFloat)
 }
 
 /// 缩略图左上角的星级角标“★ 4”（设计稿 .bdg.s）：高 16，圆角 5，左 4 右 6，黑 78%，星 10 + 白色数字 10.5 粗体
@@ -257,16 +272,29 @@ enum AnyHintButtonStyle: ButtonStyle {
 /// 一段文字，方括号里的部分画成小键帽（设计稿 .hint .kc：最小宽 18，高 18，圆角 5，字 11）
 struct KeycapText: View {
     let source: String
+    /// 文字里的「·」画成浅灰（设计稿 .v1hint i：白 44%），铺满提示用
+    var dimsDots = false
     @Environment(\.displayScale) private var scale
 
-    init(_ source: String) { self.source = source }
+    init(_ source: String, dimsDots: Bool = false) {
+        self.source = source
+        self.dimsDots = dimsDots
+    }
 
     var body: some View {
         Self.segments(source).reduce(Text(verbatim: "")) { text, segment in
             switch segment {
-            case .plain(let s): text + Text(verbatim: s)
+            case .plain(let s): text + plain(s)
             case .key(let k): text + Text(Image(nsImage: Self.keycap(k, scale: scale))).baselineOffset(-4)
             }
+        }
+    }
+
+    private func plain(_ s: String) -> Text {
+        guard dimsDots, s.contains("·") else { return Text(verbatim: s) }
+        let parts = s.components(separatedBy: "·")
+        return parts.dropFirst().reduce(Text(verbatim: parts[0])) { text, part in
+            text + Text(verbatim: "·").foregroundColor(Theme.text3) + Text(verbatim: part)
         }
     }
 
