@@ -418,6 +418,7 @@ extension BrowserModel {
         case .char("m"): video.toggleMute()
         default: return false
         }
+        revealFloatingBarForKey()   // 控制条出现 2.5 秒，不动光标（VX-14）
         return true
     }
 

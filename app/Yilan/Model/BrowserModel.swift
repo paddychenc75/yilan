@@ -397,6 +397,11 @@ final class BrowserModel {
     @ObservationIgnored var edgeHoveringDock = false
     /// 最后一次记下的鼠标位置（离窗口顶边、窗口内容高度）；面板关掉时按它决定顶部栏收不收（VX-66）
     @ObservationIgnored var edgeLastMouse: (yFromTop: CGFloat, height: CGFloat)?
+    /// 浮动控制条（视频控制条）此刻显示着；有自己的 2.5 秒计时，不跟「自动隐藏控件」（VX-10 至 VX-16）
+    var floatingBarVisible = true
+    @ObservationIgnored var floatingBarHolds: Set<FloatingBarHold> = []
+    @ObservationIgnored var floatingBarDeadline = ContinuousClock.now
+    @ObservationIgnored var floatingBarTask: Task<Void, Never>?
     /// 主窗口是否是键盘焦点窗口（设置窗口在前面时，菜单里的单键快捷键不能删文件）
     var mainWindowIsKey = true
     @ObservationIgnored weak var window: NSWindow?
@@ -687,7 +692,10 @@ final class BrowserModel {
         isDecodingRaw = false
         unplayable = nil
         // 切到视频才开始加载；切走时暂停并释放（PRD：视频不预加载整段）
-        if let item = current, item.kind == .video { video.prepare(item) } else { video.stop() }
+        if let item = current, item.kind == .video {
+            video.prepare(item)
+            noteFloatingBarActivity()   // 刚切到视频时控制条是显示的，从这一刻起计时（VX-09）
+        } else { video.stop() }
         guard let item = current else {
             // 没有当前文件（空文件夹、筛选结果为空）：正在算的环境光也作废，不然会晚到并盖住空状态
             ambientTask?.cancel()

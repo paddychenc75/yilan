@@ -171,6 +171,7 @@
 		D20B3C4D5E6F708192050001 /* CaptureReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20B3C4D5E6F708192050002 /* CaptureReaderTests.swift */; };
 		B10A2B3C4D5E6F70819A0001 /* FactsTableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10A2B3C4D5E6F70819A0002 /* FactsTableTests.swift */; };
 		B20A2B3C4D5E6F70819D0001 /* SortOrderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20A2B3C4D5E6F70819D0002 /* SortOrderTests.swift */; };
+		A70A57A6E0DE000000040001 /* FloatingBarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70A57A6E0DE000000040002 /* FloatingBarTests.swift */; };
 		A70A57A6E0DE000000030001 /* EdgeRevealTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70A57A6E0DE000000030002 /* EdgeRevealTests.swift */; };
 		A70A57A6E0DE000000020001 /* StageModeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70A57A6E0DE000000020002 /* StageModeTests.swift */; };
 		A70A57A6E0DE000000010001 /* StageLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70A57A6E0DE000000010002 /* StageLayoutTests.swift */; };
@@ -364,6 +365,7 @@
 		D20B3C4D5E6F708192050002 /* CaptureReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureReaderTests.swift; sourceTree = "<group>"; };
 		B10A2B3C4D5E6F70819A0002 /* FactsTableTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FactsTableTests.swift; sourceTree = "<group>"; };
 		B20A2B3C4D5E6F70819D0002 /* SortOrderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SortOrderTests.swift"; sourceTree = "<group>"; };
+		A70A57A6E0DE000000040002 /* FloatingBarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingBarTests.swift; sourceTree = "<group>"; };
 		A70A57A6E0DE000000030002 /* EdgeRevealTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EdgeRevealTests.swift; sourceTree = "<group>"; };
 		A70A57A6E0DE000000020002 /* StageModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageModeTests.swift; sourceTree = "<group>"; };
 		A70A57A6E0DE000000010002 /* StageLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageLayoutTests.swift; sourceTree = "<group>"; };
@@ -604,6 +606,7 @@
 				D20B3C4D5E6F708192050002 /* CaptureReaderTests.swift */,
 				B10A2B3C4D5E6F70819A0002 /* FactsTableTests.swift */,
 				B20A2B3C4D5E6F70819D0002 /* SortOrderTests.swift */,
+				A70A57A6E0DE000000040002 /* FloatingBarTests.swift */,
 				A70A57A6E0DE000000030002 /* EdgeRevealTests.swift */,
 				A70A57A6E0DE000000020002 /* StageModeTests.swift */,
 				A70A57A6E0DE000000010002 /* StageLayoutTests.swift */,
@@ -909,6 +912,7 @@
 				D20B3C4D5E6F708192050001 /* CaptureReaderTests.swift in Sources */,
 				B10A2B3C4D5E6F70819A0001 /* FactsTableTests.swift in Sources */,
 				B20A2B3C4D5E6F70819D0001 /* SortOrderTests.swift in Sources */,
+				A70A57A6E0DE000000040001 /* FloatingBarTests.swift in Sources */,
 				A70A57A6E0DE000000030001 /* EdgeRevealTests.swift in Sources */,
 				A70A57A6E0DE000000020001 /* StageModeTests.swift in Sources */,
 				A70A57A6E0DE000000010001 /* StageLayoutTests.swift in Sources */,

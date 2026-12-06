@@ -96,6 +96,10 @@ struct RootView: View {
         // 钉住顶部栏、缩略图栏的面板关掉了：鼠标不在感应区里的立刻收回（VX-66）
         .onChange(of: model.edgeTopPinned) { model.edgePinsChanged() }
         .onChange(of: model.edgeBottomPinned) { model.edgePinsChanged() }
+        // 确认框、批量框、更新说明一类盖在窗口上的东西出现：光标立刻回来；关掉后控制条重新计时（VX-19）
+        .onChange(of: model.floatingBarOverlayOpen) { _, open in
+            if open { NSCursor.setHiddenUntilMouseMoves(false) } else { model.noteFloatingBarActivity() }
+        }
         // 过渡图落位、目标视图里那一张也出来了：拿掉过渡图
         .onChange(of: model.viewSwitchCanFinish) { _, done in if done { model.endViewSwitch() } }
         // 全屏时红绿灯由系统跟着菜单栏一起显示，要先恢复成不透明
@@ -614,21 +618,24 @@ struct RootView: View {
                 arrows(layout)
                     .opacity(arrowsVisible ? 1 : 0)
                     .allowsHitTesting(arrowsVisible)
-                Group {
-                    if showsVideoGlyph {
-                        VideoPosterOverlay { model.video.play() }
-                            .onHover { model.setHovering("bigplay", $0) }
-                            .position(stageCenter(layout))
-                    }
+                // 暂停着时画面中间的播放钮一直在，不跟控件一起淡出（VX-11）
+                if showsVideoGlyph {
+                    VideoPosterOverlay { model.video.play() }
+                        .onHover { model.setHovering("bigplay", $0) }
+                        .position(stageCenter(layout))
                 }
-                .opacity(model.chromeVisible || layout.edgeless ? 1 : 0)
-                .allowsHitTesting(model.chromeVisible || layout.edgeless)
 
-                bottomControls(layout)
+                dockLayer(layout)
                     .frame(width: size.width, height: size.height)
                     .offset(y: layout.fullScreen && !bottomVisible ? 24 : 0)
                     .opacity(bottomVisible ? 1 : 0)
                     .allowsHitTesting(bottomVisible)
+
+                // 浮动控制条：自己的 2.5 秒显隐，三种形态相同（VX-10 至 VX-17）
+                floatingBarLayer(layout)
+                    .frame(width: size.width, height: size.height)
+                    .opacity(model.floatingBarVisible ? 1 : 0)
+                    .allowsHitTesting(model.floatingBarVisible)
 
                 starBar(layout)
             }
@@ -656,16 +663,18 @@ struct RootView: View {
         }
     }
 
-    private func bottomControls(_ layout: StageLayout) -> some View {
-        let fs = layout.fullScreen
-        return ZStack(alignment: .bottom) {
+    /// 浮动控制条那一层：视频控制条（之后幻灯片控制条也画在这里）
+    private func floatingBarLayer(_ layout: StageLayout) -> some View {
+        ZStack(alignment: .bottom) {
             if isVideo {
                 // 浮在画面上，按窗口（铺满让开面板时按面板左边那块）水平居中（VX-02、VX-89）
-                VideoControlBar(video: model.video, settings: model.settings)
+                VideoControlBar(video: model.video, settings: model.settings,
+                                onHold: { model.setFloatingBarHold($0, $1) })
                     .frame(width: layout.floatingBarWidth)
                     .onHover {
                         model.setHovering("vbar", $0)
                         model.setEdgeDockHover($0)
+                        model.setFloatingBarHold(.hover, $0)
                     }
                     .padding(.bottom, videoBarBottom(layout))
                     .frame(width: layout.size.width, alignment: .leading)
@@ -673,6 +682,14 @@ struct RootView: View {
                     .animation(.easeOut(duration: 0.25), value: videoBarBottom(layout))
                     .transition(.opacity)
             }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+    }
+
+    /// 缩略图栏那一层：跟 bottomVisible（平时随自动隐藏，铺满、全屏随边缘唤出）
+    private func dockLayer(_ layout: StageLayout) -> some View {
+        let fs = layout.fullScreen
+        return ZStack(alignment: .bottom) {
             if model.stripVisible {
                 ThumbnailDock(
                     rating: model.currentRating,
@@ -1272,6 +1289,7 @@ final class EventMonitors {
         tokens.append(NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .scrollWheel, .leftMouseDown]) { event in
             if let w = window(), event.window === w {
                 model.noteMouseActivity()
+                model.noteFloatingBarActivity()
                 if model.stageMode != .normal, event.type == .mouseMoved || event.type == .leftMouseDragged {
                     let height = w.contentView?.bounds.height ?? w.frame.height
                     model.edgeMouseMoved(yFromTop: height - event.locationInWindow.y, height: height)
@@ -1279,11 +1297,21 @@ final class EventMonitors {
             }
             return event
         } as Any)
+        // 右键菜单、「⋯」菜单等系统菜单开着：控制条不淡出（VX-13）。菜单开着时主线程的计时任务仍会跑，所以要另设
+        for (name, on) in [(NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false)] {
+            menuObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { model.setFloatingBarHold(.menu, on) }
+            })
+        }
     }
+
+    private var menuObservers: [NSObjectProtocol] = []
 
     func remove() {
         tokens.forEach { NSEvent.removeMonitor($0) }
         tokens.removeAll()
+        menuObservers.forEach(NotificationCenter.default.removeObserver)
+        menuObservers.removeAll()
     }
 }
 

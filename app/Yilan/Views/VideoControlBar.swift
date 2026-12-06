@@ -4,6 +4,8 @@ import SwiftUI
 struct VideoControlBar: View {
     let video: VideoPlayerController
     @Bindable var settings: AppSettings
+    /// 拖进度、拖音量的开始和结束：控制条在这期间不淡出（VX-13）
+    var onHold: (FloatingBarHold, Bool) -> Void = { _, _ in }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -24,7 +26,7 @@ struct VideoControlBar: View {
                 .foregroundStyle(.white)
                 .monospacedDigit()
 
-            ScrubTrack(video: video)
+            ScrubTrack(video: video, onHold: onHold)
 
             Text(verbatim: Formatting.duration(video.duration))
                 .font(Theme.mono(11.5))
@@ -53,7 +55,7 @@ struct VideoControlBar: View {
                 .buttonStyle(.plain)
                 .help(video.isMuted ? "取消静音（M）" : "静音（M）")
                 .accessibilityLabel(video.isMuted ? "取消静音" : "静音")
-                VolumeSlider(video: video)
+                VolumeSlider(video: video, onHold: onHold)
             }
         }
         .padding(.leading, 7)
@@ -66,6 +68,7 @@ struct VideoControlBar: View {
 /// 进度条：高 5，已缓冲浅色、已播放白色、13pt 圆点；悬停或拖动时上方显示时间
 struct ScrubTrack: View {
     let video: VideoPlayerController
+    var onHold: (FloatingBarHold, Bool) -> Void = { _, _ in }
     @State private var hoverX: CGFloat?
     @State private var dragX: CGFloat?
 
@@ -107,7 +110,10 @@ struct ScrubTrack: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { g in
                         let x = min(max(g.location.x, 0), w)
-                        if dragX == nil { video.beginScrub() }
+                        if dragX == nil {
+                            video.beginScrub()
+                            onHold(.scrub, true)
+                        }
                         dragX = x
                         video.scrub(toFraction: x / w)
                     }
@@ -115,6 +121,7 @@ struct ScrubTrack: View {
                         let x = min(max(g.location.x, 0), w)
                         video.endScrub(atFraction: x / w)
                         dragX = nil
+                        onHold(.scrub, false)
                     }
             )
         }
@@ -145,6 +152,8 @@ struct ScrubTooltip: View {
 /// 音量条（设计稿 .vol：56 × 4）
 struct VolumeSlider: View {
     let video: VideoPlayerController
+    var onHold: (FloatingBarHold, Bool) -> Void = { _, _ in }
+    @State private var dragging = false
 
     var body: some View {
         GeometryReader { geo in
@@ -157,9 +166,18 @@ struct VolumeSlider: View {
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .gesture(
-                DragGesture(minimumDistance: 0).onChanged { g in
-                    video.volume = Float(min(max(g.location.x / geo.size.width, 0), 1))
-                }
+                DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        if !dragging {
+                            dragging = true
+                            onHold(.volume, true)
+                        }
+                        video.volume = Float(min(max(g.location.x / geo.size.width, 0), 1))
+                    }
+                    .onEnded { _ in
+                        dragging = false
+                        onHold(.volume, false)
+                    }
             )
         }
         .frame(width: 56, height: 20)
