@@ -140,4 +140,28 @@ struct StageLayoutTests {
         let full = StageLayout(size: window, mode: .fullScreen, panelOpen: true)
         #expect(full.bottomChromeTop(isVideo: true, stripShown: false, barBottom: 16) == 62)
     }
+
+    @Test("VX-88：铺满时按 G，过渡图从铺满的画面区起飞（开关那一刻已经关了，布局已是平时的）")
+    func viewSwitchFromFill() {
+        // 按 G 之后图标视图那一侧的布局是平时的
+        let grid = StageLayout(size: window, mode: .normal, panelOpen: false)
+        let fromFill = grid.viewSwitchGalleryInsets(toGrid: true, fromFill: true, stripVisible: true)
+        #expect(NSEdgeInsetsEqual(fromFill, NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)))
+        #expect(pictureRectFrom(fromFill) == CGRect(x: 0, y: 62, width: 1200, height: 676))   // 取整到整点，同 fillSize
+        // 没铺满时照旧按平时的画面区
+        let plain = grid.viewSwitchGalleryInsets(toGrid: true, fromFill: false, stripVisible: true)
+        #expect(NSEdgeInsetsEqual(plain, NSEdgeInsets(top: 64, left: 32, bottom: 132, right: 32)))
+        // 去画廊不看 fromFill
+        let toGallery = grid.viewSwitchGalleryInsets(toGrid: false, fromFill: true, stripVisible: false)
+        #expect(NSEdgeInsetsEqual(toGallery, NSEdgeInsets(top: 64, left: 32, bottom: 24, right: 32)))
+        // 铺满 + 信息面板开着：起点是面板左边那块
+        let withPanel = StageLayout(size: window, mode: .normal, panelOpen: true)
+            .viewSwitchGalleryInsets(toGrid: true, fromFill: true, stripVisible: true)
+        #expect(withPanel.right == 332)
+    }
+
+    private func pictureRectFrom(_ insets: NSEdgeInsets) -> CGRect {
+        let area = ViewSwitchGeometry.galleryArea(size: window, insets: insets)
+        return ViewSwitchGeometry.galleryRect(area: area, pixelSize: video16x9, aspect: 16.0 / 9, allowsUpscale: false)
+    }
 }

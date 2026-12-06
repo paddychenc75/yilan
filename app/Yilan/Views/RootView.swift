@@ -221,6 +221,7 @@ struct RootView: View {
             crop: editCropConfig, straighten: model.edit?.angle ?? 0,
             onCropChanged: { rect in model.edit?.crop = rect },
             contentHidden: hidesStageForSwitch(layout),
+            flat: layout.edgeless,
             onMake: { model.stageView = $0 }
         )
     }
@@ -238,7 +239,8 @@ struct RootView: View {
     /// 过渡图的起点和终点。算不出来（那一张不在列表里、矩形不在窗口里）时为 nil，这次只淡入淡出
     private func viewSwitchRects(_ t: ViewSwitchTransition, _ layout: StageLayout) -> (from: CGRect, to: CGRect)? {
         let size = layout.size
-        let area = ViewSwitchGeometry.galleryArea(size: size, insets: galleryInsets(layout))
+        let insets = layout.viewSwitchGalleryInsets(toGrid: t.toGrid, fromFill: t.fromFill, stripVisible: model.stripVisible)
+        let area = ViewSwitchGeometry.galleryArea(size: size, insets: insets)
         let gallery = ViewSwitchGeometry.galleryRect(area: area, pixelSize: t.galleryPixelSize, aspect: t.thumbnailAspect,
                                                      allowsUpscale: t.galleryAllowsUpscale)
         let grid: CGRect
@@ -1142,6 +1144,13 @@ struct StageLayout {
         case .fullScreen:
             return NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
         }
+    }
+
+    /// 切换视图的过渡图在画廊那一端的画面区（VX-88）：铺满时按 G 回图标视图，开关在那一刻已经关掉，
+    /// 但画面还在铺满的位置上，过渡图要从铺满的画面区起飞；其余照当前形态
+    func viewSwitchGalleryInsets(toGrid: Bool, fromFill: Bool, stripVisible: Bool) -> NSEdgeInsets {
+        let mode: StageMode = toGrid && fromFill ? .fill : self.mode
+        return StageLayout(size: size, mode: mode, panelOpen: panelOpen).stageInsets(stripVisible: stripVisible, hasCurrent: true)
     }
 
     /// 控制条（视频的、幻灯片的）和提示在哪块区域里水平居中：平时和全屏是整个窗口；

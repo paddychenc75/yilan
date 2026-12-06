@@ -24,6 +24,9 @@ struct ViewSwitchTransition {
     let galleryAllowsUpscale: Bool
     /// 去画廊时网格里那一格缩略图现在的位置（窗口坐标，左上为原点）；回图标视图时为 nil（按网格算法预测落点）
     let gridSourceRect: CGRect?
+    /// 回图标视图时画廊那一端是不是铺满的（VX-88）：按 G 的同一刻铺满开关已经关掉，
+    /// 起点要按铺满时的画面区算，不能按平时的布局算
+    var fromFill = false
     /// 过渡图已经飞到终点
     var landed = false
 
@@ -136,12 +139,12 @@ extension BrowserModel {
             if let d = displayed {
                 return ViewSwitchTransition(serial: serial, url: url, toGrid: true, image: d.image, thumbnailAspect: aspect,
                                             galleryPixelSize: displayedPixelSize, galleryAllowsUpscale: item.format == .svg,
-                                            gridSourceRect: nil)
+                                            gridSourceRect: nil, fromFill: stageMode == .fill)
             }
             if let p = placeholder {
                 return ViewSwitchTransition(serial: serial, url: url, toGrid: true, image: p, thumbnailAspect: aspect,
                                             galleryPixelSize: CGSize(width: p.width, height: p.height), galleryAllowsUpscale: true,
-                                            gridSourceRect: nil)
+                                            gridSourceRect: nil, fromFill: stageMode == .fill)
             }
             return nil
         case .gallery:

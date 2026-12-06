@@ -27,10 +27,23 @@ final class ImageStageView: NSView {
     var fitInsets = NSEdgeInsets(top: 64, left: 32, bottom: 132, right: 32) {
         didSet {
             guard !NSEdgeInsetsEqual(oldValue, fitInsets) else { return }
-            // 信息面板开关时图片和面板一起移动（设计稿：0.25 秒）
-            layoutImage(animated: window != nil && scale == nil, duration: 0.25)
+            // 信息面板开关、进出铺满时图片和四周一起动（设计稿：0.25 秒，VX-83、VX-84、VX-90）。
+            // 放大着的时候不做动画，直接重排（放大的位置不动，只是可拖动的范围变了）
+            let animated = window != nil && scale == nil
+            if animated, NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                // 减弱动态效果：不做位移，改成 0.2 秒的淡入淡出，不允许跳变（VX-86）
+                crossFadeLayout()
+            } else {
+                layoutImage(animated: animated, duration: 0.25)
+            }
         }
     }
+
+    /// 铺满、全屏时画面四边贴着窗口：不要圆角和阴影（设计稿 .photo.flat）。只记下来，跟着下一次布局一起变
+    var flat = false
+
+    /// 减弱动态效果时布局变化的淡入淡出时长（VX-86）
+    static let reducedMotionFade: CFTimeInterval = 0.2
 
     /// 显示旋转：顺时针 90° 的倍数（只影响显示）
     var rotation = 0 {
@@ -277,6 +290,41 @@ final class ImageStageView: NSView {
 
     private var currentScale: CGFloat { scale ?? fitScale }
 
+    /// 减弱动态效果时的布局变化：整块画面（含视频层）0.2 秒交叉淡入淡出，不移动（VX-86）
+    private func crossFadeLayout() {
+        if let layer, content != nil {
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = Self.reducedMotionFade
+            fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            layer.add(fade, forKey: "reducedMotionLayout")
+        }
+        layoutImage(animated: false)
+    }
+
+    /// 布局动画会动到的属性（隐式动画的键就是属性名）
+    private static let layoutKeys = ["bounds", "position", "transform", "cornerRadius", "shadowOpacity", "shadowPath"]
+
+    /// 上一次布局动画还没走完时，先停在屏幕上此刻的位置（VX-87：过渡中途再按一次 ⇧F，从当时的位置直接往回走）。
+    /// 隐式动画默认从「上一次的目标值」出发，不先停下来会先跳到上一次的终点再往回走。
+    /// 只拿掉布局的那几个动画，动图（gif）、换图的淡入（fade）不动
+    private func freezeInFlightLayout() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for l in [container, imageLayer, videoLayer].compactMap({ $0 }) {
+            guard let keys = l.animationKeys(), keys.contains(where: Self.layoutKeys.contains),
+                  let shown = l.presentation() else { continue }
+            l.bounds = shown.bounds
+            l.position = shown.position
+            l.transform = shown.transform
+            l.cornerRadius = shown.cornerRadius
+            l.shadowOpacity = shown.shadowOpacity
+            l.shadowPath = shown.shadowPath
+            Self.layoutKeys.forEach { l.removeAnimation(forKey: $0) }
+        }
+        CATransaction.commit()
+    }
+
     private func layoutImage(animated: Bool, duration: CFTimeInterval = 0.2) {
         guard let c = content else { return }
         let s = currentScale
@@ -307,8 +355,10 @@ final class ImageStageView: NSView {
         frame = frame.integral
         cropOverlay.imageFrame = frame
 
+        let animates = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if animates { freezeInFlightLayout() }
         CATransaction.begin()
-        if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if animates {
             CATransaction.setAnimationDuration(duration)
             CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
         } else {
@@ -323,9 +373,10 @@ final class ImageStageView: NSView {
         imageLayer.frame = container.bounds
         videoLayer?.frame = container.bounds
         let isFit = scale == nil
-        imageLayer.cornerRadius = isFit ? 4 : 0
-        videoLayer?.cornerRadius = isFit ? 4 : 0
-        container.shadowOpacity = isFit ? 0.55 : 0
+        let rounded = isFit && !flat
+        imageLayer.cornerRadius = rounded ? 4 : 0
+        videoLayer?.cornerRadius = rounded ? 4 : 0
+        container.shadowOpacity = rounded ? 0.55 : 0
         container.shadowPath = CGPath(roundedRect: container.bounds, cornerWidth: 4, cornerHeight: 4, transform: nil)
         // 放大到每个像素 3 个物理像素以上时用最近邻，方便看清像素
         imageLayer.magnificationFilter = s * backingScale > 3 ? .nearest : .linear
@@ -542,6 +593,8 @@ struct ImageStage: NSViewRepresentable {
     var onCropChanged: (PixelRect) -> Void = { _ in }
     /// 切换视图的过渡图还没拿掉：先不显示画面
     var contentHidden = false
+    /// 铺满、全屏：画面不要圆角和阴影（设计稿 .photo.flat）
+    var flat = false
     /// 建好时把视图交出去（切换动画要在它被移除前直接藏起画面）
     var onMake: (ImageStageView) -> Void = { _ in }
 
@@ -580,6 +633,7 @@ struct ImageStage: NSViewRepresentable {
         view.rotation = rotation
         view.straighten = straighten
         view.cropConfig = crop
+        view.flat = flat
         view.fitInsets = insets
         view.contentHidden = contentHidden
         if let cmd = zoomCommand, cmd.serial != context.coordinator.lastZoomSerial {
