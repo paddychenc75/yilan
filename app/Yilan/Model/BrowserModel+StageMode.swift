@@ -39,6 +39,134 @@ extension BrowserModel {
     func toggleFillWindow() {
         guard canToggleFillWindow else { return }
         // 顶部栏、缩略图栏、信息行和画面一起 0.25 秒过渡（VX-83、VX-84）
+        resetEdgeReveal()
         withAnimation(.easeOut(duration: 0.25)) { fillWindow.toggle() }
+    }
+}
+
+/// 边缘唤出的感应范围（VX-63 至 VX-71；技术方案第二部分 3.4）。铺满和全屏共用，只有「顶部进入多少才出现」不同
+enum EdgeZones {
+    /// 顶部进入多少以内叫出顶部栏：窗口里铺满 56（标题栏的高度，VX-63），全屏 2（碰到屏幕顶边，VX-71）
+    static func topEnter(_ mode: StageMode) -> CGFloat { mode == .fullScreen ? 2 : 56 }
+    /// 离开顶部这个范围后收回（VX-64）
+    static let topExit: CGFloat = 86
+    /// 叫出缩略图栏的底部感应区。hasVideoBar = 当前是能播放的视频（有控制条）：缩到控制条下沿以下约 12，
+    /// 去点控制条时不会先叫出缩略图栏（VX-65、VX-67、VX-71）；其余（照片、RAW、动图、SVG、实况、出错卡片）120
+    static func bottomEnter(hasVideoBar: Bool) -> CGFloat { hasVideoBar ? 12 : 120 }
+    /// 离开底部这个范围 1 秒后收回（照片、视频相同）
+    static let bottomExit: CGFloat = 120
+    static let bottomDelay: Duration = .seconds(1)
+}
+
+// 边缘唤出（从 BrowserModel+FullScreen 搬来并改名，铺满窗口和全屏共用一套）
+extension BrowserModel {
+    /// 当前显示的是能播放的视频（有控制条）：和 RootView 决定画不画 VideoControlBar 的判断相同。
+    /// 幻灯片里同样按当前这一张算（SL-29）
+    var currentHasVideoBar: Bool { current?.kind == .video && failure == nil }
+
+    /// 铺满时顶部栏被钉住、不收回（VX-60、VX-66）：筛选面板、「标签…」面板、相机预览说明气泡开着。
+    /// 从顶部栏弹出的系统菜单开着时窗口收不到鼠标移动，顶部栏本来就不会收回，不用另记
+    var edgeTopPinned: Bool { filterPanelOpen || tagsPanelOpen || cameraPreviewPopoverOpen }
+
+    /// 缩略图栏上的「标签…」面板、相机预览说明气泡开着：缩略图栏不收回（它们挂在信息行上）
+    var edgeBottomPinned: Bool { tagsPanelOpen || cameraPreviewPopoverOpen }
+
+    /// 进出全屏、进出铺满：边缘状态从头算
+    func resetEdgeReveal() {
+        edgeBottomTask?.cancel()
+        edgeBottomTask = nil
+        edgeIdleTask?.cancel()
+        edgeIdleTask = nil
+        edgeHoveringDock = false
+        edgeTopRevealed = ShotHooks.fullScreenState == "top"
+        edgeBottomRevealed = ShotHooks.fullScreenState == "bottom"
+        edgeArrowsVisible = ShotHooks.fullScreenState == "bottom" || ShotHooks.fullScreenState == "top"
+    }
+
+    /// 铺满、全屏时鼠标移动。yFromTop：鼠标到窗口顶边的距离；height：窗口内容高度
+    func edgeMouseMoved(yFromTop: CGFloat, height: CGFloat) {
+        let mode = stageMode
+        guard mode != .normal, ShotHooks.fullScreenState == nil else { return }
+        edgeLastMouse = (yFromTop, height)
+        // 顶部：进入 56（全屏 2）出现，离开 86 收回；被面板钉住时不收回
+        if yFromTop <= EdgeZones.topEnter(mode) {
+            setEdgeTop(true)
+        } else if yFromTop > EdgeZones.topExit, !edgeTopPinned {
+            setEdgeTop(false)
+        }
+        // 底部：进入感应区出现；离开 120 后 1 秒收回；在两者之间移动不叫出也不收回。
+        // 铺满时用 T 收起了缩略图栏：什么都不浮出（VX-69）。全屏照 0.6（VX-71）
+        let fromBottom = height - yFromTop
+        let canReveal = mode == .fullScreen || stripVisible
+        if canReveal, fromBottom <= EdgeZones.bottomEnter(hasVideoBar: currentHasVideoBar) {
+            cancelEdgeBottomHide()
+            setEdgeBottom(true)
+        } else if fromBottom <= EdgeZones.bottomExit {
+            if edgeBottomRevealed { cancelEdgeBottomHide() }
+        } else {
+            scheduleEdgeBottomHide()
+        }
+        // 箭头：只在全屏时出现（铺满时始终不显示，VX-22）；鼠标在动时淡入，静止 2 秒淡出，光标也一起隐藏。
+        // 铺满时照片上光标不隐藏（VX-25）
+        guard mode == .fullScreen else { return }
+        if !edgeArrowsVisible {
+            withAnimation(.easeOut(duration: 0.2)) { edgeArrowsVisible = true }
+        }
+        edgeIdleTask?.cancel()
+        edgeIdleTask = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, isFullScreen, !edgeHoveringDock, !edgeTopRevealed else { return }
+            withAnimation(.easeOut(duration: 0.35)) { edgeArrowsVisible = false }
+            if pendingDelete == nil, !infoVisible { NSCursor.setHiddenUntilMouseMoves(true) }
+        }
+    }
+
+    /// 鼠标移出窗口（铺满时才会发生）：按离开两个感应区处理——顶部没被钉住就收回，底部 1 秒后收回
+    func edgeMouseExited() {
+        guard stageMode != .normal, ShotHooks.fullScreenState == nil else { return }
+        edgeLastMouse = nil
+        if !edgeTopPinned { setEdgeTop(false) }
+        edgeHoveringDock = false
+        scheduleEdgeBottomHide()
+    }
+
+    /// 钉住顶部栏、缩略图栏的面板关掉了：鼠标已经不在感应区里的，立刻收回（VX-66）
+    func edgePinsChanged() {
+        guard stageMode != .normal else { return }
+        let outsideTop = edgeLastMouse.map { $0.yFromTop > EdgeZones.topExit } ?? true
+        if !edgeTopPinned, outsideTop { setEdgeTop(false) }
+        let outsideBottom = edgeLastMouse.map { $0.height - $0.yFromTop > EdgeZones.bottomExit } ?? true
+        if !edgeBottomPinned, outsideBottom { scheduleEdgeBottomHide() }
+    }
+
+    /// 鼠标在浮出来的缩略图栏或视频控制条上：缩略图栏不收回
+    func setEdgeDockHover(_ hovering: Bool) {
+        edgeHoveringDock = hovering
+        if hovering { cancelEdgeBottomHide() }
+    }
+
+    private func cancelEdgeBottomHide() {
+        edgeBottomTask?.cancel()
+        edgeBottomTask = nil
+    }
+
+    private func scheduleEdgeBottomHide() {
+        guard edgeBottomRevealed, edgeBottomTask == nil, !edgeHoveringDock, !edgeBottomPinned else { return }
+        edgeBottomTask = Task {
+            try? await Task.sleep(for: EdgeZones.bottomDelay)
+            edgeBottomTask = nil
+            guard !Task.isCancelled, !edgeHoveringDock, !edgeBottomPinned else { return }
+            setEdgeBottom(false)
+        }
+    }
+
+    private func setEdgeTop(_ revealed: Bool) {
+        guard revealed != edgeTopRevealed else { return }
+        withAnimation(.easeOut(duration: 0.25)) { edgeTopRevealed = revealed }
+    }
+
+    private func setEdgeBottom(_ revealed: Bool) {
+        guard revealed != edgeBottomRevealed else { return }
+        withAnimation(.easeOut(duration: 0.25)) { edgeBottomRevealed = revealed }
     }
 }

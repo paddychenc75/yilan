@@ -383,18 +383,20 @@ final class BrowserModel {
     /// 还在写盘的批量评星（spec X7-04）：编号 → 还剩几个、哪些没写成
     @ObservationIgnored var ratingBatches: [Int: RatingBatchProgress] = [:]
 
-    // MARK: 全屏（BrowserModel+FullScreen）
+    // MARK: 全屏（BrowserModel+FullScreen）、边缘唤出（BrowserModel+StageMode）
 
     var isFullScreen = false
-    /// 全屏时鼠标碰到顶边：标题栏控件和菜单栏一起出现
-    var fullScreenTopRevealed = false
-    /// 全屏时鼠标在底部 120 点内：缩略图栏滑入
-    var fullScreenBottomRevealed = false
-    /// 全屏时鼠标在动：左右箭头淡入，静止 2 秒淡出
-    var fullScreenArrowsVisible = false
-    @ObservationIgnored var fullScreenBottomTask: Task<Void, Never>?
-    @ObservationIgnored var fullScreenIdleTask: Task<Void, Never>?
-    @ObservationIgnored var fullScreenHoveringDock = false
+    /// 铺满、全屏时鼠标到了顶部边缘：顶部栏（全屏时连同菜单栏）出现
+    var edgeTopRevealed = false
+    /// 铺满、全屏时鼠标到了底部边缘：缩略图栏浮出来
+    var edgeBottomRevealed = false
+    /// 全屏时鼠标在动：左右箭头淡入，静止 2 秒淡出（铺满时箭头始终不显示）
+    var edgeArrowsVisible = false
+    @ObservationIgnored var edgeBottomTask: Task<Void, Never>?
+    @ObservationIgnored var edgeIdleTask: Task<Void, Never>?
+    @ObservationIgnored var edgeHoveringDock = false
+    /// 最后一次记下的鼠标位置（离窗口顶边、窗口内容高度）；面板关掉时按它决定顶部栏收不收（VX-66）
+    @ObservationIgnored var edgeLastMouse: (yFromTop: CGFloat, height: CGFloat)?
     /// 主窗口是否是键盘焦点窗口（设置窗口在前面时，菜单里的单键快捷键不能删文件）
     var mainWindowIsKey = true
     @ObservationIgnored weak var window: NSWindow?

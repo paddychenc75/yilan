@@ -174,7 +174,7 @@ struct StageZoneTests {
     @Test("顶部栏、缩略图栏、信息面板不算大图区（spec M1-01、M2-02）")
     func zones() {
         func stage(_ x: CGFloat, _ y: CGFloat, strip: Bool = true, info: Bool = false) -> Bool {
-            StageZones.isStage(x: x, yFromTop: y, size: size, stripVisible: strip, infoVisible: info, fullScreen: false)
+            StageZones.isStage(x: x, yFromTop: y, size: size, mode: .normal, stripShown: strip, topShown: true, infoVisible: info)
         }
         #expect(stage(640, 400))
         #expect(stage(30, 400))            // 左箭头上

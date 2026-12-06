@@ -78,10 +78,12 @@ struct RootView: View {
         }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
-        .background(WindowAccessor {
+        .background(WindowAccessor(onWindow: {
             window = $0
             model.attach(window: $0)
-        })
+            // 打开窗口时就是铺满的（VX-27）：顶部栏没出来，红绿灯也先藏着
+            if model.stageMode == .fill { setTrafficLights(visible: topVisible) }
+        }, onMouseExited: { model.edgeMouseExited() }))
         .onAppear {
             monitors.install(model: model, window: { window })
             if ShotHooks.openSettings { SettingsWindow.shared.show() }
@@ -89,12 +91,16 @@ struct RootView: View {
             ShotRunner.run(model: model)
         }
         .onDisappear { monitors.remove() }
-        .onChange(of: model.chromeVisible) { _, visible in setTrafficLights(visible: visible) }
+        // 红绿灯跟着顶部栏：铺满时顶部栏没出来，红绿灯也藏着（VX-22）
+        .onChange(of: topVisible) { _, visible in setTrafficLights(visible: visible) }
+        // 钉住顶部栏、缩略图栏的面板关掉了：鼠标不在感应区里的立刻收回（VX-66）
+        .onChange(of: model.edgeTopPinned) { model.edgePinsChanged() }
+        .onChange(of: model.edgeBottomPinned) { model.edgePinsChanged() }
         // 过渡图落位、目标视图里那一张也出来了：拿掉过渡图
         .onChange(of: model.viewSwitchCanFinish) { _, done in if done { model.endViewSwitch() } }
         // 全屏时红绿灯由系统跟着菜单栏一起显示，要先恢复成不透明
         .onChange(of: model.isFullScreen) { _, fullScreen in
-            setTrafficLights(visible: fullScreen || model.chromeVisible)
+            setTrafficLights(visible: fullScreen || topVisible)
         }
         // 改了自动隐藏或延迟：先把控件显示出来，按新设置重新计时
         .onChange(of: model.settings.autoHideControls) { model.noteMouseActivity() }
@@ -261,7 +267,7 @@ struct RootView: View {
 
     /// 缩略图栏此刻真的在屏幕上（StageLayout.floatingBarBottom 的 stripShown）
     private func stripShown(_ layout: StageLayout) -> Bool {
-        layout.edgeless ? model.stripVisible && model.fullScreenBottomRevealed : model.stripVisible
+        layout.edgeless ? model.stripVisible && model.edgeBottomRevealed : model.stripVisible
     }
 
     /// 视频控制条底边离窗口底边：144 / 36 / 16（VX-03）
@@ -300,22 +306,23 @@ struct RootView: View {
 
     // MARK: - 控件显示规则
 
-    /// 顶部一排：窗口里随自动隐藏；全屏时鼠标碰到顶边才出现；铺满时收起（VX-22）
+    /// 顶部一排：窗口里随自动隐藏；全屏时鼠标碰到顶边才出现；
+    /// 铺满时鼠标进入顶部 56 才出现，被筛选面板等钉住时不收回，不看「自动隐藏控件」（VX-63、VX-66、VX-70）
     private var topVisible: Bool {
         if model.edit != nil { return true }   // 编辑中顶部栏一直在
         switch model.stageMode {
         case .normal: return model.chromeVisible
-        case .fill: return false
-        case .fullScreen: return model.fullScreenTopRevealed
+        case .fill: return model.edgeTopRevealed || model.edgeTopPinned
+        case .fullScreen: return model.edgeTopRevealed
         }
     }
 
-    /// 缩略图栏、视频控制条：全屏时鼠标进入底部 120 点才出现；铺满时收起
+    /// 缩略图栏：全屏、铺满时鼠标到底部边缘才浮出来（VX-65、VX-70、VX-71）
     private var bottomVisible: Bool {
         switch model.stageMode {
         case .normal: return model.chromeVisible
-        case .fill: return false
-        case .fullScreen: return model.fullScreenBottomRevealed
+        case .fill: return model.edgeBottomRevealed || model.edgeBottomPinned
+        case .fullScreen: return model.edgeBottomRevealed
         }
     }
 
@@ -325,7 +332,7 @@ struct RootView: View {
         case .normal: return model.chromeVisible
         case .fill: return false
         case .fullScreen:
-            return model.fullScreenArrowsVisible || model.fullScreenBottomRevealed || model.fullScreenTopRevealed
+            return model.edgeArrowsVisible || model.edgeBottomRevealed || model.edgeTopRevealed
         }
     }
 
@@ -658,7 +665,7 @@ struct RootView: View {
                     .frame(width: layout.floatingBarWidth)
                     .onHover {
                         model.setHovering("vbar", $0)
-                        model.setFullScreenDockHover($0)
+                        model.setEdgeDockHover($0)
                     }
                     .padding(.bottom, videoBarBottom(layout))
                     .frame(width: layout.size.width, alignment: .leading)
@@ -694,7 +701,7 @@ struct RootView: View {
                 )
                 .onHover {
                     model.setHovering("dock", $0)
-                    model.setFullScreenDockHover($0)
+                    model.setEdgeDockHover($0)
                 }
                 .padding(.bottom, 16)
                 .transition(.opacity.combined(with: .offset(y: 12)))
@@ -725,10 +732,10 @@ struct RootView: View {
     @ViewBuilder
     private func overlays(_ layout: StageLayout) -> some View {
         let size = layout.size
-        let toastTop: CGFloat = layout.fullScreen ? (model.fullScreenTopRevealed ? menuBarHeight + 66 : 24) : 66
+        let toastTop: CGFloat = layout.fullScreen ? (model.edgeTopRevealed ? menuBarHeight + 66 : 24) : 66
         ZStack(alignment: .top) {
             if showsInfoPanel {
-                let top = layout.fullScreen ? (model.fullScreenTopRevealed ? menuBarHeight + InfoPanel.top : 16) : InfoPanel.top
+                let top = layout.fullScreen ? (model.edgeTopRevealed ? menuBarHeight + InfoPanel.top : 16) : InfoPanel.top
                 // 面板浮在上面，但不能盖住缩略图栏和视频控制条：最多到它们上沿再留 12；
                 // 缩略图栏关掉、或全屏时底部控件没出现，可以到距底 16。放不下的内容在面板里滚动
                 // 图标视图：到信息条上沿（距底 16 + 高 40）
@@ -1157,14 +1164,18 @@ struct StageLayout {
     }
 }
 
-/// 窗口里哪一块算「大图区」（右键菜单用，spec M1-01）：顶部栏、缩略图栏、信息面板以外的地方
+/// 窗口里哪一块算「大图区」（右键菜单用，spec M1-01）：顶部栏、缩略图栏、信息面板以外的地方。
+/// 铺满时没浮出来的顶部栏、缩略图栏的位置算大图区（topShown、stripShown 传「此刻在不在屏幕上」）；
+/// 全屏照 0.6：顶部不排除、缩略图栏按 T 的开关算
 enum StageZones {
-    static func isStage(x: CGFloat, yFromTop: CGFloat, size: CGSize, stripVisible: Bool, infoVisible: Bool, fullScreen: Bool) -> Bool {
+    static func isStage(x: CGFloat, yFromTop: CGFloat, size: CGSize, mode: StageMode,
+                        stripShown: Bool, topShown: Bool, infoVisible: Bool) -> Bool {
         guard x >= 0, x <= size.width, yFromTop >= 0, yFromTop <= size.height else { return false }
+        let fullScreen = mode == .fullScreen
         // 顶部栏
-        if !fullScreen, yFromTop < Theme.titleBarHeight { return false }
+        if !fullScreen, topShown, yFromTop < Theme.titleBarHeight { return false }
         // 缩略图栏（它自己的缩略图各有右键，spec M2）
-        if stripVisible {
+        if stripShown {
             let dockWidth = fullScreen ? min(Theme.dockFullScreenWidth, size.width - 48) : min(size.width - 64, Theme.dockMaxWidth)
             let inDockX = abs(x - size.width / 2) <= dockWidth / 2
             if inDockX, yFromTop > size.height - Theme.imageInsetBottom + 8 { return false }
@@ -1251,17 +1262,19 @@ final class EventMonitors {
                   let content = w.contentView, !model.isGrid, model.canShowContextMenu else { return event }
             let size = content.bounds.size
             let p = event.locationInWindow
-            guard StageZones.isStage(x: p.x, yFromTop: size.height - p.y, size: size, stripVisible: model.stripVisible,
-                                     infoVisible: model.infoVisible, fullScreen: model.isFullScreen) else { return event }
+            guard StageZones.isStage(x: p.x, yFromTop: size.height - p.y, size: size, mode: model.stageMode,
+                                     stripShown: model.stageMode == .fill ? model.stripVisible && model.edgeBottomRevealed : model.stripVisible,
+                                     topShown: model.stageMode == .fill ? model.edgeTopRevealed || model.edgeTopPinned : true,
+                                     infoVisible: model.infoVisible) else { return event }
             ContextMenuPresenter.show(model.fileMenu(.single), openWith: { model.openWithItems() }) { model.perform($0) }
             return nil
         } as Any)
         tokens.append(NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .scrollWheel, .leftMouseDown]) { event in
             if let w = window(), event.window === w {
                 model.noteMouseActivity()
-                if model.isFullScreen, event.type == .mouseMoved || event.type == .leftMouseDragged {
+                if model.stageMode != .normal, event.type == .mouseMoved || event.type == .leftMouseDragged {
                     let height = w.contentView?.bounds.height ?? w.frame.height
-                    model.fullScreenMouseMoved(yFromTop: height - event.locationInWindow.y, height: height)
+                    model.edgeMouseMoved(yFromTop: height - event.locationInWindow.y, height: height)
                 }
             }
             return event
@@ -1277,10 +1290,13 @@ final class EventMonitors {
 /// 取得 SwiftUI 所在的 NSWindow，并按设计稿配置：透明标题栏、内容铺满、深色
 struct WindowAccessor: NSViewRepresentable {
     let onWindow: (NSWindow) -> Void
+    /// 鼠标移出窗口内容区（铺满时边缘唤出按「离开」处理）
+    var onMouseExited: (() -> Void)? = nil
 
     func makeNSView(context: Context) -> NSView {
         let view = WindowObservingView()
         view.onWindow = onWindow
+        view.onMouseExited = onMouseExited
         return view
     }
 
@@ -1288,6 +1304,18 @@ struct WindowAccessor: NSViewRepresentable {
 
     final class WindowObservingView: NSView {
         var onWindow: ((NSWindow) -> Void)?
+        var onMouseExited: (() -> Void)?
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                           owner: self, userInfo: nil))
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            onMouseExited?()
+        }
         private var observers: [NSObjectProtocol] = []
         private var keeper: TrafficLightKeeper?
 
