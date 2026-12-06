@@ -279,8 +279,8 @@ struct DeleteSelectionTests {
     func undoStack() {
         var stack = UndoHistory()
         #expect(!stack.canUndo)
-        let a = TrashEntry(item: fakeItem("a.jpg"), trashedURL: URL(fileURLWithPath: "/tmp/t/a.jpg"))
-        let b = TrashEntry(item: fakeItem("b.jpg"), trashedURL: URL(fileURLWithPath: "/tmp/t/b.jpg"))
+        let a = TrashedUnit(shown: fakeItem("a.jpg"), files: [TrashEntry(item: fakeItem("a.jpg"), trashedURL: URL(fileURLWithPath: "/tmp/t/a.jpg"))])
+        let b = TrashedUnit(shown: fakeItem("b.jpg"), files: [TrashEntry(item: fakeItem("b.jpg"), trashedURL: URL(fileURLWithPath: "/tmp/t/b.jpg"))])
         stack.push(.trash(a))
         stack.push(.trash(b))
         #expect(stack.pop() == .trash(b))

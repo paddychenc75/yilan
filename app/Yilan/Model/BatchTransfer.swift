@@ -2,7 +2,10 @@ import Darwin
 import Foundation
 
 /// 复制到 / 移动到文件夹（spec R9）。会碰磁盘，在后台调用；不碰界面状态。
-/// 原则：绝不覆盖目标里已有的文件；任何一步失败都不能丢文件（失败的那一项两边恢复原样）
+/// 原则：绝不覆盖目标里已有的文件；任何一步失败都不能丢文件（失败的那一项两边恢复原样）。
+/// v0.7 C3 起单位是项（OpUnit，只有 planUnits 造得出来）：一项的全部文件用同一个序号；同盘移动逐个改名、失败改回去；
+/// 复制和跨盘移动先把这一项的文件全部复制过去并核对，再删原件（跨盘移动），中途失败只删一览自己刚复制出来的副本
+/// （技术方案第四部分 3.8、防线 D3–D5）
 enum BatchTransfer {
     enum Mode: Sendable, Equatable { case copy, move }
 
@@ -24,83 +27,266 @@ enum BatchTransfer {
     }
 
     struct Result: Sendable {
-        var placed: [Placed] = []
-        var failed: [BatchTrash.Failure] = []
-        /// 点了「停止」之后没有处理的
+        var placed: [PlacedUnit] = []
+        var failed: [UnitFailure] = []
+        /// 动到一半、又没能全部恢复的项
+        var stranded: [StrandedUnit] = []
+        var companionIssues: [CompanionIssue] = []
+        /// 点了「停止」之后没有处理的（显示文件）
         var untouched: [MediaItem] = []
     }
 
-    /// 磁盘操作：测试里可以换成会在某一步失败的版本（模拟跨磁盘、磁盘满）
+    /// 磁盘操作：测试里可以换成会在某一步失败的版本（模拟跨磁盘、磁盘满、改名失败、删不掉）
     struct Disk: Sendable {
         /// 文件和目标文件夹在同一个磁盘上：移动时直接改名
         var sameVolume: @Sendable (URL, URL) -> Bool = BatchTransfer.sameVolume
         /// 把文件复制到一个还不存在的位置（保留修改时间等属性）
         var copy: @Sendable (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }
+        /// 不覆盖的改名（目标存在就失败）
+        var rename: @Sendable (URL, URL) throws -> Void = { try BatchTransfer.renameExclusive($0, to: $1) }
+        /// 删除：只用在一览这一次自己刚复制出来的副本，和跨盘移动时已经核对过副本的原件上（见 removeOwnCopy、removeMovedOriginal）
+        var remove: @Sendable (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }
 
         static let live = Disk()
     }
 
     struct SizeMismatch: Error {}
-    private struct Missing: Error {}
 
     // MARK: - 整批
 
-    /// 按顺序逐个复制或移动到 folder。一个失败不影响其余的（spec R9-10）；jobs 用 BatchTrash.jobs 算（小文件规则同 X3-06）
-    static func run(_ jobs: [BatchTrash.Job], to folder: URL, mode: Mode, stop: BatchTrash.StopFlag, disk: Disk = .live,
+    /// 按顺序逐项复制或移动到 folder。一项失败不影响其余的（spec R9-10）；小文件由 planUnits 定好（规则同 X3-06）
+    static func run(_ units: [OpUnit], to folder: URL, mode: Mode, stop: BatchTrash.StopFlag, disk: Disk = .live,
                     progress: @Sendable (Int) -> Void = { _ in }) -> Result {
         var result = Result()
-        for (index, job) in jobs.enumerated() {
+        for (index, unit) in units.enumerated() {
             if stop.isStopped {
-                result.untouched = jobs[index...].map(\.item)
+                result.untouched = units[index...].map(\.shown)
                 break
             }
-            do {
-                result.placed.append(try transfer(job, to: folder, mode: mode, disk: disk))
-            } catch {
-                result.failed.append(BatchTrash.Failure(item: job.item, reason: BatchTrash.reason(for: error, url: job.item.url)))
+            // 附带文件 C18 接上；在那之前 planUnits 不会给
+            assert(unit.companions.isEmpty, "附带文件还没有接上（C18）")
+            switch transferUnit(unit, to: folder, mode: mode, disk: disk) {
+            case .placed(let placed): result.placed.append(placed)
+            case .failed(let failure): result.failed.append(failure)
+            case .stranded(let stranded): result.stranded.append(stranded)
             }
             progress(index + 1)
         }
         return result
     }
 
-    /// 复制或移动一个文件和它的小文件。目标里已有同名文件时在文件名后加空格和序号（「IMG_2035 2.HEIC」），
-    /// 小文件用同样的新名字（spec R9-05）
-    static func transfer(_ job: BatchTrash.Job, to folder: URL, mode: Mode, disk: Disk = .live) throws -> Placed {
+    private enum UnitOutcome {
+        case placed(PlacedUnit)
+        case failed(UnitFailure)
+        case stranded(StrandedUnit)
+    }
+
+    /// 一项里要放过去的一个文件（照片、视频或小文件）
+    private struct Step {
+        let source: URL
+        let dest: URL
+        /// 属于 unit.files 的第几个
+        let file: Int
+        let isSidecar: Bool
+    }
+
+    /// 动到一半出的错
+    private struct StepError: Error {
+        let step: Int
+        let error: Error
+        /// 已经动过、又放回原处的原件
+        var putBack: [URL] = []
+    }
+
+    /// 复制或移动一项。目标里有同名文件时在文件名后加空格和序号（「IMG_2035 2.HEIC」），
+    /// 一项的全部文件和小文件用同一个序号：只要有一个重名，全部用下一个（spec R9-05、PR-125）
+    private static func transferUnit(_ unit: OpUnit, to folder: URL, mode: Mode, disk: Disk) -> UnitOutcome {
         let fm = FileManager.default
-        let source = job.item.url
-        guard fm.fileExists(atPath: source.path) else { throw Missing() }
-        let sidecar = job.sidecar.flatMap { fm.fileExists(atPath: $0.path) ? $0 : nil }
+        if let failure = BatchTrash.preflight(unit, mode: mode) { return .failed(failure) }
+        let sidecars = unit.files.map { $0.sidecar.flatMap { fm.fileExists(atPath: $0.path) ? $0 : nil } }
+        let sameDisk = mode == .move && disk.sameVolume(unit.files[0].item.url, folder)
         var n = 1
         while n < 10_000 {
-            let name = numbered(source.lastPathComponent, n)
-            let dest = folder.appendingPathComponent(name)
-            let sideDest = sidecar.map { folder.appendingPathComponent(sidecarName($0, photo: source, newName: name, numbered: n > 1)) }
+            let steps = makeSteps(unit, sidecars: sidecars, folder: folder, n: n)
+            let numbered = n > 1
             n += 1
-            // 照片和小文件的新名字都要空着
-            if fm.fileExists(atPath: dest.path) || (sideDest.map { fm.fileExists(atPath: $0.path) } ?? false) { continue }
-            do {
-                try place(source, at: dest, mode: mode, disk: disk)
-            } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(EEXIST) {
-                continue   // 检查之后刚好有人放了同名文件：换下一个序号
+            // 这一项所有要放过去的名字都要空着
+            if steps.contains(where: { fm.fileExists(atPath: $0.dest.path) }) { continue }
+            let outcome: Attempt
+            if sameDisk {
+                outcome = renameAll(steps, disk: disk)
+            } else {
+                outcome = copyAll(steps, removeOriginals: mode == .move, disk: disk)
             }
-            var placed = Placed(item: job.item, destination: dest)
-            if let sidecar, let sideDest {
-                do {
-                    try place(sidecar, at: sideDest, mode: mode, disk: disk)
-                    placed.sidecar = SidecarPlaced(source: sidecar, destination: sideDest)
-                } catch {
-                    // 小文件没放成：照片也退回去，这一项算失败（不能让星级丢掉）
-                    switch mode {
-                    case .copy: try? fm.removeItem(at: dest)
-                    case .move: try? place(dest, at: source, mode: .move, disk: disk)
+            switch outcome {
+            case .done:
+                let files = unit.files.indices.map { i -> Placed in
+                    let main = steps.first { $0.file == i && !$0.isSidecar }!
+                    var placed = Placed(item: unit.files[i].item, destination: main.dest)
+                    if let side = steps.first(where: { $0.file == i && $0.isSidecar }) {
+                        placed.sidecar = SidecarPlaced(source: side.source, destination: side.dest)
                     }
-                    throw error
+                    return placed
                 }
+                return .placed(PlacedUnit(shown: unit.shown, files: files, renamed: numbered))
+            case .conflict:
+                continue   // 检查之后刚好有人放了同名文件：已经全部退回，换下一个序号重来（仍是同一个序号）
+            case .failed(let failure):
+                let file = unit.files[steps[failure.step].file].item
+                let reason = BatchTrash.reason(for: failure.error, url: file.url)
+                let anyMoved = failure.step > 0
+                return .failed(UnitFailure(shown: unit.shown, file: file, reason: reason, putBack: failure.putBack,
+                                           kind: anyMoved ? .rolledBack : .failed))
+            case .stranded(let failure, let locations):
+                let file = unit.files[steps[failure.step].file].item
+                return .stranded(StrandedUnit(shown: unit.shown, failedFile: file.url,
+                                              reason: BatchTrash.reason(for: failure.error, url: file.url), locations: locations))
             }
-            return placed
         }
-        throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: source.path])
+        let file = unit.files[0].item
+        let error = CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: file.url.path])
+        return .failed(UnitFailure(shown: unit.shown, file: file, reason: BatchTrash.reason(for: error, url: file.url), kind: .failed))
+    }
+
+    /// 这一项在序号 n 下的全部步骤：文件 → 它的小文件 → 下一个文件 → 它的小文件（PR-116）
+    private static func makeSteps(_ unit: OpUnit, sidecars: [URL?], folder: URL, n: Int) -> [Step] {
+        var steps: [Step] = []
+        for (i, file) in unit.files.enumerated() {
+            let source = file.item.url
+            let name = numbered(source.lastPathComponent, n)
+            steps.append(Step(source: source, dest: folder.appendingPathComponent(name), file: i, isSidecar: false))
+            if let side = sidecars[i] {
+                let sideName = sidecarName(side, photo: source, newName: name, numbered: n > 1)
+                steps.append(Step(source: side, dest: folder.appendingPathComponent(sideName), file: i, isSidecar: true))
+            }
+        }
+        return steps
+    }
+
+    private enum Attempt {
+        case done
+        /// 目标名字被别人抢了，已经全部退回
+        case conflict
+        /// 失败，已经全部恢复原样
+        case failed(StepError)
+        /// 失败，而且没能全部恢复：逐个文件现在在哪
+        case stranded(StepError, [StrandedUnit.Location])
+    }
+
+    private static func isConflict(_ error: Error) -> Bool {
+        let ns = error as NSError
+        return ns.domain == NSPOSIXErrorDomain && ns.code == Int(EEXIST)
+    }
+
+    /// 同盘移动：按顺序不覆盖地改名；第 k 个失败就把前面的按相反顺序改回去（原位置刚腾出来，同样是不覆盖的改名）
+    private static func renameAll(_ steps: [Step], disk: Disk) -> Attempt {
+        var done: [Step] = []
+        for (k, step) in steps.enumerated() {
+            do {
+                try disk.rename(step.source, step.dest)
+                done.append(step)
+            } catch {
+                let failure = StepError(step: k, error: error)
+                var locations: [StrandedUnit.Location] = []
+                var stranded = false
+                for back in done.reversed() {
+                    do {
+                        try disk.rename(back.dest, back.source)
+                        locations.append(.init(file: back.source, place: .inPlace))
+                    } catch {
+                        stranded = true
+                        locations.append(.init(file: back.source, place: .inFolder(back.dest)))
+                    }
+                }
+                if stranded {
+                    for rest in steps[k...] { locations.append(.init(file: rest.source, place: .inPlace)) }
+                    return .stranded(failure, locations)
+                }
+                var rolled = failure
+                rolled.putBack = done.map(\.source)
+                return isConflict(error) ? .conflict : .failed(rolled)
+            }
+        }
+        return .done
+    }
+
+    /// 复制、跨盘移动：A 段先把这一项的全部文件复制过去并核对大小（任何一个失败只删自己刚复制的副本，原件一个字节都没动过）；
+    /// 跨盘移动再进 B 段按顺序删原件（第 k 个删不掉：前面已删的从副本复制回原处，再删掉目标里的副本）
+    private static func copyAll(_ steps: [Step], removeOriginals: Bool, disk: Disk) -> Attempt {
+        var created: Set<URL> = []
+        // A 段
+        for (k, step) in steps.enumerated() {
+            do {
+                try place(step.source, at: step.dest, mode: .copy, disk: disk)
+                created.insert(step.dest)
+            } catch {
+                let failure = StepError(step: k, error: error)
+                var leftovers: [StrandedUnit.Location] = []
+                for made in steps[..<k] where !removeOwnCopy(made.dest, created: created, disk: disk) {
+                    leftovers.append(.init(file: made.source, place: .inPlace))
+                }
+                if !leftovers.isEmpty {
+                    // 原件都在原处，只是目标里多了删不掉的副本：不丢文件，按失败报，记一笔
+                    Log.app.error("复制失败后没能删掉 \(leftovers.count) 个副本")
+                }
+                return isConflict(error) ? .conflict : .failed(failure)
+            }
+        }
+        guard removeOriginals else { return .done }
+        // B 段
+        for (k, step) in steps.enumerated() {
+            do {
+                try removeMovedOriginal(step, created: created, disk: disk)
+            } catch {
+                let failure = StepError(step: k, error: error)
+                var locations: [StrandedUnit.Location] = []
+                var stranded = false
+                // 已经删了原件的：从副本复制回原处，再删副本
+                for back in steps[..<k] {
+                    do {
+                        try place(back.dest, at: back.source, mode: .copy, disk: disk)
+                        locations.append(.init(file: back.source, place: .inPlace))
+                        if !removeOwnCopy(back.dest, created: created, disk: disk) {
+                            Log.app.error("跨盘移动回退后没能删掉副本 \(back.dest.lastPathComponent, privacy: .public)")
+                        }
+                    } catch {
+                        stranded = true
+                        locations.append(.init(file: back.source, place: .inFolder(back.dest)))
+                    }
+                }
+                // 原件还在的：删掉目标里的副本
+                for rest in steps[k...] {
+                    locations.append(.init(file: rest.source, place: .inPlace))
+                    if !removeOwnCopy(rest.dest, created: created, disk: disk) {
+                        Log.app.error("跨盘移动失败后没能删掉副本 \(rest.dest.lastPathComponent, privacy: .public)")
+                    }
+                }
+                var rolled = failure
+                rolled.putBack = steps[..<k].map(\.source)
+                return stranded ? .stranded(failure, locations) : .failed(rolled)
+            }
+        }
+        return .done
+    }
+
+    /// 删掉一览这一次自己刚复制出来的副本（全方案唯一删除副本的地方，防线 D5）。不在本次「已创建」集合里的一律不删
+    @discardableResult
+    private static func removeOwnCopy(_ url: URL, created: Set<URL>, disk: Disk) -> Bool {
+        precondition(created.contains(url), "只能删一览这一次自己创建的副本")
+        // 原件锁定时副本也是锁定的（place 里锁回去的），先解锁才删得掉
+        if FileLock.isLocked(url) { try? FileLock.setLocked(false, ownFile: url) }
+        do {
+            try disk.remove(url)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// 跨盘移动的最后一步：删原件。只在它的副本已经由这一次复制并核对过之后
+    private static func removeMovedOriginal(_ step: Step, created: Set<URL>, disk: Disk) throws {
+        precondition(created.contains(step.dest), "副本没有核对过，不能删原件")
+        try disk.remove(step.source)
     }
 
     /// 把一个文件放到 dest（dest 必须还不存在，绝不覆盖）。
@@ -110,7 +296,7 @@ enum BatchTransfer {
         let fm = FileManager.default
         let folder = dest.deletingLastPathComponent()
         if mode == .move, disk.sameVolume(source, folder) {
-            try renameExclusive(source, to: dest)
+            try disk.rename(source, dest)
             return
         }
         let temp = folder.appendingPathComponent(".yilan-\(UUID().uuidString).tmp")
@@ -194,34 +380,40 @@ enum BatchTransfer {
     // MARK: - 撤销移动
 
     struct RestoreResult: Sendable {
-        var restored: [Placed] = []
+        /// 移回了的项（files 只留真的移回了的文件）
+        var restored: [PlacedUnit] = []
         var failed: [BatchTrash.Failure] = []
     }
 
-    /// ⌘Z：把移走的文件全部移回原位（spec R9-08）。原位置已有同名文件、文件已经不在目标里的跳过，其余照常
-    static func moveBack(_ placed: [Placed], disk: Disk = .live) -> RestoreResult {
+    /// ⌘Z：把移走的文件全部移回原位（spec R9-08）。逐项、逐文件：原位置已有同名文件、文件已经不在目标里的跳过，其余照常
+    static func moveBack(_ units: [PlacedUnit], disk: Disk = .live) -> RestoreResult {
         let fm = FileManager.default
         var result = RestoreResult()
-        for entry in placed {
-            guard fm.fileExists(atPath: entry.destination.path) else {
-                result.failed.append(.init(item: entry.item, reason: String(localized: "文件已经不在原处")))
-                continue
+        for unit in units {
+            var back = unit
+            back.files = []
+            for entry in unit.files {
+                guard fm.fileExists(atPath: entry.destination.path) else {
+                    result.failed.append(.init(item: entry.item, reason: String(localized: "文件已经不在原处")))
+                    continue
+                }
+                guard !fm.fileExists(atPath: entry.item.url.path) else {
+                    result.failed.append(.init(item: entry.item, reason: String(localized: "原位置已经有同名文件")))
+                    continue
+                }
+                do {
+                    try place(entry.destination, at: entry.item.url, mode: .move, disk: disk)
+                } catch {
+                    result.failed.append(.init(item: entry.item, reason: BatchTrash.reason(for: error, url: entry.destination)))
+                    continue
+                }
+                // 小文件移不回去（原位置又有了同名小文件）不影响照片本身
+                if let side = entry.sidecar, fm.fileExists(atPath: side.destination.path), !fm.fileExists(atPath: side.source.path) {
+                    try? place(side.destination, at: side.source, mode: .move, disk: disk)
+                }
+                back.files.append(entry)
             }
-            guard !fm.fileExists(atPath: entry.item.url.path) else {
-                result.failed.append(.init(item: entry.item, reason: String(localized: "原位置已经有同名文件")))
-                continue
-            }
-            do {
-                try place(entry.destination, at: entry.item.url, mode: .move, disk: disk)
-            } catch {
-                result.failed.append(.init(item: entry.item, reason: BatchTrash.reason(for: error, url: entry.destination)))
-                continue
-            }
-            // 小文件移不回去（原位置又有了同名小文件）不影响照片本身
-            if let side = entry.sidecar, fm.fileExists(atPath: side.destination.path), !fm.fileExists(atPath: side.source.path) {
-                try? place(side.destination, at: side.source, mode: .move, disk: disk)
-            }
-            result.restored.append(entry)
+            if !back.files.isEmpty { result.restored.append(back) }
         }
         return result
     }

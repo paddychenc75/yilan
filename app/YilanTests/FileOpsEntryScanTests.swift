@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import Yilan
 
-// v0.7：防止绕过「列表只有一处生成」「界面读按项合并好的值」的源码扫描（技术方案第四部分 7.3）。
-// C2 做第 2、3 条；第 1 条（磁盘函数的白名单）由 C3 加
+// v0.7：防止绕过「列表只有一处生成」「界面读按项合并好的值」「动用户文件只有一个入口」的源码扫描（技术方案第四部分 7.3）。
+// C2 做第 2、3 条；C3 做第 1 条（磁盘函数的白名单、系统文件调用按文件记基线次数）
 
 @Suite("源码扫描：列表和按项显示的统一入口")
 struct FileOpsEntryScanTests {
@@ -33,5 +33,69 @@ struct FileOpsEntryScanTests {
             }
         }
         #expect(hits.isEmpty, "文件夹内容变了要调 replaceFiles / noteCreatedFile：\n\(hits.joined(separator: "\n"))")
+    }
+
+    // MARK: - 第 1 条：动用户文件的函数只许出现在白名单文件里（C3）
+
+    /// 写法 → 允许出现的文件（相对 app/Yilan）
+    private static let allowed: [(pattern: String, files: Set<String>)] = [
+        // 进出废纸篓：磁盘那一层，加 0.6 已有的撤销编辑（+Edit、EditWriter）
+        (#"TrashService\.(trash|restore)\("#, ["Model/Trash.swift", "Model/BatchTrash.swift", "Model/BrowserModel+Edit.swift", "Edit/EditWriter.swift"]),
+        // 磁盘那一层的入口：只在上层的删除、移动、复制（以后加 +Pairs 的只删一半）
+        (#"BatchTrash\.(run|restore)\(|BatchTransfer\.(run|moveBack)\("#,
+         ["Model/BrowserModel+Trash.swift", "Model/BrowserModel+Batch.swift", "Model/BrowserModel+Transfer.swift", "Model/BrowserModel+Pairs.swift"]),
+        // 放一个文件、不覆盖的改名：只在 BatchTransfer 里（以后加 A 的存当前画面 FrameGrabber）
+        (#"BatchTransfer\.place\(|renameExclusive\("#, ["Model/BatchTransfer.swift", "Stage/FrameGrabber.swift"]),
+        (#"FinderTagWriter\.apply\("#, ["Model/BrowserModel+TagEditing.swift"]),
+        (#"(ratingWriter|writer)\.enqueue\("#, ["Model/BrowserModel+Rating.swift"]),
+        // 改锁定：只给复制时一览自己的副本
+        (#"FileLock\.setLocked\("#, ["Model/BatchTransfer.swift"]),
+        // OpUnit 只有 planUnits 造得出来；测试用的构造在产品代码里不许出现（U8）
+        (#"\bOpUnit\("#, ["Model/FileOps.swift"]),
+        (#"OpUnit\.forTesting\("#, []),
+    ]
+
+    @Test("删除、移动、复制、改名、打星、打标签、改锁定的调用只在白名单文件里（防线 D2）")
+    func diskCallsWhitelisted() throws {
+        let sources = try T5.sources()
+        #expect(sources.contains { $0.path == "Model/FileOps.swift" })
+        var hits: [String] = []
+        for rule in Self.allowed {
+            let regex = try Regex(rule.pattern)
+            for file in sources where !rule.files.contains(file.path) {
+                for (i, line) in file.lines.enumerated() where line.contains(regex) {
+                    hits.append("\(file.path):\(i + 1): \(line.trimmingCharacters(in: .whitespaces))")
+                }
+            }
+        }
+        #expect(hits.isEmpty, "这些调用要经过统一入口（planUnits → BatchTrash / BatchTransfer）：\n\(hits.joined(separator: "\n"))")
+    }
+
+    /// 系统的删除、移动、复制调用每个文件里的次数（v0.7 C3 时的基线，和 0.6.0 相同：BatchTransfer 里少了一处无条件删副本，
+    /// 多了 Disk.remove 的默认实现，只经 removeOwnCopy / removeMovedOriginal 调用）。多出一处就失败：要人看过再改基线
+    private static let baseline: [String: Int] = [
+        "Edit/EditWriter.swift": 9,
+        "Edit/RawExport.swift": 3,
+        "Edit/RotationBackup.swift": 10,
+        "Imaging/ThumbnailCache.swift": 5,
+        "Metadata/RatingFileIO.swift": 1,
+        "Metadata/SafeReplace.swift": 6,
+        "Model/BatchTransfer.swift": 6,
+        "Model/BrowserModel+Edit.swift": 3,
+        "Model/Trash.swift": 4,
+        "Model/Wallpaper.swift": 2,
+        "Views/ContextMenu.swift": 1,   // NSMenu.removeItem，不是文件
+    ]
+
+    @Test("removeItem( / moveItem( / copyItem( / trashItem( / replaceItemAt( 不比基线多（防线 D5）")
+    func fileSystemCallsBaseline() throws {
+        let regex = try Regex(#"\b(removeItem|moveItem|copyItem|trashItem|replaceItemAt)\("#)
+        var over: [String] = []
+        for file in try T5.sources() {
+            let count = file.lines.reduce(0) { $0 + $1.matches(of: regex).count }
+            let limit = Self.baseline[file.path] ?? 0
+            if count > limit { over.append("\(file.path)：\(count) 处，基线 \(limit)") }
+        }
+        #expect(over.isEmpty, "新增了直接动文件的系统调用，看过之后再改基线：\n\(over.joined(separator: "\n"))")
     }
 }

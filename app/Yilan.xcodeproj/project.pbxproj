@@ -172,6 +172,8 @@
 		C20A2B3C4D5E6F7081A10001 /* FileOpsEntryScanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20A2B3C4D5E6F7081A10002 /* FileOpsEntryScanTests.swift */; };
 		C20A2B3C4D5E6F7081A20001 /* ListModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20A2B3C4D5E6F7081A20002 /* ListModelTests.swift */; };
 		C20A2B3C4D5E6F7081A30001 /* PairPerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20A2B3C4D5E6F7081A30002 /* PairPerformanceTests.swift */; };
+		C30A2B3C4D5E6F7081B00001 /* FileOps.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30A2B3C4D5E6F7081B00002 /* FileOps.swift */; };
+		C30A2B3C4D5E6F7081B10001 /* FileOpsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30A2B3C4D5E6F7081B10002 /* FileOpsTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -353,6 +355,8 @@
 		C20A2B3C4D5E6F7081A10002 /* FileOpsEntryScanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOpsEntryScanTests.swift; sourceTree = "<group>"; };
 		C20A2B3C4D5E6F7081A20002 /* ListModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListModelTests.swift; sourceTree = "<group>"; };
 		C20A2B3C4D5E6F7081A30002 /* PairPerformanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairPerformanceTests.swift; sourceTree = "<group>"; };
+		C30A2B3C4D5E6F7081B00002 /* FileOps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOps.swift; sourceTree = "<group>"; };
+		C30A2B3C4D5E6F7081B10002 /* FileOpsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOpsTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -503,6 +507,7 @@
 			children = (
 				C10A2B3C4D5E6F7081920002 /* ItemGroup.swift */,
 				C20A2B3C4D5E6F7081A00002 /* BrowserModel+List.swift */,
+				C30A2B3C4D5E6F7081B00002 /* FileOps.swift */,
 				B70A1C3E5D2F48A69B110002 /* BrowserModel+Slideshow.swift */,
 				B70A1C3E5D2F48A69B100002 /* Slideshow.swift */,
 				FCF0019D8F6DB4A8F5643663 /* AppLanguage.swift */,
@@ -576,6 +581,7 @@
 				D20B3C4D5E6F708192040002 /* CaptureTestSupport.swift */,
 				C10A2B3C4D5E6F7081930002 /* ItemGroupTests.swift */,
 				C20A2B3C4D5E6F7081A10002 /* FileOpsEntryScanTests.swift */,
+				C30A2B3C4D5E6F7081B10002 /* FileOpsTests.swift */,
 				C20A2B3C4D5E6F7081A20002 /* ListModelTests.swift */,
 				C20A2B3C4D5E6F7081A30002 /* PairPerformanceTests.swift */,
 				9D825D1D64EBB059DC429519 /* Acceptance05Tests.swift */,
@@ -751,6 +757,7 @@
 				D20B3C4D5E6F708192030001 /* CaptureIndex.swift in Sources */,
 				C10A2B3C4D5E6F7081920001 /* ItemGroup.swift in Sources */,
 				C20A2B3C4D5E6F7081A00001 /* BrowserModel+List.swift in Sources */,
+				C30A2B3C4D5E6F7081B00001 /* FileOps.swift in Sources */,
 				B70A1C3E5D2F48A69B110001 /* BrowserModel+Slideshow.swift in Sources */,
 				B70A1C3E5D2F48A69B100001 /* Slideshow.swift in Sources */,
 				752CE5E75EAB2256BEA0D2F7 /* AmbientRenderer.swift in Sources */,
@@ -869,6 +876,7 @@
 				D20B3C4D5E6F708192040001 /* CaptureTestSupport.swift in Sources */,
 				C10A2B3C4D5E6F7081930001 /* ItemGroupTests.swift in Sources */,
 				C20A2B3C4D5E6F7081A10001 /* FileOpsEntryScanTests.swift in Sources */,
+				C30A2B3C4D5E6F7081B10001 /* FileOpsTests.swift in Sources */,
 				C20A2B3C4D5E6F7081A20001 /* ListModelTests.swift in Sources */,
 				C20A2B3C4D5E6F7081A30001 /* PairPerformanceTests.swift in Sources */,
 				0AE70272CE05F4135638879F /* Acceptance05Tests.swift in Sources */,

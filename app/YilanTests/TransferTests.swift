@@ -71,7 +71,7 @@ struct BatchTransferRunTests {
         let before = try T5.snapshot(source)
         let items = try FolderScanner.scan(folder: source)
         let flag = BatchTrash.StopFlag()
-        let result = BatchTransfer.run(BatchTrash.jobs(for: items, sidecars: SidecarIndex.scan(folder: source, media: items)),
+        let result = BatchTransfer.run(T5.units(for: items, sidecars: SidecarIndex.scan(folder: source, media: items)),
                                        to: dest, mode: .move, stop: flag, progress: { done in if done == 2 { flag.stop() } })
         #expect(result.placed.count == 2 && result.untouched.count == items.count - 2)
         #expect(try listing(dest).count == 2)
@@ -94,7 +94,7 @@ struct BatchTransferRunTests {
             }
             try FileManager.default.copyItem(at: from, to: to)
         })
-        let result = BatchTransfer.run(BatchTrash.jobs(for: items, sidecars: .empty), to: dest, mode: .move, stop: .init(), disk: disk)
+        let result = BatchTransfer.run(T5.units(for: items, sidecars: .empty), to: dest, mode: .move, stop: .init(), disk: disk)
         #expect(result.failed.map(\.item.name) == ["aurora.jpg"])
         #expect(result.placed.map(\.item.name) == ["IMG_2034.jpg"])
         #expect(try T5.snapshot(source)["aurora.jpg"] == before["aurora.jpg"])
@@ -112,7 +112,7 @@ struct BatchTransferRunTests {
         let before = try T5.snapshot(source)
         let items = try FolderScanner.scan(folder: source)
         let disk = crossVolume(copy: { from, to in try Data(try Data(contentsOf: from).prefix(10)).write(to: to) })
-        let result = BatchTransfer.run(BatchTrash.jobs(for: items, sidecars: .empty), to: dest, mode: .move, stop: .init(), disk: disk)
+        let result = BatchTransfer.run(T5.units(for: items, sidecars: .empty), to: dest, mode: .move, stop: .init(), disk: disk)
         #expect(result.failed.count == 1 && result.placed.isEmpty)
         #expect(try T5.snapshot(source) == before)
         #expect(try FileManager.default.contentsOfDirectory(atPath: dest.path).isEmpty)
@@ -125,7 +125,7 @@ struct BatchTransferRunTests {
         let dest = try tempFolder()
         let before = try T5.snapshot(source)
         let items = try FolderScanner.scan(folder: source)
-        let result = BatchTransfer.run(BatchTrash.jobs(for: items, sidecars: SidecarIndex.scan(folder: source, media: items)),
+        let result = BatchTransfer.run(T5.units(for: items, sidecars: SidecarIndex.scan(folder: source, media: items)),
                                        to: dest, mode: .move, stop: .init(), disk: crossVolume())
         #expect(result.placed.count == 2 && result.failed.isEmpty)
         #expect(try listing(source).isEmpty)
@@ -149,7 +149,7 @@ struct BatchTransferRunTests {
             try FileManager.default.copyItem(at: from, to: to)
         })
         for mode in [BatchTransfer.Mode.copy, .move] {
-            let result = BatchTransfer.run(BatchTrash.jobs(for: items, sidecars: SidecarIndex.scan(folder: source, media: items)),
+            let result = BatchTransfer.run(T5.units(for: items, sidecars: SidecarIndex.scan(folder: source, media: items)),
                                            to: dest, mode: mode, stop: .init(), disk: disk)
             #expect(result.failed.count == 1 && result.placed.isEmpty)
             #expect(try T5.snapshot(source) == before)

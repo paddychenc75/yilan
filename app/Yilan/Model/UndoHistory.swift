@@ -5,6 +5,8 @@ struct RatingChange: Equatable, Sendable {
     let item: MediaItem
     let old: Int
     let new: Int
+    /// 一起改的另一个文件原来的星级（RAW + JPEG，PR-151；C10 接上，现在恒为空）
+    var others: [FileRating] = []
 }
 
 /// 一次编辑保存（spec ED-39、ED-42）：撤销时怎么恢复
@@ -36,14 +38,15 @@ struct RatingBatchUndo: Equatable, Sendable {
 /// 删除、评星和编辑共用的撤销记录（spec R7-01）：按时间先后，⌘Z 撤销最近的一条，最多 100 条
 struct UndoHistory: Equatable {
     enum Entry: Equatable {
-        case trash(TrashEntry)
+        /// 移到废纸篓（v0.7 起按项：一项的每个文件和它去了哪，PR-46）
+        case trash(TrashedUnit)
         /// 批量移到废纸篓：整批是一条记录（spec X3-16）
-        case trashBatch([TrashEntry])
+        case trashBatch([TrashedUnit])
         case rating(RatingChange)
         /// 批量评星：整批是一条记录（spec X7-03）
         case ratingBatch(RatingBatchUndo)
         /// 移动到文件夹：整批是一条记录（spec R9-08）
-        case moveBatch([BatchTransfer.Placed])
+        case moveBatch([PlacedUnit])
         case edit(EditUndo)
         /// 打标签、去标签、清除标签（单张、多选各一条，spec TG5-01）
         case tags(TagUndo)

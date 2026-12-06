@@ -49,16 +49,16 @@ struct BatchTrashRunTests {
     func sharedSidecar() throws {
         let (_, items, index) = try folderWithRaws()
         func item(_ name: String) throws -> MediaItem { try #require(items.first { $0.name == name }) }
-        let all = BatchTrash.jobs(for: [try item("a.arw"), try item("a.dng"), try item("b.arw")], sidecars: index)
+        let all = T5.units(for: [try item("a.arw"), try item("a.dng"), try item("b.arw")], sidecars: index).map { $0.files[0] }
         #expect(all.map { $0.sidecar?.lastPathComponent } == [nil, "a.xmp", "b.xmp"])
-        let one = BatchTrash.jobs(for: [try item("a.arw"), try item("b.arw")], sidecars: index)
+        let one = T5.units(for: [try item("a.arw"), try item("b.arw")], sidecars: index).map { $0.files[0] }
         #expect(one.map { $0.sidecar?.lastPathComponent } == [nil, "b.xmp"])
     }
 
     @Test("逐个移走，小文件跟着走；一个失败不影响其余的（spec X3-06、X3-12）")
     func partial() throws {
         let (dir, items, index) = try folderWithRaws()
-        let jobs = BatchTrash.jobs(for: items, sidecars: index)
+        let jobs = T5.units(for: items, sidecars: index)
         let result = BatchTrash.run(jobs, stop: .init(), trash: { url in
             if url.lastPathComponent == "b.arw" { throw Refused() }
             return try TrashService.trash(url)
@@ -78,7 +78,7 @@ struct BatchTrashRunTests {
     func stop() throws {
         let (_, items, index) = try folderWithRaws()
         let flag = BatchTrash.StopFlag()
-        let result = BatchTrash.run(BatchTrash.jobs(for: items, sidecars: index), stop: flag, progress: { done in
+        let result = BatchTrash.run(T5.units(for: items, sidecars: index), stop: flag, progress: { done in
             if done == 2 { flag.stop() }
         })
         #expect(result.moved.count == 2)
@@ -91,7 +91,7 @@ struct BatchTrashRunTests {
         let (dir, items, index) = try folderWithRaws()
         let gone = try #require(items.first { $0.name == "c.jpg" })
         try FileManager.default.removeItem(at: gone.url)
-        let result = BatchTrash.run(BatchTrash.jobs(for: [gone], sidecars: index), stop: .init())
+        let result = BatchTrash.run(T5.units(for: [gone], sidecars: index), stop: .init())
         #expect(result.failed.first?.reason == String(localized: "文件已经不在原处"))
         let locked = dir.appendingPathComponent("b.arw")
         try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: locked.path)
@@ -102,7 +102,7 @@ struct BatchTrashRunTests {
     @Test("放回时原位置已有同名文件：跳过它，其余照常（spec X3-17）")
     func restoreConflict() throws {
         let (dir, items, index) = try folderWithRaws()
-        let result = BatchTrash.run(BatchTrash.jobs(for: items, sidecars: index), stop: .init())
+        let result = BatchTrash.run(T5.units(for: items, sidecars: index), stop: .init())
         try Data("new".utf8).write(to: dir.appendingPathComponent("c.jpg"))
         let back = BatchTrash.restore(result.moved)
         #expect(back.failed.map(\.item.name) == ["c.jpg"])

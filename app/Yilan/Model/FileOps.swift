@@ -1,0 +1,268 @@
+import Foundation
+
+// 会动用户文件的操作只有一个入口（v0.7 C3，技术方案第一部分第 7 节、第四部分 3.6、3.9、5.1）。
+//
+// 删除、移动、复制（以后还有打星、打标签、只删一半）都先调 planUnits，把列表里的「项」展开成「这一项要动的
+// 全部文件」（OpUnit）；磁盘那一层 BatchTrash.run / BatchTransfer.run 只收 [OpUnit]，所以编译器保证每一次
+// 动文件都经过了这里。OpUnit 的构造函数是 fileprivate：这个文件以外的产品代码造不出来（防线 D1、D2）。
+//
+// 阶段 1：三个合成开关写死全关，grouping 恒为空表，每个 OpUnit 就是「一个文件 + 它的 .xmp 小文件」，和 0.6 一样。
+// C7 在 planUnits 里接上「当场验明」（现在遇到还没验明的一对只动显示的那一个，见 expand）。
+
+/// 要做的操作
+enum OpAction: Sendable, Equatable { case trash, move, copy, rate, tag }
+
+/// 一项里动哪几个文件：整项、只动另一个（只删 RAW）、只动显示的那个
+enum OpScope: Sendable, Equatable { case whole, otherOnly, shownOnly }
+
+/// 一项里的一个文件，和要跟着它走的 .xmp 小文件
+struct OpFile: Sendable, Equatable {
+    let item: MediaItem
+    /// 最多一个（U6：0.6 的规则本来就是一个文件最多认一个小文件；写成数组是给以后留的）
+    var sidecars: [URL]
+
+    /// 跟着走的小文件（最多一个）
+    var sidecar: URL? { sidecars.first }
+}
+
+/// 一项要动的全部文件（不变式 U1–U8 见技术方案第四部分 3.1）
+struct OpUnit: Sendable, Equatable {
+    /// 列表里显示的那个文件
+    let shown: MediaItem
+    /// 合成的种类；不是合成的项为 nil
+    let kind: GroupKind?
+    /// 执行顺序：显示的在前（PR-116）。非空
+    let files: [OpFile]
+    /// 相机附带文件（.LRF / .LRV / .THM，C18 接上；现在恒为空）
+    let companions: [URL]
+
+    /// 只有 planUnits（经 FileOps.expand）造得出来
+    fileprivate init(shown: MediaItem, kind: GroupKind?, files: [OpFile], companions: [URL] = []) {
+        precondition(!files.isEmpty, "OpUnit 至少要有一个文件")
+        assert(files.allSatisfy { $0.sidecars.count <= 1 }, "一个文件最多一个小文件（U6）")
+        self.shown = shown
+        self.kind = kind
+        self.files = files
+        self.companions = companions
+    }
+
+    /// 照片和视频文件的个数（不算小文件、附带文件）
+    var mediaFileCount: Int { files.count }
+}
+
+#if DEBUG
+extension OpUnit {
+    /// 只给测试用：造任意形状的单位（比如界面上还合不了的「两个文件一项」）。
+    /// 源码扫描测试禁止 app/Yilan 里出现它的调用（U8）
+    static func forTesting(_ files: [OpFile], shown: MediaItem? = nil, kind: GroupKind? = nil) -> OpUnit {
+        OpUnit(shown: shown ?? files[0].item, kind: kind, files: files)
+    }
+}
+#endif
+
+/// 一次操作的计划：planUnits 的结果
+struct OpPlan: Sendable {
+    var units: [OpUnit] = []
+    /// 当场验不过、已拆开的项（显示文件）。C7 填
+    var splitNow: [MediaItem] = []
+    /// 因为有文件锁定被排除的项
+    var protected: [MediaItem] = []
+    /// scope 不适用的项（批量只删 RAW 时不是 RAW + JPEG 的，PR-196）
+    var notApplicable: [MediaItem] = []
+    /// 核对中途按了 Esc：调用方什么都不做。C7 填
+    var cancelled = false
+
+    /// 全部 units 的照片和视频文件数（PR-140）
+    var mediaFileCount: Int { units.reduce(0) { $0 + $1.files.count } }
+    var companionCount: Int { units.reduce(0) { $0 + $1.companions.count } }
+}
+
+// MARK: - 结果和撤销记录里的单位（技术方案第四部分 3.7–3.9）
+
+/// 一个文件从哪里到了哪里（附带文件用）
+struct MovedFile: Equatable, Sendable {
+    let original: URL
+    let current: URL
+}
+
+/// 进了废纸篓的一项：撤销时逐个文件放回。存的是当时实际动过的文件，不存「项」（PR-46）
+struct TrashedUnit: Equatable, Sendable {
+    let shown: MediaItem
+    var files: [TrashEntry]
+    var extras: [MovedFile] = []
+}
+
+/// 移动或复制到文件夹的一项
+struct PlacedUnit: Equatable, Sendable {
+    let shown: MediaItem
+    var files: [BatchTransfer.Placed]
+    var extras: [MovedFile] = []
+    /// 目标里有重名，这一项的全部文件都加了同一个序号（spec R9-05、PR-125）
+    var renamed: Bool
+
+    /// 0.6 的写法（一项就是一个文件时，它就是那个文件）：显示文件
+    var item: MediaItem { shown }
+}
+
+/// 一项没有动成（全部文件都在原处：没动过，或者动了一半已经放回）
+struct UnitFailure: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        /// 开始前检查没过（锁定、所在位置不可写、读不了），一个文件都没动
+        case preflight
+        /// 文件已经不在原处，一个文件都没动（PR-293）
+        case missing
+        /// 第一个文件就没动成，一个文件都没动
+        case failed
+        /// 动到一半失败，已经动的都放回了原处（PR-117）
+        case rolledBack
+    }
+
+    let shown: MediaItem
+    /// 出问题的那个文件
+    let file: MediaItem
+    let reason: String
+    /// 已经放回原处的文件
+    var putBack: [URL] = []
+    var kind: Kind
+
+    /// 0.6 的写法：出问题的文件（批量时转成 BatchTrash.Failure 进 BatchReport 的一行）
+    var item: MediaItem { file }
+    var asFailure: BatchTrash.Failure { BatchTrash.Failure(item: file, reason: reason) }
+}
+
+/// 一项动到一半失败、又没能全部放回：逐个文件记下现在在哪（PR-119、PR-123）
+struct StrandedUnit: Equatable, Sendable {
+    enum Place: Equatable, Sendable {
+        case inPlace
+        case inTrash(URL)
+        case inFolder(URL)
+    }
+
+    struct Location: Equatable, Sendable {
+        let file: URL
+        let place: Place
+    }
+
+    let shown: MediaItem
+    let failedFile: URL
+    let reason: String
+    var locations: [Location]
+
+    /// C8 之前没有专门的提示框：先按 0.6 的样子当成一行失败报出来（不能悄悄不说）
+    var asFailure: BatchTrash.Failure { BatchTrash.Failure(item: shown, reason: reason) }
+}
+
+/// 附带文件没跟上（PR-253，C18 接上）
+struct CompanionIssue: Equatable, Sendable {
+    let file: URL
+    let reason: String
+}
+
+/// 一起改的另一个文件原来的星级（PR-151，C10 接上）
+struct FileRating: Equatable, Sendable {
+    let item: MediaItem
+    let old: Int
+}
+
+// MARK: - 展开（纯函数，不读磁盘）
+
+enum FileOps {
+    /// 把列表里的项展开成 OpUnit。不读磁盘、不读时钟（这些检查在磁盘那一层的「开始前检查」里做）。
+    /// items 按调用方给的顺序（列表顺序）；同一个文件只出现一次（U7）
+    static func expand(_ items: [MediaItem], action: OpAction, scope: OpScope = .whole,
+                       grouping: FileGrouping, sidecars: SidecarIndex, protected: Set<URL>) -> OpPlan {
+        var plan = OpPlan()
+        var seen = Set<URL>()
+        // (显示文件, 种类, 文件)；小文件最后统一算（两个 RAW 共用小文件的规则要看整批）
+        var drafts: [(shown: MediaItem, kind: GroupKind?, files: [MediaItem])] = []
+        for item in items {
+            let group = grouping.group(forFile: item.url)
+            let shown = group?.shown ?? item
+            guard seen.insert(shown.url).inserted else { continue }
+            var files: [MediaItem]
+            if let group, group.state == .verified {
+                switch scope {
+                case .whole:
+                    // 实况照片打星只写照片（U4、PR-147）
+                    files = action == .rate && group.kind == .livePhoto ? [group.shown] : [group.shown, group.other]
+                case .otherOnly: files = [group.other]
+                case .shownOnly: files = [group.shown]
+                }
+            } else if let group {
+                // 还没验明（C7 之前没有当场验）：只动显示的那一个，绝不带上另一个（U3、D1）
+                guard scope == .whole else {
+                    plan.notApplicable.append(shown)
+                    continue
+                }
+                files = [group.shown]
+            } else {
+                guard scope == .whole else {
+                    plan.notApplicable.append(item)
+                    continue
+                }
+                files = [item]
+            }
+            files = files.filter { seen.insert($0.url).inserted || $0.url == shown.url }
+            guard !files.isEmpty else { continue }
+            // 受保护的：任何一个文件锁定，这一项不动（复制、打星照常，PR-115、PR-214）
+            let guarded = action == .trash || action == .move || action == .tag || scope != .whole
+            if guarded, files.contains(where: { protected.contains($0.url) }) {
+                plan.protected.append(shown)
+                continue
+            }
+            drafts.append((shown, group?.kind, files))
+        }
+        let sidecarList = sidecarsToMove(drafts.flatMap(\.files), sidecars: sidecars)
+        var next = 0
+        var usedSidecars = Set<URL>()
+        for draft in drafts {
+            let files = draft.files.map { file -> OpFile in
+                defer { next += 1 }
+                // 同一个小文件只跟一个文件走（U7）
+                let side = sidecarList[next].flatMap { usedSidecars.insert($0).inserted ? $0 : nil }
+                return OpFile(item: file, sidecars: side.map { [$0] } ?? [])
+            }
+            // kind 只在真的两个文件一起动时才记（单独动的就是普通的一个文件）
+            plan.units.append(OpUnit(shown: draft.shown, kind: files.count > 1 ? draft.kind : nil, files: files))
+        }
+        return plan
+    }
+
+    /// 每个文件要带走哪个小文件（spec X3-06，从 0.6 的 BatchTrash.jobs 原样搬来）：照片自己的小文件跟着走；
+    /// 两个 RAW 共用一个小文件时，共用它的文件全部在这一批里才带走（挂在其中最后一个上）
+    static func sidecarsToMove(_ files: [MediaItem], sidecars: SidecarIndex) -> [URL?] {
+        var result = files.map { sidecars.sidecarToMoveWith($0) }
+        var rawsByBase: [String: [Int]] = [:]
+        for (i, item) in files.enumerated() where item.kind == .image && item.format == .raw {
+            rawsByBase[SidecarIndex.base(of: item.url), default: []].append(i)
+        }
+        for (base, indexes) in rawsByBase {
+            let total = sidecars.rawPerBase[base, default: 0]
+            guard total > 1, indexes.count == total, let last = indexes.last else { continue }
+            result[last] = sidecars.readURL(for: files[last])
+        }
+        return result
+    }
+}
+
+// MARK: - 浏览模型上的入口
+
+extension BrowserModel {
+    /// 唯一入口：把这些项展开成这次要动的文件。删除、移动、复制都先调它，再把 plan.units 交给磁盘那一层。
+    /// C7 在这里加：先消化待处理的文件夹变化、当场验明还没验明的一对（超过 0.5 秒显示「正在核对…」、可取消）
+    func planUnits(for items: [MediaItem], action: OpAction, scope: OpScope = .whole) async -> OpPlan {
+        if let ready = planUnitsIfReady(for: items, action: action, scope: scope) { return ready }
+        // 有还没验明的一对：C7 之前不当场验，按「没验明」展开（只动显示的那一个）
+        return expandUnits(items, action: action, scope: scope)
+    }
+
+    /// 选中的项里没有需要当场验的，就同步返回计划；有就返回 nil（调用方改走 async 的 planUnits）
+    func planUnitsIfReady(for items: [MediaItem], action: OpAction, scope: OpScope = .whole) -> OpPlan? {
+        let needsCheck = items.contains { grouping.group(forFile: $0.url)?.state == .candidate }
+        return needsCheck ? nil : expandUnits(items, action: action, scope: scope)
+    }
+
+    private func expandUnits(_ items: [MediaItem], action: OpAction, scope: OpScope) -> OpPlan {
+        FileOps.expand(items, action: action, scope: scope, grouping: grouping, sidecars: sidecars, protected: protectedURLs)
+    }
+}

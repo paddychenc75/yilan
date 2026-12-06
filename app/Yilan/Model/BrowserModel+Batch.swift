@@ -146,15 +146,31 @@ extension BrowserModel {
         batchProgress?.stopping = true
     }
 
-    /// trash：测试里换成会失败的版本
+    /// trash：测试里换成会失败的版本。先经 planUnits 展开成项（v0.7 C3），整批交给 BatchTrash.run
     func performBatchDelete(_ targets: [MediaItem], kept: [MediaItem] = [],
                             trash: @escaping @Sendable (URL) throws -> URL = TrashService.trash) async {
         guard !batchRunning, !trashBusy, !targets.isEmpty else { return }
-        let jobs = BatchTrash.jobs(for: targets, sidecars: sidecars)
+        // 先占住：planUnits 之后才进后台，期间不让第二个删除叠进来
+        trashBusy = true
+        let plan = await planUnits(for: targets, action: .trash)
+        trashBusy = false
+        guard !plan.cancelled else { return }
+        // 受保护的由 planUnits 排除（requestBatchDelete 已经先筛过，这里是兜底），和调用方传进来的一起算
+        let kept = kept + plan.protected.filter { p in !kept.contains { $0.url == p.url } }
+        let units = plan.units
+        guard !units.isEmpty else {
+            if !kept.isEmpty {
+                showToast(symbol: "lock", text: String(localized: "这 \(kept.count) 项都受保护，没有删除。先在访达的“显示简介”里取消“已锁定”",
+                                                       comment: "批量删除时选中的全是受保护的"),
+                          tone: .warning, solid: true, duration: 4)
+            }
+            return
+        }
         let stop = BatchTrash.StopFlag()
         batchStop = stop
         batchCounter.done = 0
-        batchProgress = BatchProgress(kind: .trash, total: targets.count)
+        // 进度按项数（PR-290）
+        batchProgress = BatchProgress(kind: .trash, total: units.count)
         // 进行中暂停对文件夹变化的自动刷新（spec X3-09）
         trashBusy = true
         localChangeSerial += 1
@@ -163,19 +179,19 @@ extension BrowserModel {
             guard !Task.isCancelled, batchProgress != nil else { return }
             withAnimation(.easeOut(duration: 0.2)) { batchProgress?.visible = true }
         }
-        let throttle = ProgressThrottle(total: targets.count)
+        let throttle = ProgressThrottle(total: units.count)
         let result = await Task.detached(priority: .userInitiated) {
-            BatchTrash.run(jobs, stop: stop, trash: trash) { [weak self] done in
+            BatchTrash.run(units, stop: stop, trash: trash, progress: { [weak self] done in
                 guard throttle.shouldReport(done) else { return }
                 Task { @MainActor in self?.batchCounter.done = done }
-            }
+            })
         }.value
         reveal.cancel()
         batchStop = nil
         withAnimation(.easeOut(duration: 0.2)) { batchProgress = nil }
         trashBusy = false
         localChangeSerial += 1
-        finishBatchDelete(result, requested: targets.count, kept: kept)
+        finishBatchDelete(result, requested: units.count, kept: kept)
         batchDidEnd()
     }
 
@@ -183,24 +199,26 @@ extension BrowserModel {
         let moved = result.moved
         if !moved.isEmpty {
             undoHistory.push(.trashBatch(moved))
-            for side in moved.compactMap(\.sidecar) { sidecars.noteRemoved(side.original) }
-            let gone = Set(moved.map(\.item.url))
+            for side in moved.flatMap(\.files).compactMap(\.sidecar) { sidecars.noteRemoved(side.original) }
+            let gone = Set(moved.flatMap(\.files).map(\.item.url))
             // 焦点落在第一张被删文件原来的位置上现在的那一张（spec X3-10）
             if isGrid, let first = items.first(where: { gone.contains($0.url) }) { grid.focus = first.url }
             forgetMetadata(for: gone)
             // 列表一次性更新：被移走的格子同时消失（spec X3-09）；选中集合里移走的自动去掉，移不走和没动的保持选中
             replaceFiles(allFiles.filter { !gone.contains($0.url) }, showing: isGrid ? nil : current)
         }
-        if !result.failed.isEmpty {
-            for f in result.failed { Log.app.error("移到废纸篓失败 \(f.item.name, privacy: .public)：\(f.reason, privacy: .public)") }
+        // 没移成的项，每项一行；放不回的（C8 之前没有专门的提示框）也列进来，不能悄悄不说
+        let failures = result.failed.map(\.asFailure) + result.stranded.map(\.asFailure)
+        if !failures.isEmpty {
+            for f in failures { Log.app.error("移到废纸篓失败 \(f.item.name, privacy: .public)：\(f.reason, privacy: .public)") }
             let title = moved.isEmpty
-                ? String(localized: "这 \(result.failed.count) 个项目无法移到废纸篓", comment: "批量删除全部失败的提示框标题；%lld 是数量")
-                : String(localized: "有 \(result.failed.count) 个项目无法移到废纸篓", comment: "批量删除部分失败的提示框标题；%lld 是数量")
+                ? String(localized: "这 \(failures.count) 个项目无法移到废纸篓", comment: "批量删除全部失败的提示框标题；%lld 是数量")
+                : String(localized: "有 \(failures.count) 个项目无法移到废纸篓", comment: "批量删除部分失败的提示框标题；%lld 是数量")
             let message = moved.isEmpty ? nil
                 : String(localized: "其余 \(moved.count) 项已经移到废纸篓，按 ⌘Z 可以撤销。", comment: "批量删除部分失败的提示框正文；%lld 是数量")
             withAnimation(.easeOut(duration: 0.15)) {
-                batchReport = .make(title: title, message: message, failures: result.failed,
-                                    actionTitle: String(localized: "在访达中显示"), action: .reveal(result.failed.map(\.item.url)))
+                batchReport = .make(title: title, message: message, failures: failures,
+                                    actionTitle: String(localized: "在访达中显示"), action: .reveal(failures.map(\.item.url)))
             }
         } else if !result.untouched.isEmpty {
             showToast(symbol: "stop.circle",
@@ -235,13 +253,13 @@ extension BrowserModel {
     }
 
     /// ⌘Z：把这一批实际移走的文件和小文件全部放回原位（spec X3-16、X3-17）
-    func undoBatchTrash(_ entries: [TrashEntry]) async {
+    func undoBatchTrash(_ entries: [TrashedUnit]) async {
         guard !trashBusy, !batchRunning, pendingDelete == nil else { return }
         trashBusy = true
         localChangeSerial += 1
         let result = await Task.detached(priority: .userInitiated) { () -> (BatchTrash.RestoreResult, [MediaItem]) in
             let r = BatchTrash.restore(entries)
-            return (r, r.restored.compactMap { FolderScanner.item(at: $0.item.url) })
+            return (r, r.restored.flatMap(\.files).compactMap { FolderScanner.item(at: $0.item.url) })
         }.value
         trashBusy = false
         localChangeSerial += 1
@@ -249,7 +267,7 @@ extension BrowserModel {
         undoHistory.pop()
         hideToast()
         let (restore, found) = result
-        for entry in restore.restored {
+        for entry in restore.restored.flatMap(\.files) {
             if let side = entry.sidecar, FileManager.default.fileExists(atPath: side.original.path) { sidecars.noteWritten(side.original) }
         }
         // 期间换了文件夹：文件已经放回去了，只是不在眼前

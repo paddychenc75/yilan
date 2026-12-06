@@ -39,7 +39,8 @@ extension BrowserModel {
         withAnimation(.easeOut(duration: 0.12)) { pendingDelete = nil }
     }
 
-    /// 移到废纸篓；成功后显示下一个（已是最后一个时显示上一个），提示可以撤销
+    /// 移到废纸篓；成功后显示下一个（已是最后一个时显示上一个），提示可以撤销。
+    /// v0.7 起和批量删除是同一段磁盘代码：planUnits 展开成一项 → BatchTrash.run
     func performDelete(_ item: MediaItem) async {
         guard !trashBusy else { return }
         trashBusy = true
@@ -48,76 +49,86 @@ extension BrowserModel {
             trashBusy = false
             localChangeSerial += 1
         }
-        let url = item.url
-        let sidecar = sidecars.sidecarToMoveWith(item).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
-        let result = await Task.detached(priority: .userInitiated) {
-            Result { () throws -> TrashEntry in
-                let trashed = try TrashService.trash(url)
-                var entry = TrashEntry(item: item, trashedURL: trashed)
-                // 照片进了废纸篓，它的 .xmp 小文件也一起进（spec S-23）；小文件失败不影响删除
-                if let sidecar, let t = try? TrashService.trash(sidecar) { entry.sidecar = (sidecar, t) }
-                return entry
+        let plan = await planUnits(for: [item], action: .trash)
+        guard !plan.cancelled else { return }
+        guard let unit = plan.units.first else {
+            // 受保护的不删（requestDelete 已经先挡住了；这里是兜底）
+            if !plan.protected.isEmpty {
+                showToast(symbol: "lock", text: item.kind == .video ? Self.protectedVideoNotDeleted : Self.protectedPhotoNotDeleted,
+                          tone: .warning, solid: true, duration: 4)
             }
+            return
+        }
+        let result = await Task.detached(priority: .userInitiated) {
+            BatchTrash.run([unit], stop: .init())
         }.value
-        switch result {
-        case .success(let entry):
-            undoHistory.push(.trash(entry))
-            if let side = entry.sidecar { sidecars.noteRemoved(side.original) }
-            removeAfterDelete(item)
+        if let moved = result.moved.first {
+            undoHistory.push(.trash(moved))
+            // 照片进了废纸篓，它的 .xmp 小文件也一起进（spec S-23）
+            for side in moved.files.compactMap(\.sidecar) { sidecars.noteRemoved(side.original) }
+            removeAfterDelete(moved)
             showToast(symbol: "trash", text: String(localized: "已移到废纸篓"),
                       detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
                       action: .undoDelete, duration: 4)
-        case .failure(let error):
-            Log.app.error("移到废纸篓失败 \(item.name, privacy: .public)：\(error.localizedDescription, privacy: .public)")
-            showToast(symbol: "exclamationmark.triangle",
-                      text: String(localized: "无法移到废纸篓：\(BatchTrash.reason(for: error, url: item.url))", comment: "%@ 是原因：没有权限、这个位置没有废纸篓等（和批量删除用同一套说法），认不出时是系统给出的原因"),
-                      duration: 4)
+            return
         }
+        // 没移成：一个都没动，或者动了一半已经放回（C8 换成按 UnitFailure.kind 选句子、StrandedAlert）
+        let reason = result.failed.first?.reason ?? result.stranded.first?.reason ?? ""
+        Log.app.error("移到废纸篓失败 \(item.name, privacy: .public)：\(reason, privacy: .public)")
+        showToast(symbol: "exclamationmark.triangle",
+                  text: String(localized: "无法移到废纸篓：\(reason)", comment: "%@ 是原因：没有权限、这个位置没有废纸篓等（和批量删除用同一套说法），认不出时是系统给出的原因"),
+                  duration: 4)
     }
 
-    /// 从列表里拿掉删除的文件，显示相邻的一个
-    private func removeAfterDelete(_ item: MediaItem) {
-        let newAll = allFiles.filter { $0.url != item.url }
+    /// 从列表里拿掉删除的这一项（它的全部文件），显示相邻的一个
+    private func removeAfterDelete(_ unit: TrashedUnit) {
+        let gone = Set(unit.files.map(\.item.url))
+        let newAll = allFiles.filter { !gone.contains($0.url) }
         var target = current
-        if current?.url == item.url {
-            let oldIndex = items.firstIndex { $0.url == item.url } ?? currentIndex ?? 0
+        if let cur = current, gone.contains(cur.url) || cur.url == unit.shown.url {
+            let oldIndex = items.firstIndex { $0.url == cur.url } ?? currentIndex ?? 0
             let newList = newAll.filter { filter.includes($0) && matchesBrowseFilter($0) }
             target = DeleteSelection.index(afterRemoving: oldIndex, newCount: newList.count).map { newList[$0] }
         }
-        forgetMetadata(for: [item.url])
+        forgetMetadata(for: gone)
         replaceFiles(newAll, showing: target)
     }
 
-    /// ⌘Z / 提示条里的“撤销”：把最近删除的文件从废纸篓放回原处并显示它
+    /// ⌘Z / 提示条里的“撤销”：把最近删除的那一项从废纸篓放回原处并显示它
     func undoDelete() async {
-        guard case .trash(let entry)? = undoHistory.last, !trashBusy, pendingDelete == nil else { return }
+        guard case .trash(let unit)? = undoHistory.last, !trashBusy, pendingDelete == nil else { return }
         trashBusy = true
         localChangeSerial += 1
         defer {
             trashBusy = false
             localChangeSerial += 1
         }
-        let result = await Task.detached(priority: .userInitiated) {
-            Result { () throws -> MediaItem? in
-                try TrashService.restore(entry)
-                return FolderScanner.item(at: entry.item.url)
-            }
+        let (restore, found) = await Task.detached(priority: .userInitiated) { () -> (BatchTrash.RestoreResult, [MediaItem]) in
+            let r = BatchTrash.restore([unit])
+            return (r, r.restored.flatMap(\.files).compactMap { FolderScanner.item(at: $0.item.url) })
         }.value
         undoHistory.pop()
-        if let side = entry.sidecar, FileManager.default.fileExists(atPath: side.original.path) { sidecars.noteWritten(side.original) }
-        switch result {
-        case .success(let restored):
+        for entry in unit.files {
+            if let side = entry.sidecar, FileManager.default.fileExists(atPath: side.original.path) { sidecars.noteWritten(side.original) }
+        }
+        if !restore.restored.isEmpty {
             hideToast()
             // 期间换了文件夹：文件已经放回去了，只是不在眼前，不用显示
             // 比较路径而不是 URL：目录 URL 末尾有没有“/”、/tmp 和 /private/tmp 都算同一个
-            guard let restored, let folder = folderURL,
-                  restored.url.deletingLastPathComponent().resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path
-            else { return }
-            replaceFiles(filesInserting([restored], removing: [restored.url]), showing: restored)
-        case .failure(let error):
-            Log.app.error("撤销删除失败 \(entry.item.name, privacy: .public)：\(error.localizedDescription, privacy: .public)")
+            let here = found.filter { item in
+                guard let folder = folderURL else { return false }
+                return item.url.deletingLastPathComponent().resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path
+            }
+            if !here.isEmpty {
+                let shown = here.first { $0.url == unit.shown.url } ?? here[0]
+                replaceFiles(filesInserting(here, removing: Set(here.map(\.url))), showing: shown)
+            }
+        }
+        // 有文件放不回去（C9 按 PR-142 细分）
+        if let message = restore.underlying.first {
+            Log.app.error("撤销删除失败 \(unit.shown.name, privacy: .public)：\(message, privacy: .public)")
             showToast(symbol: "exclamationmark.triangle",
-                      text: String(localized: "无法撤销：\(error.localizedDescription)", comment: "%@ 是原因"),
+                      text: String(localized: "无法撤销：\(message)", comment: "%@ 是原因"),
                       duration: 4)
         }
     }
