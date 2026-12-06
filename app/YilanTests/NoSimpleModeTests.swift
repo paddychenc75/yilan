@@ -95,7 +95,7 @@ private let entryRows: [EntryRow] = [
         m.setRatingCriterion(.unrated)
     }, check: { m in m.browseFilter.rating.isActive }),
     EntryRow(entry: "快捷键页的「评星」一组", check: { m in
-        ShortcutsPane.sections.contains { $0.id == "评星" }
+        ShortcutCatalog.sections.contains { $0.id == "评星" }
     }),
     EntryRow(entry: "评星的撤销记录", prepare: { m in
         m.rateCurrent(3, fromKeyboard: false)
@@ -121,7 +121,7 @@ private let entryRows: [EntryRow] = [
         return menus && m.canExportCurrent
     }),
     EntryRow(entry: "快捷键页的「编辑」「把 RAW 导出为 JPEG」", check: { m in
-        let ids = ShortcutsPane.sections.flatMap { $0.rows.map(\.id) }
+        let ids = ShortcutCatalog.sections.flatMap { $0.rows.map(\.id) }
         return ids.contains("编辑") && ids.contains("把 RAW 导出为 JPEG")
     }),
 
@@ -147,7 +147,7 @@ private let entryRows: [EntryRow] = [
         m.setBrowseFilter(f)
     }, check: { m in m.browseFilter.format.selected == [.png] && m.items.count == 1 }),
     EntryRow(entry: "快捷键页的「打开 / 关闭筛选面板」", check: { m in
-        ShortcutsPane.sections.flatMap { $0.rows.map(\.id) }.contains("打开 / 关闭筛选面板")
+        ShortcutCatalog.sections.flatMap { $0.rows.map(\.id) }.contains("打开 / 关闭筛选面板")
     }),
 
     EntryRow(entry: "右键菜单（画廊、图标视图）和「文件」菜单的「设为桌面壁纸」", check: { m in
@@ -184,7 +184,7 @@ private let entryRows: [EntryRow] = [
         return m.tagMark(.color(.red)) == .all
     }),
     EntryRow(entry: "快捷键页的「标签」一组", check: { m in
-        ShortcutsPane.sections.contains { $0.id == "标签" }
+        ShortcutCatalog.sections.contains { $0.id == "标签" }
     }),
 
     EntryRow(entry: "小锁、信息面板和「拷贝信息」的保护一行、筛选的「已保护」", locked: true, check: { m in
@@ -288,7 +288,7 @@ struct NoSimpleModeEntryTests {
         #expect([.edit, .copyTo, .moveTo, .tagsPanel].allSatisfy(single.contains))
         #expect(menus[0][3].contains { $0.title == String(localized: "评星") })
         // 快捷键表只有一份：有「评星」「标签」两组，撤销那一行是完整的说法（SM-14、SM-26）
-        let sections = ShortcutsPane.sections
+        let sections = ShortcutCatalog.sections
         #expect(sections.map(\.id).prefix(2) == ["评星", "标签"])
         let rows = sections.flatMap { $0.rows.map(\.id) }
         #expect(rows.contains("撤销上一次评星 / 删除（批量删除一次全部撤销）"))

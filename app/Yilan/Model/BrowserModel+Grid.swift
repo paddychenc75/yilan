@@ -224,77 +224,35 @@ extension BrowserModel {
 
     // MARK: - 键盘（spec 第 9 节）
 
-    /// 图标视图里的按键。返回 nil：这个键和画廊视图共用同一套处理（I、F、G、⌘F、⌘1–3、数字键等）
-    func handleGridKey(_ event: NSEvent, mods: NSEvent.ModifierFlags) -> Bool? {
-        let shift = event.modifierFlags.contains(.shift)
+    /// 图标视图里的按键：查判定表的 `.grid`（`BrowserModel+Keys.swift`）。
+    /// 返回 nil：这个键和大图视图共用同一套处理（I、F、G、⌘F、⌘1–3、⌫、Esc、数字键等）
+    func handleGridKey(_ chord: KeyChord, isRepeat: Bool) -> Bool? {
+        guard let binding = KeyBindings.command(for: chord, in: .grid) else { return nil }
+        if !binding.allowsRepeat, isRepeat { return true }   // 按住不放的重复吞掉、不执行
         let urls = itemURLs
-        // Esc：关面板 → 取消选中 → 退出全屏，每次只做一件（spec K-02）
-        if event.keyCode == 53, mods.isEmpty {
-            if tagsPanelOpen { closeTagsPanel(); return true }
-            if cameraPreviewPopoverOpen { closeCameraPreviewPopover(); return true }
-            if filterPanelOpen { closeFilterPanel(); return true }
-            if infoVisible { setInfoVisible(false); return true }
-            if !grid.selection.isEmpty { deselectAllInGrid(); return true }
-            if isFullScreen { toggleFullScreen(); return true }
-            return false
-        }
-        // ⌫：一张按单张规则，多张一定先确认，没有选中时没有反应（spec K-07）
-        if event.keyCode == 51, mods.isEmpty || mods == [.command] {
-            if isMultiSelection { requestBatchDelete() } else if current != nil { requestDelete() }
-            return true
-        }
-        // 数字键：多选时是批量评星（spec X7）；一张或没有选中时和画廊视图共用
-        if mods.isEmpty, !shift, let value = Self.ratingKey(event.keyCode), isMultiSelection {
-            if !event.isARepeat, !filterPanelOpen { rateSelection(value) }
-            return true
-        }
-        if mods.contains(.command) {
-            switch event.charactersIgnoringModifiers?.lowercased() {
-            case "=", "+": stepGridSize(larger: true); return true
-            case "-", "−": stepGridSize(larger: false); return true
-            case "0", "9": return true                       // 缩放图片的快捷键在这里没有意义
-            case "a" where !textFieldHasFocus:
-                if mods == [.command, .option] { deselectAllInGrid() } else if mods == [.command] { selectAllInGrid() }
-                return true
-            case "c" where mods == [.command] && !shift && !textFieldHasFocus:
-                copySelection()
-                return true
-            default: return nil
-            }
-        }
-        guard mods.isEmpty else { return nil }
-        let direction: GridSelection.Direction? = switch event.keyCode {
-        case 123: .left
-        case 124: .right
-        case 126: .up
-        case 125: .down
-        default: nil
-        }
-        if let direction {
-            let new = shift
+        switch binding.command {
+        case .zoomIn: stepGridSize(larger: true)
+        case .zoomOut: stepGridSize(larger: false)
+        case .selectAll: selectAllInGrid()
+        case .deselectAll: deselectAllInGrid()
+        case .copy: copySelection()
+        case .gridMove(let direction, let extend):
+            let new = extend
                 ? GridSelection.extend(direction, state: grid, items: urls, columns: gridColumns, firstVisible: gridFirstVisible)
                 : GridSelection.move(direction, state: grid, items: urls, columns: gridColumns, firstVisible: gridFirstVisible)
             setGridSelection(new, scrollToFocus: true)
-            return true
-        }
-        switch event.keyCode {
-        case 115: if !urls.isEmpty { setGridSelection(GridSelection.moveToEdge(first: true, items: urls), scrollToFocus: true) }; return true
-        case 119: if !urls.isEmpty { setGridSelection(GridSelection.moveToEdge(first: false, items: urls), scrollToFocus: true) }; return true
-        case 116, 121:
-            setGridSelection(GridSelection.movePage(down: event.keyCode == 121, state: grid, items: urls, columns: gridColumns,
+        case .gridEdge(let first):
+            if !urls.isEmpty { setGridSelection(GridSelection.moveToEdge(first: first, items: urls), scrollToFocus: true) }
+        case .gridPage(let down):
+            setGridSelection(GridSelection.movePage(down: down, state: grid, items: urls, columns: gridColumns,
                                                     rows: gridVisibleRows, firstVisible: gridFirstVisible), scrollToFocus: true)
-            return true
-        case 36, 76, 49:
+        case .gridOpen:
             // 回车、空格：看大图（spec V3-02）。没有选中时没有反应
-            if !event.isARepeat, !grid.selection.isEmpty, let url = GridSelection.representative(grid, items: urls) { openFromGrid(url) }
-            return true
-        default: break
+            if !grid.selection.isEmpty, let url = GridSelection.representative(grid, items: urls) { openFromGrid(url) }
+        default:
+            break   // .swallow：⌘0、⌘9，旋转、编辑、缩放切换、缩略图栏、视频的几个键（spec K-12、K-14、K-15、K-17）
         }
-        switch event.charactersIgnoringModifiers?.lowercased() {
-        // 旋转、编辑、缩放切换、缩略图栏、视频的几个键：图标视图里没有反应（spec K-12、K-14、K-15、K-17）
-        case "z", "t", "r", "e", "j", "l", "m": return true
-        default: return nil
-        }
+        return true
     }
 
     // MARK: - 菜单栏「前往」（spec MB-06）

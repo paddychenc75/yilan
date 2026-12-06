@@ -498,7 +498,7 @@ struct TagEntryPointTests {
     @Test("快捷键页：「评星」后面是「标签」一组和那句小字（TG8-10、KB-04a）")
     @MainActor
     func shortcutsPane() {
-        let full = ShortcutsPane.sections
+        let full = ShortcutCatalog.sections
         #expect(full.map(\.id).prefix(2) == ["评星", "标签"])
         #expect(full[1].rows.count == 2 && full[1].notes.count == 2)
         // 快捷键页的「清除全部标签」和同页其他行一样句首大写（英文 Clear all tags），不和菜单项共用
