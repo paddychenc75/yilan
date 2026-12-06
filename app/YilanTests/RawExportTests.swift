@@ -411,22 +411,10 @@ struct RawExportModelTests {
         #expect(m.current?.name == "DSC_0050.x3f")
     }
 
-    @Test("简洁模式：右键菜单、「⋯」菜单都没有这一项，⇧⌘E 没有反应；多选时也没有；图标视图里单选一张 RAW 时可以（spec C6-12）")
-    func simpleModeAndSelection() async throws {
+    @Test("图标视图：多选时没有这一项、不能导出；单选一张 RAW 时可以（spec C6-12）")
+    func selection() async throws {
         let dir = try folder(fakeRaw: ["DSC_0060.x3f": fakeRaw(), "DSC_0061.x3f": fakeRaw()])
         let m = try await previewModel(dir)
-        m.setSimpleMode(true)
-        for context in [FileMenuContext.single, .more, .gridItem] {
-            #expect(!m.fileMenu(context).contains { $0.action == .exportJPEG })
-        }
-        #expect(!m.canExportCurrent && !m.has(.edit))
-        // ⇧⌘E 由菜单栏的「导出为 JPEG」接（按键分流不吃掉它）；简洁模式里菜单栏没有这一项
-        #expect(!m.handleKey(try shiftCmdE()))
-        m.exportCurrentAsJPEG()
-        #expect(m.exportingURL == nil)
-        #expect(allNames(dir) == ["DSC_0060.x3f", "DSC_0061.x3f"])
-        m.setSimpleMode(false)
-
         // 图标视图：多选没有这一项，也不能导出
         m.setViewMode(.grid)
         m.selectAllInGrid()
@@ -468,17 +456,15 @@ struct RawExportModelTests {
 
 @Suite("RAW 导出为 JPEG：快捷键页和旧设置")
 struct RawExportMiscTests {
-    @Test("快捷键页：「编辑」那一行下面加一行「把 RAW 导出为 JPEG ⇧⌘E」；简洁模式里不列（spec C6-13）")
+    @Test("快捷键页：「编辑」那一行下面加一行「把 RAW 导出为 JPEG ⇧⌘E」（spec C6-13）")
     @MainActor
     func shortcuts() throws {
-        let all = ShortcutsPane.sections(.full)
+        let all = ShortcutsPane.sections
         let section = try #require(all.first { $0.rows.contains { $0.id == "编辑" } })
         let ids = section.rows.map(\.id)
         let i = try #require(ids.firstIndex(of: "编辑"))
         #expect(ids[i + 1] == "把 RAW 导出为 JPEG")
         #expect(section.rows[i + 1].keys == [[.text("⇧⌘E")]])
-        let off = ShortcutsPane.sections(FeatureGate(simpleMode: true))
-        #expect(!off.flatMap(\.rows).contains { $0.id == "把 RAW 导出为 JPEG" })
     }
 
     @Test("v0.3 存过的「RAW 另存选 HEIF」设置不影响启动")
@@ -486,8 +472,7 @@ struct RawExportMiscTests {
     func oldSetting() {
         let (defaults, _) = T5.suite()
         defaults.set("heif", forKey: "editRawFormat")
-        let settings = AppSettings(defaults: defaults)
-        #expect(!settings.simpleMode)
+        _ = AppSettings(defaults: defaults)
         #expect(EditTarget.rawExport.pathExtension == "jpg")
     }
 }

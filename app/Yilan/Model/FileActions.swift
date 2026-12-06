@@ -13,7 +13,6 @@ enum FileAction: Hashable, Sendable {
     case open
     /// 菜单栏「文件 › 评星」：1–5 星，0 = 清除星级（spec MN-02）
     case rate(Int)
-    // v0.6：菜单里留了位置，功能做出来之前不出现（见 AppFeature.isBuilt）
     /// 设为桌面壁纸（WP1）
     case setWallpaper
     /// 共享…（SH1）
@@ -28,8 +27,6 @@ enum FileAction: Hashable, Sendable {
     case clearTags
     /// 「标签…」小面板（TG9）
     case tagsPanel
-    /// 保护 / 取消保护（LK5）
-    case protect, unprotect
 }
 
 /// 色点一排里的一个点（TG2）：颜色号 1–7、作用对象有没有这个标签
@@ -73,8 +70,6 @@ struct FileMenuItem: Equatable, Sendable {
     var help: String? = nil
     /// 菜单项前面画这个应用的图标（打开方式子菜单）
     var appIcon: URL? = nil
-    /// 属于哪个功能：功能没做出来或在简洁模式里收起时，这一项整项消失（spec CM-16、SM-22）
-    var feature: AppFeature? = nil
     var alternate: Alternate? = nil
 
     static let separator = FileMenuItem(kind: .separator)
@@ -125,15 +120,9 @@ enum FileMenuContext: Equatable, Sendable {
 }
 
 extension BrowserModel {
-    /// 这个场合的菜单清单。先按完整功能写出全部项目，再由一个出口统一去掉没做出来的、简洁模式里收起的项（spec CM-16）
+    /// 这个场合的菜单清单：写出全部项目，再统一整理分隔线（spec CM-16）
     func fileMenu(_ context: FileMenuContext) -> [FileMenuItem] {
-        Self.tidy(fileMenuDescription(context).filter(showsMenuItem))
-    }
-
-    /// 这一项出不出现：只看它登记的功能
-    func showsMenuItem(_ item: FileMenuItem) -> Bool {
-        guard let feature = item.feature else { return true }
-        return feature.isBuilt && has(feature)
+        Self.tidy(fileMenuDescription(context))
     }
 
     /// 去掉多余的分隔线：不连续出现、不在首尾（spec CM-16）；子菜单里同样处理
@@ -148,7 +137,7 @@ extension BrowserModel {
         return result
     }
 
-    /// 完整功能、全部功能都做出来时的清单（还没过滤）。v0.6 的新项目在这里已经占好位置（spec CM-01、CM-08、CM-09、MB-01）
+    /// 全部项目的清单（还没整理分隔线，spec CM-01、CM-08、CM-09、MB-01）
     func fileMenuDescription(_ context: FileMenuContext) -> [FileMenuItem] {
         // 图标视图里作用于选中的文件（spec M4-02）：多选时文字带数量，没有选中时置灰
         let multi = isMultiSelection
@@ -158,8 +147,8 @@ extension BrowserModel {
         let pathTitle = multi ? String(localized: "拷贝 \(count) 个文件路径", comment: "菜单；%lld 是数量") : String(localized: "拷贝文件路径")
         let trashTitle = multi ? String(localized: "将 \(count) 项移到废纸篓", comment: "菜单；%lld 是数量") : String(localized: "移到废纸篓")
         let canTrash = multi ? canBatchDelete : canDelete
-        let item = { (action: FileAction, title: String, shortcut: MenuShortcut?, enabled: Bool, feature: AppFeature?) in
-            FileMenuItem(kind: .action(action), title: title, shortcut: shortcut, enabled: enabled, feature: feature)
+        let item = { (action: FileAction, title: String, shortcut: MenuShortcut?, enabled: Bool) in
+            FileMenuItem(kind: .action(action), title: title, shortcut: shortcut, enabled: enabled)
         }
         let revealKey = MenuShortcut(key: "r", command: true, shift: true)
         let copyKey = MenuShortcut(key: "c", command: true)
@@ -167,78 +156,76 @@ extension BrowserModel {
         let infoTitle = infoVisible ? String(localized: "隐藏信息") : String(localized: "显示信息")
         // 当前是 RAW（完整解码的和相机预览图状态的都算）：「编辑」的位置换成「导出为 JPEG」（spec CM-03）
         let rawTarget = !multi && current?.format == .raw
-        let exportItem = item(.exportJPEG, String(localized: "导出为 JPEG"), MenuShortcut(key: "e", command: true, shift: true), canExportCurrent, .edit)
-        let editItem = item(.edit, String(localized: "编辑"), MenuShortcut(key: "e"), canEditCurrent, .edit)
+        let exportItem = item(.exportJPEG, String(localized: "导出为 JPEG"), MenuShortcut(key: "e", command: true, shift: true), canExportCurrent)
+        let editItem = item(.edit, String(localized: "编辑"), MenuShortcut(key: "e"), canEditCurrent)
 
         // ② 拿去用：设为桌面壁纸、共享…、打开方式（spec CM-01、WP1、SH1、OW1）
         let useGroup: [FileMenuItem] = [
             // 置灰：多选、没有选中、视频、出错卡片、正在编辑、正在设这一张（spec WP1-03）
-            item(.setWallpaper, String(localized: "设为桌面壁纸"), nil, canSetWallpaper, .wallpaper),
+            item(.setWallpaper, String(localized: "设为桌面壁纸"), nil, canSetWallpaper),
             // 置灰：没有文件、图标视图没有选中、文件已经不在原处（spec SH1-04、OW1-08）
-            item(.share, String(localized: "共享…"), nil, canShareOrOpen, .share),
-            FileMenuItem(kind: .openWithMenu, title: String(localized: "打开方式"), enabled: canShareOrOpen, feature: .openWith),
+            item(.share, String(localized: "共享…"), nil, canShareOrOpen),
+            FileMenuItem(kind: .openWithMenu, title: String(localized: "打开方式"), enabled: canShareOrOpen),
             .separator,
         ]
         // 复制 / 移动到文件夹（spec R9-01、CM-01）
         // 「移动到文件夹…」：只选了受保护的时置灰，悬停写原因（LK8-02）；复制照常（LK8-03）
         let transferGroup: [FileMenuItem] = [
-            item(.copyTo, String(localized: "复制到文件夹…"), nil, canTransfer, .transfer),
+            item(.copyTo, String(localized: "复制到文件夹…"), nil, canTransfer),
             FileMenuItem(kind: .action(.moveTo), title: String(localized: "移动到文件夹…"), enabled: canMove,
-                         help: canTransfer && !canMove ? Self.protectedMoveHint : nil, feature: .transfer),
+                         help: canTransfer && !canMove ? Self.protectedMoveHint : nil),
             .separator,
         ]
-        // 标记：色点一排、标签…、保护（spec CM-01、TG2、TG9、LK5）
-        let protectTitle = multi ? String(localized: "保护 \(count) 项", comment: "菜单：保护多个文件；%lld 是数量") : String(localized: "保护")
+        // 标记：色点一排、标签…（spec CM-01、TG2、TG9）
         let markGroup: [FileMenuItem] = [
             FileMenuItem(kind: .tagRow(tagDotStates), enabled: canEditTags,
-                         help: tagTargetsAllProtected ? Self.protectedTagHint : nil, feature: .finderTagEditing),
+                         help: tagTargetsAllProtected ? Self.protectedTagHint : nil),
             FileMenuItem(kind: .action(.tagsPanel), title: String(localized: "标签…"), enabled: canEditTags,
-                         help: tagTargetsAllProtected ? Self.protectedTagHint : nil, feature: .finderTagEditing),
-            item(.protect, protectTitle, nil, hasFile, .protectionToggle),
+                         help: tagTargetsAllProtected ? Self.protectedTagHint : nil),
             .separator,
         ]
 
         switch context {
         case .single:
             // ① 拷贝组：按住 ⌥ 时「拷贝」变「拷贝文件路径」（spec CM-02）
-            var copy = item(.copy, copyTitle, copyKey, hasFile, nil)
+            var copy = item(.copy, copyTitle, copyKey, hasFile)
             copy.alternate = .init(action: .copyPath, title: pathTitle, shortcut: pathKey)
             // 出错卡片上不能旋转和编辑（spec CM-06）；视频、GIF 可以旋转，不能编辑（spec CM-04、CM-05）
             let canRotate = hasFile && failure == nil
-            return [item(.reveal, String(localized: "在访达中显示"), revealKey, hasFile, nil), copy, .separator]
+            return [item(.reveal, String(localized: "在访达中显示"), revealKey, hasFile), copy, .separator]
                 + useGroup
                 + [
-                    item(.rotateLeft, String(localized: "向左旋转"), MenuShortcut(key: "r", shift: true), canRotate, nil),
-                    item(.rotateRight, String(localized: "向右旋转"), MenuShortcut(key: "r"), canRotate, nil),
+                    item(.rotateLeft, String(localized: "向左旋转"), MenuShortcut(key: "r", shift: true), canRotate),
+                    item(.rotateRight, String(localized: "向右旋转"), MenuShortcut(key: "r"), canRotate),
                     rawTarget ? exportItem : editItem,
-                    item(.toggleInfo, infoTitle, MenuShortcut(key: "i"), hasFile, nil),
+                    item(.toggleInfo, infoTitle, MenuShortcut(key: "i"), hasFile),
                     .separator,
                 ]
                 + transferGroup + markGroup
-                + [item(.trash, String(localized: "移到废纸篓"), .delete, canDelete, nil)]
+                + [item(.trash, String(localized: "移到废纸篓"), .delete, canDelete)]
         case .gridItem:
-            var copy = item(.copy, copyTitle, copyKey, hasFile, nil)
+            var copy = item(.copy, copyTitle, copyKey, hasFile)
             copy.alternate = .init(action: .copyPath, title: pathTitle, shortcut: pathKey)
-            var items = [item(.reveal, String(localized: "在访达中显示"), revealKey, hasFile, nil), copy, .separator] + useGroup
+            var items = [item(.reveal, String(localized: "在访达中显示"), revealKey, hasFile), copy, .separator] + useGroup
             // 没有旋转和编辑（spec V4a）；多选菜单也没有「显示信息」。RAW 时「导出为 JPEG」在「显示信息」之前（spec CM-08、CM-09）
             if !multi {
                 if rawTarget { items.append(exportItem) }
-                items += [item(.toggleInfo, infoTitle, MenuShortcut(key: "i"), hasFile, nil), .separator]
+                items += [item(.toggleInfo, infoTitle, MenuShortcut(key: "i"), hasFile), .separator]
             }
-            return items + transferGroup + markGroup + [item(.trash, trashTitle, .delete, canTrash, nil)]
+            return items + transferGroup + markGroup + [item(.trash, trashTitle, .delete, canTrash)]
         case .more:
             // 这一版不变（spec CM-17）：「拷贝文件路径」仍单独一行，不显示快捷键；导出在「移到废纸篓」之前
             var items = [
-                item(.reveal, String(localized: "在访达中显示"), nil, hasFile, nil),
-                item(.copy, copyTitle, nil, hasFile, nil),
-                item(.copyPath, pathTitle, nil, hasFile, nil),
+                item(.reveal, String(localized: "在访达中显示"), nil, hasFile),
+                item(.copy, copyTitle, nil, hasFile),
+                item(.copyPath, pathTitle, nil, hasFile),
                 .separator,
             ]
-            if rawTarget { items.append(item(.exportJPEG, String(localized: "导出为 JPEG"), nil, canExportCurrent, .edit)) }
+            if rawTarget { items.append(item(.exportJPEG, String(localized: "导出为 JPEG"), nil, canExportCurrent)) }
             return items + [
-                item(.trash, trashTitle, nil, canTrash, nil),
+                item(.trash, trashTitle, nil, canTrash),
                 .separator,
-                item(.open, String(localized: "打开…"), nil, true, nil),
+                item(.open, String(localized: "打开…"), nil, true),
             ]
         case .menuBarFile:
             return menuBarFileItems(hasFile: hasFile, pathTitle: pathTitle, trashTitle: trashTitle, canTrash: canTrash,
@@ -251,51 +238,48 @@ extension BrowserModel {
     private func menuBarFileItems(hasFile: Bool, pathTitle: String, trashTitle: String, canTrash: Bool,
                                   revealKey: MenuShortcut, pathKey: MenuShortcut,
                                   useGroup: [FileMenuItem], transferGroup: [FileMenuItem]) -> [FileMenuItem] {
-        let item = { (action: FileAction, title: String, shortcut: MenuShortcut?, enabled: Bool, feature: AppFeature?) in
-            FileMenuItem(kind: .action(action), title: title, shortcut: shortcut, enabled: enabled, feature: feature)
+        let item = { (action: FileAction, title: String, shortcut: MenuShortcut?, enabled: Bool) in
+            FileMenuItem(kind: .action(action), title: title, shortcut: shortcut, enabled: enabled)
         }
         let noneSelected = isGrid && selectionCount == 0
         // 评星（spec MN-02）：快捷键 1–5、0
         let rating = FileMenuItem(
             kind: .submenu((1...5).map { n in
-                item(.rate(n), String(localized: "\(n) 星", comment: "文件 › 评星 子菜单"), MenuShortcut(key: "\(n)"), true, nil)
-            } + [.separator, item(.rate(0), String(localized: "清除星级"), MenuShortcut(key: "0"), true, nil)]),
+                item(.rate(n), String(localized: "\(n) 星", comment: "文件 › 评星 子菜单"), MenuShortcut(key: "\(n)"), true)
+            } + [.separator, item(.rate(0), String(localized: "清除星级"), MenuShortcut(key: "0"), true)]),
             title: String(localized: "评星"),
-            enabled: currentIsRatable && mainWindowIsKey && pendingDelete == nil && !isEditing && !batchRunning,
-            feature: .rating)
+            enabled: currentIsRatable && mainWindowIsKey && pendingDelete == nil && !isEditing && !batchRunning)
         // 标签子菜单（spec MB-02）：七种颜色 ⌃1–⌃7（红、橙、黄、绿、蓝、紫、灰）、清除全部标签 ⌃0、标签…；
         // 都有的打勾，一部分有的横线
         let canTag = canEditTags && mainWindowIsKey
         let colorRows = TagColor.displayOrder.enumerated().map { i, color -> FileMenuItem in
-            var row = item(.tag(.color(color)), colorTagName(color), MenuShortcut(key: "\(i + 1)", control: true), canTag, nil)
+            var row = item(.tag(.color(color)), colorTagName(color), MenuShortcut(key: "\(i + 1)", control: true), canTag)
             row.mark = tagMark(.color(color))
             return row
         }
         let tags = FileMenuItem(
             kind: .submenu(colorRows
-                + [.separator, item(.clearTags, String(localized: "清除全部标签"), MenuShortcut(key: "0", control: true), canTag, nil),
-                   .separator, item(.tagsPanel, String(localized: "标签…"), nil, canTag, nil)]),
-            title: String(localized: "标签"), enabled: hasFile && !isEditing, feature: .finderTagEditing)
-        let protectTitle = isMultiSelection ? String(localized: "保护 \(grid.selection.count) 项", comment: "菜单：保护多个文件；%lld 是数量") : String(localized: "保护")
+                + [.separator, item(.clearTags, String(localized: "清除全部标签"), MenuShortcut(key: "0", control: true), canTag),
+                   .separator, item(.tagsPanel, String(localized: "标签…"), nil, canTag)]),
+            title: String(localized: "标签"), enabled: hasFile && !isEditing)
         let gallery = current != nil && !isGrid
-        // 「打开最近使用」后面的分隔线由菜单栏自己加（这一段的第一项可能整项消失）
+        // 「打开最近使用」后面的分隔线由菜单栏自己加
         return [
             rating,
             tags,
-            item(.protect, protectTitle, nil, hasFile && !isEditing, .protectionToggle),
             .separator,
-            item(.reveal, String(localized: "在访达中显示"), revealKey, !noneSelected, nil),
-            item(.copyPath, pathTitle, pathKey, !noneSelected, nil),
+            item(.reveal, String(localized: "在访达中显示"), revealKey, !noneSelected),
+            item(.copyPath, pathTitle, pathKey, !noneSelected),
             .separator,
         ] + useGroup + [
-            item(.rotateRight, String(localized: "向右旋转"), MenuShortcut(key: "r"), gallery, nil),
-            item(.rotateLeft, String(localized: "向左旋转"), MenuShortcut(key: "r", shift: true), gallery, nil),
+            item(.rotateRight, String(localized: "向右旋转"), MenuShortcut(key: "r"), gallery),
+            item(.rotateLeft, String(localized: "向左旋转"), MenuShortcut(key: "r", shift: true), gallery),
             // 编辑、导出为 JPEG 一直列出，不能用时置灰（spec ED-03、C6-03）
-            item(.edit, String(localized: "编辑"), MenuShortcut(key: "e"), canEditCurrent && !isEditing && mainWindowIsKey && !isGrid, .edit),
-            item(.exportJPEG, String(localized: "导出为 JPEG"), MenuShortcut(key: "e", command: true, shift: true), canExportCurrent && mainWindowIsKey, .edit),
+            item(.edit, String(localized: "编辑"), MenuShortcut(key: "e"), canEditCurrent && !isEditing && mainWindowIsKey && !isGrid),
+            item(.exportJPEG, String(localized: "导出为 JPEG"), MenuShortcut(key: "e", command: true, shift: true), canExportCurrent && mainWindowIsKey),
             .separator,
         ] + transferGroup + [
-            item(.trash, trashTitle, .delete, canTrash, nil),
+            item(.trash, trashTitle, .delete, canTrash),
         ]
     }
 
@@ -310,7 +294,6 @@ extension BrowserModel {
         case .rate(let n): rateCurrent(n, fromKeyboard: false); return
         // 设壁纸只作用于一张（多选时菜单项是灰的）
         case .setWallpaper: setCurrentAsWallpaper(); return
-        // v0.6 还没做出来的功能：菜单里不出现，这里不会被调用
         // 共享、打开方式：多选时作用于全部选中的文件
         case .share: shareTargets(from: .mouse); return
         case .openWithApp(let app): openTargets(with: app); return
@@ -319,8 +302,6 @@ extension BrowserModel {
         case .tag(let key): toggleTag(key, source: .menu); return
         case .clearTags: clearTags(source: .menu); return
         case .tagsPanel: openTagsPanel(); return
-        // 保护标记等真机验证后再做
-        case .protect, .unprotect: return
         default: break
         }
         // 多选：作用于全部选中的文件（spec X4）
@@ -335,7 +316,7 @@ extension BrowserModel {
             case .open: showOpenPanel()
             case .toggleInfo: toggleInfo()
             case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
-            case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .protect, .unprotect: break
+            case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel: break
             }
             return
         }
@@ -352,7 +333,7 @@ extension BrowserModel {
         case .copyTo: requestTransfer(.copy)
         case .moveTo: requestTransfer(.move)
         case .open: showOpenPanel()
-        case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .protect, .unprotect: break
+        case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel: break
         }
     }
 

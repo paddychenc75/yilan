@@ -94,7 +94,7 @@ struct GridCollection: NSViewRepresentable {
     var hiddenThumbnail: URL?
     /// 这次运行里大图显示过相机预览图的文件：角标是黄色「预览」（PV1）
     var previewSeen: Set<URL> = []
-    /// 访达标签：右上角的色点（简洁模式里为空，TG1-03）
+    /// 访达标签：右上角的色点（TG1-03）
     var tags: [URL: [FinderTag]] = [:]
     /// 受保护的文件：左上角的小锁（LK1-02）
     var protectedURLs: Set<URL> = []

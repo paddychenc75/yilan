@@ -69,12 +69,12 @@ extension BrowserModel {
         var lines = info.copyText().components(separatedBy: "\n")
         // 第二行加上星级（spec R3-08）
         var after = min(1, lines.count)
-        if has(.rating), let r = currentRating {
+        if let r = currentRating {
             let value = r > 0 ? String(localized: "\(r) 星", comment: "星级值") : String(localized: "未评星")
             lines.insert(String(localized: "评星：\(value)", comment: "拷贝信息里的星级行；%@ 是“4 星”或“未评星”"), at: after)
             after += 1
         }
-        // 标签一行在评星那一行后面；没有评星行时在文件名后面（spec TG1-11）。简洁模式里不写
+        // 标签一行在评星那一行后面；没有评星行时在文件名后面（spec TG1-11）
         if let tagLine = copyInfoTagLine { lines.insert(tagLine, at: min(after, lines.count)) }
         // 保护一行（LK1-05）：放在最后
         if let protection = copyInfoProtectionLine { lines.append(protection) }

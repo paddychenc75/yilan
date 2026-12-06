@@ -297,7 +297,7 @@ struct WallpaperModelTests {
         #expect((s.width < s.height) == (original.width > original.height))
     }
 
-    @Test("能不能设：视频、多选、没有选中、出错卡片、正在编辑时不能；简洁模式里可以；菜单项跟着置灰（WP1-02、WP1-03、WP7-01）")
+    @Test("能不能设：视频、多选、没有选中、出错卡片、正在编辑时不能；菜单项跟着置灰（WP1-02、WP1-03、WP7-01）")
     @MainActor
     func availability() async throws {
         let dir = try MetaFixtures.copy(["aurora.jpg", "river.mp4", "broken.jpg", "IMG_2034.jpg"])
@@ -318,10 +318,8 @@ struct WallpaperModelTests {
         _ = await T5.waitFor { m.failure != nil }
         #expect(!m.canSetWallpaper && menuEnabled() == false)
         await pick("aurora.jpg")
-        m.setSimpleMode(true)
         #expect(m.canSetWallpaper && menuEnabled() == true)
         #expect(m.fileMenu(.menuBarFile).contains { $0.action == .setWallpaper })
-        m.setSimpleMode(false)
         _ = await T5.waitFor { m.displayed != nil }
         m.enterEdit()
         #expect(m.edit != nil && !m.canSetWallpaper)

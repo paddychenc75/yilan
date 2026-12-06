@@ -49,7 +49,7 @@ struct FileMenuTests {
         }
     }
 
-    @Test("视频：编辑置灰，旋转可用（spec M4-04）；编辑功能关掉后没有这一项（spec M4-05）")
+    @Test("视频：编辑置灰，旋转可用（spec M4-04）")
     @MainActor
     func videoAndSwitch() async throws {
         let settings = T5.settings()
@@ -58,8 +58,6 @@ struct FileMenuTests {
         let menu = model.fileMenu(.single)
         #expect(menu.first { $0.action == .edit }?.enabled == false)
         #expect(menu.first { $0.action == .rotateLeft }?.enabled == true)
-        model.setSimpleMode(true)
-        #expect(!model.fileMenu(.single).contains { $0.action == .edit })
     }
 
     @Test("信息面板开着时写「隐藏信息」（spec M1-07）")

@@ -144,8 +144,7 @@ struct AppCommands: Commands {
                     .disabled(recents.isEmpty)
             }
         }
-        // 「文件」里针对文件的那一段（评星、在访达中显示 … 移到废纸篓）和右键菜单出自同一份清单（spec MB-01、MB-04、MB-11）。
-        // 简洁模式里收起的、这一版没做出来的项由清单自己去掉
+        // 「文件」里针对文件的那一段（评星、在访达中显示 … 移到废纸篓）和右键菜单出自同一份清单（spec MB-01、MB-04、MB-11）
         CommandGroup(after: .newItem) {
             Divider()
             // 「文件 › 共享…」在窗口中间弹出（spec SH1-02）
@@ -178,10 +177,6 @@ struct AppCommands: Commands {
                 .disabled(!model.copyActsOnFiles || !model.isGrid || model.grid.selection.isEmpty)
         }
         CommandGroup(before: .toolbar) {
-            // 简洁模式：只保留看图（spec 第 8 节）。正在编辑时不能打开
-            Toggle("简洁模式", isOn: Binding(get: { model.settings.simpleMode }, set: { model.setSimpleMode($0) }))  // simple-mode-switch
-                .disabled(model.isEditing && !model.settings.simpleMode)  // simple-mode-switch
-            Divider()
             // 两种视图：当前的打勾，G 只标在另一项上（spec MB-03）
             viewToggle("画廊视图", .gallery)
             viewToggle("图标视图", .grid)
@@ -190,15 +185,13 @@ struct AppCommands: Commands {
             filterToggle("只看图片", .images, key: "2")
             filterToggle("只看视频", .videos, key: "3")
             Divider()
-            // 筛选（spec F-10）；筛选功能关掉后不出现（spec T2-09）
-            if model.has(.filter) {
-                Button("筛选…") { model.toggleFilterPanel() }
-                    .keyboardShortcut("f")
-                    .disabled(!model.hasOpenedFolder || model.allItems.isEmpty || model.isEditing)
-                Button("清除筛选") { model.clearBrowseFilter() }
-                    .disabled(!model.browseFilter.isActive || model.isEditing)
-                Divider()
-            }
+            // 筛选（spec F-10）
+            Button("筛选…") { model.toggleFilterPanel() }
+                .keyboardShortcut("f")
+                .disabled(!model.hasOpenedFolder || model.allItems.isEmpty || model.isEditing)
+            Button("清除筛选") { model.clearBrowseFilter() }
+                .disabled(!model.browseFilter.isActive || model.isEditing)
+            Divider()
             // 数字键让给评星：⌘9 适应窗口、⌘0 实际大小、Z 切换（spec 4.2）
             // 图标视图里没有缩放图片这回事（spec MB-04）：这几项置灰，放大 / 缩小改成调缩略图大小
             Button("适应窗口") { model.zoom(.fit) }.keyboardShortcut("9").disabled(model.isGrid)

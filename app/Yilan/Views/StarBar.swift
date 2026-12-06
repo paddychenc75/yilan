@@ -176,10 +176,7 @@ struct HintCardView: View {
                     .foregroundStyle(Theme.text2)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
-                    // 「0.5 的新变化」有两个按钮：知道了、打开设置（spec T5-01）
-                    if card == .whatsNew {
-                        Button(action: onClose) { Text("知道了") }.buttonStyle(AnyHintButtonStyle.glass)
-                    }
+                    // 每张卡片一个按钮；「0.5 的新变化」只有「知道了」（v0.7 spec SM-25）
                     Button(action: onPrimary) { primaryTitle }
                         .buttonStyle(card.usesPrimaryButton ? AnyHintButtonStyle.primary : AnyHintButtonStyle.glass)
                 }
@@ -229,15 +226,14 @@ struct HintCardView: View {
         case .cameraPreview:
             Text("macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大、打星和删除；要编辑，先「导出为 JPEG」。macOS 支持这台相机后会自动换成完整解码。")
         case .whatsNew:
-            Text("按 G 切换到图标视图，一屏看很多张，可以选中多张一起删除或拷贝。在图片上点右键能直接操作。只想看图的话，可以在“设置 › 通用”里打开简洁模式。")
+            Text("按 G 切换到图标视图，一屏看很多张，可以选中多张一起删除或拷贝。在图片上点右键能直接操作。")
         }
     }
 
     @ViewBuilder private var primaryTitle: some View {
         switch card {
         case .shortcutsChanged: Text("查看快捷键")
-        case .sidecarCreated, .cameraPreview: Text("知道了")
-        case .whatsNew: Text("打开设置")
+        case .sidecarCreated, .cameraPreview, .whatsNew: Text("知道了")
         }
     }
 }

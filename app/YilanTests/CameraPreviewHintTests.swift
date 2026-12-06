@@ -71,7 +71,7 @@ struct PreviewBadgeTests {
         #expect(ThumbnailGenerator.readCache(video)?.duration == 4.25)
     }
 
-    @Test("判断①：大图显示过相机预览图后变黄，切走后这次运行期间不变回灰；简洁模式里照样（PV1-02、PV1-05）")
+    @Test("判断①：大图显示过相机预览图后变黄，切走后这次运行期间不变回灰（PV1-02）")
     @MainActor
     func sticky() async throws {
         let dir = try folderWithFakeRaw()
@@ -85,8 +85,6 @@ struct PreviewBadgeTests {
         await go(m, "DSC_0001.x3f")
         #expect(m.typeBadge(for: raw, thumbnail: systemThumb) == .cameraPreview)
         await go(m, "aurora.jpg")
-        #expect(m.typeBadge(for: raw, thumbnail: systemThumb) == .cameraPreview)
-        m.setSimpleMode(true)
         #expect(m.typeBadge(for: raw, thumbnail: systemThumb) == .cameraPreview)
     }
 }
@@ -138,18 +136,13 @@ struct PreviewPopoverTests {
         #expect(!m.cameraPreviewPopoverOpen && m.cameraPreviewPopoverURL == nil)
     }
 
-    @Test("气泡内容：完整模式有「导出为 JPEG」按钮和 TX-P03；简洁模式没有按钮、正文是 TX-P04（PV2-02、PV2-05）")
+    @Test("气泡内容：有「导出为 JPEG」按钮和 TX-P03（PV2-02）")
     @MainActor
     func content() async throws {
         let m = try await model(try folderWithFakeRaw(), first: "DSC_0001.x3f")
         let full = m.cameraPreviewPopoverContent
         #expect(full.showsExport && full.canExport)
         #expect(full.body.contains(String(localized: "导出为 JPEG")) || full.body.contains("JPEG"))
-        m.setSimpleMode(true)
-        let simple = m.cameraPreviewPopoverContent
-        #expect(!simple.showsExport && !simple.canExport)
-        #expect(simple.body != full.body)
-        #expect(simple.body == String(localized: "macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大和删除。macOS 支持这台相机后会自动换成完整解码。"))
     }
 
     @Test("点气泡里的「导出为 JPEG」：和 ⇧⌘E 一样开始导出，同时关掉气泡；导出期间按钮置灰（PV2-03）")

@@ -404,12 +404,4 @@ struct StraightenModelTests {
         #expect(sameMtime(MetaFixtures.mtime(url), mtime))
     }
 
-    @Test("编辑开关关掉：进不了编辑，也就没有拉直")
-    func editOff() async throws {
-        let dir = try MetaFixtures.copy(["IMG_2034.jpg"])
-        let m = try await ready(dir, "IMG_2034.jpg")
-        m.setSimpleMode(true)
-        m.enterEdit()
-        #expect(m.edit == nil)
-    }
 }

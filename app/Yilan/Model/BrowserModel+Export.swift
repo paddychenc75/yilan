@@ -2,8 +2,8 @@ import Foundation
 
 /// RAW「导出为 JPEG」（spec C6）：RAW 只看不改，要编辑先导出一张 JPEG
 extension BrowserModel {
-    /// 右键菜单、「⋯」菜单里出不出现这一项：当前是 RAW、不是多选；导出属于编辑，简洁模式里没有（spec C6-03、C6-12）
-    var showsExportItem: Bool { has(.edit) && !isMultiSelection && current?.format == .raw }
+    /// 右键菜单、「⋯」菜单里出不出现这一项：当前是 RAW、不是多选；（spec C6-03）
+    var showsExportItem: Bool { !isMultiSelection && current?.format == .raw }
 
     /// 现在能不能导出（spec C6-03）：当前是 RAW，不是出错卡片、不是多选、不在编辑、不在导出
     var canExportCurrent: Bool {
@@ -21,9 +21,8 @@ extension BrowserModel {
     func exportCurrentAsJPEG() {
         guard canExportCurrent, let item = current else { return }
         let preview = knownCameraPreview(item)
-        // 评星关掉时内存里没有星级：导出那一刻现读 RAW 的（同编辑另存，spec T2-08）
-        let knownRating: Int? = has(.rating) ? (ratings[item.url] ?? 0) : nil
-        let sidecarIndex = sidecars
+        // 星级带到导出的 JPEG：用内存里已知的值
+        let rating = ratings[item.url] ?? 0
         let storage = settings.ratingStorage
         let media = allItems
         let sidecarList = Array(sidecars.entries.values)
@@ -37,7 +36,6 @@ extension BrowserModel {
                 localChangeSerial += 1
             }
             let result = await Task.detached(priority: .userInitiated) { () -> Result<ExportOutcome, EditSaveError> in
-                let rating = knownRating ?? RatingFileIO.read(item, sidecars: sidecarIndex).value
                 do {
                     let written = try RawExport.export(item, cameraPreview: preview)
                     // 星级带到导出的 JPEG（按设置里的保存位置，spec C6-07）；写不成不算导出失败

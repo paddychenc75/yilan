@@ -280,50 +280,14 @@ struct AcceptanceBatchDeleteTests {
     }
 }
 
-@Suite("验收 T2、T3 与图标视图的组合")
+@Suite("验收 T3：删除带 .xmp 的图片")
 struct AcceptanceFeatureGridTests {
-    @Test("T2/T3 验收：评星关掉后，图标视图多选按数字键没有反应、文件不变、不弹提示")
+    @Test("T3 验收：删除带 .xmp 的图片，小文件一起进废纸篓，⌘Z 一起回来")
     @MainActor
-    func digitsInMultiGridWhenRatingOff() async throws {
-        let settings = T5.settings()
-        settings.simpleMode = true
-        let (model, folder) = try gridModel(settings: settings)
-        pick(model, [0, 1, 2])
-        #expect(model.isMultiSelection)
-        let before = try T5.snapshot(folder)
-        for n in [0, 1, 3, 5] {
-            #expect(model.handleKey(try T5.key(T5.digitKeyCodes[n]!, "\(n)")))     // 按键被吃掉
-        }
-        await model.ratingWriter.waitUntilIdle()
-        #expect(try T5.snapshot(folder) == before)
-        #expect(model.ratings.isEmpty)
-        #expect(model.toast == nil)
-        #expect(!model.undoHistory.canUndo)
-        #expect(model.grid.selection.count == 3)
-    }
-
-    @Test("T2/T3 验收：评星关掉后，图标视图只选一张按数字键同样没有反应、文件不变")
-    @MainActor
-    func digitsInSingleGridWhenRatingOff() async throws {
-        let settings = T5.settings()
-        settings.simpleMode = true
-        let (model, folder) = try gridModel(settings: settings)
-        model.gridClick(model.items[1].url, command: false, shift: false)
-        let before = try T5.snapshot(folder)
-        for n in [5, 0, 2] { _ = model.handleKey(try T5.key(T5.digitKeyCodes[n]!, "\(n)")) }
-        await model.ratingWriter.waitUntilIdle()
-        #expect(try T5.snapshot(folder) == before)
-        #expect(model.ratings.isEmpty && !model.undoHistory.canUndo && model.toast == nil)
-    }
-
-    @Test("T3 验收：评星关掉期间删除带 .xmp 的图片，小文件一起进废纸篓，⌘Z 一起回来")
-    @MainActor
-    func trashWithSidecarWhileRatingOff() async throws {
-        let settings = T5.settings()
-        settings.simpleMode = true
+    func trashWithSidecar() async throws {
         let folder = try MetaFixtures.copy(["aurora.jpg", "IMG_2034.jpg"])
         try Data("<x:xmpmeta/>".utf8).write(to: folder.appendingPathComponent("aurora.jpg.xmp"))
-        let model = try T5.model(folder, settings: settings)
+        let model = try T5.model(folder)
         let victim = try #require(model.current)
         #expect(victim.name == "aurora.jpg")
         let before = try T5.snapshot(folder)

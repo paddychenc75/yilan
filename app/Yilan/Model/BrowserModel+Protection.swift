@@ -6,9 +6,6 @@ extension BrowserModel {
     /// 这个文件受保护
     func isProtected(_ item: MediaItem) -> Bool { protectedURLs.contains(item.url) }
 
-    /// 小锁、信息面板一行、筛选分区要不要显示（简洁模式里也保留，LK6）
-    var showsProtection: Bool { has(.protectionBadge) }
-
     func resetProtection() {
         protectionLoadTask?.cancel()
         protectedURLs = []
@@ -78,7 +75,7 @@ extension BrowserModel {
     }
 
     /// 当前文件受保护（信息行、信息面板、「拷贝信息」）
-    var currentIsProtected: Bool { showsProtection && current.map(isProtected) == true }
+    var currentIsProtected: Bool { current.map(isProtected) == true }
 
     /// 「拷贝信息」里的保护一行（LK1-05）
     var copyInfoProtectionLine: String? {

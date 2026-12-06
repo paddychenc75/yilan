@@ -12,10 +12,9 @@ extension BrowserModel {
     }
 
     /// 打开文件夹后读标签（spec TG1-01、技术方案 3.2.5）：先当前文件，等首张图显示（最多 300 毫秒）后，
-    /// 按离当前位置的远近在后台每 64 个一批读，读完一批交回主线程。简洁模式里不读（TG11）
+    /// 按离当前位置的远近在后台每 64 个一批读，读完一批交回主线程
     func loadTags() {
         tagLoadTask?.cancel()
-        guard has(.finderTags) else { tagsLoaded = true; return }
         let all = allItems
         let center = current.flatMap { all.firstIndex(of: $0) } ?? 0
         let missing = all.filter { tags[$0.url] == nil }
@@ -66,7 +65,7 @@ extension BrowserModel {
 
     /// 文件夹同步：这些文件的标签可能被别的程序改了，重读（spec TG1-13）
     func rereadTags(_ urls: [URL]) {
-        guard has(.finderTags), !urls.isEmpty else { return }
+        guard !urls.isEmpty else { return }
         Task {
             let results = await Task.detached(priority: .utility) { FinderTags.readChunk(urls) }.value
             applyLoadedTags(results)
@@ -93,16 +92,16 @@ extension BrowserModel {
 
     // MARK: - 显示
 
-    /// 这个文件的标签（简洁模式、还没读到时为空）
+    /// 这个文件的标签（还没读到时为空）
     func displayedTags(for item: MediaItem) -> [FinderTag] {
-        has(.finderTags) ? tags[item.url] ?? [] : []
+        tags[item.url] ?? []
     }
 
     /// 当前文件的标签（信息行、信息面板、「拷贝信息」）
     var currentTags: [FinderTag] { current.map(displayedTags(for:)) ?? [] }
 
-    /// 缩略图上要画色点的标签表（简洁模式里没有，spec SM-04）
-    var thumbnailTags: [URL: [FinderTag]] { has(.finderTags) ? tags : [:] }
+    /// 缩略图上要画色点的标签表
+    var thumbnailTags: [URL: [FinderTag]] { tags }
 
     /// 「拷贝信息」里的标签一行（spec TG1-11）；没有标签时 nil
     var copyInfoTagLine: String? {
@@ -115,7 +114,6 @@ extension BrowserModel {
 
     /// 标签条件的一项点了：选中 / 取消（spec TG4-07）
     func toggleTagFilter(_ facet: TagFacet) {
-        guard has(.finderTags) else { return }
         var f = browseFilter
         if f.tags.selected.contains(facet.key) {
             f.tags.selected.remove(facet.key)

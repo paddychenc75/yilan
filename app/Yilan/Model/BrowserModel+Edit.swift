@@ -33,8 +33,7 @@ extension BrowserModel {
 
     /// E、编辑按钮、菜单（spec ED-03）
     func enterEdit() {
-        // 编辑关掉后 E、菜单都进不来（spec T2-12）
-        guard has(.edit), edit == nil, canEditCurrent, let item = current, let shown = displayed, pendingDelete == nil else { return }
+        guard edit == nil, canEditCurrent, let item = current, let shown = displayed, pendingDelete == nil else { return }
         if filterPanelOpen { closeFilterPanel() }
         if infoVisible { setInfoVisible(false) }
         if video.isPlaying { video.pause() }
@@ -164,10 +163,8 @@ extension BrowserModel {
         let plan = s.plan, target = s.target, item = s.item
         if case .replace = mode, !target.canReplaceOriginal || isProtected(item) { return }
         s.saving = true
-        // 评星关掉时内存里没有星级：保存那一刻现读原图的（spec T2-08），不然副本会丢星
-        let knownRating: (value: Int, fromSidecar: Bool)? = has(.rating)
-            ? (ratings[item.url] ?? 0, ratingInfo[item.url]?.sidecar != nil) : nil
-        let sidecarIndex = sidecars
+        // 星级带到存出的文件里：用内存里已知的值
+        let rating = ratings[item.url] ?? 0, ratingFromSidecar = ratingInfo[item.url]?.sidecar != nil
         let mode2 = settings.ratingStorage
         let media = allItems
         let sidecarList = Array(sidecars.entries.values)
@@ -180,13 +177,6 @@ extension BrowserModel {
                 localChangeSerial += 1
             }
             let result = await Task.detached(priority: .userInitiated) { () -> Result<EditSaveOutcome, EditSaveError> in
-                let rating: Int, ratingFromSidecar: Bool
-                if let knownRating {
-                    (rating, ratingFromSidecar) = knownRating
-                } else {
-                    let info = RatingFileIO.read(item, sidecars: sidecarIndex)
-                    (rating, ratingFromSidecar) = (info.value, info.sidecar != nil)
-                }
                 do {
                     switch mode {
                     case .copy, .elsewhere:
@@ -396,7 +386,7 @@ extension BrowserModel {
     /// 胶囊要不要出现：浏览、转过、可编辑
     var showsSaveRotation: Bool {
         // 相机预览图：可以转着看，但不出「保存旋转」（spec C2-02）；RAW 都不出（isEditable，spec C6-02）
-        has(.edit) && edit == nil && rotation != 0 && current.map(Self.isEditable) == true && failure == nil && !showingCameraPreview
+        edit == nil && rotation != 0 && current.map(Self.isEditable) == true && failure == nil && !showingCameraPreview
     }
 
     /// 当前文件能只改方向标记（JPEG、HEIC/HEIF、TIFF）
@@ -411,7 +401,7 @@ extension BrowserModel {
         saveRotation(toOriginal: currentSupportsLosslessRotation)
     }
 
-    /// 当前文件受保护（写原图的操作都要拒绝；和简洁模式无关）
+    /// 当前文件受保护（写原图的操作都要拒绝）
     var currentIsProtectedForWrite: Bool { current.map(isProtected) == true }
 
     func saveRotation(toOriginal: Bool) {

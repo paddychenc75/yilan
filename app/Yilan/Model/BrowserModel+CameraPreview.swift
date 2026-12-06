@@ -3,7 +3,7 @@ import Foundation
 /// 相机预览图气泡的内容（v0.6 PV2）
 struct CameraPreviewPopoverContent: Equatable, Sendable {
     let body: String
-    /// 有没有「导出为 JPEG」按钮（简洁模式里没有，spec PV2-05）
+    /// 有没有「导出为 JPEG」按钮（spec PV2-05）
     let showsExport: Bool
     /// 按钮能不能点（正在导出时置灰，spec PV2-03）
     let canExport: Bool
@@ -24,14 +24,9 @@ extension BrowserModel {
     var cameraPreviewPopoverOpen: Bool { cameraPreviewPopoverURL != nil && cameraPreviewPopoverURL == current?.url }
 
     var cameraPreviewPopoverContent: CameraPreviewPopoverContent {
-        if has(.edit) {
-            return CameraPreviewPopoverContent(
-                body: String(localized: "macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大、打星和删除；要编辑，先「导出为 JPEG」。macOS 支持这台相机后会自动换成完整解码。"),
-                showsExport: true, canExport: canExportCurrent)
-        }
-        return CameraPreviewPopoverContent(
-            body: String(localized: "macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大和删除。macOS 支持这台相机后会自动换成完整解码。"),
-            showsExport: false, canExport: false)
+        CameraPreviewPopoverContent(
+            body: String(localized: "macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大、打星和删除；要编辑，先「导出为 JPEG」。macOS 支持这台相机后会自动换成完整解码。"),
+            showsExport: true, canExport: canExportCurrent)
     }
 
     /// 点黄标：开着就关，关着就开。

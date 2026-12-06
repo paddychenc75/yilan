@@ -45,7 +45,7 @@ extension BrowserModel {
 
     /// 现在能不能改标签（TG8-03 的一部分；主窗口、文字焦点等按键条件在按键处理里另外判断）
     var canEditTags: Bool {
-        has(.finderTagEditing) && !tagTargets.isEmpty && edit == nil && pendingDelete == nil
+        !tagTargets.isEmpty && edit == nil && pendingDelete == nil
             && !batchRunning && !batchModalOpen && !tagWriteBusy
     }
 
@@ -114,7 +114,7 @@ extension BrowserModel {
 
     /// 信息面板里点 × 去掉这一个标签（TG9-07）：进撤销记录，不出提示条
     func removeTag(_ key: TagKey, from item: MediaItem) {
-        guard has(.finderTagEditing), edit == nil, pendingDelete == nil, !batchRunning, !batchModalOpen, !tagWriteBusy else { return }
+        guard edit == nil, pendingDelete == nil, !batchRunning, !batchModalOpen, !tagWriteBusy else { return }
         runTagEdits([(item, .remove(key))], kind: .remove, key: key, source: .infoPanel)
     }
 
@@ -219,9 +219,9 @@ extension BrowserModel {
         showToast(symbol: "exclamationmark.triangle", text: text, tone: .warning, solid: true, duration: 4)
     }
 
-    /// ⌃1–⌃7、⌃0（TG8-01 至 TG8-03）：主窗口在前、不在编辑、没有确认框和批量操作、不在简洁模式、筛选面板没开、有作用对象
+    /// ⌃1–⌃7、⌃0（TG8-01 至 TG8-03）：主窗口在前、不在编辑、没有确认框和批量操作、筛选面板没开、有作用对象
     func tagShortcut(_ digit: Int) {
-        guard has(.finderTagEditing), mainWindowIsKey, !filterPanelOpen else { return }
+        guard mainWindowIsKey, !filterPanelOpen else { return }
         // 作用对象全是受保护的：不改标签、不闪现，出警告条（LK7-01、LK7-04）
         if tagTargetsAllProtected, edit == nil, pendingDelete == nil, !batchRunning, !batchModalOpen {
             // 「受保护所以没做」统一用黄色小锁；三角留给真正的失败（同删除被拒绝）

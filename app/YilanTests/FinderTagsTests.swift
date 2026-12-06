@@ -133,7 +133,7 @@ private func item(_ m: BrowserModel, _ name: String) throws -> MediaItem {
     try #require(m.allItems.first { $0.name == name })
 }
 
-@Suite("访达标签：读进模型、显示、简洁模式", .serialized)
+@Suite("访达标签：读进模型、显示", .serialized)
 struct TagModelTests {
     @Test("打开文件夹后在后台读完；视频、动图一样读（TG1-01、TG1-14）")
     @MainActor
@@ -146,7 +146,7 @@ struct TagModelTests {
         #expect(m.displayedTags(for: try item(m, "harbor_night.png")) == [])
     }
 
-    @Test("「拷贝信息」：评星那一行后面一行「标签：…」，用「、」隔开；没有标签不写；简洁模式不写（TG1-11）")
+    @Test("「拷贝信息」：评星那一行后面一行「标签：…」，用「、」隔开；没有标签不写（TG1-11）")
     @MainActor
     func copyInfo() async throws {
         let m = try await loaded(try taggedFolder())
@@ -162,33 +162,6 @@ struct TagModelTests {
         m.select(m.items.firstIndex { $0.name == "harbor_night.png" })
         _ = await T5.waitFor { m.info != nil && m.current?.name == "harbor_night.png" }
         #expect(m.copyInfoText()?.components(separatedBy: "\n").contains { $0.hasPrefix(tagPrefix) } == false)
-        m.select(m.items.firstIndex { $0.name == "aurora.jpg" })
-        m.setSimpleMode(true)
-        _ = await T5.waitFor { m.info != nil }
-        #expect(m.copyInfoText()?.contains(tagLine) == false)
-        #expect(m.currentTags.isEmpty)
-    }
-
-    @Test("简洁模式：不读、不显示、标签条件清掉，文件上的标签不动；关掉后重读回来（TG11、SM-04 至 SM-06、SM-10）")
-    @MainActor
-    func simpleMode() async throws {
-        let dir = try taggedFolder()
-        let before = try T5.snapshot(dir)
-        let attr = FinderTags.attribute(dir.appendingPathComponent("aurora.jpg"))
-        let m = try await loaded(dir)
-        let red = try #require(m.filterFacets.presentTags.first { $0.key == .color(.red) })
-        m.toggleTagFilter(red)
-        #expect(m.browseFilter.tags.isActive && m.items.count == 2)
-        m.setSimpleMode(true)
-        #expect(!m.browseFilter.tags.isActive && m.items.count == 5)
-        #expect(m.tags.isEmpty && m.thumbnailTags.isEmpty && m.filterFacets.presentTags.isEmpty)
-        m.toggleTagFilter(red)
-        #expect(!m.browseFilter.tags.isActive)
-        #expect(try T5.snapshot(dir) == before)
-        #expect(FinderTags.attribute(dir.appendingPathComponent("aurora.jpg")) == attr)
-        m.setSimpleMode(false)
-        _ = await T5.waitFor { m.tagsLoaded && m.tags.count == 5 }
-        #expect(m.displayedTags(for: try item(m, "aurora.jpg")).count == 2)
     }
 
     @Test("在模型外改了标签：属性变化事件只重读这些文件；新出现的文件也读（TG1-13）")

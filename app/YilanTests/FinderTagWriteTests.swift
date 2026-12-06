@@ -404,22 +404,6 @@ struct TagEditingModelTests {
         #expect(m.toast?.action == .undo)
         if case .tags(let u)? = m.undoHistory.last { #expect(u.results.count == 2) } else { Issue.record("没有撤销记录") }
     }
-
-    @Test("简洁模式：标签的撤销记录作废，不能改标签，菜单里没有标签入口（SM-07、SM-08、SM-18）")
-    @MainActor
-    func simpleMode() async throws {
-        let (m, _) = try await model { _ in }
-        m.toggleTag(.color(.red), source: .menu)
-        await settle(m)
-        #expect(m.undoHistory.canUndo)
-        m.setSimpleMode(true)
-        #expect(!m.undoHistory.canUndo && !m.canEditTags)
-        #expect(!m.fileMenu(.single).contains { if case .tagRow = $0.kind { true } else { false } })
-        #expect(!m.fileMenu(.single).contains { $0.action == .tagsPanel })
-        #expect(!m.fileMenu(.menuBarFile).contains { $0.title == String(localized: "标签") })
-        m.toggleTag(.color(.blue), source: .menu)
-        #expect(!m.tagWriteBusy)
-    }
 }
 
 @Suite("写标签：入口（⌃ 快捷键、右键色点、「标签…」面板、快捷键页、菜单栏）", .serialized)
@@ -432,7 +416,7 @@ struct TagEntryPointTests {
         return m.handleKey(try T5.key(code, "\(n)", .control))
     }
 
-    @Test("⌃1–⌃7 对应红橙黄绿蓝紫灰，⌃0 清除；主键盘和小键盘都算；成功后闪现；筛选面板开着、简洁模式里吃掉但没有反应（TG8-01 至 TG8-05、KB-03）")
+    @Test("⌃1–⌃7 对应红橙黄绿蓝紫灰，⌃0 清除；主键盘和小键盘都算；成功后闪现；筛选面板开着时吃掉但没有反应（TG8-01 至 TG8-05、KB-03）")
     @MainActor
     func shortcuts() async throws {
         let (m, dir) = try await model { _ in }
@@ -460,11 +444,6 @@ struct TagEntryPointTests {
         #expect(try press(m, 1))
         await settle(m)
         #expect(FinderTags.read(url)?.map(\.color) == [.red] && m.tagFlash == nil)
-        // 简洁模式
-        m.setSimpleMode(true)
-        #expect(try press(m, 3))
-        await settle(m)
-        #expect(FinderTags.read(url)?.map(\.color) == [.red])
     }
 
     @Test("右键菜单的色点一排：七个按钮、顺序红橙黄绿蓝紫灰，状态按作用对象；点一个就执行这个颜色（TG2-01、TG2-02、TG2-04）")
@@ -490,7 +469,7 @@ struct TagEntryPointTests {
         #expect(picked == [.tag(.color(.green))])
     }
 
-    @Test("「标签…」面板：七种颜色 + 文件夹里用到过的其余标签；点一行打上或去掉，面板不关；Esc、切换图片、简洁模式关掉（TG9-02 至 TG9-05）")
+    @Test("「标签…」面板：七种颜色 + 文件夹里用到过的其余标签；点一行打上或去掉，面板不关；Esc、切换图片关掉（TG9-02 至 TG9-05）")
     @MainActor
     func panel() async throws {
         let (m, dir) = try await model { dir in
@@ -514,22 +493,16 @@ struct TagEntryPointTests {
         m.openTagsPanel()
         m.select(m.items.firstIndex { $0.name == "IMG_2034.jpg" })
         #expect(!m.tagsPanelOpen && m.tagsPanelTargets == nil)
-        m.openTagsPanel()
-        m.setSimpleMode(true)
-        #expect(!m.tagsPanelOpen)
-        m.openTagsPanel()
-        #expect(!m.tagsPanelOpen)
     }
 
-    @Test("快捷键页：「评星」后面是「标签」一组和那句小字；简洁模式里没有（TG8-10、KB-04a、SM-11）")
+    @Test("快捷键页：「评星」后面是「标签」一组和那句小字（TG8-10、KB-04a）")
     @MainActor
     func shortcutsPane() {
-        let full = ShortcutsPane.sections(.full)
+        let full = ShortcutsPane.sections
         #expect(full.map(\.id).prefix(2) == ["评星", "标签"])
         #expect(full[1].rows.count == 2 && full[1].notes.count == 2)
         // 快捷键页的「清除全部标签」和同页其他行一样句首大写（英文 Clear all tags），不和菜单项共用
         #expect(full[1].rows[1].id == "shortcuts.clearAllTags")
-        #expect(!ShortcutsPane.sections(FeatureGate(simpleMode: true)).contains { $0.id == "标签" })
     }
 
     @Test("菜单栏「文件 › 标签」：七种颜色带名字和 ⌃ 快捷键，作用对象都有的打勾、一部分有的横线（MB-02）")

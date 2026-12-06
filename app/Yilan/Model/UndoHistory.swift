@@ -47,18 +47,6 @@ struct UndoHistory: Equatable {
         case edit(EditUndo)
         /// 打标签、去标签、清除标签（单张、多选各一条，spec TG5-01）
         case tags(TagUndo)
-
-        /// 这条记录属于哪个功能（打开简洁模式时按 `AppFeature.discardsUndoOnSimpleMode` 作废）。
-        /// nil = 和可收起的功能无关，永远保留（删除）。不写 default：新条目必须登记
-        var feature: AppFeature? {
-            switch self {
-            case .trash, .trashBatch: nil
-            case .rating, .ratingBatch: .rating
-            case .moveBatch: .transfer
-            case .edit: .edit
-            case .tags: .finderTagEditing
-            }
-        }
     }
 
     private(set) var entries: [Entry] = []
@@ -76,9 +64,6 @@ struct UndoHistory: Equatable {
     mutating func pop() -> Entry? { entries.popLast() }
 
     mutating func removeAll() { entries.removeAll() }
-
-    /// 功能被关掉时丢弃它的记录（spec T2-07、T2-14）
-    mutating func removeAll(where shouldRemove: (Entry) -> Bool) { entries.removeAll(where: shouldRemove) }
 
     /// 记录里保存旋转留着的原文件副本
     var rotationBackups: [RotationBackup] {

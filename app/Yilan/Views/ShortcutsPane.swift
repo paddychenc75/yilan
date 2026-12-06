@@ -25,46 +25,23 @@ struct ShortcutsPane: View {
         var id: String { title.key }
     }
 
-    /// 功能闸门：简洁模式里收起的功能对应的行不列出来（spec T2-05、T2-09、T2-12）
-    var features = FeatureGate.full
+    private var sections: [Section] { Self.sections }
 
-    private var sections: [Section] { Self.sections(features) }
-
-    /// 全部功能都开着时的内容（测试、文案检查用）
-    static let sections: [Section] = sections(.full)
-
-    static func sections(_ features: FeatureGate) -> [Section] {
-        let rating = features.allows(.rating), filter = features.allows(.filter), edit = features.allows(.edit)
-        let tags = features.allows(.finderTagEditing)
-        var result: [Section] = []
-        if rating {
-            result.append(Section(title: "评星", rows: [
-                Shortcut(action: "设置星级", keys: [[.text("1")], [.text("5")]], separator: "–"),
-                Shortcut(action: "清除星级", keys: [[.text("0")]]),
-            ]))
-        }
-        // 「评星」后面是「标签」（spec TG8-10、KB-04a）；简洁模式里没有（SM-11）
-        if tags {
-            result.append(Section(title: "标签", rows: [
-                Shortcut(action: "添加或移除颜色标签（红、橙、黄、绿、蓝、紫、灰）", keys: [[.text("⌃1")], [.text("⌃7")]], separator: "–"),
-                // 和菜单项「清除全部标签」（Clear All Tags）中文同形、英文大小写不同：快捷键页用句首大写，单独一个键
-                Shortcut(action: LocalizedStringResource("shortcuts.clearAllTags", defaultValue: "清除全部标签"), keys: [[.text("⌃0")]]),
-            ], notes: [
-                "⌃1–⌃7 固定对应红、橙、黄、绿、蓝、紫、灰。在访达里调过收藏标签顺序的，访达的 ⌃1–⌃7 会和这里不一样。",
-                "如果在系统设置里打开了「切换到桌面」的快捷键，⌃1–⌃7 会先被系统用掉，可以改用右键菜单打标签。",
-            ]))
-        }
-        var rest = base
-        if !filter { rest = rest.map { s in Section(title: s.title, rows: s.rows.filter { $0.id != "打开 / 关闭筛选面板" }) } }
-        // 导出为 JPEG 跟编辑一起开关（简洁模式里不列，spec C6-13）
-        if !edit { rest = rest.map { s in Section(title: s.title, rows: s.rows.filter { $0.id != "编辑" && $0.id != "把 RAW 导出为 JPEG" }) } }
-        if !rating {
-            rest = rest.map { s in
-                Section(title: s.title, rows: s.rows.map { $0.id == "撤销上一次评星 / 删除（批量删除一次全部撤销）" ? Shortcut(action: "撤销上一次删除", keys: $0.keys) : $0 })
-            }
-        }
-        return result + rest
-    }
+    /// 快捷键表的全部内容（测试、文案检查也读它）。「评星」后面是「标签」（spec TG8-10、KB-04a）
+    static let sections: [Section] = [
+        Section(title: "评星", rows: [
+            Shortcut(action: "设置星级", keys: [[.text("1")], [.text("5")]], separator: "–"),
+            Shortcut(action: "清除星级", keys: [[.text("0")]]),
+        ]),
+        Section(title: "标签", rows: [
+            Shortcut(action: "添加或移除颜色标签（红、橙、黄、绿、蓝、紫、灰）", keys: [[.text("⌃1")], [.text("⌃7")]], separator: "–"),
+            // 和菜单项「清除全部标签」（Clear All Tags）中文同形、英文大小写不同：快捷键页用句首大写，单独一个键
+            Shortcut(action: LocalizedStringResource("shortcuts.clearAllTags", defaultValue: "清除全部标签"), keys: [[.text("⌃0")]]),
+        ], notes: [
+            "⌃1–⌃7 固定对应红、橙、黄、绿、蓝、紫、灰。在访达里调过收藏标签顺序的，访达的 ⌃1–⌃7 会和这里不一样。",
+            "如果在系统设置里打开了「切换到桌面」的快捷键，⌃1–⌃7 会先被系统用掉，可以改用右键菜单打标签。",
+        ]),
+    ] + base
 
     private static let base: [Section] = [
         Section(title: "浏览", rows: [

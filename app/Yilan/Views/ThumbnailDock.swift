@@ -6,7 +6,7 @@ struct ThumbnailDock: View {
     var rating: Int? = nil
     var canRate = false
     var onRate: ((Int) -> Void)? = nil
-    /// 信息行给五颗星留位置（简洁模式里没有评星，不留，spec T2-02）
+    /// 信息行给五颗星留位置
     var reservesStars = true
     let items: [MediaItem]
     let current: MediaItem?
@@ -21,7 +21,7 @@ struct ThumbnailDock: View {
     var onContext: (Int) -> Void = { _ in }
     /// 这次运行里大图显示过相机预览图的文件（PV1 判断①）
     var previewSeen: Set<URL> = []
-    /// 访达标签（缩略图右上角的色点；简洁模式里为空）
+    /// 访达标签（缩略图右上角的色点）
     var tags: [URL: [FinderTag]] = [:]
     /// 受保护的文件（缩略图左上角的小锁）
     var protectedURLs: Set<URL> = []
@@ -146,7 +146,7 @@ struct InfoRowLayout: Equatable {
     /// 尺寸和「大小 · 格式」之间的「·」多占的宽度
     static let separator: CGFloat = 14
 
-    /// stars：中间要不要给五颗星留位置。评星关掉后不留（spec T2-02），两半各多出一些宽度
+    /// stars：中间要不要给五颗星留位置。不留时两半各多出一些宽度
     static func decide(width: CGFloat, dims: CGFloat?, trailing: CGFloat, tag: CGFloat = 0, name: CGFloat = 0,
                        stars: Bool = true) -> InfoRowLayout {
         let side = max(0, (width - (stars ? starsWidth : 0)) / 2 - (stars ? gap : gap / 2))
@@ -368,7 +368,7 @@ struct ThumbnailCell: View {
     var badgeZone: ClosedRange<CGFloat> = -CGFloat.infinity...CGFloat.infinity
     /// 这次运行里大图显示过它的相机预览图（PV1 判断①）
     var previewSeen = false
-    /// 右上角的色点（从左到右，最多 3 个；简洁模式里为空，TG1-03）
+    /// 右上角的色点（从左到右，最多 3 个，TG1-03）
     var tagColors: [TagColor] = []
     /// 受保护：左上角星标右边的小锁（LK1-02）
     var locked = false

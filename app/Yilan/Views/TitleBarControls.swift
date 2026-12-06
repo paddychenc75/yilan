@@ -105,7 +105,7 @@ struct ToolGroup: View {
     var editBlockedByPreview = false
     /// 置灰的原因是 RAW（spec C6-01）：提示先导出为 JPEG
     var editBlockedByRaw = false
-    /// 编辑功能开着；关掉后没有编辑按钮（spec T2-12）
+    /// 显示编辑按钮（图标视图里没有）
     var showsEdit = true
     /// 图标视图里没有旋转（spec V4a-01）
     var showsRotate = true

@@ -1705,16 +1705,6 @@
         }
       }
     },
-    "即时生效 · ⌘F 开关 · Esc 关闭" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Applies instantly · ⌘F to toggle · Esc to close"
-          }
-        }
-      }
-    },
     "原位置已经有“%@”" : {
       "localizations" : {
         "en" : {
@@ -1872,16 +1862,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Save as Copy"
-          }
-        }
-      }
-    },
-    "只保留和看图有关的功能：两种视图、筛选、照片信息、缩放、旋转、视频播放。评星、编辑、复制和移动到文件夹不再出现；已有的星级和文件不受影响，随时可以关掉恢复。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keeps only what you need for viewing: both views, filters, photo info, zoom, rotation and video playback. Ratings, editing, and copying or moving to a folder no longer appear. Your existing ratings and files are not affected, and you can turn this off at any time."
           }
         }
       }
@@ -3819,16 +3799,6 @@
         }
       }
     },
-    "打开设置" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open Settings"
-          }
-        }
-      }
-    },
     "打星后自动跳到下一张" : {
       "localizations" : {
         "en" : {
@@ -4054,12 +4024,12 @@
         }
       }
     },
-    "按 G 切换到图标视图，一屏看很多张，可以选中多张一起删除或拷贝。在图片上点右键能直接操作。只想看图的话，可以在“设置 › 通用”里打开简洁模式。" : {
+    "按 G 切换到图标视图，一屏看很多张，可以选中多张一起删除或拷贝。在图片上点右键能直接操作。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Press G for Icon View to see many photos at once and select several to delete or copy together. Right-click a photo for quick actions. If you only want to view photos, turn on Simple Mode in Settings › General."
+            "value" : "Press G for Icon View to see many photos at once and select several to delete or copy together. Right-click a photo for quick actions."
           }
         }
       }
@@ -4222,16 +4192,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Undo Rating"
-          }
-        }
-      }
-    },
-    "撤销上一次删除" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Undo the last delete"
           }
         }
       }
@@ -5224,16 +5184,6 @@
         }
       }
     },
-    "有一张图片正在编辑。先保存或取消编辑，才能打开简洁模式。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A photo is being edited. Save or cancel the edit before turning on Simple Mode."
-          }
-        }
-      }
-    },
     "有新版本 %@" : {
       "localizations" : {
         "en" : {
@@ -6166,16 +6116,6 @@
     },
     "简体中文" : {
       "shouldTranslate" : false
-    },
-    "简洁模式" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Simple Mode"
-          }
-        }
-      }
     },
     "系统不支持这种视频编码。" : {
       "localizations" : {
@@ -7313,39 +7253,6 @@
         }
       }
     },
-    "保护" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Protect"
-          }
-        }
-      }
-    },
-    "保护 %lld 项" : {
-      "comment" : "菜单：保护多个文件；%lld 是数量",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Protect %lld Item"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Protect %lld Items"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "已设为桌面壁纸" : {
       "localizations" : {
         "en" : {
@@ -7432,17 +7339,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preview"
-          }
-        }
-      }
-    },
-    "macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大和删除。macOS 支持这台相机后会自动换成完整解码。" : {
-      "comment" : "相机预览图气泡正文（简洁模式，TX-P04）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS doesn’t support RAW files from this camera yet, so Yilan shows the JPEG preview the camera saved inside the file. You can browse, zoom and delete as usual. Full decoding takes over automatically once macOS supports this camera."
           }
         }
       }

@@ -113,7 +113,7 @@ struct ShareOpenWithTests {
         #expect(try T5.snapshot(dir) == before)
     }
 
-    @Test("置灰：没有选中、文件不在原处；简洁模式里两项都在（SH1-04、SH1-06、OW1-08、OW1-09）")
+    @Test("置灰：没有选中、文件不在原处（SH1-04、OW1-08）")
     @MainActor
     func availability() throws {
         let (m, _, dir) = try model()
@@ -121,9 +121,6 @@ struct ShareOpenWithTests {
             m.fileMenu(c).filter { $0.action == .share || $0.kind == .openWithMenu }.map(\.enabled)
         }
         #expect(states(.single) == [true, true] && states(.menuBarFile) == [true, true])
-        m.setSimpleMode(true)
-        #expect(states(.single) == [true, true] && states(.menuBarFile) == [true, true])
-        m.setSimpleMode(false)
         try FileManager.default.removeItem(at: dir.appendingPathComponent("aurora.jpg"))
         #expect(states(.single) == [false, false])
         m.setViewMode(.grid)

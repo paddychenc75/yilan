@@ -29,7 +29,7 @@ struct PreviewTagButton: View {
 }
 
 /// 气泡（设计稿 340、341）：黄色眼睛图标 + 标题；正文；「导出为 JPEG」按钮和灰色 ⇧⌘E。
-/// 宽 320（英文 340），内边距 13 / 15 / 14；简洁模式没有按钮，正文换成不带「打星」「要编辑」的那一版
+/// 宽 320（英文 340），内边距 13 / 15 / 14
 struct CameraPreviewPopover: View {
     let content: CameraPreviewPopoverContent
     let onExport: () -> Void

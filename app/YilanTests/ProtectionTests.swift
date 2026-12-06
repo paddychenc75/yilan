@@ -99,18 +99,6 @@ struct ProtectionReadTests {
         #expect(!m.filterFacets.hasProtected && m.protectedURLs.isEmpty)
     }
 
-    @Test("简洁模式里显示和筛选都保留，筛选条件不清（LK6、SM-12、SM-13）")
-    @MainActor
-    func simpleMode() async throws {
-        let (m, dir) = try await protectedModel()
-        defer { unlockAll(dir) }
-        m.toggleProtectionFilter()
-        m.setSimpleMode(true)
-        #expect(m.browseFilter.protection.isActive && m.items.count == 2)
-        #expect(m.showsProtection && m.filterFacets.hasProtected)
-        m.select(m.items.firstIndex { $0.name == "IMG_2034.jpg" })
-        #expect(m.currentIsProtected)
-    }
 }
 
 // MARK: - 对锁定文件的写操作：干净地拒绝

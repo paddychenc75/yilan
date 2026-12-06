@@ -5,7 +5,7 @@ extension BrowserModel {
     /// 能不能设（spec WP1-02、WP1-03、MB-05、MB-09）：作用对象恰好是一张图片；不是多选、视频、出错卡片；
     /// 不在编辑、不在设这一张；没有确认框、批量操作
     var canSetWallpaper: Bool {
-        guard has(.wallpaper), let item = current, item.kind == .image, !isMultiSelection else { return false }
+        guard let item = current, item.kind == .image, !isMultiSelection else { return false }
         guard isGrid || failure == nil else { return false }
         return edit == nil && settingWallpaperURL == nil && pendingDelete == nil && !batchRunning && !batchModalOpen
     }

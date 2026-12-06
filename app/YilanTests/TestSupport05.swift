@@ -57,3 +57,25 @@ enum T5 {
 
     static let digitKeyCodes: [Int: UInt16] = [0: 29, 1: 18, 2: 19, 3: 20, 4: 21, 5: 23]
 }
+
+// MARK: - 源码扫描（v0.6 起；v0.7 从 SimpleModeTableTests 搬来，NoSimpleModeTests 等用）
+
+extension T5 {
+    /// 源码目录：scripts/run-tests.sh 把 app/Yilan 镜像到 /tmp（测试宿主读「桌面」要等系统授权）
+    static var sourceRoot: URL {
+        ProcessInfo.processInfo.environment["YILAN_SOURCE_DIR"].map(URL.init(fileURLWithPath:))
+            ?? MetaFixtures.appDir.appendingPathComponent("Yilan")
+    }
+
+    /// app/Yilan 下全部 .swift 文件：相对路径和逐行内容，按路径排序
+    static func sources() throws -> [(path: String, lines: [String])] {
+        let root = sourceRoot.standardizedFileURL.resolvingSymlinksInPath()
+        let walker = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+        var result: [(String, [String])] = []
+        for case let url as URL in walker where url.pathExtension == "swift" {
+            let path = String(url.standardizedFileURL.resolvingSymlinksInPath().path.dropFirst(root.path.count + 1))
+            result.append((path, try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n")))
+        }
+        return result.sorted { $0.0 < $1.0 }
+    }
+}

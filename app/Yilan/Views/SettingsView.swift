@@ -154,7 +154,7 @@ struct SettingsView: View {
                 case .browsing: browsingPane
                 case .video: videoPane
                 case .formats: formatsPane
-                case .shortcuts: ShortcutsPane(features: BrowserModel.shared.features)
+                case .shortcuts: ShortcutsPane()
                 case .cache: placeholder
                 }
             }
@@ -178,7 +178,6 @@ struct SettingsView: View {
     @ViewBuilder
     private var generalPane: some View {
         languageGroup
-        modeSwitchGroup
         if UpdateChecker.isAvailable {
             SettingsGroup {
                 SettingsRow("自动检查更新", note: "一览只在检查更新时联网，不会上传任何信息。") {
@@ -235,32 +234,6 @@ struct SettingsView: View {
         }
     }
 
-    /// 简洁模式（spec 第 8 节）：一个开关。正在编辑时不能打开
-    @ViewBuilder
-    private var modeSwitchGroup: some View {
-        let model = BrowserModel.shared
-        let blocked = model.edit != nil && !settings.simpleMode  // simple-mode-switch
-        SettingsGroup {
-            SettingsRow("简洁模式", note: "只保留和看图有关的功能：两种视图、筛选、照片信息、缩放、旋转、视频播放。评星、编辑、复制和移动到文件夹不再出现；已有的星级和文件不受影响，随时可以关掉恢复。") {
-                SettingsSwitch(isOn: Binding(get: { settings.simpleMode }, set: { model.setSimpleMode($0) }))  // simple-mode-switch
-                    .disabled(blocked)
-                    .opacity(blocked ? 0.4 : 1)
-            }
-        }
-        if blocked {
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "exclamationmark.triangle").font(.system(size: 12, weight: .medium)).padding(.top, 1)
-                Text("有一张图片正在编辑。先保存或取消编辑，才能打开简洁模式。")
-                    .font(.system(size: 12))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .foregroundStyle(Theme.previewTag)
-            .padding(EdgeInsets(top: 9, leading: 12, bottom: 9, trailing: 12))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.yellow.opacity(0.12)))
-        }
-    }
-
     @ViewBuilder
     private var browsingPane: some View {
         SettingsGroup {
@@ -293,8 +266,6 @@ struct SettingsView: View {
                 SettingsMenu(selection: .constant(0), options: [(0, "在适应窗口和 100% 之间切换")])
             }
         }
-        // 评星关掉后，和评星有关的选项整组收起（spec T2-05）
-        if BrowserModel.shared.has(.rating) {
         SettingsGroup {
             SettingsRow("评星时在画面上闪现星级", note: "默认打开。按 0–5 评星后，画面底部居中闪现约 1 秒五星；关掉后画面上不出现任何东西，反馈只在缩略图栏信息行里") {
                 SettingsSwitch(isOn: $settings.flashRatingOnStage)
@@ -304,7 +275,6 @@ struct SettingsView: View {
             }
         }
         ratingStorageGroup
-        }
         SettingsGroup {
             SettingsRow("自动隐藏控件", note: "鼠标静止一段时间后，只显示图片") {
                 SettingsSwitch(isOn: $settings.autoHideControls)

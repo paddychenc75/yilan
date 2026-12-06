@@ -170,22 +170,6 @@ struct BatchRatingTests {
         #expect(model.items.map(\.name) == ["IMG_2052.jpg"])
     }
 
-    @Test("评星关掉时：多选按数字键没有任何反应（spec X7-06）")
-    @MainActor
-    func ratingOff() async throws {
-        let settings = T5.settings()
-        let (model, folder) = try await makeGrid(["aurora.jpg", "IMG_2034.jpg"], settings: settings)
-        model.setSimpleMode(true)
-        let before = try T5.snapshot(folder)
-        model.selectAllInGrid()
-        model.hideToast()
-        try press(model, 4)
-        #expect(model.ratings.values.allSatisfy { $0 == 0 })
-        #expect(model.toast == nil && model.ratingFlash == nil && !model.canUndo)
-        await idle(model)
-        #expect(try T5.snapshot(folder) == before)
-    }
-
     @Test("选中的全是视频：1–5 提示不支持，什么都不写（spec X7-01）")
     @MainActor
     func onlyVideos() async throws {
@@ -198,16 +182,4 @@ struct BatchRatingTests {
         #expect(try T5.snapshot(folder) == before)
     }
 
-    @Test("关掉评星时批量评星的撤销记录一起丢弃（spec T2-07）")
-    @MainActor
-    func featureOffDropsBatchUndo() async throws {
-        let settings = T5.settings()
-        let (model, _) = try await makeGrid(["aurora.jpg", "IMG_2034.jpg"], settings: settings)
-        model.selectAllInGrid()
-        try press(model, 2)
-        await idle(model)
-        #expect(model.canUndo)
-        model.setSimpleMode(true)
-        #expect(!model.canUndo)
-    }
 }

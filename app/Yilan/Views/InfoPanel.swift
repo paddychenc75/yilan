@@ -25,11 +25,11 @@ struct InfoPanel: View {
     var onRate: (Int) -> Void = { _ in }
     /// 相机预览图状态（spec C1-11）：预览图的像素尺寸、是不是比原片小
     var cameraPreview: CameraPreviewNote? = nil
-    /// 访达标签（spec TG1-10）：没有时这一组不显示；简洁模式里为空
+    /// 访达标签（spec TG1-10）：没有时这一组不显示
     var tags: [FinderTag] = []
     /// 受保护：「文件」一组最后一行「保护 · 已保护（文件已锁定）」（LK1-04）
     var protected = false
-    /// 能去掉标签时：点胶囊上的 × 去掉（TG9-07）；简洁模式、不能改时为 nil
+    /// 能去掉标签时：点胶囊上的 × 去掉（TG9-07）；不能改时为 nil
     var onRemoveTag: ((FinderTag) -> Void)? = nil
 
     /// 滚动区下面还有没显示的内容

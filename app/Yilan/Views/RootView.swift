@@ -63,7 +63,7 @@ struct RootView: View {
                 overlays(layout)
                 updateSheet(size)
                 // 筛选面板画在提示卡片、提示条上面（spec R5-06）
-                if model.filterPanelOpen && model.has(.filter) && model.hasOpenedFolder && topVisible {
+                if model.filterPanelOpen && model.hasOpenedFolder && topVisible {
                     let widths = effectiveBarWidths(size)
                     let tier = TopBarTier.choose(width: size.width, widths: widths,
                                                  hasZoom: showsZoomControl && model.zoomState != nil)
@@ -457,8 +457,6 @@ struct RootView: View {
             widths.counterShort = gridCounter == nil ? 0 : gridCounterShortWidth
             widths.tools = gridToolsWidth
         } else if model.currentIndex == nil { widths.counter = 0; widths.counterShort = 0 }
-        // 筛选关掉后没有筛选按钮（spec T2-11）
-        if !model.has(.filter) { (widths.filterFull, widths.filterCount, widths.filterIcon) = (0, 0, 0) }
         if !model.hasOpenedFolder { widths.tools = 0 }
         return widths
     }
@@ -478,7 +476,7 @@ struct RootView: View {
             editUnsupported: model.editUnsupported,
             editBlockedByPreview: model.showingCameraPreview,
             editBlockedByRaw: model.editBlockedByRaw,
-            showsEdit: model.has(.edit) && !grid,
+            showsEdit: !grid,
             showsRotate: !grid,
             onEdit: { model.enterEdit() },
             onRotate: { model.rotate(-1) },
@@ -497,11 +495,9 @@ struct RootView: View {
     private func centerGroup(tier: TopBarTier) -> some View {
         HStack(spacing: TopBarTier.groupSpacing) {
             FilterControl(selection: model.filter, counts: model.filteredCounts, compact: tier.segSlim) { model.setFilter($0) }
-            if model.has(.filter) {
-                FilterButton(filter: model.browseFilter, mode: tier.filter, open: model.filterPanelOpen) { model.toggleFilterPanel() }
-                    .disabled(model.allItems.isEmpty)
-                    .opacity(model.allItems.isEmpty ? 0.35 : 1)
-            }
+            FilterButton(filter: model.browseFilter, mode: tier.filter, open: model.filterPanelOpen) { model.toggleFilterPanel() }
+                .disabled(model.allItems.isEmpty)
+                .opacity(model.allItems.isEmpty ? 0.35 : 1)
         }
     }
 
@@ -516,13 +512,10 @@ struct RootView: View {
         let left = min(panelAnchor ?? computed, max(8, size.width - FilterPanel.width - 8))
         FilterPanel(filter: model.browseFilter, type: model.filter, facets: model.filterFacets,
                     loadingRatings: !model.ratingsLoaded && model.browseFilter.rating.isActive,
-                    showsRating: model.has(.rating),
                     onRating: { model.setRatingCriterion($0) },
                     onComparison: { model.setRatingComparison($0) },
                     onToggleFormat: { model.toggleFormat($0) },
-                    showsTags: model.has(.finderTags),
                     onToggleTag: { model.toggleTagFilter($0) },
-                    showsProtection: model.showsProtection,
                     onToggleProtection: { model.toggleProtectionFilter() },
                     onClear: { model.clearBrowseFilter() },
                     // 面板从顶部 54 开始，离窗口底边至少留 16；头部和底部大约 100
@@ -575,7 +568,7 @@ struct RootView: View {
             ZoomControl(state: sample, percentOnly: true) { _ in }
                 .fixedSize().measure { barWidths.zoomPercent = $0 }
             // 序号按最宽的情况量（带“· ★4”），切换缩略图栏时顶部栏不跳
-            CounterPill(index: total - 1, total: total, rating: model.has(.rating) ? 4 : nil)
+            CounterPill(index: total - 1, total: total, rating: 4)
                 .fixedSize().measure { barWidths.counter = $0 }
             CounterPill(index: total - 1, total: total, short: true)
                 .fixedSize().measure { barWidths.counterShort = $0 }
@@ -664,15 +657,14 @@ struct RootView: View {
                     rating: model.currentRating,
                     canRate: model.canRateCurrent,
                     // 视频：信息行中间不放星
-                    onRate: model.has(.rating) && model.currentIsRatable ? { model.rateCurrent($0, fromKeyboard: false) } : nil,
-                    reservesStars: model.has(.rating),
+                    onRate: model.currentIsRatable ? { model.rateCurrent($0, fromKeyboard: false) } : nil,
                     items: model.items,
                     current: model.current,
                     meta: dockMeta,
                     width: fs ? min(Theme.dockFullScreenWidth, layout.size.width - 48)
                         : min(layout.size.width - 64, Theme.dockMaxWidth),
                     fresh: model.freshURLs,
-                    ratings: model.has(.rating) ? model.ratings : [:],
+                    ratings: model.ratings,
                     onSelect: { model.select($0) },
                     // 缩略图上点右键：先切到那一张，再弹菜单（spec M2-01）
                     onContext: { index in
@@ -682,7 +674,7 @@ struct RootView: View {
                     },
                     previewSeen: model.cameraPreviewSeen,
                     tags: model.thumbnailTags,
-                    protectedURLs: model.showsProtection ? model.protectedURLs : [],
+                    protectedURLs: model.protectedURLs,
                     previewPopover: previewPopoverHook,
                     tagsPanel: tagsPanelHook
                 )
@@ -748,7 +740,7 @@ struct RootView: View {
                     onCopy: model.copyInfo,
                     onCopyCoordinates: model.copyCoordinates,
                     rating: model.currentRating,
-                    showsRating: model.currentIsRatable && model.has(.rating),
+                    showsRating: model.currentIsRatable,
                     ratingLocation: model.current.map { model.ratingLocationDescription(for: $0) } ?? "",
                     canRate: model.canRateCurrent,
                     onRate: { model.rateCurrent($0, fromKeyboard: false) },
@@ -757,7 +749,7 @@ struct RootView: View {
                     tags: model.currentTags,
                     protected: model.currentIsProtected,
                     // 受保护的照片上悬停不出现 ×（LK7-01）
-                    onRemoveTag: model.has(.finderTagEditing) && !model.currentIsProtected ? { tag in
+                    onRemoveTag: !model.currentIsProtected ? { tag in
                         if let item = model.current { model.removeTag(tag.key, from: item) }
                     } : nil
                 )
@@ -774,7 +766,6 @@ struct RootView: View {
                 // 用户点了才算看过（相机预览图那张，spec PV3-03）
                 HintCardView(card: hint, onPrimary: {
                     if hint == .shortcutsChanged { SettingsWindow.shared.show(pane: .shortcuts) }
-                    if hint == .whatsNew { SettingsWindow.shared.show(pane: .general) }
                     model.dismissHintByUser()
                 }, onClose: { model.dismissHintByUser() })
                 .onHover { model.setHovering("hint", $0) }
@@ -917,11 +908,11 @@ struct RootView: View {
         let width = gridWidth(size)
         return ZStack(alignment: .topLeading) {
             GridCollection(model: model, items: model.items, selection: model.grid.selection,
-                           ratings: model.has(.rating) ? model.ratings : [:], size: model.gridSize,
+                           ratings: model.ratings, size: model.gridSize,
                            viewport: CGSize(width: width, height: size.height), scrollRequest: model.gridScrollRequest,
                            dimmed: model.gridDragging, hiddenThumbnail: gridHiddenThumbnail(layout),
                            previewSeen: model.cameraPreviewSeen, tags: model.thumbnailTags,
-                           protectedURLs: model.showsProtection ? model.protectedURLs : [])
+                           protectedURLs: model.protectedURLs)
                 .frame(width: width, height: size.height)
             // 顶部和底部各一段渐暗（spec V1-09）
             VStack(spacing: 0) {
@@ -970,7 +961,7 @@ struct RootView: View {
                                size: model.gridSize, onSize: { model.setGridSize($0) })
         }
         let trailing = model.gridItemTrailing
-        let ratable = model.has(.rating) && model.currentIsRatable
+        let ratable = model.currentIsRatable
         let tags = model.currentTags
         return GridInfoBar(left: .file(name: item.name, tag: model.cameraPreviewSeen.contains(item.url) || model.gridCameraPreviewSize != nil ? Self.previewTagText : nil,
                                        tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags),
@@ -982,10 +973,9 @@ struct RootView: View {
                            previewPopover: previewPopoverHook, tagsPanel: tagsPanelHook)
     }
 
-    /// 「标签…」面板（TG9）：开关和内容都在模型里；简洁模式里没有
+    /// 「标签…」面板（TG9）：开关和内容都在模型里
     private var tagsPanelHook: TagsPanelHook? {
-        guard model.has(.finderTagEditing) else { return nil }
-        return TagsPanelHook(
+        TagsPanelHook(
             isOpen: Binding(get: { model.tagsPanelOpen }, set: { if !$0 { model.closeTagsPanel() } }),
             rows: model.tagsPanelOpen ? model.tagsPanelRows : [],
             applied: model.tagsPanelAppliedCount,

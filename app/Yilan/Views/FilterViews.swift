@@ -81,16 +81,12 @@ struct FilterPanel: View {
     let facets: FilterFacets
     /// 星级还在后台读取（spec R4-08）
     let loadingRatings: Bool
-    /// 评星功能开着；关掉后面板里没有「星级」分区（spec T2-04）
-    var showsRating = true
     let onRating: (RatingCriterion.Mode) -> Void
     var onComparison: (RatingCriterion.Comparison) -> Void = { _ in }
     let onToggleFormat: (FormatGroup) -> Void
-    /// 访达标签分区（spec TG4）：简洁模式里没有
-    var showsTags = true
+    /// 访达标签分区（spec TG4）
     var onToggleTag: (TagFacet) -> Void = { _ in }
-    /// 保护分区（LK2）：简洁模式里也有
-    var showsProtection = true
+    /// 保护分区（LK2）
     var onToggleProtection: () -> Void = {}
     let onClear: () -> Void
     /// 中间各分区最多多高：窗口矮时头部和底部不动，中间在面板里滚动（spec TG4-16、设计稿 325）
@@ -102,10 +98,10 @@ struct FilterPanel: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 14) {
                     // 分区顺序：星级 → 标签 → 格式（spec TG4-01；保护分区以后加在标签后面）
-                    if showsRating { ratingSection }
-                    if showsTags, !tagFacets.isEmpty { tagSection }
+                    ratingSection
+                    if !tagFacets.isEmpty { tagSection }
                     // 文件夹里有受保护的文件才出现；条件生效时保留到取消（LK2-01）
-                    if showsProtection, facets.hasProtected || filter.protection.isActive { protectionSection }
+                    if facets.hasProtected || filter.protection.isActive { protectionSection }
                     if !facets.presentFormats.isEmpty { formatSection }
                 }
             }
@@ -273,7 +269,7 @@ struct FilterPanel: View {
                     .foregroundStyle(filter.isActive ? Theme.link : Theme.text3)
                     .disabled(!filter.isActive)
                 Spacer()
-                Text(!showsRating ? "即时生效 · ⌘F 开关 · Esc 关闭" : type == .videos ? "⌘F 开关 · Esc 关闭" : "数字键选星级 · ⌘F 开关 · Esc 关闭").font(.system(size: 11)).foregroundStyle(Theme.text3)
+                Text(type == .videos ? "⌘F 开关 · Esc 关闭" : "数字键选星级 · ⌘F 开关 · Esc 关闭").font(.system(size: 11)).foregroundStyle(Theme.text3)
             }
         }
     }
