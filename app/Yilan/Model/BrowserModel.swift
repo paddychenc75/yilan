@@ -48,6 +48,10 @@ enum ToastAction: Equatable {
     case reveal([URL])
     /// 撤销编辑保存（另存副本、替换原图、保存旋转）
     case undoEdit
+    /// 打开「设置 › 通用」（常用文件夹的提示条，TF）
+    case openSettings
+    /// 打开「设置 › 浏览」并滚到「同名文件」那一组（第一次遇到同名文件的提示，PR-268）
+    case openPairSettings
 }
 
 /// 提示条的图标颜色：普通白色，警告黄色（设计稿“无法保存星级”）
@@ -1074,12 +1078,17 @@ final class BrowserModel {
     // MARK: - 提示条
 
     func showToast(symbol: String, text: String, detail: String? = nil, action: ToastAction? = nil,
-                   tone: ToastTone = .normal, solid: Bool = false, bottom: Bool = false, duration: Double = 1.6) {
+                   tone: ToastTone = .normal, solid: Bool = false, bottom: Bool = false, duration: Double = 1.6,
+                   restartOnHoverEnd: Bool = false) {
         serial += 1
         toast = Toast(symbol: symbol, text: text, detail: detail, action: action, tone: tone, solid: solid,
                       bottom: bottom, serial: serial)
         toastHovered = false
         toastTask?.cancel()
+        if restartOnHoverEnd {
+            toastTask = Task { await runRestartingToastTimer(duration: ShotHooks.holdFlash ? 600 : duration) }
+            return
+        }
         toastTask = Task {
             // 截图时（--shot-hold-flash）提示条一直显示
             try? await Task.sleep(for: .seconds(ShotHooks.holdFlash ? 600 : duration))
@@ -1088,6 +1097,23 @@ final class BrowserModel {
             guard !Task.isCancelled else { return }
             toast = nil
         }
+    }
+
+    /// restartOnHoverEnd 的计时（PR-267）：鼠标停在提示条上时不消失；每次移开都重新计满 duration
+    private func runRestartingToastTimer(duration: Double) async {
+        var deadline = ContinuousClock.now + .seconds(duration)
+        var wasHovered = false
+        while !Task.isCancelled {
+            if toastHovered {
+                wasHovered = true
+            } else {
+                if wasHovered { deadline = .now + .seconds(duration); wasHovered = false }
+                if ContinuousClock.now >= deadline { break }
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard !Task.isCancelled else { return }
+        toast = nil
     }
 
     func hideToast() {
@@ -1101,6 +1127,14 @@ final class BrowserModel {
         case .reveal(let urls):
             let existing = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
             if !existing.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(existing) }
+        case .openSettings:
+            hideToast()
+            SettingsWindow.shared.show(pane: .general)
+        case .openPairSettings:
+            // 提示条立即消失（PR-268）；滚到「同名文件」那一组由设置页按 scrollTarget 做（C6 加那一组时接上）
+            hideToast()
+            SettingsNavigation.shared.scrollTarget = SettingsNavigation.pairSection
+            SettingsWindow.shared.show(pane: .browsing)
         }
     }
 }

@@ -515,6 +515,9 @@ final class SettingsNavigation {
     static let shared = SettingsNavigation()
     var pane: SettingsView.Pane = ShotHooks.settingsPane.flatMap(SettingsView.Pane.init(rawValue:))
         .flatMap { SettingsView.shownPanes.contains($0) ? $0 : nil } ?? .browsing
+    /// 打开后要滚到的那一组（用完由设置页清掉）；目前只有「同名文件」（PR-268）
+    var scrollTarget: String?
+    static let pairSection = "pairs"
 }
 
 /// 设计稿 .tg：38 × 22 的开关，打开时蓝色
