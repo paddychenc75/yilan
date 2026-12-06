@@ -159,6 +159,23 @@ struct FileOpsPlanTests {
         #expect(partial.units.isEmpty && partial.notApplicable == [jpg])
     }
 
+    @Test("还没验明的一对，传进来的是藏起来的那个：只动它自己，不换成显示的那个（C3 审查修正）")
+    func candidateHiddenOnlyItself() {
+        let g = grouping(verified: false)
+        for action in [OpAction.trash, .move, .copy, .rate, .tag] {
+            let plan = FileOps.expand([raw, mov], action: action, grouping: g, sidecars: .empty, protected: [])
+            #expect(plan.units.map { $0.files.map(\.item) } == [[raw], [mov]], "\(action)")
+            #expect(plan.units.map(\.shown) == [raw, mov] && plan.units.allSatisfy { $0.kind == nil })
+            #expect(!plan.units.flatMap(\.files).contains { $0.item == jpg || $0.item == heic })
+        }
+        // 两个都传进来：各动各的，谁也不吞掉谁
+        let both = FileOps.expand([raw, jpg], action: .trash, grouping: g, sidecars: .empty, protected: [])
+        #expect(both.units.map { $0.files.map(\.item) } == [[raw], [jpg]])
+        // 锁定的只看它自己
+        let guarded = FileOps.expand([raw], action: .trash, grouping: g, sidecars: .empty, protected: [jpg.url])
+        #expect(guarded.units.map { $0.files.map(\.item) } == [[raw]] && guarded.protected.isEmpty)
+    }
+
     @Test("planUnits：开关全关时同步就能给出，和 async 的结果一样，每项一个文件")
     @MainActor
     func modelEntry() async throws {
@@ -436,6 +453,68 @@ struct FileOpsTransferTests {
         }
         #expect(try MetaFixtures.sha(there) == shaJPG)
         #expect(try listing(dest) == ["DSC.JPG"])
+    }
+
+    @Test("跨盘移动 B 段：原件在删除前被别的程序删掉，目标里核对过的副本保留，报告写明在目标文件夹（C3 审查修正）")
+    func crossVolumeOriginalVanished() throws {
+        let pair = try Pair()
+        let dest = try tmpFolder("dest")
+        let shaRAW = try MetaFixtures.sha(pair.raw.url)
+        let raw = pair.raw.url
+        // 删 DSC.ARW 之前它已经被别的程序直接删了（不是进废纸篓）：这一步报「不存在」
+        let disk = cross(remove: { url in
+            if url == raw { try? FileManager.default.removeItem(at: url) }
+            try FileManager.default.removeItem(at: url)
+        })
+        let result = BatchTransfer.run([pair.unit], to: dest, mode: .move, stop: .init(), disk: disk)
+        let stuck = try #require(result.stranded.first)
+        #expect(result.placed.isEmpty && result.failed.isEmpty && stuck.failedFile == raw)
+        let places = Dictionary(uniqueKeysWithValues: stuck.locations.map { ($0.file.lastPathComponent, $0.place) })
+        // 已删原件的 JPG 复制回了原处；原件还在的 xmp 原处不动
+        #expect(places["DSC.JPG"] == .inPlace && places["DSC.xmp"] == .inPlace)
+        #expect(exists(pair.jpg.url) && exists(pair.xmp))
+        guard case .inFolder(let there)? = places["DSC.ARW"] else {
+            Issue.record("RAW 应该记在目标文件夹里")
+            return
+        }
+        #expect(there == dest.appendingPathComponent("DSC.ARW"))
+        #expect(try MetaFixtures.sha(there) == shaRAW)
+        #expect(try listing(dest, hidden: true) == ["DSC.ARW"])
+    }
+
+    @Test("单个文件跨盘移动（撤销移回）：原件在删除前消失，复制过去的那份保留，不算失败（C3 审查修正）")
+    func singleMoveOriginalVanished() throws {
+        let pair = try Pair()
+        let dest = try tmpFolder("dest")
+        let other = pair.single.files[0].item
+        let sha = try MetaFixtures.sha(other.url)
+        let result = BatchTransfer.run([pair.single], to: dest, mode: .move, stop: .init(), disk: cross())
+        let placed = try #require(result.placed.first)
+        let there = placed.files[0].destination
+        let vanish: @Sendable (URL) throws -> Void = { url in
+            if url == there { try? FileManager.default.removeItem(at: url) }
+            try FileManager.default.removeItem(at: url)
+        }
+        // place 本身：原件没了，抛 OriginalGone，副本留在 kept
+        let copyBack = pair.folder.appendingPathComponent("again.jpg")
+        let source2 = dest.appendingPathComponent("second.jpg")
+        try FileManager.default.copyItem(at: there, to: source2)
+        let vanish2: @Sendable (URL) throws -> Void = { url in
+            if url == source2 { try? FileManager.default.removeItem(at: url) }
+            try FileManager.default.removeItem(at: url)
+        }
+        do {
+            try BatchTransfer.place(source2, at: copyBack, mode: .move, disk: cross(remove: vanish2))
+            Issue.record("应该报原件已经不在")
+        } catch let gone as BatchTransfer.OriginalGone {
+            #expect(gone.kept == copyBack)
+        }
+        #expect(try MetaFixtures.sha(copyBack) == sha)
+        // 撤销移回：目标里那份在删除前消失，原位置复制回来的那份保留，算移回了
+        let back = BatchTransfer.moveBack(result.placed, disk: cross(remove: vanish))
+        #expect(back.failed.isEmpty && back.restored.first?.files.count == 1)
+        #expect(try MetaFixtures.sha(other.url) == sha)
+        #expect(!exists(there))
     }
 
     @Test("跨盘移动成功后撤销：两个文件和小文件都回到原处，内容和修改时间不变")

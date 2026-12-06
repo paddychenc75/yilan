@@ -7,7 +7,7 @@ import Foundation
 // 动文件都经过了这里。OpUnit 的构造函数是 fileprivate：这个文件以外的产品代码造不出来（防线 D1、D2）。
 //
 // 阶段 1：三个合成开关写死全关，grouping 恒为空表，每个 OpUnit 就是「一个文件 + 它的 .xmp 小文件」，和 0.6 一样。
-// C7 在 planUnits 里接上「当场验明」（现在遇到还没验明的一对只动显示的那一个，见 expand）。
+// C7 在 planUnits 里接上「当场验明」（现在遇到还没验明的一对只动传进来的那个文件本身，见 expand）。
 
 /// 要做的操作
 enum OpAction: Sendable, Equatable { case trash, move, copy, rate, tag }
@@ -176,11 +176,13 @@ enum FileOps {
         // (显示文件, 种类, 文件)；小文件最后统一算（两个 RAW 共用小文件的规则要看整批）
         var drafts: [(shown: MediaItem, kind: GroupKind?, files: [MediaItem])] = []
         for item in items {
-            let group = grouping.group(forFile: item.url)
+            let found = grouping.group(forFile: item.url)
+            // 只有验明了的一对才按「项」展开；没验明的（藏起来的那个也查得到）一律只看传进来的这个文件本身
+            let group = found?.state == .verified ? found : nil
             let shown = group?.shown ?? item
             guard seen.insert(shown.url).inserted else { continue }
             var files: [MediaItem]
-            if let group, group.state == .verified {
+            if let group {
                 switch scope {
                 case .whole:
                     // 实况照片打星只写照片（U4、PR-147）
@@ -188,14 +190,9 @@ enum FileOps {
                 case .otherOnly: files = [group.other]
                 case .shownOnly: files = [group.shown]
                 }
-            } else if let group {
-                // 还没验明（C7 之前没有当场验）：只动显示的那一个，绝不带上另一个（U3、D1）
-                guard scope == .whole else {
-                    plan.notApplicable.append(shown)
-                    continue
-                }
-                files = [group.shown]
             } else {
+                // 不成对，或者还没验明（C7 之前没有当场验）：只动传进来的这个文件本身，绝不带上、也不换成另一个（U3、D1）；
+                // 只删一半不适用
                 guard scope == .whole else {
                     plan.notApplicable.append(item)
                     continue
@@ -252,7 +249,7 @@ extension BrowserModel {
     /// C7 在这里加：先消化待处理的文件夹变化、当场验明还没验明的一对（超过 0.5 秒显示「正在核对…」、可取消）
     func planUnits(for items: [MediaItem], action: OpAction, scope: OpScope = .whole) async -> OpPlan {
         if let ready = planUnitsIfReady(for: items, action: action, scope: scope) { return ready }
-        // 有还没验明的一对：C7 之前不当场验，按「没验明」展开（只动显示的那一个）
+        // 有还没验明的一对：C7 之前不当场验，按「没验明」展开（只动传进来的那个文件本身）
         return expandUnits(items, action: action, scope: scope)
     }
 

@@ -52,6 +52,12 @@ enum BatchTransfer {
 
     struct SizeMismatch: Error {}
 
+    /// 跨盘移动（place 的 .move）：副本已核对放好，删原件时原件已经不在原处。副本保留在 kept，没有删
+    struct OriginalGone: Error {
+        let kept: URL
+        let underlying: Error
+    }
+
     // MARK: - 整批
 
     /// 按顺序逐项复制或移动到 folder。一项失败不影响其余的（spec R9-10）；小文件由 planUnits 定好（规则同 X3-06）
@@ -254,8 +260,15 @@ enum BatchTransfer {
                         locations.append(.init(file: back.source, place: .inFolder(back.dest)))
                     }
                 }
-                // 原件还在的：删掉目标里的副本
+                // 原件还在的：删掉目标里的副本。原件已经不在原处（例如被别的程序直接删了）：
+                // 目标里核对过的副本就是唯一的一份，保留它，按「没能全部恢复」报出它在目标文件夹里
                 for rest in steps[k...] {
+                    guard FileManager.default.fileExists(atPath: rest.source.path) else {
+                        stranded = true
+                        locations.append(.init(file: rest.source, place: .inFolder(rest.dest)))
+                        Log.app.error("跨盘移动删原件失败时原件已经不在，保留副本 \(rest.dest.lastPathComponent, privacy: .public)")
+                        continue
+                    }
                     locations.append(.init(file: rest.source, place: .inPlace))
                     if !removeOwnCopy(rest.dest, created: created, disk: disk) {
                         Log.app.error("跨盘移动失败后没能删掉副本 \(rest.dest.lastPathComponent, privacy: .public)")
@@ -324,8 +337,13 @@ enum BatchTransfer {
         }
         guard mode == .move else { return }
         do {
-            try fm.removeItem(at: source)
+            try disk.remove(source)
         } catch {
+            // 原件已经不在原处（例如被别的程序直接删了）：dest 里核对过的副本是唯一的一份，不删，报出它在哪
+            guard fm.fileExists(atPath: source.path) else {
+                Log.app.error("移动删原件失败时原件已经不在，保留副本 \(dest.lastPathComponent, privacy: .public)")
+                throw OriginalGone(kept: dest, underlying: error)
+            }
             // 原件删不掉（例如刚被锁上）：目标里刚放的副本也删掉，两边恢复原样；副本是一览自己刚放的，锁着就先解锁
             if FileLock.isLocked(dest) { try? FileLock.setLocked(false, ownFile: dest) }
             try? fm.removeItem(at: dest)
@@ -403,6 +421,8 @@ enum BatchTransfer {
                 }
                 do {
                     try place(entry.destination, at: entry.item.url, mode: .move, disk: disk)
+                } catch is OriginalGone {
+                    // 目标里的那份在删除前被别的程序删了：复制回原位置的那份保留着，文件已经在原处，算移回了
                 } catch {
                     result.failed.append(.init(item: entry.item, reason: BatchTrash.reason(for: error, url: entry.destination)))
                     continue
