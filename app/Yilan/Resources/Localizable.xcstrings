@@ -5174,7 +5174,7 @@
         }
       }
     },
-    "有 %lld 个项目无法放回原位" : {
+    "有 %lld 项无法放回原位" : {
       "localizations" : {
         "en" : {
           "variations" : {

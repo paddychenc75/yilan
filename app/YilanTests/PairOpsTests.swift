@@ -705,7 +705,9 @@ struct PairUndoTests {
         for name in ["A.ARW", "C.ARW"] { try Data("theirs".utf8).write(to: dir.appendingPathComponent(name)) }
         await m.undoLast()
         let report = try #require(m.itemListReport)
-        #expect(report.title == String(localized: "有 \(2) 个项目无法放回原位"))
+        #expect(report.title == String(localized: "有 \(2) 项无法放回原位"))
+        // 负责人定：「项目」改「项」（阶段 5 设计稿对照，画板 449）；英文不变
+        #expect(report.title == "有 2 项无法放回原位" || report.title == "2 items couldn’t be put back")
         #expect(report.rows.map(\.name) == ["A.ARW", "C.ARW"])
         #expect(report.action == .openTrash)
         #expect(try listing(dir) == ["A.ARW", "A.JPG", "B.jpg", "C.ARW", "C.JPG"])

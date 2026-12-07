@@ -296,7 +296,7 @@ enum OpSummary {
             action = .reveal(first.map { [$0] } ?? [])
         }
         return ItemListReport.make(
-            title: String(localized: "有 \(units.count) 个项目无法放回原位", comment: "撤销批量删除部分失败的提示框标题；%lld 是数量"),
+            title: String(localized: "有 \(units.count) 项无法放回原位", comment: "撤销批量删除部分失败的提示框标题；%lld 是数量"),
             message: String(localized: "这几项各有一个文件没能放回原处，两个文件现在不在一起。", comment: "批量里多项放不回去的提示框正文（PR-123）"),
             emphasis: String(localized: "文件都还在，没有丢失。", comment: "多项放不回去的提示框正文里加粗的一句（PR-123）"),
             rows: rows,

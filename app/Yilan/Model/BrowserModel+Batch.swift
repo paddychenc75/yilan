@@ -512,7 +512,7 @@ extension BrowserModel {
         } else {
             for f in restore.failed { Log.app.error("放回失败 \(f.item.name, privacy: .public)：\(f.reason, privacy: .public)") }
             withAnimation(.easeOut(duration: 0.15)) {
-                batchReport = .make(title: String(localized: "有 \(restore.failed.count) 个项目无法放回原位", comment: "撤销批量删除部分失败的提示框标题；%lld 是数量"),
+                batchReport = .make(title: String(localized: "有 \(restore.failed.count) 项无法放回原位", comment: "撤销批量删除部分失败的提示框标题；%lld 是数量"),
                                     message: restore.restored.isEmpty ? nil
                                         : String(localized: "其余 \(restore.restored.count) 项已经放回，现在处于选中。", comment: "撤销批量删除部分失败的提示框正文；%lld 是数量"),
                                     failures: restore.failed, actionTitle: String(localized: "打开废纸篓"), action: .openTrash)
@@ -535,7 +535,7 @@ extension BrowserModel {
         let rows = problems.flatMap(\.rows)
         let first = problems.first?.rows.first?.now
         presentReports([.list(ItemListReport.make(
-            title: String(localized: "有 \(problems.count) 个项目无法放回原位", comment: "撤销批量删除部分失败的提示框标题；%lld 是数量"),
+            title: String(localized: "有 \(problems.count) 项无法放回原位", comment: "撤销批量删除部分失败的提示框标题；%lld 是数量"),
             message: String(localized: "其余的已经放回原位。下面这些留在现在的位置，没有丢失。", comment: "撤销时不止一项放不回去的提示框正文（PR-308）"),
             rows: rows.map { ItemListReport.Row(name: $0.name, detail: $0.reason) },
             actionTitle: trash ? String(localized: "打开废纸篓") : String(localized: "在访达中显示"),
