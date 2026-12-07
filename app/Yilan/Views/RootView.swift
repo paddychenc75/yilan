@@ -225,6 +225,7 @@ struct RootView: View {
             videoLayer: showsVideoLayer ? model.video.layer : nil,
             carry: model.slideshow == nil ? model.zoomCarry : nil,   // 换图保持放大（D，ZM）
             onNavigate: { model.step($0) },
+            onWheel: { model.routeWheel($0) },
             onZoomChanged: { model.zoomState = $0 },
             onNeedsFullResolution: { model.requestFullResolution() },
             onDisplayChanged: { model.displayDidChange(maxPixel: $0) },
@@ -798,7 +799,8 @@ struct RootView: View {
                     protectedURLs: model.displayProtected,
                     pairBadges: model.displayPairBadges,
                     previewPopover: previewPopoverHook,
-                    tagsPanel: tagsPanelHook
+                    tagsPanel: tagsPanelHook,
+                    onStripScrollView: { model.stripScrollView = $0 }
                 )
                 .onHover {
                     model.setHovering("dock", $0)
@@ -1332,6 +1334,64 @@ enum StageZones {
         // 信息面板
         if infoVisible, x > size.width - InfoPanel.trailing - InfoPanel.width, yFromTop > InfoPanel.top - 8 { return false }
         return true
+    }
+}
+
+/// 滚轮落在哪一块（v0.7 TW1、TW2、TW-26；技术方案第二部分 3.9）：鼠标在哪里滚轮就管哪里
+enum WheelTarget: Equatable, Sendable { case strip, floatingBar, stage }
+
+extension StageZones {
+    /// 滚轮分流，只在这一处判断。用几何位置，不用悬停状态：控制条淡出后它原来的位置算画面（TW-23）。
+    /// stripVisible = T 的开关；dockShown = 缩略图栏此刻浮出来了（铺满、全屏看底部边缘，平时为真）；
+    /// barShown = 有控制条且没淡出
+    static func wheelTarget(x: CGFloat, yFromTop: CGFloat, layout: StageLayout,
+                            dockShown: Bool, stripVisible: Bool, barShown: Bool) -> WheelTarget {
+        let size = layout.size
+        guard x >= 0, x <= size.width, yFromTop >= 0, yFromTop <= size.height else { return .stage }
+        let stripShown = stripVisible && dockShown
+        let fromBottom = size.height - yFromTop
+        // 控制条：整条（按钮、音量都算）
+        if barShown {
+            let bottom = StageLayout.floatingBarBottom(mode: layout.mode, stripShown: stripShown)
+            let half = layout.floatingBarWidth / 2
+            if abs(x - layout.floatingBarCenterX) <= half, fromBottom >= bottom, fromBottom <= bottom + Theme.videoBarHeight {
+                return .floatingBar
+            }
+        }
+        // 缩略图栏（信息行在里面，TW-01）：和 isStage 用同一条线
+        if stripShown {
+            let dockWidth = layout.fullScreen ? min(Theme.dockFullScreenWidth, size.width - 48) : min(size.width - 64, Theme.dockMaxWidth)
+            if abs(x - size.width / 2) <= dockWidth / 2, yFromTop > size.height - Theme.imageInsetBottom + 8 { return .strip }
+        }
+        return .stage
+    }
+}
+
+/// 把 SwiftUI 横向滚动视图背后的 NSScrollView 交出去（缩略图栏的滚轮横滚，TW1）
+struct EnclosingScrollViewFinder: NSViewRepresentable {
+    let found: (NSScrollView) -> Void
+
+    final class Probe: NSView {
+        var found: ((NSScrollView) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            report()
+        }
+        func report() {
+            guard window != nil, let scroll = enclosingScrollView else { return }
+            found?(scroll)
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe(frame: .zero)
+        probe.found = found
+        return probe
+    }
+
+    func updateNSView(_ probe: Probe, context: Context) {
+        probe.found = found
+        DispatchQueue.main.async { probe.report() }
     }
 }
 

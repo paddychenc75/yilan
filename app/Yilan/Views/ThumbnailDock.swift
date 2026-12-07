@@ -31,6 +31,8 @@ struct ThumbnailDock: View {
     var previewPopover: PreviewPopoverHook? = nil
     /// 「标签…」面板挂在文件名上（TG9-01）
     var tagsPanel: TagsPanelHook? = nil
+    /// 缩略图条背后的滚动视图交给模型（滚轮横滚，v0.7 TW1）
+    var onStripScrollView: (NSScrollView) -> Void = { _ in }
     @State private var hovered = ShotHooks.stripHover
 
     var body: some View {
@@ -38,7 +40,8 @@ struct ThumbnailDock: View {
             MetaLine(meta: meta, rating: rating, canRate: canRate, onRate: onRate, stripHovered: hovered, reservesStars: reservesStars,
                      previewPopover: previewPopover, tagsPanel: tagsPanel)
             ThumbnailStrip(items: items, current: current, fresh: fresh, ratings: ratings, previewSeen: previewSeen,
-                           tags: tags, protectedURLs: protectedURLs, pairBadges: pairBadges, onSelect: onSelect, onContext: onContext)
+                           tags: tags, protectedURLs: protectedURLs, pairBadges: pairBadges, onSelect: onSelect, onContext: onContext,
+                           onScrollView: onStripScrollView)
                 .frame(height: 62)
         }
         .padding(EdgeInsets(top: 9, leading: 12, bottom: 10, trailing: 12))
@@ -316,6 +319,8 @@ struct ThumbnailStrip: View {
     var pairBadges: [URL: TypeBadge] = [:]
     let onSelect: (Int) -> Void
     var onContext: (Int) -> Void = { _ in }
+    /// 背后的 NSScrollView（v0.7 TW1）
+    var onScrollView: (NSScrollView) -> Void = { _ in }
 
     @State private var fadeLeading = false
     @State private var fadeTrailing = false
@@ -343,6 +348,7 @@ struct ThumbnailStrip: View {
                     .frame(height: 62)
                     // 数量少时整体居中
                     .frame(minWidth: geo.size.width)
+                    .background(EnclosingScrollViewFinder(found: onScrollView))
                 }
                 .scrollIndicators(.never)
                 .coordinateSpace(name: ThumbnailStrip.space)
