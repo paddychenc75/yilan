@@ -160,10 +160,12 @@
 		C9C0C5FF6441C1D9F5270B63 /* VideoControlBarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3779A5F37CEEC5142296AF96 /* VideoControlBarTests.swift */; };
 		CA155AA53BFAE6044E71838D /* UpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 025728B235C40F1AA03589DF /* UpdateChecker.swift */; };
 		CAC452BE6A3384B83924A55C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E11F3C1C318CA94211D249B1 /* SettingsView.swift */; };
+		CC6B7A073B169DC5705605E1 /* PairDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AF89C67421ACC07AACEAEFB /* PairDisplayTests.swift */; };
 		CE3C9D326866E4CF5325321F /* EditWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B84BC4DE88B6E8471D22AD4E /* EditWriter.swift */; };
 		CF0CAC216DF4C6D501583AE5 /* JPEGXMPWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EB136DF71BFB61F6E2D0E97 /* JPEGXMPWriter.swift */; };
 		D0EC2B3A30449220BBD60503 /* ZoomControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDF05B72DF3F9AA79A7C9FA7 /* ZoomControl.swift */; };
 		D1DFBD49CD02F0B25E3E809A /* DropSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA99FAF84C5DCAA0B64F7D79 /* DropSummary.swift */; };
+		D4638FCA18AD9C43C71E5BDC /* PairViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E68E3973F3327A3AD968B2A2 /* PairViews.swift */; };
 		D4C24C8DD21FC59F3D192B22 /* FileOpsEntryScanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66E84FE288058E431680BBF /* FileOpsEntryScanTests.swift */; };
 		D6D1FFAE6A57294D6DBF1757 /* RawExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EA279ED90FFA3BF3CF28E53 /* RawExport.swift */; };
 		DB6DE346A963A97A9A8D4BCA /* CaptureFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEDCA33973DB24E1F39D4BE5 /* CaptureFilterTests.swift */; };
@@ -303,6 +305,7 @@
 		789C63D12E8100897EB9723B /* ContextMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextMenu.swift; sourceTree = "<group>"; };
 		79C86DB04AEC8F98D8963FEF /* BrowserModel+Tags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BrowserModel+Tags.swift"; sourceTree = "<group>"; };
 		79D75658DC5A8B622456A5B3 /* KeyBindingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyBindingTests.swift; sourceTree = "<group>"; };
+		7AF89C67421ACC07AACEAEFB /* PairDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairDisplayTests.swift; sourceTree = "<group>"; };
 		7BBB459F6F0255D275877157 /* ReleaseClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseClient.swift; sourceTree = "<group>"; };
 		7DC6654E54EB0AF01574A05C /* ImageIOMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageIOMetadata.swift; sourceTree = "<group>"; };
 		7EB136DF71BFB61F6E2D0E97 /* JPEGXMPWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JPEGXMPWriter.swift; sourceTree = "<group>"; };
@@ -386,6 +389,7 @@
 		E65ACCBB057DCBC67A793A54 /* FinderTagsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderTagsTests.swift; sourceTree = "<group>"; };
 		E6665423BDFB052B02CA0B05 /* FileOpsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOpsTests.swift; sourceTree = "<group>"; };
 		E66E84FE288058E431680BBF /* FileOpsEntryScanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOpsEntryScanTests.swift; sourceTree = "<group>"; };
+		E68E3973F3327A3AD968B2A2 /* PairViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairViews.swift; sourceTree = "<group>"; };
 		E8B1456CA4548FBD51375024 /* BrowserModel+Pairs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BrowserModel+Pairs.swift"; sourceTree = "<group>"; };
 		E8EC3C6A4CF2AC9D2556CE41 /* StageModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageModeTests.swift; sourceTree = "<group>"; };
 		E9F69A525C82A98F04335744 /* ShortcutCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutCatalog.swift; sourceTree = "<group>"; };
@@ -426,6 +430,7 @@
 				FBD4E7610235C84E615B4618 /* GridItemView.swift */,
 				09856E375604EF13C03CA487 /* GridView.swift */,
 				383ED9D9E149D131E164B173 /* InfoPanel.swift */,
+				E68E3973F3327A3AD968B2A2 /* PairViews.swift */,
 				0D7B1CA002E665227AB415A6 /* RootView.swift */,
 				E11F3C1C318CA94211D249B1 /* SettingsView.swift */,
 				1BDCA883CA11A980B972FAAE /* ShortcutsPane.swift */,
@@ -677,6 +682,7 @@
 				ED460D1AF281629B9FFE4908 /* MetadataTests.swift */,
 				D7B829487E284DF5DA39F86B /* MetadataTestSupport.swift */,
 				55796B1C01DB9FDB22EA8FE7 /* NoSimpleModeTests.swift */,
+				7AF89C67421ACC07AACEAEFB /* PairDisplayTests.swift */,
 				CF7CD08684FA1556823B476F /* PairPerformanceTests.swift */,
 				20DE3051F1BEC3F65B84C72B /* PairVerifyTests.swift */,
 				CEDEA31B18FCE2058F8B9E02 /* Phase2Tests.swift */,
@@ -908,6 +914,7 @@
 				2619F5775C836CCDBC8CA67F /* MemoryPressure.swift in Sources */,
 				0A1F453A25EF48EA680E083D /* PNGXMPWriter.swift in Sources */,
 				EDB48BA15AA55197F126382F /* PairVerifier.swift in Sources */,
+				D4638FCA18AD9C43C71E5BDC /* PairViews.swift in Sources */,
 				F10295E8BEFE5E96DFD70686 /* Perf.swift in Sources */,
 				34A7F31A41253815759CDEB5 /* Rating.swift in Sources */,
 				AE3EC156665C34FDDB9981A3 /* RatingFileIO.swift in Sources */,
@@ -997,6 +1004,7 @@
 				E3CED9A7A11CDA60A51BEB74 /* MetadataTestSupport.swift in Sources */,
 				F4BB94FAB62F4180EA09BDF7 /* MetadataTests.swift in Sources */,
 				A32CDA12D125CC96F75CAD41 /* NoSimpleModeTests.swift in Sources */,
+				CC6B7A073B169DC5705605E1 /* PairDisplayTests.swift in Sources */,
 				ED35BCC65E7C44021DFEB695 /* PairPerformanceTests.swift in Sources */,
 				39E2CD1E08C7CFDF7A7FCF21 /* PairVerifyTests.swift in Sources */,
 				889FAE8CBEB1E5A16EC2718D /* Phase2Tests.swift in Sources */,

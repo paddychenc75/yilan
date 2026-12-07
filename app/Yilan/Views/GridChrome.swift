@@ -141,7 +141,8 @@ private struct GlassUnless: ViewModifier {
 struct GridInfoBar: View {
     enum Left: Equatable {
         /// 选中一张：文件名、相机预览图标签
-        case file(name: String, tag: String?, tagColors: [TagColor] = [], tagNames: String = "", locked: Bool = false)
+        case file(name: String, tag: String?, tagColors: [TagColor] = [], tagNames: String = "", locked: Bool = false,
+                  lockHelp: String? = nil)
         /// 多选、没有选中：粗体的一段加后面的说明
         case summary(title: String, detail: String)
     }
@@ -154,6 +155,8 @@ struct GridInfoBar: View {
     /// 右边：尺寸（先让位）、其余（「3.9 MB · HEIF」或「共 86.4 MB」）
     var dims: String? = nil
     var trailing: String = ""
+    /// 实况照片的格式段（「实况 · HEIF」）：接在 trailing 后面，前面画实况图标（v0.7 PR-54）
+    var liveFormat: String? = nil
     let size: GridSize
     let onSize: (GridSize) -> Void
     /// 黄色「相机预览图」可以点，点了弹出气泡（PV2）
@@ -188,7 +191,7 @@ struct GridInfoBar: View {
                         HStack(spacing: 6) {
                             if plan.showDims, let dims { mono(dims) }
                             if plan.showDims, plan.showTrailing { mono("·") }
-                            if plan.showTrailing { mono(trailing) }
+                            if plan.showTrailing { trailingView }
                         }
                         .fixedSize()
                     }
@@ -205,7 +208,7 @@ struct GridInfoBar: View {
                 ZStack {
                     leftView(interactive: false).fixedSize().measure { leftWidth = $0 }
                     if let dims { mono(dims).fixedSize().measure { dimsWidth = $0 } }
-                    mono(trailing).fixedSize().measure { trailingWidth = $0 }
+                    trailingView.fixedSize().measure { trailingWidth = $0 }
                 }
                 .opacity(0)
                 .frame(width: 0, height: 0)
@@ -219,6 +222,17 @@ struct GridInfoBar: View {
         .onHover { hovering = $0 }
     }
 
+    /// 右边「大小 · 格式」；实况照片在格式段前面带实况图标
+    private var trailingView: some View {
+        HStack(spacing: 0) {
+            mono(liveFormat == nil ? trailing : trailing + " · ")
+            if let liveFormat {
+                Image(systemName: "livephoto").font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.text2).padding(.trailing, 3)
+                mono(liveFormat)
+            }
+        }
+    }
+
     private func mono(_ text: String) -> some View {
         Text(verbatim: text).font(Theme.mono(11, .regular)).foregroundStyle(Theme.text2).lineLimit(1)
     }
@@ -227,7 +241,7 @@ struct GridInfoBar: View {
     @ViewBuilder
     private func leftView(interactive: Bool) -> some View {
         switch left {
-        case .file(let name, let tag, let tagColors, let tagNames, let locked):
+        case .file(let name, let tag, let tagColors, let tagNames, let locked, let lockHelp):
             HStack(spacing: 8) {
                 Text(verbatim: name)
                     .font(.system(size: 11.5, weight: .semibold))
@@ -235,7 +249,7 @@ struct GridInfoBar: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 // 小锁 → 色点 → 黄标（spec TG1-07、LK1-03）
-                if locked { InfoRowLock() }
+                if locked { InfoRowLock(help: lockHelp) }
                 if !tagColors.isEmpty { InfoRowTagDots(colors: tagColors, names: tagNames).fixedSize() }
                 if let tag {
                     if interactive, let previewPopover { PreviewTagButton(text: tag, hook: previewPopover) } else { PreviewTag(text: tag).fixedSize() }

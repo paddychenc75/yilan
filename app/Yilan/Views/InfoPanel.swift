@@ -29,6 +29,12 @@ struct InfoPanel: View {
     var tags: [FinderTag] = []
     /// 受保护：「文件」一组最后一行「保护 · 已保护（文件已锁定）」（LK1-04）
     var protected = false
+    /// 「保护」一行的文字：合成的一项写明哪个文件锁定（PR-208）；nil 用 0.6 的文字
+    var protectionText: String? = nil
+    /// 合成的一项：「这一项的两个文件」一组、标题下的小字（PR-74 至 PR-78）
+    var pair: PairSummary? = nil
+    /// 两个文件星级不一样时评星组下面的小字（PR-149）
+    var ratingNote: String? = nil
     /// 能去掉标签时：点胶囊上的 × 去掉（TG9-07）；不能改时为 nil
     var onRemoveTag: ((FinderTag) -> Void)? = nil
 
@@ -111,7 +117,7 @@ struct InfoPanel: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(height: 17)
-                Text(verbatim: content?.subtitle ?? "")
+                Text(verbatim: pair?.subtitle ?? content?.subtitle ?? "")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.text2)
                     .lineLimit(1)
@@ -138,7 +144,10 @@ struct InfoPanel: View {
         if let content {
             VStack(alignment: .leading, spacing: 14) {
                 if showsRating {
-                    InfoSectionView(title: "评星") { ratingRows }
+                    InfoSectionView(title: "评星") {
+                        ratingRows
+                        if let ratingNote { PairNote(text: ratingNote) }
+                    }
                     Divider14()
                 }
                 // 「评星」和「文件」之间（spec TG1-10）：每个标签一个胶囊，顺序和文件里一致，放不下换行
@@ -150,6 +159,13 @@ struct InfoPanel: View {
                             }
                         }
                     }
+                    Divider14()
+                }
+                // 「文件」上面：这一项的两个文件（PR-75）
+                if let pair {
+                    InfoSectionView(title: "这一项的两个文件", accessory: {
+                        Text(verbatim: pair.totalText).font(.system(size: 10.5)).foregroundStyle(Theme.text3)
+                    }) { PairFilesView(pair: pair) }
                     Divider14()
                 }
                 InfoSectionView(title: "文件") {
@@ -197,7 +213,7 @@ struct InfoPanel: View {
         var rows = cameraPreviewRows(content)
         if protected {
             rows.append(InfoRow(label: BrowserModel.protectionTitle,
-                                value: String(localized: "已保护（文件已锁定）", comment: "信息面板、小锁悬停提示（TX-L02）")))
+                                value: protectionText ?? String(localized: "已保护（文件已锁定）", comment: "信息面板、小锁悬停提示（TX-L02）")))
         }
         return rows
     }

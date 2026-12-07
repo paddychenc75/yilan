@@ -772,6 +772,7 @@ struct RootView: View {
                     previewSeen: model.cameraPreviewSeen,
                     tags: model.displayTags,
                     protectedURLs: model.displayProtected,
+                    pairBadges: model.displayPairBadges,
                     previewPopover: previewPopoverHook,
                     tagsPanel: tagsPanelHook
                 )
@@ -841,7 +842,10 @@ struct RootView: View {
                     cameraPreview: model.showingCameraPreview ? model.displayed.map(CameraPreviewNote.make)
                         : model.gridCameraPreviewSize.map { CameraPreviewNote(size: $0, hasOriginalSize: false, isSmall: false) },
                     tags: model.currentTags,
-                    protected: model.currentIsProtected,
+                    protected: model.currentShowsProtected,
+                    protectionText: model.currentProtectionText,
+                    pair: model.currentPair,
+                    ratingNote: model.currentRatingMismatch,
                     // 受保护的照片上悬停不出现 ×（LK7-01）
                     onRemoveTag: !model.currentIsProtected ? { tag in
                         if let item = model.current { model.removeTag(tag.key, from: item) }
@@ -965,7 +969,7 @@ struct RootView: View {
             let tags = model.currentTags
             return DockMeta(name: item.name, dimensions: nil, trailing: item.formatName, failed: true,
                             tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags),
-                            locked: model.currentIsProtected)
+                            locked: model.currentShowsProtected, lockHelp: model.currentProtectionText)
         }
         let decoded = model.displayedItem == item ? model.displayed : nil
         var dims: String?
@@ -973,15 +977,23 @@ struct RootView: View {
         if decoded != nil, let s = model.displayedPixelSize, s.width > 0 { dims = "\(Int(s.width)) × \(Int(s.height))" }
         var parts: [String] = []
         if let d = decoded?.duration { parts.append(Formatting.duration(d)) }
-        parts.append(Formatting.fileSize(item.fileSize))
-        var format = item.formatName
-        if let detail = decoded?.formatDetail { format += " · \(detail)" }
-        parts.append(format)
+        // 合成的一项：大小是两个文件的合计，格式段写「RAW + JPEG」「实况 · HEIF」（PR-54、PR-55）
+        parts.append(Formatting.fileSize(model.entryBytes(item)))
+        let pair = model.currentPairFormat
+        var liveFormat: String?
+        if let pair {
+            if pair.live { liveFormat = pair.text } else { parts.append(pair.text) }
+        } else {
+            var format = item.formatName
+            if let detail = decoded?.formatDetail { format += " · \(detail)" }
+            parts.append(format)
+        }
         let tags = model.currentTags
         return DockMeta(name: item.name, dimensions: dims, trailing: parts.joined(separator: " · "), failed: false,
                         tag: model.showingCameraPreview ? Self.previewTagText : nil,
                         tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags),
-                        locked: model.currentIsProtected)
+                        locked: model.currentShowsProtected, lockHelp: model.currentProtectionText, liveFormat: liveFormat,
+                        keepsTrailing: pair != nil)
     }
 
     /// 「相机预览图」标签的文字（spec TX-01）
@@ -1007,7 +1019,7 @@ struct RootView: View {
                            viewport: CGSize(width: width, height: size.height), scrollRequest: model.gridScrollRequest,
                            dimmed: model.gridDragging, hiddenThumbnail: gridHiddenThumbnail(layout),
                            previewSeen: model.cameraPreviewSeen, tags: model.displayTags,
-                           protectedURLs: model.displayProtected)
+                           protectedURLs: model.displayProtected, pairBadges: model.displayPairBadges)
                 .frame(width: width, height: size.height)
             // 顶部和底部各一段渐暗（spec V1-09）
             VStack(spacing: 0) {
@@ -1060,10 +1072,10 @@ struct RootView: View {
         let tags = model.currentTags
         return GridInfoBar(left: .file(name: item.name, tag: model.cameraPreviewSeen.contains(item.url) || model.gridCameraPreviewSize != nil ? Self.previewTagText : nil,
                                        tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags),
-                                       locked: model.currentIsProtected),
+                                       locked: model.currentShowsProtected, lockHelp: model.currentProtectionText),
                            rating: model.currentRating, canRate: model.canRateCurrent,
                            onRate: ratable ? { model.rateCurrent($0, fromKeyboard: false) } : nil,
-                           dims: trailing?.dims, trailing: trailing?.rest ?? "",
+                           dims: trailing?.dims, trailing: trailing?.rest ?? "", liveFormat: trailing?.live,
                            size: model.gridSize, onSize: { model.setGridSize($0) },
                            previewPopover: previewPopoverHook, tagsPanel: tagsPanelHook)
     }
@@ -1102,7 +1114,7 @@ struct RootView: View {
                                     onClose: { model.setInfoVisible(false) }, onReveal: { model.perform(.reveal) })
         }
         return GridSummaryPanel(title: model.folderURL?.lastPathComponent ?? "", lines: [model.folderCountText],
-                                totalSize: GridSummary(model.allItems).sizeText,
+                                totalSize: GridSummary(model.allItems, size: model.entryBytes).sizeText,
                                 onClose: { model.setInfoVisible(false) },
                                 onReveal: { if let folder = model.folderURL { NSWorkspace.shared.activateFileViewerSelecting([folder]) } })
     }

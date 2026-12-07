@@ -67,6 +67,10 @@ extension BrowserModel {
     func copyInfoText() -> String? {
         guard let info else { return nil }
         var lines = info.copyText().components(separatedBy: "\n")
+        // 合成的一项：「文件」一组的第一行列出两个文件的名字和大小（PR-80）
+        if let pair = currentPair, let header = lines.firstIndex(of: String(localized: "文件")) {
+            lines.insert(pair.copyLine, at: header + 1)
+        }
         // 第二行加上星级（spec R3-08）
         var after = min(1, lines.count)
         if let r = currentRating {

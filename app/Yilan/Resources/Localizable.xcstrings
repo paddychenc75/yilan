@@ -8982,6 +8982,236 @@
           }
         }
       }
+    },
+    "pair.file.photo" : {
+      "comment" : "信息面板「这一项的两个文件」：实况照片的照片那一行的类型",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "照片"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "pair.file.video" : {
+      "comment" : "信息面板「这一项的两个文件」：实况照片的小视频那一行的类型",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "badge.live" : {
+      "comment" : "缩略图、图标格子的角标：实况照片（英文 LIVE）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LIVE"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实况"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "实况 · %@" : {
+      "comment" : "信息行的格式段：实况照片；%@ 是照片的格式（HEIF、JPEG、RAW）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live · %@"
+          }
+        }
+      }
+    },
+    "图片 · RAW + JPEG" : {
+      "comment" : "信息面板标题下的小字：合成的一项",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo · RAW + JPEG"
+          }
+        }
+      }
+    },
+    "图片 · RAW + HEIF" : {
+      "comment" : "信息面板标题下的小字：合成的一项",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo · RAW + HEIF"
+          }
+        }
+      }
+    },
+    "图片 · 实况照片" : {
+      "comment" : "信息面板标题下的小字：合成的一项",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo · Live Photo"
+          }
+        }
+      }
+    },
+    "显示的是 JPEG。删除、移动、复制到文件夹时两个文件一起走。" : {
+      "comment" : "信息面板「这一项的两个文件」下面的说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Showing the JPEG. Both files are deleted, moved, or copied to a folder together."
+          }
+        }
+      }
+    },
+    "显示的是 HEIF。删除、移动、复制到文件夹时两个文件一起走。" : {
+      "comment" : "信息面板「这一项的两个文件」下面的说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Showing the HEIF. Both files are deleted, moved, or copied to a folder together."
+          }
+        }
+      }
+    },
+    "显示的是照片。删除、移动、复制到文件夹时两个文件一起走。" : {
+      "comment" : "信息面板「这一项的两个文件」下面的说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Showing the photo. Both files are deleted, moved, or copied to a folder together."
+          }
+        }
+      }
+    },
+    "已保护（两个文件都已锁定）" : {
+      "comment" : "信息面板「保护」一行：合成的一项两个文件都锁定",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protected (both files are locked)"
+          }
+        }
+      }
+    },
+    "已保护（%@ 已锁定）" : {
+      "comment" : "信息面板「保护」一行、小锁悬停提示：合成的一项里锁定的那个文件；%@ 是文件名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protected (%@ is locked)"
+          }
+        }
+      }
+    },
+    "%@（%@）" : {
+      "comment" : "拷贝信息里两个文件那一行的一段：文件名（大小）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "文件：%@" : {
+      "comment" : "拷贝信息里多出的一行：合成的一项的两个文件",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files: %@"
+          }
+        }
+      }
+    },
+    "这一项的两个文件" : {
+      "comment" : "信息面板分组标题：合成的一项的两个文件",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files in This Item"
+          }
+        }
+      }
+    },
+    "%@ 秒" : {
+      "comment" : "信息面板：实况小视频的时长；%@ 是一位小数的秒数",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ s"
+          }
+        }
+      }
+    },
+    "RAW 是 %lld 星，%@ 是 %lld 星，显示较高的。下次改星级时两个文件写成一样。" : {
+      "comment" : "信息面板：合成的一项两个文件星级不一样时评星组下面的小字；第一个数是 RAW 的星级，%@ 是 JPEG 或 HEIF",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The RAW has %#@stars@ and the %2$@ has %3$lld. The higher rating is shown. Both files will match the next time you change it."
+          },
+          "substitutions" : {
+            "stars" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg star"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg stars"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -25,6 +25,8 @@ struct ThumbnailDock: View {
     var tags: [URL: [FinderTag]] = [:]
     /// 受保护的文件（缩略图左上角的小锁）
     var protectedURLs: Set<URL> = []
+    /// 合成的一项的角标（显示文件的地址 →「RAW + J」「实况」，v0.7 PR-49）
+    var pairBadges: [URL: TypeBadge] = [:]
     /// 信息行的黄色「相机预览图」可以点，点了弹出气泡（PV2）
     var previewPopover: PreviewPopoverHook? = nil
     /// 「标签…」面板挂在文件名上（TG9-01）
@@ -36,7 +38,7 @@ struct ThumbnailDock: View {
             MetaLine(meta: meta, rating: rating, canRate: canRate, onRate: onRate, stripHovered: hovered, reservesStars: reservesStars,
                      previewPopover: previewPopover, tagsPanel: tagsPanel)
             ThumbnailStrip(items: items, current: current, fresh: fresh, ratings: ratings, previewSeen: previewSeen,
-                           tags: tags, protectedURLs: protectedURLs, onSelect: onSelect, onContext: onContext)
+                           tags: tags, protectedURLs: protectedURLs, pairBadges: pairBadges, onSelect: onSelect, onContext: onContext)
                 .frame(height: 62)
         }
         .padding(EdgeInsets(top: 9, leading: 12, bottom: 10, trailing: 12))
@@ -59,6 +61,16 @@ struct DockMeta: Equatable {
     var tagNames: String = ""
     /// 受保护：文件名后面的小锁（LK1-03）
     var locked = false
+    /// 小锁的悬停提示：合成的一项写明哪个文件锁定（PR-209）；nil 用 0.6 的文字
+    var lockHelp: String? = nil
+    /// 实况照片的格式段（「实况 · HEIF」，PR-54）：接在 trailing 后面，前面画实况图标
+    var liveFormat: String? = nil
+    /// 合成的一项：窗口窄时尺寸先让位，「大小 · RAW + JPEG」留着（PR-56）
+    var keepsTrailing = false
+
+    /// 右边一段：实况照片在格式段前面插一个图标，所以分成图标前、图标后两段
+    var trailingHead: String { liveFormat == nil ? trailing : trailing + " · " }
+    var trailingFormat: String { liveFormat ?? "" }
 
     /// 文件名后面跟着的东西（小锁、色点、黄标）：算文件名的一部分，始终完整显示（TG1-07）
     var hasMarks: Bool { tag != nil || !tagColors.isEmpty || locked }
@@ -67,13 +79,15 @@ struct DockMeta: Equatable {
 /// 信息行、信息条文件名后面的小锁（设计稿 316）：线条图标 12，白 72%；悬停提示「已保护（文件已锁定）」
 struct InfoRowLock: View {
     static let width: CGFloat = 11
+    /// 合成的一项写明哪个文件锁定（PR-209）
+    var help: String? = nil
 
     var body: some View {
         Image(systemName: "lock")
             .font(.system(size: 10, weight: .medium))
             .foregroundStyle(.white.opacity(0.72))
             .frame(width: Self.width)
-            .help(Text("已保护（文件已锁定）", comment: "信息面板、小锁悬停提示（TX-L02）"))
+            .help(help.map { Text(verbatim: $0) } ?? Text("已保护（文件已锁定）", comment: "信息面板、小锁悬停提示（TX-L02）"))
     }
 }
 
@@ -147,13 +161,16 @@ struct InfoRowLayout: Equatable {
     static let separator: CGFloat = 14
 
     /// stars：中间要不要给五颗星留位置。不留时两半各多出一些宽度
+    /// keepsTrailing：合成的一项（v0.7 PR-56、设计稿 443）：「大小 · RAW + JPEG」留着，尺寸先让位
     static func decide(width: CGFloat, dims: CGFloat?, trailing: CGFloat, tag: CGFloat = 0, name: CGFloat = 0,
-                       stars: Bool = true) -> InfoRowLayout {
+                       stars: Bool = true, keepsTrailing: Bool = false) -> InfoRowLayout {
         let side = max(0, (width - (stars ? starsWidth : 0)) / 2 - (stars ? gap : gap / 2))
         var layout: InfoRowLayout
         if let d = dims {
             if d + separator + spacing + trailing <= side {
                 layout = .init(showDims: true, showTrailing: true, side: side)
+            } else if keepsTrailing, trailing <= side {
+                layout = .init(showDims: false, showTrailing: true, side: side)
             } else {
                 // ① 先隐藏「大小 · 格式」 ② 再隐藏尺寸
                 layout = .init(showDims: d <= side, showTrailing: false, side: side)
@@ -194,7 +211,7 @@ struct MetaLine: View {
         GeometryReader { geo in
             let hasDims = meta.failed || meta.dimensions != nil
             let layout = InfoRowLayout.decide(width: geo.size.width, dims: hasDims ? dimsWidth : nil, trailing: trailingWidth,
-                                              tag: marksWidth, name: nameWidth, stars: reservesStars)
+                                              tag: marksWidth, name: nameWidth, stars: reservesStars, keepsTrailing: meta.keepsTrailing)
             ZStack {
                 HStack(spacing: 0) {
                     HStack(spacing: InfoRowLayout.spacing) {
@@ -207,7 +224,7 @@ struct MetaLine: View {
                         if layout.showTag {
                             HStack(spacing: 6) {
                                 // 顺序：小锁 → 色点 → 黄标（TG1-07）
-                                if meta.locked { InfoRowLock() }
+                                if meta.locked { InfoRowLock(help: meta.lockHelp) }
                                 if !meta.tagColors.isEmpty { InfoRowTagDots(colors: meta.tagColors, names: meta.tagNames) }
                                 if let tag = meta.tag {
                                     if let previewPopover { PreviewTagButton(text: tag, hook: previewPopover) } else { PreviewTag(text: tag) }
@@ -273,10 +290,17 @@ struct MetaLine: View {
     }
 
     private var trailing: some View {
-        Text(meta.trailing)
-            .font(Theme.mono(11, .regular))
-            .foregroundStyle(Theme.text2)
-            .lineLimit(1)
+        HStack(spacing: 0) {
+            Text(meta.trailingHead)
+            // 实况照片：格式段前面带实况图标（设计稿 .num .pr-lvi：12 × 12，右边距 3）
+            if meta.liveFormat != nil {
+                Image(systemName: "livephoto").font(.system(size: 10.5, weight: .medium)).padding(.trailing, 3)
+            }
+            if meta.liveFormat != nil { Text(meta.trailingFormat) }
+        }
+        .font(Theme.mono(11, .regular))
+        .foregroundStyle(Theme.text2)
+        .lineLimit(1)
     }
 }
 
@@ -289,6 +313,7 @@ struct ThumbnailStrip: View {
     var previewSeen: Set<URL> = []
     var tags: [URL: [FinderTag]] = [:]
     var protectedURLs: Set<URL> = []
+    var pairBadges: [URL: TypeBadge] = [:]
     let onSelect: (Int) -> Void
     var onContext: (Int) -> Void = { _ in }
 
@@ -308,7 +333,7 @@ struct ThumbnailStrip: View {
                                           badgeZone: (fadeLeading ? 28 : 0)...(geo.size.width - (fadeTrailing ? 28 : 0)),
                                           previewSeen: previewSeen.contains(item.url),
                                           tagColors: FinderTags.dotColors(tags[item.url] ?? []),
-                                          locked: protectedURLs.contains(item.url))
+                                          locked: protectedURLs.contains(item.url), pairBadge: pairBadges[item.url])
                                 .id(item.id)
                                 .onTapGesture { onSelect(index) }
                                 .onRightClick { onContext(index) }
@@ -372,6 +397,8 @@ struct ThumbnailCell: View {
     var tagColors: [TagColor] = []
     /// 受保护：左上角星标右边的小锁（LK1-02）
     var locked = false
+    /// 合成的一项的角标（PR-49、PR-50）
+    var pairBadge: TypeBadge? = nil
 
     /// 星标的宽度（色点让位时算，spec TG1-04）
     static let ratingBadgeWidth: CGFloat = 30
@@ -384,7 +411,7 @@ struct ThumbnailCell: View {
 
     init(item: MediaItem, selected: Bool, fresh: Bool = false, rating: Int = 0,
          badgeZone: ClosedRange<CGFloat> = -CGFloat.infinity...CGFloat.infinity, previewSeen: Bool = false,
-         tagColors: [TagColor] = [], locked: Bool = false) {
+         tagColors: [TagColor] = [], locked: Bool = false, pairBadge: TypeBadge? = nil) {
         self.item = item
         self.selected = selected
         self.fresh = fresh
@@ -393,6 +420,7 @@ struct ThumbnailCell: View {
         self.previewSeen = previewSeen
         self.tagColors = tagColors
         self.locked = locked
+        self.pairBadge = pairBadge
         // 内存里有就同步拿到，避免闪一下占位格
         let hit = ThumbnailStore.shared.cached(item)
         _thumb = State(initialValue: hit)
@@ -516,7 +544,7 @@ struct ThumbnailCell: View {
         }
     }
 
-    private var typeBadge: TypeBadge? { TypeBadge.make(for: item, thumbnail: thumb, previewSeen: previewSeen) }
+    private var typeBadge: TypeBadge? { TypeBadge.make(for: item, thumbnail: thumb, previewSeen: previewSeen, pair: pairBadge) }
 
     /// 灰色的类型角标（跟着格子一起压暗）；黄色「预览」画在上面的 overlay 里
     @ViewBuilder private var badge: some View {
@@ -530,6 +558,8 @@ struct ThumbnailCell: View {
             }
         case .raw: Badge { Text(verbatim: "RAW") }
         case .gif: Badge { Text(verbatim: "GIF") }
+        case .rawPlus(let heif): Badge { Text(verbatim: heif ? "RAW + H" : "RAW + J") }
+        case .live: LiveBadge()
         case .cameraPreview, nil: EmptyView()
         }
     }
@@ -550,6 +580,23 @@ struct PreviewBadge: View {
             )
             .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Theme.previewTag.opacity(0.38), lineWidth: 1))
             .fixedSize()
+    }
+}
+
+/// 实况照片的角标（设计稿 .bdg.pr-lv）：实况图标 10 +「实况」，间距 3，左右内边距 3 / 5
+struct LiveBadge: View {
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "livephoto").font(.system(size: 9, weight: .semibold))
+            Text(String(localized: "badge.live", defaultValue: "实况", comment: "缩略图、图标格子的角标：实况照片（英文 LIVE）"))
+        }
+        .font(.system(size: 9.5, weight: .semibold))
+        .foregroundStyle(.white)
+        .padding(.leading, 3)
+        .padding(.trailing, 5)
+        .frame(height: 15)
+        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.black.opacity(0.58)))
+        .fixedSize()
     }
 }
 

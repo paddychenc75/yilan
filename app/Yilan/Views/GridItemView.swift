@@ -17,6 +17,8 @@ final class GridCellView: NSView {
     private var tagColors: [TagColor] = []
     /// 受保护：左上角星标右边的小锁（LK1-02）
     private var locked = false
+    /// 合成的一项的角标（v0.7 PR-49 至 PR-51）
+    private var pairBadge: TypeBadge?
     private var thumbnail: Thumbnail?
     private var loadTask: Task<Void, Never>?
     private var tracking: NSTrackingArea?
@@ -141,6 +143,12 @@ final class GridCellView: NSView {
         needsLayout = true
     }
 
+    func setPairBadge(_ badge: TypeBadge?) {
+        guard badge != pairBadge else { return }
+        pairBadge = badge
+        needsLayout = true
+    }
+
     func setPreviewSeen(_ seen: Bool) {
         guard seen != previewSeen else { return }
         previewSeen = seen
@@ -197,6 +205,7 @@ final class GridCellView: NSView {
         previewSeen = false
         tagColors = []
         locked = false
+        pairBadge = nil
     }
 
     // MARK: - 布局
@@ -285,20 +294,29 @@ final class GridCellView: NSView {
         // 右下角 RAW / 黄色「预览」/ GIF / 视频时长（缩略图还没生成时不画，spec PV1-02）
         var text: String?
         var preview = false
+        var live = false
+        var pair = false
         if let item, thumbnail?.image != nil {
-            switch TypeBadge.make(for: item, thumbnail: thumbnail, previewSeen: previewSeen) {
+            switch TypeBadge.make(for: item, thumbnail: thumbnail, previewSeen: previewSeen, pair: pairBadge) {
             case .raw: text = "RAW"
             case .cameraPreview:
                 text = String(localized: "预览", comment: "缩略图角标：这张 RAW 显示的是相机预览图（TX-P01）")
                 preview = true
             case .gif: text = "GIF"
             case .duration(let d): text = "▶ " + Formatting.duration(d)
+            case .rawPlus(let heif):
+                text = heif ? "RAW + H" : "RAW + J"
+                pair = true
+            case .live:
+                // 最小一档的竖图（宽 52）只画图标、不写字（PR-51）
+                text = t.width >= 56 ? String(localized: "badge.live", defaultValue: "实况", comment: "缩略图、图标格子的角标：实况照片（英文 LIVE）") : ""
+                live = true
             case nil: break
             }
         }
-        // 黄色「预览」在最小一档的竖图（宽 52）上也放得下，不缩写（设计稿 339）；其余角标沿用宽 56 起才画
-        if let text, t.width >= 56 || (preview && t.width >= 44) {
-            if preview { kindBadge.setPreview(text) } else { kindBadge.setText(text) }
+        // 黄色「预览」和合成的一项的角标在最小一档的竖图（宽 52）上也画（设计稿 339、PR-51）；其余角标沿用宽 56 起才画
+        if let text, t.width >= 56 || ((preview || pair || live) && t.width >= 44) {
+            if preview { kindBadge.setPreview(text) } else if live { kindBadge.setLive(text) } else { kindBadge.setText(text) }
             kindBadge.isHidden = false
             let s = kindBadge.fittingSize
             kindBadge.frame = CGRect(x: t.maxX - 4 - s.width, y: t.maxY - 4 - s.height, width: s.width, height: s.height)
@@ -416,6 +434,26 @@ final class BadgeLabel: NSView {
     func setText(_ text: String) {
         field.font = .systemFont(ofSize: 9.5, weight: .semibold)
         field.attributedStringValue = NSAttributedString(string: text, attributes: [.foregroundColor: NSColor.white, .font: field.font!])
+        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.58).cgColor
+        layer?.borderWidth = 0
+        needsLayout = true
+    }
+
+    /// 实况照片（设计稿 .bdg.pr-lv）：实况图标 10 + 字，间距 3；text 为空时只画图标
+    func setLive(_ text: String) {
+        field.font = .systemFont(ofSize: 9.5, weight: .semibold)
+        let result = NSMutableAttributedString()
+        let config = NSImage.SymbolConfiguration(pointSize: 9, weight: .semibold).applying(.init(paletteColors: [.white]))
+        if let symbol = NSImage(systemSymbolName: "livephoto", accessibilityDescription: nil)?.withSymbolConfiguration(config) {
+            let attachment = NSTextAttachment()
+            attachment.image = symbol
+            attachment.bounds = CGRect(x: 0, y: -1.5, width: symbol.size.width, height: symbol.size.height)
+            result.append(NSAttributedString(attachment: attachment))
+        }
+        if !text.isEmpty {
+            result.append(NSAttributedString(string: " " + text, attributes: [.foregroundColor: NSColor.white, .font: field.font!]))
+        }
+        field.attributedStringValue = result
         layer?.backgroundColor = NSColor.black.withAlphaComponent(0.58).cgColor
         layer?.borderWidth = 0
         needsLayout = true

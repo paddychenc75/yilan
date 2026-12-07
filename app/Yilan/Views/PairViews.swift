@@ -1,0 +1,90 @@
+import SwiftUI
+
+/// 信息面板「这一项的两个文件」一组（v0.7 设计稿 445、446，PR-75 至 PR-78、PR-208）：
+/// 每个文件一行（类型小标、文件名、大小），显示的在上；被锁定的那个大小后面有小锁；下面一句说明
+struct PairFilesView: View {
+    let pair: PairSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(pair.files, id: \.item.url) { PairFileRow(file: $0) }
+            }
+            PairNote(text: pair.note)
+        }
+    }
+}
+
+/// 一个文件一行（设计稿 .pr-f）：圆角 9，白 7% 底，内边距 7 / 9，间距 8
+private struct PairFileRow: View {
+    let file: PairSummary.File
+    /// 实况照片的小视频：时长（缩略图生成时一起读出来，按文件缓存）
+    @State private var duration: Double?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            // 类型小标（.k）：宽 38，9.5 粗体，圆角 4，白 14% 底
+            Text(verbatim: file.label)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .frame(width: 38, height: 15)
+                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white.opacity(0.14)))
+            // 文件名过长时从中间截断，大小始终写全（PR-77）
+            Text(verbatim: file.item.name)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(Text(verbatim: file.item.name))
+            if file.locked {
+                Image(systemName: "lock")
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.72))
+                    .accessibilityLabel(Text("已保护（文件已锁定）", comment: "信息面板、小锁悬停提示（TX-L02）"))
+            }
+            Text(verbatim: sizeText)
+                .font(Theme.mono(11))
+                .foregroundStyle(Theme.text2)
+                .fixedSize()
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.07)))
+        .task(id: file.item) {
+            guard file.isVideo else { duration = nil; return }
+            duration = ThumbnailStore.shared.cached(file.item)?.duration
+            if duration == nil { duration = await ThumbnailStore.shared.thumbnail(for: file.item)?.duration }
+        }
+    }
+
+    /// 「61.2 MB」；实况小视频「3.2 MB · 2.8 秒」（PR-76）
+    private var sizeText: String {
+        let size = Formatting.fileSize(file.item.fileSize)
+        guard let duration else { return size }
+        return "\(size) · \(PairFormatting.seconds(duration))"
+    }
+}
+
+/// 两个文件的说明、星级不一样的小字（设计稿 .pr-sub：11pt，行高 1.5，白 44%）
+struct PairNote: View {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(.system(size: 11))
+            .lineSpacing(3)
+            .foregroundStyle(Theme.text3)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+enum PairFormatting {
+    /// 实况小视频的时长：一位小数加单位（「2.8 秒」「2.8 s」）
+    static func seconds(_ value: Double, locale: Locale = .autoupdatingCurrent) -> String {
+        let number = value.formatted(.number.precision(.fractionLength(1)).locale(locale))
+        return String(localized: "\(number) 秒", comment: "信息面板：实况小视频的时长；%@ 是一位小数的秒数")
+    }
+}

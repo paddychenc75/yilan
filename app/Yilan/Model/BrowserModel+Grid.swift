@@ -291,11 +291,12 @@ struct GridSummary: Equatable, Sendable {
     var videos = 0
     var bytes: Int64 = 0
 
-    init(_ items: [MediaItem]) {
+    /// size：一项的大小（合成的一项是两个文件的合计，v0.7 PR-55）
+    init(_ items: [MediaItem], size: (MediaItem) -> Int64 = \.fileSize) {
         count = items.count
         for item in items {
             if item.kind == .video { videos += 1 } else { images += 1 }
-            bytes += item.fileSize
+            bytes += size(item)
         }
     }
 
@@ -320,7 +321,7 @@ extension BrowserModel {
     var selectionSummary: GridSummary {
         let selected = selectedItems
         if let c = selectionSummaryCache, c.items == itemsVersion, c.grid == gridVersion { return c.value }
-        let value = GridSummary(selected)
+        let value = GridSummary(selected, size: entryBytes)
         selectionSummaryCache = (itemsVersion, gridVersion, value)
         return value
     }
@@ -328,7 +329,7 @@ extension BrowserModel {
     var listSummary: GridSummary {
         let all = items
         if let c = listSummaryCache, c.items == itemsVersion { return c.value }
-        let value = GridSummary(all)
+        let value = GridSummary(all, size: entryBytes)
         listSummaryCache = (itemsVersion, value)
         return value
     }
@@ -351,7 +352,7 @@ extension BrowserModel {
         return gridMeta?.cameraPreviewSize
     }
 
-    var gridItemTrailing: (dims: String?, rest: String)? {
+    var gridItemTrailing: (dims: String?, rest: String, live: String?)? {
         guard let item = current else { return nil }
         let meta = gridMeta?.url == item.url ? gridMeta : nil
         var dims: String?
@@ -360,8 +361,10 @@ extension BrowserModel {
         else if let p = meta?.cameraPreviewSize { dims = "\(Int(p.width)) × \(Int(p.height))" }
         var parts: [String] = []
         if item.kind == .video, let d = ThumbnailStore.shared.cached(item)?.duration { parts.append(Formatting.duration(d)) }
-        parts.append(Formatting.fileSize(item.fileSize))
-        parts.append(item.formatName)
-        return (dims, parts.joined(separator: " · "))
+        // 合成的一项：两个文件的合计、「RAW + JPEG」「实况 · HEIF」（PR-54、PR-55）
+        parts.append(Formatting.fileSize(entryBytes(item)))
+        let pair = currentPairFormat
+        if let pair, !pair.live { parts.append(pair.text) } else if pair == nil { parts.append(item.formatName) }
+        return (dims, parts.joined(separator: " · "), pair?.live == true ? pair?.text : nil)
     }
 }

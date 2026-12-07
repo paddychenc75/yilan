@@ -53,12 +53,26 @@ enum TypeBadge: Equatable, Sendable {
     case gif
     /// 视频时长（秒）
     case duration(Double)
+    /// 合成的一项（v0.7 PR-50）：「RAW + J」/「RAW + H」
+    case rawPlus(heif: Bool)
+    /// 实况照片：实况图标 +「实况」
+    case live
+
+    /// 合成的一项用哪个角标
+    static func pair(of group: ItemGroup) -> TypeBadge {
+        switch group.kind {
+        case .rawPlusJPEG: .rawPlus(heif: PairSummary.isHEIF(group.shown))
+        case .livePhoto: .live
+        }
+    }
 
     /// 画哪个角标。缩略图还没生成时先不画（spec PV1-02）。
     /// RAW 是黄色「预览」的条件：① 这次运行里大图显示过它的相机预览图（previewSeen），或 ② 它的缩略图取自内嵌 JPEG。
-    /// previewSeen 只增不减，所以变黄以后这次运行期间不会变回灰色
-    static func make(for item: MediaItem, thumbnail: Thumbnail?, previewSeen: Bool) -> TypeBadge? {
+    /// previewSeen 只增不减，所以变黄以后这次运行期间不会变回灰色。
+    /// pair：合成的一项的角标，有就直接用它，不走 RAW / 预览那一支（PR-300：不出黄色的相机预览图角标）
+    static func make(for item: MediaItem, thumbnail: Thumbnail?, previewSeen: Bool, pair: TypeBadge? = nil) -> TypeBadge? {
         guard let thumbnail else { return nil }
+        if let pair { return thumbnail.image == nil ? nil : pair }
         switch item.format {
         case .video: return thumbnail.duration.map { .duration($0) }
         case .raw:

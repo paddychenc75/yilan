@@ -79,7 +79,11 @@ extension BrowserModel {
 
     /// 「拷贝信息」里的保护一行（LK1-05）
     var copyInfoProtectionLine: String? {
-        currentIsProtected ? String(localized: "保护：已保护（文件已锁定）", comment: "拷贝信息里的保护行（TX-L13）") : nil
+        // 合成的一项写明哪个文件锁定（PR-208）
+        if let text = currentProtectionText {
+            return String(localized: "\(Self.protectionTitle)：\(text)", comment: "拷贝信息里的保护行：合成的一项；第一个 %@ 是「保护」，第二个是「已保护（DSC_0815.ARW 已锁定）」")
+        }
+        return currentIsProtected ? String(localized: "保护：已保护（文件已锁定）", comment: "拷贝信息里的保护行（TX-L13）") : nil
     }
 
     // MARK: - 提示文字（一览里没有取消保护的入口，都指向访达）
