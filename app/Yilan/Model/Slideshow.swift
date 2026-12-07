@@ -43,6 +43,8 @@ struct SlideshowSession: Equatable {
     private(set) var dwell: Double = 0
     /// 动图一遍的长度；不是动图为 0
     private(set) var animationLength: Double = 0
+    /// 勾了随机顺序才有（SL11，技术方案 3.4.6）
+    var deck: ShuffleDeck?
 
     init(showing: URL? = nil, phase: Phase = .waitingForImage) {
         self.showing = showing
@@ -116,6 +118,12 @@ struct SlideshowSession: Equatable {
     mutating func intervalChanged(_ interval: Double, now: Double) {
         guard phase == .timing else { return }
         dwell = max(interval, animationLength)
+        startTimer(dwell, now: now)
+    }
+
+    /// 中途勾上随机顺序：在计时的照片从头计时（SL-118）；视频照常播
+    mutating func restartTiming(now: Double) {
+        guard phase == .timing else { return }
         startTimer(dwell, now: now)
     }
 
@@ -205,6 +213,126 @@ struct SlideshowTimer: Equatable {
     }
 }
 
+/// 随机顺序的一轮（SL11，技术方案 3.4.6）：放过的按先后记着，可以退回去再往前走；没放过的已经打乱排好。
+/// 纯数据，随机数发生器由调用方传进来（测试里用固定种子）
+struct ShuffleDeck: Equatable {
+    /// 这一轮放过的，按放的先后
+    private(set) var played: [URL]
+    /// 现在在 played 的第几个（退回去时小于 played.count - 1）；played 是空的时为 -1
+    private(set) var cursor: Int
+    /// 这一轮还没放的，已经打乱
+    private(set) var remaining: [URL]
+
+    enum Step: Equatable {
+        /// 换到这一张
+        case show(URL)
+        /// 这一轮放完了（往后没有了）
+        case roundEnded
+        /// 已经是这一轮的第 1 张，往前没有了
+        case none
+    }
+
+    /// 当前这一张算这一轮的第 1 张，其余的打乱排在后面（SL-108、SL-118）
+    init<G: RandomNumberGenerator>(items: [URL], current: URL, using rng: inout G) {
+        played = [current]
+        cursor = 0
+        remaining = items.filter { $0 != current }.shuffled(using: &rng)
+    }
+
+    /// 现在放的这一张
+    var current: URL? { played.indices.contains(cursor) ? played[cursor] : nil }
+
+    /// 「第几张」：这一轮已经放了几张（退回去时跟着减，SL-113）
+    var position: Int { max(1, cursor + 1) }
+
+    /// 往后一张会是哪一张（不动这一轮）：预加载用
+    var upcoming: URL? {
+        played.indices.contains(cursor + 1) ? played[cursor + 1] : remaining.first
+    }
+
+    /// 往后：先沿放过的往前，到头再取没放过的（SL-111）
+    mutating func forward() -> Step {
+        if played.indices.contains(cursor + 1) {
+            cursor += 1
+            return .show(played[cursor])
+        }
+        guard !remaining.isEmpty else { return .roundEnded }
+        played.append(remaining.removeFirst())
+        cursor = played.count - 1
+        return .show(played[cursor])
+    }
+
+    /// 往前：回到刚才放过的那一张；已经是这一轮的第 1 张返回 .none（SL-110）
+    mutating func back() -> Step {
+        guard cursor > 0 else { return .none }
+        cursor -= 1
+        return .show(played[cursor])
+    }
+
+    /// 一轮放完、勾了循环：全部重新打乱开始新的一轮（SL-109）。多于一项时第一张不取上一轮最后那张
+    mutating func newRound<G: RandomNumberGenerator>(items: [URL], using rng: inout G) -> URL? {
+        let last = current
+        var order = items.shuffled(using: &rng)
+        if order.count > 1, order[0] == last, let other = order.indices.dropFirst().randomElement(using: &rng) {
+            order.swapAt(0, other)
+        }
+        guard let first = order.first else {
+            played = []
+            cursor = -1
+            remaining = []
+            return nil
+        }
+        played = [first]
+        cursor = 0
+        remaining = Array(order.dropFirst())
+        return first
+    }
+
+    /// 点缩略图、删除后跳到相邻的一张等不是这一轮自己换的：这一张算作已经放过，从剩下的里去掉，
+    /// 之后接着放剩下的（SL-117）。本来就放过的：回到它那里
+    mutating func jump(to url: URL) {
+        if let i = played.firstIndex(of: url) {
+            cursor = i
+            return
+        }
+        remaining.removeAll { $0 == url }
+        played.insert(url, at: cursor + 1)
+        cursor += 1
+    }
+
+    /// 列表变了（删除、同步、改筛选）：不在列表里的去掉（SL-115）；新来的随机插进还没放的部分（SL-116）
+    mutating func reconcile<G: RandomNumberGenerator>(with items: [URL], using rng: inout G) {
+        let present = Set(items)
+        let removedBefore = played.prefix(max(0, cursor + 1)).filter { !present.contains($0) }.count
+        played.removeAll { !present.contains($0) }
+        cursor = min(cursor - removedBefore, played.count - 1)
+        remaining.removeAll { !present.contains($0) }
+        var known = Set(played)
+        known.formUnion(remaining)
+        for url in items where !known.contains(url) {
+            remaining.insert(url, at: Int.random(in: 0...remaining.count, using: &rng))
+            known.insert(url)
+        }
+    }
+}
+
+/// 幻灯片用的随机数：平时是系统的；测试里给种子，每次一样（SplitMix64）
+struct SlideshowRandom: RandomNumberGenerator {
+    private var state: UInt64?
+    private var system = SystemRandomNumberGenerator()
+
+    init(seed: UInt64? = nil) { state = seed }
+
+    mutating func next() -> UInt64 {
+        guard var z = state else { return system.next() }
+        z &+= 0x9E37_79B9_7F4A_7C15
+        state = z
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
 /// 不熄屏（技术方案 3.4.10）。真的用 ProcessInfo 的活动；测试里换成只记次数的
 @MainActor
 protocol SleepBlocker: AnyObject {
@@ -270,4 +398,6 @@ final class SlideshowRuntime {
     var barWidth: CGFloat?
     /// 视频播完的回调晚一拍执行（播放器在回调之后还要改自己的状态）
     var endTask: Task<Void, Never>?
+    /// 随机顺序用的随机数（测试里给种子）
+    var random = SlideshowRandom()
 }

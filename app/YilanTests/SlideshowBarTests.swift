@@ -9,9 +9,10 @@ import Testing
 @Suite("幻灯片控制条：样子、间隔菜单、显隐、淡入淡出、滚轮")
 @MainActor
 struct SlideshowBarTests {
-    private func bar(isVideo: Bool, total: Int = 40, interval: Int = 3) -> SlideshowBar {
+    private func bar(isVideo: Bool, total: Int = 40, interval: Int = 3, shuffle: Bool = false) -> SlideshowBar {
         let video = VideoPlayerController(loopAtEnd: { false }, autoplay: { false })
-        return SlideshowBar(video: video, isVideo: isVideo, paused: false, position: 12, total: total, interval: interval, loop: false)
+        return SlideshowBar(video: video, isVideo: isVideo, paused: false, position: 12, total: total, interval: interval, loop: false,
+                            shuffle: shuffle)
     }
 
     /// 控制条的理想宽（视频的进度条按 190 算）
@@ -50,32 +51,52 @@ struct SlideshowBarTests {
         #expect(fixed <= room)
     }
 
-    @Test("SL-97、SL-122：间隔菜单是小标题、四个间隔（当前的打勾）、分隔线、循环播放；没有随机顺序")
+    @Test("SL-97：间隔菜单是小标题、四个间隔（当前的打勾）、分隔线、循环播放、随机顺序（SL11）")
     func intervalMenu() {
-        let menu = SlideshowIntervalMenu.make(interval: 5, loop: true, onInterval: { _ in }, onToggleLoop: {})
+        let menu = SlideshowIntervalMenu.make(interval: 5, loop: true, shuffle: false, onInterval: { _ in },
+                                              onToggleLoop: {}, onToggleShuffle: {})
         let titles = menu.items.map(\.title)
         #expect(titles.first == String(localized: "每张停留"))
         #expect(menu.items.first?.isSectionHeader == true)
-        #expect(menu.items.count == 7)
+        #expect(menu.items.count == 8)
         #expect(menu.items[5].isSeparatorItem)
         #expect(titles[6] == String(localized: "循环播放"))
         #expect(menu.items[6].state == .on)
+        #expect(titles[7] == String(localized: "随机顺序"))
+        #expect(menu.items[7].state == .off)
         let checked = menu.items[1...4].filter { $0.state == .on }.map(\.title)
         #expect(checked == [String(localized: "slideshow.interval.seconds \(5)")])
-        #expect(!titles.contains(String(localized: "随机顺序")))
+        let on = SlideshowIntervalMenu.make(interval: 3, loop: false, shuffle: true, onInterval: { _ in },
+                                            onToggleLoop: {}, onToggleShuffle: {})
+        #expect(on.items[6].state == .off)
+        #expect(on.items[7].state == .on)
+    }
+
+    @Test("SL-113：随机时计数前多一个小标记，控制条变宽；最小窗口里照样放得下")
+    func shuffleMark() {
+        let plain = width(bar(isVideo: false))
+        let marked = width(bar(isVideo: false, shuffle: true))
+        #expect(marked >= plain + 20)
+        let region = StageLayout(size: CGSize(width: 640, height: 440), mode: .fill, panelOpen: false).barRegion.width
+        let fixed = width(bar(isVideo: true, interval: 10, shuffle: true)) - SlideshowBar.trackWidth + SlideshowBar.minTrackWidth
+        #expect(fixed <= region - 64)
     }
 
     @Test("SL-45、SL-96：菜单里点间隔、循环：改了设置，当前这一张按新间隔计时")
     func intervalMenuActions() async throws {
         let m = try model(["aurora.jpg", "IMG_2034.jpg"])
         m.toggleSlideshow()
-        let menu = SlideshowIntervalMenu.make(interval: 3, loop: false, onInterval: { m.setSlideshowInterval($0) },
-                                              onToggleLoop: { m.toggleSlideshowLoop() })
+        let menu = SlideshowIntervalMenu.make(interval: 3, loop: false, shuffle: false, onInterval: { m.setSlideshowInterval($0) },
+                                              onToggleLoop: { m.toggleSlideshowLoop() },
+                                              onToggleShuffle: { m.toggleSlideshowShuffle() })
         let ten = try #require(menu.items[4].target as? NSObject)
         _ = ten.perform(menu.items[4].action, with: menu.items[4])
         #expect(m.settings.slideshowInterval == 10)
         _ = (menu.items[6].target as? NSObject)?.perform(menu.items[6].action, with: menu.items[6])
         #expect(m.settings.slideshowLoop)
+        _ = (menu.items[7].target as? NSObject)?.perform(menu.items[7].action, with: menu.items[7])
+        #expect(m.settings.slideshowShuffle)
+        #expect(m.slideshowShuffling)
         m.stopSlideshow()
     }
 

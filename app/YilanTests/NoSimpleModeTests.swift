@@ -378,6 +378,7 @@ struct NoSimpleModeKeyTests {
         AppSettings.Key.pairRawJPEG, AppSettings.Key.pairLivePhoto, AppSettings.Key.moveCompanions, AppSettings.Key.keepZoom,
         AppSettings.Key.didShowPairHintRaw, AppSettings.Key.didShowPairHintLive,
         AppSettings.Key.defaultSort, AppSettings.Key.slideshowInterval, AppSettings.Key.slideshowLoop,
+        AppSettings.Key.slideshowShuffle,
     ]
 
     @Test("现用的键名不和已退役的重复；手列的个数和源码里 Key 的个数对得上（SM-20）")
