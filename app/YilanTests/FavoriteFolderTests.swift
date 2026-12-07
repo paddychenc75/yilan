@@ -119,6 +119,70 @@ struct FavoriteFolderTests {
         #expect(AppSettings(defaults: defaults).favoriteFolders.map(\.path) == ["/a", "/b", "/c"])
     }
 
+    @Test("卷标识：记了的和现在的对不上算找不到；对得上、现在取不到（网络盘）、没记过（旧数据）的只比路径（D4-1 审查修正第 1 条，注入的卷标识）")
+    func volumeState() throws {
+        let dir = try tmpFolder("vol")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let disk: @Sendable (String?) -> @Sendable (URL) -> String? = { id in { _ in id } }
+        let recorded = FavoriteFolder(url: dir, volume: "DISK-A")
+        #expect(FavoriteFolders.state(of: recorded, volume: disk("DISK-B")) == .missing)
+        #expect(FavoriteFolders.state(of: recorded, volume: disk("DISK-A")) == .ok)
+        #expect(FavoriteFolders.state(of: recorded, volume: disk(nil)) == .ok)
+        #expect(FavoriteFolders.state(of: FavoriteFolder(url: dir), volume: disk("DISK-B")) == .ok)
+        // 路径不在时仍是找不到，不管卷标识
+        #expect(FavoriteFolders.state(of: FavoriteFolder(url: dir.appendingPathComponent("没有"), volume: "DISK-A"), volume: disk("DISK-A")) == .missing)
+        // 真的卷标识：/tmp 所在的卷取得到，记对了是 ok，记成别的是找不到
+        let live = try #require(FavoriteFolders.liveVolume(dir))
+        #expect(FavoriteFolders.state(of: FavoriteFolder(url: dir, volume: live)) == .ok)
+        #expect(FavoriteFolders.state(of: FavoriteFolder(url: dir, volume: live + "-x")) == .missing)
+    }
+
+    @Test("添加、更改时记下卷标识；「更改…」在同一路径上重选到另一块盘时换成新的，旧数据重选时补上，现在取不到时保留原来的（D4-1 审查修正第 1 条）")
+    func volumeRecorded() {
+        func probe(_ id: String?) -> FavoriteFolders.Probe {
+            FavoriteFolders.Probe(isWritable: { _ in true }, same: writable.same, volume: { _ in id })
+        }
+        let path = URL(fileURLWithPath: "/Volumes/Photos 1/精选")
+        guard case .added(let one) = FavoriteFolders.setting(path, at: nil, in: [], probe: probe("DISK-A")) else { Issue.record("没加上"); return }
+        #expect(one == [FavoriteFolder(path: "/Volumes/Photos 1/精选", volume: "DISK-A")])
+        // 同一路径上现在是另一块盘：重选它就改指这块盘
+        #expect(FavoriteFolders.setting(path, at: 0, in: one, probe: probe("DISK-B")) == .added([FavoriteFolder(path: path.path, volume: "DISK-B")]))
+        // 同一块盘重选：不变
+        #expect(FavoriteFolders.setting(path, at: 0, in: one, probe: probe("DISK-A")) == .added(one))
+        // 现在取不到：保留原来记的
+        #expect(FavoriteFolders.setting(path, at: 0, in: one, probe: probe(nil)) == .added(one))
+        // 旧数据（没记）重选：补上
+        let old = [FavoriteFolder(path: path.path)]
+        #expect(FavoriteFolders.setting(path, at: 0, in: old, probe: probe("DISK-A")) == .added(one))
+        // 取不到卷标识的盘：只记路径
+        guard case .added(let net) = FavoriteFolders.setting(URL(fileURLWithPath: "/Volumes/NAS/精选"), at: nil, in: [], probe: probe(nil)) else {
+            Issue.record("没加上"); return
+        }
+        #expect(net.first?.volume == nil)
+    }
+
+    @Test("存储：记了卷标识的多一个 volume 键，没记的不写；旧数据没有这个键照读；空串当没记（D4-1 审查修正第 1 条）")
+    @MainActor
+    func volumeStorage() throws {
+        let (defaults, _) = T5.suite()
+        let settings = AppSettings(defaults: defaults)
+        settings.favoriteFolders = [FavoriteFolder(path: "/Volumes/Photos/精选", volume: "DISK-A"), folder("/tmp/fav/待修")]
+        let data = try #require(defaults.data(forKey: AppSettings.Key.favoriteFolders))
+        #expect(String(decoding: data, as: UTF8.self) == #"[{"path":"/Volumes/Photos/精选","volume":"DISK-A"},{"path":"/tmp/fav/待修"}]"#)
+        #expect(AppSettings(defaults: defaults).favoriteFolders == settings.favoriteFolders)
+        defaults.set(Data(#"[{"path":"/a"},{"path":"/b","volume":""}]"#.utf8), forKey: AppSettings.Key.favoriteFolders)
+        #expect(AppSettings(defaults: defaults).favoriteFolders == [FavoriteFolder(path: "/a"), FavoriteFolder(path: "/b")])
+    }
+
+    @Test("坏数据：不以「/」开头的、含「.」「..」这一段的丢掉，其余照收、再取前 3 个（D4-1 审查修正第 3 条）")
+    @MainActor
+    func badPaths() {
+        let (defaults, _) = T5.suite()
+        let raw = #"[{"path":"相对/路径"},{"path":"~/Pictures"},{"path":"/Volumes/x/.."},{"path":"/a/./b"},{"path":".."},{"path":"/ok/一"},{"path":"/ok/二"},{"path":"/ok/三"},{"path":"/ok/四"}]"#
+        defaults.set(Data(raw.utf8), forKey: AppSettings.Key.favoriteFolders)
+        #expect(AppSettings(defaults: defaults).favoriteFolders.map(\.path) == ["/ok/一", "/ok/二", "/ok/三"])
+    }
+
     @Test("在不在、能不能写：不在、不是文件夹算找不到；chmod 555 的算只读；检查只看不写，文件夹里什么都没多、修改时间不变（TF-15、TF-99）")
     func state() throws {
         let dir = try tmpFolder("state")
