@@ -217,8 +217,9 @@ struct TagFilterTests {
         m.toggleFormat(.jpeg)
         #expect(m.items.map(\.name) == ["IMG_2034.jpg"])
         #expect(m.browseFilter.activeKinds == 2)
-        // 类型切换上的数字也算标签条件（TG4-09）
-        #expect(m.filteredCounts[.videos] == 0)
+        // 类型切换上的数字也算标签条件（TG4-09）。v0.7 改变了 0.6 的表现（FL-121 / FL-129）：
+        // 「视频」按视频自己的生效条件计数，「JPEG」在视频下暂时不起作用，只剩标签条件 → river.mp4
+        #expect(m.filteredCounts[.videos] == 1)
         m.clearBrowseFilter()
         #expect(!m.browseFilter.tags.isActive && m.items.count == 5)
         // 再点同一个取消

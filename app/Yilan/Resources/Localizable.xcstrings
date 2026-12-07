@@ -8364,6 +8364,149 @@
           }
         }
       }
+    },
+    "超广角 <24" : {
+      "comment" : "筛选面板焦距胶囊：等效焦距小于 24 mm",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ultra-wide <24"
+          }
+        }
+      }
+    },
+    "广角 24–35" : {
+      "comment" : "筛选面板焦距胶囊：24 到 35 mm",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wide 24–35"
+          }
+        }
+      }
+    },
+    "标准 35–70" : {
+      "comment" : "筛选面板焦距胶囊：35 到 70 mm",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normal 35–70"
+          }
+        }
+      }
+    },
+    "中长焦 70–200" : {
+      "comment" : "筛选面板焦距胶囊：70 到 200 mm",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tele 70–200"
+          }
+        }
+      }
+    },
+    "长焦 200+" : {
+      "comment" : "筛选面板焦距胶囊：200 mm 及以上",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Super-tele 200+"
+          }
+        }
+      }
+    },
+    "超广角" : {
+      "comment" : "焦段短名（收起的行、按钮摘要）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ultra-wide"
+          }
+        }
+      }
+    },
+    "广角" : {
+      "comment" : "焦段短名（收起的行、按钮摘要）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wide"
+          }
+        }
+      }
+    },
+    "标准" : {
+      "comment" : "焦段短名（收起的行、按钮摘要）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normal"
+          }
+        }
+      }
+    },
+    "中长焦" : {
+      "comment" : "焦段短名（收起的行、按钮摘要）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tele"
+          }
+        }
+      }
+    },
+    "长焦" : {
+      "comment" : "焦段短名（收起的行、按钮摘要）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Super-tele"
+          }
+        }
+      }
+    },
+    "横" : {
+      "comment" : "筛选面板方向胶囊、按钮摘要：横的",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Landscape"
+          }
+        }
+      }
+    },
+    "竖" : {
+      "comment" : "筛选面板方向胶囊、按钮摘要：竖的",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Portrait"
+          }
+        }
+      }
+    },
+    "方" : {
+      "comment" : "筛选面板方向胶囊、按钮摘要：方的",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Square"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

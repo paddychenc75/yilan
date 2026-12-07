@@ -344,8 +344,11 @@ struct GridListChangeTests {
         model.setBrowseFilter(f)
         #expect(model.items.count == 3)
         #expect(Set(selected(model)) == Set(model.items.map(\.name)))
-        model.setFilter(.videos)     // 没有符合「JPEG」的视频：类型切换被拒绝，选中不变
-        #expect(model.grid.selection.count == 3)
+        // v0.7 改变了 0.6 的表现（FL-121 / FL-129）：每个类型按自己的生效条件计数，
+        // 「JPEG」在视频下暂时不起作用，所以能切到视频；选中的三张 JPEG 都不在结果里，从选中里去掉
+        model.setFilter(.videos)
+        #expect(model.items.map(\.name) == ["river.mp4"])
+        #expect(model.grid.selection.isEmpty)
     }
 
     @Test("别的程序删了选中的文件：自动从选中里去掉（spec V8-04、EC-04）")

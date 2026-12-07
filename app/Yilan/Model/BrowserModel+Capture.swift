@@ -191,7 +191,8 @@ extension BrowserModel {
             captureCounter.done += accepted
             if captureProgress != nil { captureProgress = captureCounter }
         }
-        // C4：pairsDidLoad(urls:)；B5：有拍摄信息条件在生效时 captureResultsDidChange()；B8：读完之后的增量按拍摄时间重排
+        // C4：pairsDidLoad(urls:)；B8：读完之后的增量按拍摄时间重排
+        captureResultsDidChange()
     }
 
     /// 第一遍读完：进度收起（B8 在这里一次排好）

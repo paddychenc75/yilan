@@ -247,6 +247,7 @@ extension BrowserModel {
             undoHistory.push(.edit(.replace(entry)))
             forgetCaches(for: [original.url])
             if let fresh = outcome.item {
+                holdAfterOwnRewrite(original.url)   // 不再符合筛选也先留着，切走才消失（FL-117）
                 replaceFiles(allFiles.map { $0.url == original.url ? fresh : $0 }, showing: fresh)
             }
             showToast(symbol: "checkmark.circle", text: String(localized: "已替换原图，原图在废纸篓"),
@@ -378,6 +379,7 @@ extension BrowserModel {
     private func refreshAfterRewrite(_ url: URL, fresh: MediaItem?) {
         forgetCaches(for: [url])
         guard let fresh else { return }
+        holdAfterOwnRewrite(url)   // 不再符合筛选也先留着，切走才消失（FL-117）
         replaceFiles(allFiles.map { $0.url == url ? fresh : $0 }, showing: fresh)
     }
 

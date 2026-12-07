@@ -88,7 +88,9 @@ struct ProtectionReadTests {
         #expect(m.browseFilter.activeKinds == 2)
         // 「已保护」的数量算上格式条件
         #expect(m.filterFacets.protectedCount == 1)
-        #expect(m.filteredCounts[.videos] == 0)
+        // v0.7 改变了 0.6 的表现（FL-121 / FL-129）：「视频」按视频自己的生效条件计数，
+        // 「JPEG」在视频下暂时不起作用，只剩「已保护」→ river.mp4
+        #expect(m.filteredCounts[.videos] == 1)
         m.clearBrowseFilter()
         #expect(!m.browseFilter.protection.isActive && m.items.count == 4)
         // 没有受保护文件的文件夹：分区不出现

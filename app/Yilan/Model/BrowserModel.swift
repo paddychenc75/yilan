@@ -290,8 +290,9 @@ final class BrowserModel {
 
     // MARK: 筛选（BrowserModel+Filter）
 
-    /// 星级、格式筛选（只对当前窗口，换文件夹清空，spec F-06）
-    var browseFilter = BrowseFilter()
+    /// 用户选的筛选条件原样（含在当前类型下暂时不起作用的值，v0.7 FL-121）；只对当前窗口，换文件夹清空（spec F-06）。
+    /// 生效的那一份是 browseFilter（BrowserModel+Filter）
+    var chosenFilter = BrowseFilter()
     var filterPanelOpen = false
     /// 暂留：当前文件已经不符合条件，但留在结果里直到切走（spec F-01）
     @ObservationIgnored var stickyURL: URL? {
@@ -566,13 +567,7 @@ final class BrowserModel {
         let previous = current
         filter = newFilter
         settings.saveFilter(newFilter)
-        // 切换类型时，属于另一类的已选格式自动取消（spec R5b-07）
-        if newFilter != .all {
-            let keep: MediaKind = newFilter == .videos ? .video : .image
-            browseFilter.format.selected = browseFilter.format.selected.filter { $0.kind == keep }
-        }
-        // 视频没有星级：切到“视频”时星级条件一并清掉
-        if newFilter == .videos { browseFilter.rating = RatingCriterion() }
+        // 切类型不再删条件：新类型下没有的值暂时不起作用，切回来恢复（v0.7 FL-121、FL-129，effectiveFilter）
         stickyURL = nil
         items = resultList()
         let index = browseFilter.isActive
