@@ -339,7 +339,8 @@ struct MultiSelectionMenuTests {
     func singleMenu() throws {
         let (model, _) = try makeGrid()
         pick(model, [2])
-        #expect(model.fileMenu(.gridItem).compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .toggleInfo, .copyTo, .moveTo, .tagsPanel, .trash])
+        // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：单张时「显示信息」后面插入幻灯片播放
+        #expect(model.fileMenu(.gridItem).compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .toggleInfo, .toggleSlideshow, .copyTo, .moveTo, .tagsPanel, .trash])
     }
 
     @Test("没有选中时「⋯」菜单里针对文件的几项置灰（spec M4-02）")

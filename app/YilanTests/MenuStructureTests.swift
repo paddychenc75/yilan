@@ -48,7 +48,8 @@ struct MenuStructureTests {
         #expect(tokens(designed(m, .single)) == [
             "reveal", "copy/⌥copyPath", "—",
             "setWallpaper", "share", openWith, "—",
-            "rotateLeft", "rotateRight", "edit", "toggleInfo", "—",
+            // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：「显示信息」下面插入铺满窗口、幻灯片播放
+            "rotateLeft", "rotateRight", "edit", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
             "copyTo", "moveTo", "—",
             "色点", "tagsPanel", "—",
             "trash",
@@ -70,7 +71,8 @@ struct MenuStructureTests {
         #expect(tokens(items) == [
             "reveal", "copy/⌥copyPath", "—",
             "setWallpaper", "share", openWith, "—",
-            "rotateLeft", "rotateRight", "exportJPEG", "toggleInfo", "—",
+            // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：「显示信息」下面插入铺满窗口、幻灯片播放
+            "rotateLeft", "rotateRight", "exportJPEG", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
             "copyTo", "moveTo", "—",
             "色点", "tagsPanel", "—",
             "trash",
@@ -101,7 +103,8 @@ struct MenuStructureTests {
         #expect(tokens(designed(m, .gridItem)) == [
             "reveal", "copy/⌥copyPath", "—",
             "setWallpaper", "share", openWith, "—",
-            "toggleInfo", "—",
+            // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：单张时「显示信息」下面插入幻灯片播放
+            "toggleInfo", "toggleSlideshow", "—",
             "copyTo", "moveTo", "—",
             "色点", "tagsPanel", "—",
             "trash",
@@ -164,7 +167,8 @@ struct MenuStructureTests {
         let m = try await galleryModel("aurora.jpg")
         #expect(tokens(m.fileMenu(.single)) == [
             "reveal", "copy/⌥copyPath", "—", "setWallpaper", "share", openWith, "—",
-            "rotateLeft", "rotateRight", "edit", "toggleInfo", "—", "copyTo", "moveTo", "—", "色点", "tagsPanel", "—", "trash",
+            // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：「显示信息」下面插入铺满窗口、幻灯片播放
+            "rotateLeft", "rotateRight", "edit", "toggleInfo", "toggleFill", "toggleSlideshow", "—", "copyTo", "moveTo", "—", "色点", "tagsPanel", "—", "trash",
         ])
         for context in [FileMenuContext.single, .more, .gridItem, .menuBarFile] {
             let t = tokens(m.fileMenu(context))
