@@ -89,8 +89,9 @@ extension BrowserModel {
         if settings.slideshowShuffle {
             session.deck = ShuffleDeck(items: items.map(\.url), current: first.url, using: &slideshowRuntime.random)
         }
-        // 出错卡片要是这一张自己的才按出错算（SL-123）：刚 select 换过来时 failure 还是上一张的（新一轮加载在异步任务里才清掉），
-        // 不能拿它算这一张失败、1 秒就跳过；这时按等画面处理，加载结果出来再由 slideshowDidShow / slideshowDidFail 接上
+        // 出错卡片要是这一张自己的才按出错算（SL-123）：上一张的 failure 换张时已在 loadCurrent 里当场清掉（阶段 5），
+        // 这里再按 failureItem 核对一遍，不拿别的一项的出错算这一张失败、1 秒就跳过；没出结果时按等画面处理，
+        // 加载结果出来再由 slideshowDidShow / slideshowDidFail 接上
         if failure != nil {
             if failureItem == first { session.failed(now: now) }
         } else if first.kind != .video, displayedItem == first, let shown = displayed {

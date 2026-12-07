@@ -169,8 +169,8 @@ final class BrowserModel {
     private(set) var failure: DecodeFailure? {
         didSet { failureItem = failure == nil ? nil : stageItem }
     }
-    /// failure 是哪一项的：每次赋值时记下当时的 stageItem。换到别的一项后，新一轮加载要等到异步任务里才清掉 failure，
-    /// 这之间 failure 还是上一项的；同步接着判断「当前这一张有没有出错」的地方（开始幻灯片）要用它分辨
+    /// failure 是哪一项的：每次赋值时记下当时的 stageItem。loadCurrent 换到别的一项时按它当场清掉上一项的 failure
+    /// （阶段 5），开始幻灯片也用它再核对一遍
     @ObservationIgnored private(set) var failureItem: MediaItem?
     /// RAW：内嵌预览已显示，正在后台完整解码
     private(set) var isDecodingRaw = false
@@ -831,6 +831,10 @@ final class BrowserModel {
             ambientItemURL = nil
             return
         }
+        // 换到了别的一项（换张、筛选变了、删除 / 移走后跳到相邻的、撤销、幻灯片换张）：上一项的出错状态当场清掉。
+        // 不等异步加载任务：在那之前读 failure 的判断（评星、编辑、旋转、菜单置灰、视频控制条、出错卡片和底栏文件名）
+        // 会把上一项的出错套在这一项上（阶段 5）。还是同一项（重新加载、原地刷新）时留着，加载结果出来自会更新
+        if failure != nil, failureItem != item { failure = nil }
         // 同一个文件在原地被改写：在新内容解码好之前继续显示旧画面（不阻塞主线程，只是不清空）
         if let shown = displayedItem, shown != item, shown.url == item.url, displayed != nil, failure == nil, item.kind == .image {
             displayedItem = item

@@ -586,6 +586,75 @@ struct FastSwitchTests {
     }
 }
 
+// MARK: - 换张瞬间不沿用上一项的出错状态（阶段 5）
+
+@Suite("换张瞬间：上一项的出错状态不套在这一项上")
+@MainActor
+struct StaleFailureTests {
+    /// 停在解不出来的 broken.jpg 上，等出错卡片出来
+    private func modelOnBroken() async throws -> (BrowserModel, URL) {
+        let dir = try MetaFixtures.copy(["aurora.jpg", "broken.jpg", "river.mp4"])
+        let m = try T5.model(dir)
+        m.select(m.items.firstIndex { $0.name == "broken.jpg" })
+        #expect(await T5.waitFor { m.failure != nil })
+        return (m, dir)
+    }
+
+    @Test("出错的一张换到能打开的一张：同一瞬间就能评星、编辑、旋转，没有出错卡片")
+    func selectClearsAtOnce() async throws {
+        let (m, dir) = try await modelOnBroken()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        m.select(m.items.firstIndex { $0.name == "aurora.jpg" })
+        // 同步接着判断，不等加载任务
+        #expect(m.failure == nil)
+        #expect(m.canRateCurrent)
+        #expect(!m.editUnsupported)
+        #expect(m.fileMenu(.single).first { $0.action == .rotateRight }?.enabled == true)
+        m.rotate(1)
+        #expect(m.rotation == 1)
+    }
+
+    @Test("出错的一张换到别的一张后马上按数字键评星：评到这一张上，不提示「文件无法读取」")
+    func rateRightAfterSwitch() async throws {
+        let (m, dir) = try await modelOnBroken()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let good = try #require(m.items.first { $0.name == "aurora.jpg" })
+        m.select(m.items.firstIndex(of: good))
+        m.rateCurrent(3, fromKeyboard: true)
+        #expect(m.toast?.text != String(localized: "无法评星：文件无法读取"))
+        #expect(await T5.waitFor { m.displayRating(for: good) == 3 })
+    }
+
+    @Test("出错的一张换到视频：视频控制条、帧按键当场就有")
+    func videoBarAtOnce() async throws {
+        let (m, dir) = try await modelOnBroken()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        m.select(m.items.firstIndex { $0.name == "river.mp4" })
+        #expect(m.failure == nil)
+        #expect(m.currentHasVideoBar)
+    }
+
+    @Test("筛选变了换到别的一项：上一项的出错状态当场清掉")
+    func filterChangeClearsAtOnce() async throws {
+        let (m, dir) = try await modelOnBroken()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        m.setFilter(.videos)
+        #expect(m.current?.name == "river.mp4")
+        #expect(m.failure == nil && m.currentHasVideoBar)
+    }
+
+    @Test("还是出错的这一项（原地重新加载）：出错卡片留着，换回来后照样出错")
+    func sameItemKeepsFailure() async throws {
+        let (m, dir) = try await modelOnBroken()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let broken = try #require(m.current)
+        m.select(m.items.firstIndex { $0.name == "aurora.jpg" })
+        m.select(m.items.firstIndex(of: broken))
+        #expect(await T5.waitFor { m.failure != nil && m.failureItem == broken })
+        #expect(!m.canRateCurrent)
+    }
+}
+
 // MARK: - 缩略图磁盘缓存清理
 
 @Suite("缩略图磁盘缓存清理")
