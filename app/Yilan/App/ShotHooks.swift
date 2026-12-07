@@ -61,6 +61,8 @@ enum ShotHooks {
     static let live: String? = value("shot-live")
     /// 临时查看 RAW（v0.7 C17）：`view` 切到 RAW；`zoom` 先 100% 再切；`hover` 鼠标停在「RAW + JPEG」上；`chip` 切到 RAW、鼠标停在小标上
     static let peek: String? = value("shot-peek")
+    /// 信息面板小漏斗（v0.7 FL11）：`--shot-funnel=lens|camera|day` 摆成鼠标停在那一行的漏斗上；`focal` 停在焦距格的漏斗上（出玻璃提示）
+    static let funnel: String? = value("shot-funnel")
     /// `--shot-cheatsheet` 启动后打开快捷键速查（v0.7 KH1）
     static let cheatSheet = CommandLine.arguments.contains("--shot-cheatsheet")
     /// 常用文件夹（v0.7 D4-1）：`confirm` / `copy` 对着当前选中的弹确认框；`missing` 最后一个常用文件夹不在的警告条；
@@ -112,6 +114,7 @@ enum ShotHooks {
     static let filterClear = false
     static let live: String? = nil
     static let peek: String? = nil
+    static let funnel: String? = nil
     static let cheatSheet = false
     static let favorite: String? = nil
     static let edit: String? = nil

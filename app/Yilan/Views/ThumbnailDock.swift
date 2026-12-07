@@ -109,7 +109,8 @@ struct PeekChip: View {
             Button(action: action) { label }
                 .buttonStyle(.plain)
                 .onHover { hovered = $0 }
-                .help(help)
+                // 玻璃提示「回到 JPEG」（设计稿 457 ⑤：小标下方 8、左缘对齐）
+                .glassTip(GlassTipContent(title: help), shown: hovered, alignment: .leading)
         } else {
             label
         }
@@ -326,6 +327,7 @@ struct MetaLine: View {
                 .frame(width: 0, height: 0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+                .glassTipsSuppressed()   // 测量用的那一份不出提示（否则悬停时多出一个提示）
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -377,7 +379,8 @@ struct MetaLine: View {
                     }
                     .buttonStyle(.plain)
                     .onHover { peekFormatHovered = $0 }
-                    .help(peek.formatHelp)
+                    // 玻璃提示「临时查看 RAW」/「回到 JPEG」（设计稿 457 ②：这一段下方 8、右缘对齐）
+                    .glassTip(GlassTipContent(title: peek.formatHelp), shown: peekFormatHovered, alignment: .trailing)
                 } else {
                     Text(peek.format)
                 }

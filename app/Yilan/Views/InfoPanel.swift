@@ -147,10 +147,7 @@ struct InfoPanel: View {
         if let content {
             VStack(alignment: .leading, spacing: 14) {
                 if showsRating {
-                    InfoSectionView(title: "评星") {
-                        ratingRows
-                        if let ratingNote { PairNote(text: ratingNote) }
-                    }
+                    InfoSectionView(title: "评星") { ratingRows }
                     Divider14()
                 }
                 // 「评星」和「文件」之间（spec TG1-10）：每个标签一个胶囊，顺序和文件里一致，放不下换行
@@ -235,35 +232,57 @@ struct InfoPanel: View {
         return rows
     }
 
-    /// 评星组：可以点的五颗星 + “N 星 / 未评星”，下面一行保存位置
+    /// 评星组里从上到下的几行
+    enum RatingPart: Hashable { case stars, note, location }
+
+    /// 评星组的顺序：五颗星；两个文件星级不一样时的说明紧贴星星下面；最后是 0.6 的「保存位置」
+    /// （v0.7 设计稿对照，负责人 2026-12-07 定：说明原来在「保存位置」下面）
+    static func ratingParts(hasNote: Bool) -> [RatingPart] {
+        hasNote ? [.stars, .note, .location] : [.stars, .location]
+    }
+
+    /// 评星组：可以点的五颗星 + “N 星 / 未评星”，（星级不一样时的说明，）下面一行保存位置
     private var ratingRows: some View {
         VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 10) {
-                StarRow(rating: rating ?? 0, size: 16, spacing: 3, enabled: canRate, onRate: onRate)
-                    .opacity(canRate ? 1 : 0.4)
-                Spacer(minLength: 0)
-                Group {
-                    if let rating {
-                        rating > 0 ? Text("\(rating) 星", comment: "星级值") : Text("未评星")
-                    } else {
-                        Text("正在读取…", comment: "信息面板：星级还没读出来")
-                    }
+            ForEach(Self.ratingParts(hasNote: ratingNote != nil), id: \.self) { part in
+                switch part {
+                case .stars: starsLine
+                case .note: PairNote(text: ratingNote ?? "")
+                case .location: locationLine
                 }
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white)
             }
-            .frame(minHeight: 17)
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("保存位置").font(.system(size: 12)).foregroundStyle(Theme.text2).fixedSize()
-                Spacer(minLength: 0)
-                Text(verbatim: ratingLocation)
-                    .font(Theme.mono(11.5))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            .frame(minHeight: 17)
         }
+    }
+
+    private var starsLine: some View {
+        HStack(spacing: 10) {
+            StarRow(rating: rating ?? 0, size: 16, spacing: 3, enabled: canRate, onRate: onRate)
+                .opacity(canRate ? 1 : 0.4)
+            Spacer(minLength: 0)
+            Group {
+                if let rating {
+                    rating > 0 ? Text("\(rating) 星", comment: "星级值") : Text("未评星")
+                } else {
+                    Text("正在读取…", comment: "信息面板：星级还没读出来")
+                }
+            }
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.white)
+        }
+        .frame(minHeight: 17)
+    }
+
+    private var locationLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("保存位置").font(.system(size: 12)).foregroundStyle(Theme.text2).fixedSize()
+            Spacer(minLength: 0)
+            Text(verbatim: ratingLocation)
+                .font(Theme.mono(11.5))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .frame(minHeight: 17)
     }
 
     // MARK: - 底部按钮
@@ -367,11 +386,18 @@ private struct FunnelInfoRow: View {
     let action: () -> Void
     @State private var hovering = false
 
+    init(row: InfoRow, funnel: Funnel, action: @escaping () -> Void) {
+        self.row = row
+        self.funnel = funnel
+        self.action = action
+        _hovering = State(initialValue: ShotHooks.funnel == row.facet.map { "\($0)" })
+    }
+
     var body: some View {
         let active = funnel.state == .active
         InfoRowLine(row: row, spacing: 8) {
             if hovering || active {
-                FunnelButton(active: active, size: 20, help: funnel.help, action: action)
+                FunnelButton(active: active, size: 20, funnel: funnel, shotHover: ShotHooks.funnel == row.facet.map { "\($0)" }, action: action)
                     .frame(width: 20, height: 17)
                     .padding(.trailing, -2)
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
@@ -388,13 +414,22 @@ private struct FunnelInfoRow: View {
     }
 }
 
-/// 小漏斗（设计稿 .ip .fb）：圆，白 14% 底；常亮时强调色底。图形 11
+/// 小漏斗（设计稿 .ip .fb）：圆，白 14% 底；常亮时强调色底。图形 11。
+/// 悬停提示是玻璃提示（设计稿 421、422：右缘对齐漏斗，数量灰色）
 private struct FunnelButton: View {
     let active: Bool
     let size: CGFloat
-    let help: String
+    let funnel: Funnel
     let action: () -> Void
-    @State private var hovering = false
+    @State private var hovering: Bool
+
+    init(active: Bool, size: CGFloat, funnel: Funnel, shotHover: Bool = false, action: @escaping () -> Void) {
+        self.active = active
+        self.size = size
+        self.funnel = funnel
+        self.action = action
+        _hovering = State(initialValue: shotHover)
+    }
 
     var body: some View {
         Button(action: action) {
@@ -407,8 +442,8 @@ private struct FunnelButton: View {
                 .onHover { hovering = $0 }
         }
         .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(help)
+        .accessibilityLabel(funnel.help)
+        .glassTip(funnel.tip, shown: hovering, alignment: .trailing, accessibilityHint: false)
     }
 }
 
@@ -435,7 +470,7 @@ private struct ExposureTile: View {
     let tile: InfoTile
     let funnel: Funnel?
     let action: () -> Void
-    @State private var hovering = false
+    @State private var hovering = ShotHooks.funnel == "focal"
 
     var body: some View {
         let active = funnel?.state == .active
@@ -461,7 +496,7 @@ private struct ExposureTile: View {
         }
         .overlay(alignment: .topTrailing) {
             if let funnel, lit || active {
-                FunnelButton(active: active, size: 18, help: funnel.help, action: action)
+                FunnelButton(active: active, size: 18, funnel: funnel, shotHover: ShotHooks.funnel == "focal", action: action)
                     .offset(x: 5, y: -7)
             }
         }

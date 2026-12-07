@@ -62,6 +62,19 @@ struct FunnelTests {
         #expect(m.items.map(\.name) == ["a.jpg", "b.jpg"])
     }
 
+    @Test("设计稿 421、422：漏斗的玻璃提示——前面「只看…的」、后面灰色的剩下数量；常亮时只有「取消按…筛选」")
+    func glassTips() async throws {
+        let (m, dir) = try await model()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try show(m, "a.jpg")
+        let lens = try #require(m.funnels[.lens]?.tip)
+        #expect(lens == GlassTipContent(title: String(localized: "只看这支镜头拍的"), detail: String(localized: "funnel.count \(2)")))
+        #expect(m.funnels[.focal]?.tip.title == FocalBand.normal.funnelTitle)
+        #expect(m.funnels[.day]?.tip.detail == String(localized: "funnel.count \(3)"))
+        m.toggleFunnel(.lens)
+        #expect(m.funnels[.lens]?.tip == GlassTipContent(title: String(localized: "取消按镜头筛选")))
+    }
+
     @Test("FL-96：分区只选了这一张的值时常亮，再点清空这个分区；别的分区不动")
     func activeTogglesOff() async throws {
         let (m, dir) = try await model()

@@ -180,9 +180,10 @@ struct LivePhotoStageBadge: View {
         .contentShape(Capsule())
         .onTapGesture(perform: onTap)
         .onHover { hovering = $0 }
-        .help(Text(verbatim: LiveBadgeText.help(duration: duration)))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        // 玻璃提示「播放实况 2.8 秒」（设计稿 442：标记下方 8、左缘对齐，秒数灰色）；播放中不出
+        .glassTip(LiveBadgeText.tip(duration: duration), shown: hovering && !playing, alignment: .leading)
         .task(id: video) { await player.loadDuration(for: video) }
     }
 
@@ -212,7 +213,13 @@ enum LiveBadgeText {
         return "\(fmt(min(elapsed, total))) / \(fmt(total))"
     }
 
-    /// 悬停提示：「播放实况 2.8 秒」；时长没读到时只写「播放实况」（PR-61）
+    /// 玻璃悬停提示的两段：「播放实况」+ 灰色的「2.8 秒」；时长没读到时只有「播放实况」（PR-61、设计稿 442）
+    static func tip(duration: Double?, locale: Locale = .autoupdatingCurrent) -> GlassTipContent {
+        GlassTipContent(title: String(localized: "播放实况", comment: "大图实况标记的悬停提示（PR-61）"),
+                        detail: duration.map { PairFormatting.seconds($0, locale: locale) })
+    }
+
+    /// 悬停提示的整句：「播放实况 2.8 秒」；时长没读到时只写「播放实况」（PR-61）
     static func help(duration: Double?, locale: Locale = .autoupdatingCurrent) -> String {
         let title = String(localized: "播放实况", comment: "大图实况标记的悬停提示（PR-61）")
         guard let duration else { return title }
