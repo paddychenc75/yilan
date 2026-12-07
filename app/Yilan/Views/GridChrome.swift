@@ -96,16 +96,26 @@ struct GridCounterPill: View {
     let content: Content
     /// 放不下时只显示数量部分（spec TB-04）
     var short = false
+    /// 排序和默认不一样时的标记（v0.7 ST-38）
+    var sortMark: SortMark? = nil
+    var onSortMark: () -> Void = {}
 
     var body: some View {
-        Text(verbatim: short ? shortText : text)
+        SortMarkButton(mark: sortMark, action: onSortMark) { pill }
+    }
+
+    private var pill: some View {
+        HStack(spacing: 0) {
+            if sortMark != nil { SortMarkIcon() }
+            Text(verbatim: short ? shortText : text)
+        }
             .font(isSelection ? .system(size: 12, weight: .semibold) : Theme.mono(12))
             .foregroundStyle(.white)
             .padding(.horizontal, 14)
             .frame(height: 36)
             .background { if isSelection { Capsule().fill(Theme.accent) } }
             .modifier(GlassUnless(plain: isSelection))
-            .help(short ? text : "")
+            .help(sortMark != nil ? "" : short ? text : "")
             .accessibilityLabel(Text(verbatim: text))
     }
 

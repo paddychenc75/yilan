@@ -46,6 +46,8 @@ final class AppSettings {
         static let moveCompanions = "moveCompanions"
         /// 「切换照片时保持放大」（v0.7 ZM-21、ZM-22）
         static let keepZoom = "keepZoom"
+        /// 默认排序方式（v0.7 ST-29）：ItemSortOrder 的 JSON 字符串
+        static let defaultSort = "defaultSort"
     }
 
     /// 三个同名文件开关的默认值。规格 PR-36 是默认开；**暂时为关**：删除 / 移动 / 复制 / 打星 / 标签在合成一项上的
@@ -133,6 +135,21 @@ final class AppSettings {
             if oldValue, !keepZoom { keepZoomOffCount += 1 }
         }
     }
+    /// 默认排序方式（v0.7 ST-29，出厂名称升序）。没有单独改过排序的文件夹用它；
+    /// 改了以后由改的地方调 BrowserModel.defaultSortChanged()（设置页的两个弹出菜单）
+    var defaultSort: ItemSortOrder {
+        didSet {
+            guard let data = try? JSONEncoder().encode(defaultSort) else { return }
+            defaults.set(String(decoding: data, as: UTF8.self), forKey: Key.defaultSort)
+        }
+    }
+
+    /// 读不出来（没存过、不是 JSON、方式不认识）当成名称升序（技术方案第三部分第 4 节）
+    nonisolated static func decodeSort(_ text: String?) -> ItemSortOrder {
+        guard let text, let value = try? JSONDecoder().decode(ItemSortOrder.self, from: Data(text.utf8)) else { return .nameAscending }
+        return value
+    }
+
     /// 「保持放大」被关掉过几次（只在内存）：BrowserModel.zoomCarry 只认关掉之后记的
     @ObservationIgnored private(set) var keepZoomOffCount = 0
 
@@ -216,6 +233,7 @@ final class AppSettings {
         pairLivePhoto = defaults.bool(forKey: Key.pairLivePhoto)
         moveCompanions = defaults.bool(forKey: Key.moveCompanions)
         keepZoom = defaults.bool(forKey: Key.keepZoom)
+        defaultSort = Self.decodeSort(defaults.string(forKey: Key.defaultSort))
     }
 
     /// 上次运行的版本号；nil = 没记过（全新安装，或 v0.2 及更早）

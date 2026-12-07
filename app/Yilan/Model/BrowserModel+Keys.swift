@@ -433,7 +433,8 @@ extension BrowserModel {
     func handleEscapeInGallery() -> Bool {
         // 「正在核对…」时只取消核对（PR-24）
         if pairCheckRunning { cancelPairCheck(); return true }
-        // 阶段 3（A）：倍速菜单开着时只关它 —— if speedMenuOpen { closeSpeedMenu(); return true }
+        // 倍速菜单开着时只关它（VX-56、VT-04）
+        if speedMenuOpen { closeSpeedMenu(); return true }
         // 先关「标签…」面板和相机预览图气泡（spec KB-06、PV2-04）
         if tagsPanelOpen { closeTagsPanel(); return true }
         if cameraPreviewPopoverOpen { closeCameraPreviewPopover(); return true }

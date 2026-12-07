@@ -27,6 +27,10 @@ enum FileAction: Hashable, Sendable {
     case clearTags
     /// 「标签…」小面板（TG9）
     case tagsPanel
+    /// 排序方式子菜单里的一项（v0.7 ST-13 至 ST-15）：改成这个排序
+    case sort(ItemSortOrder)
+    /// 改回默认排序方式（v0.7 ST-42）
+    case resetSort
 }
 
 /// 色点一排里的一个点（TG2）：颜色号 1–7、作用对象有没有这个标签
@@ -302,6 +306,9 @@ extension BrowserModel {
         case .tag(let key): toggleTag(key, source: .menu); return
         case .clearTags: clearTags(source: .menu); return
         case .tagsPanel: openTagsPanel(); return
+        // 排序：不针对文件，多选时也一样（v0.7 B8）
+        case .sort(let order): applySort(order); return
+        case .resetSort: resetSortToDefault(); return
         default: break
         }
         // 多选：作用于全部选中的文件（spec X4）
@@ -316,7 +323,7 @@ extension BrowserModel {
             case .open: showOpenPanel()
             case .toggleInfo: toggleInfo()
             case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
-            case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel: break
+            case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort: break
             }
             return
         }
@@ -333,7 +340,7 @@ extension BrowserModel {
         case .copyTo: requestTransfer(.copy)
         case .moveTo: requestTransfer(.move)
         case .open: showOpenPanel()
-        case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel: break
+        case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort: break
         }
     }
 

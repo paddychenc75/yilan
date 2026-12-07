@@ -3952,10 +3952,11 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sort by"
+            "value" : "Sort By"
           }
         }
-      }
+      },
+      "comment" : "菜单栏「显示」、图标视图空白处右键：排序方式子菜单"
     },
     "搜索" : {
       "localizations" : {
@@ -4280,16 +4281,6 @@
         }
       }
     },
-    "数字按大小排序：img2 在 img10 前面" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Numbers sort by value: img2 comes before img10"
-          }
-        }
-      }
-    },
     "数字键 1–5 和 0、缩略图栏里的五颗星、缩略图上的星标、按星级筛选" : {
       "localizations" : {
         "en" : {
@@ -4347,16 +4338,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This version of macOS can’t decode this RAW, and the file has no preview that can be shown. A newer version of macOS may be able to open it."
-          }
-        }
-      }
-    },
-    "文件名" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Name"
           }
         }
       }
@@ -9926,6 +9907,260 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Everything else was put back. These stay where they are now. Nothing was lost."
+          }
+        }
+      }
+    },
+    "没有单独改过排序的文件夹用它；在某个文件夹里改了排序，只有那个文件夹记住。按名称时数字按大小排：img2 在 img10 前面" : {
+      "comment" : "设置 › 浏览：默认排序方式一行的小字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For folders whose sort order you haven’t changed. A change made inside a folder applies to that folder only. By name, img2 comes before img10."
+          }
+        }
+      }
+    },
+    "sort.dir.ascending" : {
+      "comment" : "排序方向（按名称）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascending"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "升序"
+          }
+        }
+      }
+    },
+    "已按修改时间排序" : {
+      "comment" : "改排序后的提示条",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sorted by date modified"
+          }
+        }
+      }
+    },
+    "%@，%@" : {
+      "comment" : "计数胶囊提示里默认排序的方式和方向（只有方向不同时）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, %@"
+          }
+        }
+      }
+    },
+    "sort.dir.newest" : {
+      "comment" : "排序方向（按时间）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Newest First"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最新的在前"
+          }
+        }
+      }
+    },
+    "默认排序方式" : {
+      "comment" : "设置 › 浏览：默认排序方式一行",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default Sort Order"
+          }
+        }
+      }
+    },
+    "sort.dir.oldest" : {
+      "comment" : "排序方向（按时间）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oldest First"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最早的在前"
+          }
+        }
+      }
+    },
+    "sort.toast.newest" : {
+      "comment" : "改排序后的提示条里的方向（英文小写）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "newest first"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最新的在前"
+          }
+        }
+      }
+    },
+    "sort.dir.descending" : {
+      "comment" : "排序方向（按名称）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descending"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "降序"
+          }
+        }
+      }
+    },
+    "正在读取拍摄信息，读完后按拍摄时间排序…" : {
+      "comment" : "按拍摄时间排序、拍摄信息还没读完时的提示条",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading capture info. Sorting by date taken when done…"
+          }
+        }
+      }
+    },
+    "按%@排序，%@ · 点按改回默认（%@）" : {
+      "comment" : "计数胶囊旁有排序标记时的悬停提示：当前方式、方向、默认的排序方式",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sorted by %@, %@ · Click to Use Default (%@)"
+          }
+        }
+      }
+    },
+    "sort.toast.ascending" : {
+      "comment" : "改排序后的提示条里的方向（英文小写）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ascending"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "升序"
+          }
+        }
+      }
+    },
+    "sort.toast.descending" : {
+      "comment" : "改排序后的提示条里的方向（英文小写）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "descending"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "降序"
+          }
+        }
+      }
+    },
+    "%@ 倍" : {
+      "comment" : "倍速按钮的辅助功能值，和名称「播放速度」连起来读（「播放速度，1.5 倍」）；%@ 是 0.5、1.25 这样的数字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@×"
+          }
+        }
+      }
+    },
+    "已按名称排序" : {
+      "comment" : "改排序后的提示条",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sorted by name"
+          }
+        }
+      }
+    },
+    "sort.toast.oldest" : {
+      "comment" : "改排序后的提示条里的方向（英文小写）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "oldest first"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最早的在前"
+          }
+        }
+      }
+    },
+    "已按拍摄时间排序" : {
+      "comment" : "改排序后的提示条",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sorted by date taken"
+          }
+        }
+      }
+    },
+    "已改回默认排序" : {
+      "comment" : "点了计数旁的排序标记之后的提示条；后面接默认的排序方式名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to default sort order"
           }
         }
       }

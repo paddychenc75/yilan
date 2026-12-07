@@ -167,8 +167,10 @@ struct FilterPanel: View {
     var captureProgress: BrowserModel.CaptureProgress? = nil
     var onCapture: (CaptureValue) -> Void = { _ in }
     var onCaptureMonth: ([Int32]) -> Void = { _ in }
-    /// 底部「排序」一行显示的排序（ST-12；按钮弹出的菜单是 B8）
-    var sort: SortOrder? = nil
+    /// 底部「排序」一行显示的排序（ST-12）
+    var sort: ItemSortOrder? = nil
+    /// 底部「排序」一行的按钮：弹出排序菜单（ST-13）。菜单关掉才返回
+    var onSort: () -> Void = {}
     /// 格式分区第三行的插槽：C 的「实况」「RAW + JPEG」两个胶囊（技术方案第三部分 3.2.8）
     var pairChips: AnyView? = nil
 
@@ -515,8 +517,8 @@ struct ComparisonSegments: View {
 // MARK: - 底部「排序」一行（ST-12，设计稿 .fsort / .spop2）
 
 extension FilterPanel {
-    /// 左边小标题「排序」，右边写当前的方式和方向（箭头向上 = 升序 / 最早的在前）。点开的菜单在 B8 接上
-    func sortRow(_ sort: SortOrder) -> some View {
+    /// 左边小标题「排序」，右边写当前的方式和方向（箭头向上 = 升序 / 最早的在前）；点按钮弹出排序菜单，选一项面板不关（ST-13）
+    func sortRow(_ sort: ItemSortOrder) -> some View {
         VStack(spacing: 10) {
             Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
             HStack {
@@ -524,23 +526,47 @@ extension FilterPanel {
                     .textCase(.uppercase)
                     .font(.system(size: 10.5, weight: .semibold)).tracking(0.63).foregroundStyle(Theme.text3)
                 Spacer()
-                HStack(spacing: 6) {
-                    Text(verbatim: sort.key.title).font(.system(size: 12, weight: .medium))
-                    Image(systemName: sort.ascending ? "arrow.up" : "arrow.down").font(.system(size: 10, weight: .semibold))
-                        .padding(.leading, -2)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 8.5, weight: .semibold)).opacity(0.7)
-                }
-                .foregroundStyle(.white)
-                .padding(.leading, 10)
-                .padding(.trailing, 7)
-                .frame(height: 24)
-                .background(Capsule().fill(Color.white.opacity(0.09)))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(Text("排序", comment: "筛选面板底部一行的名字（英文全大写显示）"))
+                SortRowButton(sort: sort, onOpen: onSort)
             }
             .padding(.bottom, -4)
         }
+    }
+}
+
+/// 「排序」一行右边的按钮（设计稿 .spop2）：菜单开着时底色加亮（.spop2.on）
+private struct SortRowButton: View {
+    let sort: ItemSortOrder
+    let onOpen: () -> Void
+    @State private var open = false
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            // 先画出加亮的样子再弹菜单；系统菜单弹出期间 onOpen 不返回
+            open = true
+            DispatchQueue.main.async {
+                onOpen()
+                open = false
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(verbatim: sort.key.title).font(.system(size: 12, weight: .medium))
+                Image(systemName: sort.ascending ? "arrow.up" : "arrow.down").font(.system(size: 10, weight: .semibold))
+                    .padding(.leading, -2)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8.5, weight: .semibold)).opacity(0.7)
+            }
+            .foregroundStyle(.white)
+            .padding(.leading, 10)
+            .padding(.trailing, 7)
+            .frame(height: 24)
+            .background(Capsule().fill(Color.white.opacity(open ? 0.24 : hovering ? 0.14 : 0.09)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(Text("排序", comment: "筛选面板底部一行的名字（英文全大写显示）"))
+        .accessibilityValue(Text(verbatim: "\(sort.key.title), \(BrowserModel.directionTitle(sort))"))
     }
 }
 

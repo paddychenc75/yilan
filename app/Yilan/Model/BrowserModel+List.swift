@@ -44,6 +44,8 @@ extension BrowserModel {
         companionNames = companions
         allFiles = files
         captureFilesDidChange()
+        // 换了文件夹：取它记的排序（B8）。放在对账之后：记录全在 CaptureMemo 里时不用等读完
+        adoptFolderSort()
         // 回到看过的文件夹：记录从 CaptureMemo 来，当场就能验（apply 随后生成 items）
         layoutVerifiedItems()
     }

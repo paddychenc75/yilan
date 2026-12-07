@@ -148,6 +148,7 @@ extension BrowserModel {
                         try? await Task.sleep(for: CaptureScheduler.progressDelay)
                         guard !Task.isCancelled, generation == captureGeneration, !captureComplete else { return }
                         captureProgress = captureCounter
+                        sortCaptureProgressDidAppear()
                     }
                 }
                 // 第一遍攒够 200 个或 0.25 秒回一次；读完以后的增量文件少，读一个回一个
@@ -193,14 +194,17 @@ extension BrowserModel {
             captureCounter.done += accepted
             if captureProgress != nil { captureProgress = captureCounter }
         }
-        // 同名文件的后台验明（C4）：这一批里有验不过的就拆开，一批最多重排一次。B8：读完之后的增量按拍摄时间重排
+        // 同名文件的后台验明（C4）：这一批里有验不过的就拆开，一批最多重排一次
         pairsDidLoad(urls: acceptedURLs)
+        // 读完之后的增量：按拍摄时间排着时挪到正确位置（ST-26）。第一遍读取期间每一批都不重排
+        sortCaptureBatchDidArrive()
         captureResultsDidChange()
     }
 
-    /// 第一遍读完：进度收起（B8 在这里一次排好）
+    /// 第一遍读完：进度收起；等着按拍摄时间排的一次排好（ST-21、ST-24）
     private func finishFirstCapturePass() {
         captureComplete = true
         captureProgress = nil
+        sortCaptureDidComplete()
     }
 }

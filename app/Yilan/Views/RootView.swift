@@ -155,12 +155,13 @@ struct RootView: View {
     /// 菜单、面板开着时：点别处关掉
     @ViewBuilder
     private func popupCatcher(_ size: CGSize) -> some View {
-        if model.edit?.anyPopupOpen == true || model.rotationMenuOpen {
+        if model.edit?.anyPopupOpen == true || model.rotationMenuOpen || model.speedMenuOpen {
             Color.black.opacity(0.001)
                 .frame(width: size.width, height: size.height)
                 .onTapGesture {
                     model.edit?.closePopups()
                     model.rotationMenuOpen = false
+                    model.closeSpeedMenu()   // 倍速菜单：点外面关掉，不改速度（VT-04）
                 }
         }
     }
@@ -412,12 +413,15 @@ struct RootView: View {
                         ZoomControl(state: zoom, percentOnly: tier.zoom == .percent, note: cameraPreviewZoomNote) { model.zoom($0) }
                     }
                     if model.isGrid {
-                        if let content = gridCounter { GridCounterPill(content: content, short: tier.counterShort) }
+                        if let content = gridCounter {
+                            GridCounterPill(content: content, short: tier.counterShort, sortMark: model.sortMark) { model.resetSortToDefault() }
+                        }
                     } else if let i = model.currentIndex {
                         CounterPill(index: i, total: model.items.count,
                                     rating: !model.stripVisible || layout.edgeless ? model.currentRating : nil,
                                     tag: (!model.stripVisible || layout.edgeless) && model.showingCameraPreview ? Self.previewTagText : nil,
-                                    short: tier.counterShort)
+                                    short: tier.counterShort,
+                                    sortMark: model.sortMark) { model.resetSortToDefault() }
                     }
                     // 欢迎界面不显示工具组（设计稿“首次启动 · 欢迎”）
                     if model.hasOpenedFolder {
@@ -593,6 +597,7 @@ struct RootView: View {
                     onCapture: { model.toggleCaptureValue($0) },
                     onCaptureMonth: { model.toggleCaptureMonth($0) },
                     sort: model.sortOrder,
+                    onSort: { ContextMenuPresenter.show(model.sortMenuItems()) { model.perform($0) } },
                     pairChips: pairChips)
             // 面板自己吃掉落在它身上的点击，不让下面“点面板外关闭”收到
             .onTapGesture {}
@@ -642,17 +647,17 @@ struct RootView: View {
             ZoomControl(state: sample, percentOnly: true) { _ in }
                 .fixedSize().measure { barWidths.zoomPercent = $0 }
             // 序号按最宽的情况量（带“· ★4”），切换缩略图栏时顶部栏不跳
-            CounterPill(index: total - 1, total: total, rating: 4)
+            CounterPill(index: total - 1, total: total, rating: 4, sortMark: model.sortMark)
                 .fixedSize().measure { barWidths.counter = $0 }
-            CounterPill(index: total - 1, total: total, short: true)
+            CounterPill(index: total - 1, total: total, short: true, sortMark: model.sortMark)
                 .fixedSize().measure { barWidths.counterShort = $0 }
             toolGroup(zoomInMenu: false, grid: false)
                 .fixedSize().measure { barWidths.tools = $0 }
             toolGroup(zoomInMenu: false, grid: true)
                 .fixedSize().measure { gridToolsWidth = $0 }
             if let content = gridCounter {
-                GridCounterPill(content: content).fixedSize().measure { gridCounterWidth = $0 }
-                GridCounterPill(content: content, short: true).fixedSize().measure { gridCounterShortWidth = $0 }
+                GridCounterPill(content: content, sortMark: model.sortMark).fixedSize().measure { gridCounterWidth = $0 }
+                GridCounterPill(content: content, short: true, sortMark: model.sortMark).fixedSize().measure { gridCounterShortWidth = $0 }
             }
         }
         .opacity(0)
@@ -741,7 +746,13 @@ struct RootView: View {
                 VideoControlBar(video: model.video, settings: model.settings,
                                 onHold: { model.setFloatingBarHold($0, $1) },
                                 fill: model.isFullScreen ? .disabled : model.fillWindow ? .on : .off,
-                                onToggleFill: { model.toggleFillWindow() })
+                                onToggleFill: { model.toggleFillWindow() },
+                                speed: model.video.speed,
+                                onSpeed: { model.toggleSpeedMenu() },
+                                speedMenu: model.speedMenuOpen
+                                    ? AnyView(SpeedMenu(current: model.video.speed) { model.chooseSpeed($0) }) : nil)
+                    // 控制条不在了（切到照片、进编辑）：倍速菜单跟着关
+                    .onDisappear { model.closeSpeedMenu() }
                     .frame(width: layout.floatingBarWidth)
                     .onHover {
                         model.setHovering("vbar", $0)

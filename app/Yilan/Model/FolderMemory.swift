@@ -3,7 +3,7 @@ import Foundation
 /// 一个文件夹记下的东西（v0.7 RM1、ST5；技术方案第五部分 3.5、第一部分 8.2）
 struct FolderRecord: Codable, Equatable, Sendable {
     /// 这个文件夹自己的排序方式（B 的 ST5）；nil = 跟默认排序方式
-    var sort: SortOrder?
+    var sort: ItemSortOrder?
     /// 上次离开时看的那个文件的文件名（不是完整路径，RM-20）
     var lastFile: String?
     /// 最后一次打开或改动的时间：超过 500 条时先丢最久的（RM-17）
@@ -103,7 +103,7 @@ final class FolderMemory {
     }
 
     /// B 调（ST5）：nil 表示改回默认
-    func setSort(_ sort: SortOrder?, for folder: URL, at date: Date = Date()) {
+    func setSort(_ sort: ItemSortOrder?, for folder: URL, at date: Date = Date()) {
         update(folder, at: date) { $0.sort = sort }
     }
 
