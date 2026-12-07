@@ -9464,6 +9464,17 @@
           }
         }
       }
+    },
+    "后退 / 前进一帧（按住连续走）" : {
+      "comment" : "设置 › 快捷键 › 视频、快捷键速查：逗号、句号逐帧（VT-29）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back / forward one frame (hold to keep going)"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -82,6 +82,8 @@ enum ShortcutCatalog {
         Section(title: "视频", rows: [
             Shortcut(action: "播放 / 暂停", keys: [[.text(String(localized: "空格", comment: "快捷键列表里的空格键"))]]),
             Shortcut(action: "快退 / 快进 5 秒", keys: [[.text("J")], [.text("L")]]),
+            // v0.7 VT-29：逐帧，在「快退 / 快进 5 秒」下面
+            Shortcut(action: "后退 / 前进一帧（按住连续走）", keys: [[.text(",")], [.text(".")]]),
             Shortcut(action: "静音", keys: [[.text("M")]]),
         ]),
     ]
