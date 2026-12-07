@@ -363,6 +363,81 @@ enum OpSummary {
         return String(localized: "\(count) 项的两个文件不是同一张照片，已拆成两项，只处理显示的那个文件。",
                       comment: "批量确认框说明（PR-26）：验不过拆开的项数")
     }
+
+    // MARK: - 只删一半（C16，PR-182 至 PR-189、PR-194 至 PR-202）
+
+    /// 单项「只删除 …」成功的提示条：「已把 RAW 移到废纸篓，留下 DSC_0812.JPG」（PR-182 至 PR-184）。
+    /// removed：删掉的那个文件；kept：留下的那个；kind：删之前这一项合成的种类
+    static func trashedOnly(removed: MediaItem, kept: MediaItem, kind: GroupKind) -> String {
+        if kind == .livePhoto {
+            return String(localized: "已把视频部分移到废纸篓，留下照片 \(kept.name)", comment: "「只删除视频部分」成功的提示条（PR-184）；%@ 是留下的照片文件名")
+        }
+        if removed.format == .raw {
+            return String(localized: "已把 RAW 移到废纸篓，留下 \(kept.name)", comment: "「只删除 RAW」成功的提示条（PR-182）；%@ 是留下的文件名")
+        }
+        return PairSummary.isHEIF(removed)
+            ? String(localized: "已把 HEIF 移到废纸篓，留下 \(kept.name)", comment: "「只删除 HEIF」成功的提示条（PR-183）；%@ 是留下的 RAW 文件名")
+            : String(localized: "已把 JPEG 移到废纸篓，留下 \(kept.name)", comment: "「只删除 JPEG」成功的提示条（PR-183）；%@ 是留下的 RAW 文件名")
+    }
+
+    /// 「只删除 …」时当场验不过：什么都不删（PR-189）
+    static var splitNothingDeleted: String {
+        String(localized: "这两个文件不是同一张照片，已拆成两项。没有删除任何文件", comment: "「只删除 …」时当场验不过的警告条（PR-189）")
+    }
+
+    /// 批量只删除 RAW 确认框标题：「将 5 个 RAW 文件移到废纸篓？」（PR-194）
+    static func rawOnlyTitle(_ count: Int) -> String {
+        String(localized: "将 \(count) 个 RAW 文件移到废纸篓？", comment: "批量只删除 RAW 的确认框标题（PR-194）；%lld 是真正会删的 RAW 文件数")
+    }
+
+    /// 批量只删除 RAW 确认框正文（PR-195）：第一句留下几个，换行，第二句同批量删除
+    static func rawOnlyMessage(kept: Int, heif: Bool) -> String {
+        let first = heif
+            ? String(localized: "对应的 \(kept) 个 JPEG / HEIF 留下。", comment: "批量只删除 RAW 确认框正文第一句（PR-195），留下的里面有 HEIF；%lld 是留下的个数")
+            : String(localized: "对应的 \(kept) 个 JPEG 留下。", comment: "批量只删除 RAW 确认框正文第一句（PR-195）；%lld 是留下的个数")
+        return first + "\n" + String(localized: "可以在废纸篓里恢复，删除后按 ⌘Z 可以一次全部撤销。",
+                                     comment: "批量只删除 RAW 确认框正文第二句（PR-195）")
+    }
+
+    /// 批量只删除 RAW 确认框的说明块（PR-196）：跳过受保护的 → 跳过验不过的 → 不是 RAW + JPEG 的。图标、文字
+    static func rawOnlyNotes(protected: Int, split: Int, others: Int) -> [(symbol: String, text: String)] {
+        var notes: [(String, String)] = []
+        if protected == 1 {
+            notes.append(("lock", String(localized: "跳过 1 项：它受保护（有文件已锁定）。", comment: "批量只删除 RAW 确认框说明（PR-196）：跳过 1 项受保护的")))
+        } else if protected > 1 {
+            notes.append(("lock", String(localized: "跳过 \(protected) 项：它们受保护（有文件已锁定）。", comment: "批量只删除 RAW 确认框说明（PR-196）：跳过几项受保护的；%lld 是项数")))
+        }
+        if split > 0 {
+            notes.append(("rectangle.split.2x1", String(localized: "跳过 \(split) 项：两个文件不是同一张照片。", comment: "批量只删除 RAW 确认框说明（PR-196）：跳过验不过的项数")))
+        }
+        if others > 0 {
+            notes.append(("photo", String(localized: "选中的另外 \(others) 项不是 RAW + JPEG，不会动。", comment: "批量只删除 RAW 确认框说明（PR-196）：选中的其他项数")))
+        }
+        return notes
+    }
+
+    /// 批量只删除 RAW 的结束提示条（PR-202）：「已将 6 个 RAW 移到废纸篓，留下 6 个 JPEG」，有跳过接「，跳过 1 项」。
+    /// 一句里几个数量各自单复数：拆成几段拼（技术方案第四部分第 9 节）
+    static func rawOnlyDone(raws: Int, kept: Int, heif: Bool, skipped: Int) -> String {
+        var text = String(localized: "已将 \(raws) 个 RAW 移到废纸篓", comment: "批量只删除 RAW 的结束提示条第一段（PR-202）；%lld 是删掉的 RAW 个数")
+        text += heif
+            ? String(localized: "，留下 \(kept) 个 JPEG / HEIF", comment: "批量只删除 RAW 的结束提示条第二段（PR-202），留下的里面有 HEIF；%lld 是留下的个数")
+            : String(localized: "，留下 \(kept) 个 JPEG", comment: "批量只删除 RAW 的结束提示条第二段（PR-202）；%lld 是留下的个数")
+        if skipped > 0 {
+            text += String(localized: "，跳过 \(skipped) 项", comment: "批量只删除 RAW 的结束提示条第三段（PR-202）：跳过的项数（受保护的和验不过的合在一起）")
+        }
+        return text + String(localized: "op.rawOnly.end", defaultValue: "", comment: "批量只删除 RAW 结束提示条的句末：中文没有，英文是句号")
+    }
+
+    /// 要删的全都受保护（PR-199）
+    static var rawOnlyAllProtected: String {
+        String(localized: "没有删除：选中的 RAW + JPEG 项都受保护。先在访达的“显示简介”里取消“已锁定”", comment: "批量只删除 RAW 时要删的全都受保护的警告条（PR-199）")
+    }
+
+    /// 一个可删的都没有、又不是全都受保护（PR-200）
+    static var rawOnlyNone: String {
+        String(localized: "没有删除：选中的项里没有可以只删 RAW 的", comment: "批量只删除 RAW 时一个可删的都没有的警告条（PR-200）")
+    }
 }
 
 /// 送走的入口（技术方案第四部分 3.8）：panel = 「移动到文件夹…」「复制到文件夹…」和拖放；favorite = 常用文件夹（D 的 TF1）

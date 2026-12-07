@@ -36,14 +36,15 @@ struct BatchDeleteConfirm: View {
                     Button(action: onCancel) { Text("取消") }
                         .buttonStyle(AlertButtonStyle(destructive: false))
                         .keyboardShortcut(.cancelAction)
-                    Button(action: onConfirm) { Text("移到废纸篓") }
+                    // 批量只删除 RAW 时是「只删除 RAW」（PR-198）
+                    Button(action: onConfirm) { Text(verbatim: request.confirmTitle) }
                         .buttonStyle(AlertButtonStyle(destructive: true))
                         .keyboardShortcut(.defaultAction)
                 }
                 .padding(.top, 12)
             }
             .padding(EdgeInsets(top: 22, leading: 20, bottom: 18, trailing: 20))
-            .frame(width: 300)
+            .frame(width: request.width)
             .thickGlass(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)

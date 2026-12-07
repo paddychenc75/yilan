@@ -10724,6 +10724,346 @@
           }
         }
       }
+    },
+    "已把视频部分移到废纸篓，留下照片 %@" : {
+      "comment" : "「只删除视频部分」成功的提示条（PR-184）；%@ 是留下的照片文件名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved the video part to the Trash. The photo %@ was kept."
+          }
+        }
+      }
+    },
+    "已把 RAW 移到废纸篓，留下 %@" : {
+      "comment" : "「只删除 RAW」成功的提示条（PR-182）；%@ 是留下的文件名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved the RAW to the Trash. %@ was kept."
+          }
+        }
+      }
+    },
+    "已把 HEIF 移到废纸篓，留下 %@" : {
+      "comment" : "「只删除 HEIF」成功的提示条（PR-183）；%@ 是留下的 RAW 文件名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved the HEIF to the Trash. %@ was kept."
+          }
+        }
+      }
+    },
+    "已把 JPEG 移到废纸篓，留下 %@" : {
+      "comment" : "「只删除 JPEG」成功的提示条（PR-183）；%@ 是留下的 RAW 文件名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved the JPEG to the Trash. %@ was kept."
+          }
+        }
+      }
+    },
+    "这两个文件不是同一张照片，已拆成两项。没有删除任何文件" : {
+      "comment" : "「只删除 …」时当场验不过的警告条（PR-189）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These two files aren’t the same photo and are now two items. Nothing was deleted."
+          }
+        }
+      }
+    },
+    "将 %lld 个 RAW 文件移到废纸篓？" : {
+      "comment" : "批量只删除 RAW 的确认框标题（PR-194）；%lld 是真正会删的 RAW 文件数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Move %lld RAW file to the Trash?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Move %lld RAW files to the Trash?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "对应的 %lld 个 JPEG / HEIF 留下。" : {
+      "comment" : "批量只删除 RAW 确认框正文第一句（PR-195），留下的里面有 HEIF；%lld 是留下的个数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The matching JPEG / HEIF file is kept."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The %lld matching JPEG / HEIF files are kept."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "对应的 %lld 个 JPEG 留下。" : {
+      "comment" : "批量只删除 RAW 确认框正文第一句（PR-195）；%lld 是留下的个数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The matching JPEG is kept."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The %lld matching JPEGs are kept."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "可以在废纸篓里恢复，删除后按 ⌘Z 可以一次全部撤销。" : {
+      "comment" : "批量只删除 RAW 确认框正文第二句（PR-195）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can restore the RAW files from the Trash, or press ⌘Z right after to undo all of them."
+          }
+        }
+      }
+    },
+    "跳过 1 项：它受保护（有文件已锁定）。" : {
+      "comment" : "批量只删除 RAW 确认框说明（PR-196）：跳过 1 项受保护的",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 item is skipped: it’s protected (a file is locked)."
+          }
+        }
+      }
+    },
+    "跳过 %lld 项：它们受保护（有文件已锁定）。" : {
+      "comment" : "批量只删除 RAW 确认框说明（PR-196）：跳过几项受保护的；%lld 是项数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item is skipped: it’s protected (a file is locked)."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items are skipped: they’re protected (a file is locked)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "跳过 %lld 项：两个文件不是同一张照片。" : {
+      "comment" : "批量只删除 RAW 确认框说明（PR-196）：跳过验不过的项数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item is skipped: its two files aren’t the same photo."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items are skipped: their two files aren’t the same photo."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "选中的另外 %lld 项不是 RAW + JPEG，不会动。" : {
+      "comment" : "批量只删除 RAW 确认框说明（PR-196）：选中的其他项数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The other selected item isn’t RAW + JPEG and won’t be changed."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The other %lld selected items aren’t RAW + JPEG and won’t be changed."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "已将 %lld 个 RAW 移到废纸篓" : {
+      "comment" : "批量只删除 RAW 的结束提示条第一段（PR-202）；%lld 是删掉的 RAW 个数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Moved %lld RAW file to the Trash"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Moved %lld RAW files to the Trash"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "，留下 %lld 个 JPEG / HEIF" : {
+      "comment" : "批量只删除 RAW 的结束提示条第二段（PR-202），留下的里面有 HEIF；%lld 是留下的个数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld JPEG / HEIF file was kept"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld JPEG / HEIF files were kept"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "，留下 %lld 个 JPEG" : {
+      "comment" : "批量只删除 RAW 的结束提示条第二段（PR-202）；%lld 是留下的个数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld JPEG was kept"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld JPEGs were kept"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "，跳过 %lld 项" : {
+      "comment" : "批量只删除 RAW 的结束提示条第三段（PR-202）：跳过的项数（受保护的和验不过的合在一起）",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ", %lld item was skipped"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ", %lld items were skipped"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "op.rawOnly.end" : {
+      "comment" : "批量只删除 RAW 结束提示条的句末：中文没有，英文是句号",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "."
+          }
+        }
+      }
+    },
+    "没有删除：选中的 RAW + JPEG 项都受保护。先在访达的“显示简介”里取消“已锁定”" : {
+      "comment" : "批量只删除 RAW 时要删的全都受保护的警告条（PR-199）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was deleted: all selected RAW + JPEG items are protected. Turn off Locked in Finder’s Get Info first."
+          }
+        }
+      }
+    },
+    "没有删除：选中的项里没有可以只删 RAW 的" : {
+      "comment" : "批量只删除 RAW 时一个可删的都没有的警告条（PR-200）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was deleted: none of the selected items can have just its RAW deleted."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -71,6 +71,9 @@ struct OpPlan: Sendable, Equatable {
     var notApplicable: [MediaItem] = []
     /// 核对中途按了 Esc：调用方什么都不做
     var cancelled = false
+    /// 这份计划按哪种范围展开的（C16）：确认框开着期间文件被换了、要重新计划时照原样的范围重算，
+    /// 不会把「只删 RAW」的计划重算成整项删除
+    var scope: OpScope = .whole
 
     /// 全部 units 的照片和视频文件数（PR-140）
     var mediaFileCount: Int { units.reduce(0) { $0 + $1.files.count } }
@@ -204,7 +207,7 @@ enum FileOps {
     /// items 按调用方给的顺序（列表顺序）；同一个文件只出现一次（U7）
     static func expand(_ items: [MediaItem], action: OpAction, scope: OpScope = .whole,
                        grouping: FileGrouping, sidecars: SidecarIndex, protected: Set<URL>) -> OpPlan {
-        var plan = OpPlan()
+        var plan = OpPlan(scope: scope)
         var seen = Set<URL>()
         // (显示文件, 种类, 文件)；小文件最后统一算（两个 RAW 共用小文件的规则要看整批）
         var drafts: [(shown: MediaItem, kind: GroupKind?, files: [MediaItem])] = []
@@ -237,7 +240,9 @@ enum FileOps {
             guard !files.isEmpty else { continue }
             // 受保护的：任何一个文件锁定，这一项不动（复制、打星照常，PR-115、PR-214）
             let guarded = action == .trash || action == .move || action == .tag || scope != .whole
-            if guarded, files.contains(where: { protected.contains($0.url) }) {
+            // 只删一半：留下的那个文件锁定也算这一项受保护（PR-197、PR-216），所以看这一项的两个文件
+            let checked = scope != .whole ? (group.map { [$0.shown, $0.other] } ?? files) : files
+            if guarded, checked.contains(where: { protected.contains($0.url) }) {
                 plan.protected.append(shown)
                 continue
             }
@@ -321,12 +326,13 @@ extension BrowserModel {
     }
 
     /// 确认框确认后、真正动手之前（C7–C12 审查第 4 条）：计划过时了就先把文件夹的变化同步进来、按现在的文件重新计划
-    /// （被换掉的文件内容变了，那一对回到候选、重新当场验）；没过时原样返回。上一份里已排除的、已拆开的照样算上
-    func refreshedPlan(_ plan: OpPlan, action: OpAction, scope: OpScope = .whole) async -> OpPlan {
+    /// （被换掉的文件内容变了，那一对回到候选、重新当场验）；没过时原样返回。上一份里已排除的、已拆开的照样算上。
+    /// 范围照上一份的（只删一半的计划重算后仍是只删一半，C16）
+    func refreshedPlan(_ plan: OpPlan, action: OpAction) async -> OpPlan {
         guard planIsStale(plan) else { return plan }
         syncPending = true
         await syncPendingChanges()
-        var fresh = await planUnits(for: plan.units.map(\.shown), action: action, scope: scope)
+        var fresh = await planUnits(for: plan.units.map(\.shown), action: action, scope: plan.scope)
         guard !fresh.cancelled else { return fresh }
         func merged(_ old: [MediaItem], _ new: [MediaItem]) -> [MediaItem] {
             old + new.filter { n in !old.contains { $0.url == n.url } }

@@ -463,7 +463,9 @@ extension BrowserModel {
 
     /// 受保护的项上「只删除 …」的悬停说明（PR-188）
     private func trashOnlyProtectedHelp(_ item: MediaItem) -> String {
-        let locked = lockedFiles(of: item)
+        var locked = lockedFiles(of: item)
+        // 内存里的锁定状态还没读到（动手前重新看出来的）：按磁盘上的实际情况写
+        if locked.isEmpty { locked = grouping.files(of: item).filter { FileLock.isLocked($0.url) } }
         if locked.count == 1, let name = locked.first?.name {
             return String(localized: "这一项受保护（\(name) 已锁定），先在访达的“显示简介”里取消“已锁定”",
                           comment: "「只删除 …」置灰时的悬停说明（PR-188）；%@ 是锁定的文件名")
@@ -472,17 +474,163 @@ extension BrowserModel {
                       comment: "「只删除 …」置灰时的悬停说明（PR-188）：两个文件都锁定")
     }
 
-    // 下面三个由 C16、C17 实现；C15 先把菜单和动作接通
+    // 下面两个由 C17 实现；C15 先把菜单和动作接通
 
     /// 正在临时查看 RAW（C17 换成真状态）
     var peekingOther: Bool { false }
 
-    /// 「只删除 RAW / JPEG / HEIF / 视频部分」（C16 实现，PR-179 至 PR-189、PR-307）
-    func trashOnly(_ part: PairPart) {}
-
-    /// 多选的「只删除 RAW（N 个）」（C16 实现，PR-191 至 PR-204）
-    func trashOnlyRAWBatch() {}
-
     /// 「临时查看 RAW / 回到 JPEG」（C17 实现，PR-224 至 PR-241）
     func togglePeekOther() {}
+}
+
+// MARK: - 只删一半（C16，PR11、PR15；spec PR-179 至 PR-189、PR-191 至 PR-204、PR-307；技术方案第四部分 3.11）
+//
+// 不是新的磁盘代码：只是 planUnits 的 scope 不同，出来的 OpUnit 里只有一个文件，后面走的还是 BatchTrash.run
+// 和 .trash / .trashBatch 撤销。没验明的一对先当场验，验不过什么都不删（PR-189、PR-197）
+
+extension BrowserModel {
+    /// 「只删除 RAW / JPEG / HEIF / 视频部分」要动的那一项：大图里是当前这一张，图标视图里是唯一选中的那一项
+    private var trashOnlyTarget: MediaItem? {
+        if isGrid { return selectedItems.count == 1 ? selectedItems.first : nil }
+        return current
+    }
+
+    /// 「只删除 RAW / JPEG / HEIF / 视频部分」（PR-179 至 PR-189、PR-307）：受「删除前确认」管，
+    /// 确认框标题里的名字是要删的那个文件（PR-180）；关着时直接删。另一个文件不动
+    func trashOnly(_ part: PairPart) {
+        guard let item = trashOnlyTarget, pendingDelete == nil, pendingBatchDelete == nil, !trashBusy, !batchRunning,
+              !batchModalOpen, edit == nil, !pairCheckRunning,
+              let group = grouping.group(for: item) else { return }
+        switch (part, group.kind) {
+        case (.raw, .rawPlusJPEG), (.shownImage, .rawPlusJPEG), (.video, .livePhoto): break
+        default: return
+        }
+        // 受保护时菜单项是灰的（PR-188）；万一还是点到了，照灰掉时的说明讲原因，什么都不删
+        if isProtected(item) {
+            showToast(symbol: "lock", text: trashOnlyProtectedHelp(item), tone: .warning, solid: true, duration: 4)
+            return
+        }
+        if video.isPlaying { video.pause() }
+        stopLivePhoto()
+        let scope: OpScope = part == .shownImage ? .shownOnly : .otherOnly
+        if let plan = planUnitsIfReady(for: [item], action: .trash, scope: scope) {
+            proceedTrashOnly(plan)
+            return
+        }
+        trashBusy = true
+        Task {
+            let plan = await planUnits(for: [item], action: .trash, scope: scope)
+            trashBusy = false
+            guard !plan.cancelled else { return }
+            proceedTrashOnly(plan)
+        }
+    }
+
+    /// 计划好了：什么都删不了就说明；按「删除前确认」弹单张确认框（标题是要删的那个文件的名字），或者直接删
+    private func proceedTrashOnly(_ plan: OpPlan) {
+        guard let file = plan.units.first?.files.first?.item else {
+            reportTrashOnlyNothing(plan)
+            return
+        }
+        if settings.confirmBeforeDelete {
+            deleteDontAsk = false
+            pendingDeletePlan = plan
+            withAnimation(.easeOut(duration: 0.15)) { pendingDelete = file }
+        } else {
+            Task { await performDelete(file, plan: plan) }
+        }
+    }
+
+    /// 「只删除 …」一个文件都没删：验不过拆开了（PR-189），或者受保护（PR-188）
+    func reportTrashOnlyNothing(_ plan: OpPlan) {
+        if !plan.splitNow.isEmpty {
+            showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitNothingDeleted, tone: .warning, solid: true, duration: 4)
+        } else if let item = plan.protected.first {
+            showToast(symbol: "lock", text: trashOnlyProtectedHelp(item), tone: .warning, solid: true, duration: 4)
+        }
+    }
+
+    /// 「只删除 …」成功（performDelete 里）：剩下的那个文件成了单独一项，当前仍停在这一张上（PR-182 至 PR-185）。
+    /// 只删 JPEG 时当前换成 RAW，大图重新加载成 RAW；图标视图里选中跟过去。group：删之前这一项的分组
+    func finishTrashOnly(_ moved: TrashedUnit, group: ItemGroup?) {
+        let gone = Set(moved.files.map(\.item.url))
+        let removed = moved.files.first?.item
+        let survivor = group.flatMap { g in gone.contains(g.shown.url) ? g.other : g.shown }
+        var target = current
+        if let survivor, let cur = current, gone.contains(cur.url) { target = survivor }
+        if isGrid, let survivor {
+            for url in gone where grid.selection.contains(url) || grid.focus == url { gridPendingRenames[url] = survivor.url }
+        }
+        forgetMetadata(for: gone)
+        replaceFiles(allFiles.filter { !gone.contains($0.url) }, showing: isGrid ? nil : target)
+        if let removed, let survivor, let group {
+            showToast(symbol: "trash", text: OpSummary.trashedOnly(removed: removed, kept: survivor, kind: group.kind),
+                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete, duration: 4)
+        } else {
+            showToast(symbol: "trash", text: OpSummary.trashedOne(OpPlan()),
+                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete, duration: 4)
+        }
+    }
+
+    /// 多选的「只删除 RAW（N 个）」（PR-191 至 PR-204）：先把选中的 RAW + JPEG 项逐个验明（超过 0.5 秒显示「正在核对…」），
+    /// 再弹确认框；确认框始终弹出，不受「删除前确认」影响（PR-193）。实况照片、单独的项不会动（PR-192、PR-196）
+    func trashOnlyRAWBatch() {
+        guard canBatchDelete, !batchModalOpen, edit == nil else { return }
+        let all = selectedItems
+        let pairs = all.filter { grouping.group(for: $0)?.kind == .rawPlusJPEG }
+        guard all.count > 1, !pairs.isEmpty else { return }
+        let others = all.filter { grouping.group(for: $0)?.kind != .rawPlusJPEG }
+        if let plan = planUnitsIfReady(for: pairs, action: .trash, scope: .otherOnly) {
+            showRawOnlyConfirm(plan, others: others)
+            return
+        }
+        trashBusy = true
+        Task {
+            let plan = await planUnits(for: pairs, action: .trash, scope: .otherOnly)
+            trashBusy = false
+            // 核对中途按了 Esc：不弹确认框、不动文件、选中不变（PR-24）
+            guard !plan.cancelled else { return }
+            showRawOnlyConfirm(plan, others: others)
+        }
+    }
+
+    /// 弹批量只删除 RAW 的确认框；一个可删的都没有时不弹，出警告条（PR-199、PR-200）
+    private func showRawOnlyConfirm(_ plan: OpPlan, others: [MediaItem]) {
+        var plan = plan
+        plan.notApplicable += others
+        guard !plan.units.isEmpty else {
+            reportRawOnlyNothing(plan)
+            return
+        }
+        withAnimation(.easeOut(duration: 0.15)) {
+            pendingBatchDelete = BatchDeleteRequest(plan: plan, scope: .some)
+        }
+    }
+
+    /// 只删一半动手前再看一眼锁定（防线 D3 补的一条）：OpUnit 里只有要删的那个文件，磁盘那一层的开始前检查看不到另一个；
+    /// 内存里的锁定状态可能还没读完或刚被改，所以这里对这一项的两个文件重新 lstat，任何一个锁定整项不动（PR-197、PR-216）。
+    /// 返回去掉这些项后的计划，去掉的并进 protected
+    func excludingLockedPairs(_ plan: OpPlan) -> OpPlan {
+        guard plan.scope != .whole else { return plan }
+        var result = plan
+        result.units = []
+        for unit in plan.units {
+            let group = grouping.group(forFile: unit.files[0].item.url)
+            let files = group.map { [$0.shown, $0.other] } ?? unit.files.map(\.item)
+            if files.contains(where: { FileLock.isLocked($0.url) }) {
+                result.protected.append(unit.shown)
+            } else {
+                result.units.append(unit)
+            }
+        }
+        return result
+    }
+
+    /// 批量只删除 RAW 一个都删不了：全都受保护（PR-199），否则（验不过、一部分受保护一部分验不过，PR-200）
+    func reportRawOnlyNothing(_ plan: OpPlan) {
+        let allProtected = !plan.protected.isEmpty && plan.splitNow.isEmpty
+        showToast(symbol: allProtected ? "lock" : "exclamationmark.triangle",
+                  text: allProtected ? OpSummary.rawOnlyAllProtected : OpSummary.rawOnlyNone,
+                  tone: .warning, solid: true, duration: 4)
+    }
 }

@@ -88,15 +88,22 @@ extension BrowserModel {
         } else {
             planned = await planUnits(for: [item], action: .trash)
         }
-        guard let plan = planned, !plan.cancelled else { return }
+        guard var plan = planned, !plan.cancelled else { return }
+        // 只删一半：另一个文件锁定也算受保护，动手前重新看一眼（C16，PR-197）
+        plan = excludingLockedPairs(plan)
         guard let unit = plan.units.first else {
-            // 受保护的不删（requestDelete 已经先挡住了；这里是兜底）
-            if !plan.protected.isEmpty {
+            if plan.scope != .whole {
+                // 「只删除 …」重新计划后什么都删不了：验不过、受保护（C16，PR-189）
+                reportTrashOnlyNothing(plan)
+            } else if !plan.protected.isEmpty {
+                // 受保护的不删（requestDelete 已经先挡住了；这里是兜底）
                 showToast(symbol: "lock", text: protectedNotDeletedText(item),
                           tone: .warning, solid: true, duration: 4)
             }
             return
         }
+        // 「只删除 …」（C16）：删之前记下这一项的另一个文件，删完停在它上面
+        let partOnly = plan.scope != .whole ? grouping.group(forFile: unit.files[0].item.url) : nil
         let result = await Task.detached(priority: .userInitiated) {
             BatchTrash.run([unit], stop: .init(), trash: trash, restore: restore)
         }.value
@@ -104,6 +111,10 @@ extension BrowserModel {
             undoHistory.push(.trash(moved))
             // 照片进了废纸篓，它的 .xmp 小文件也一起进（spec S-23）
             for side in moved.files.compactMap(\.sidecar) { sidecars.noteRemoved(side.original) }
+            if plan.scope != .whole {
+                finishTrashOnly(moved, group: partOnly)
+                return
+            }
             removeAfterDelete(moved)
             if plan.splitNow.contains(where: { $0.url == unit.shown.url }) {
                 // 当场验不过：只删了显示的那个，带撤销（PR-21、PR-22）
