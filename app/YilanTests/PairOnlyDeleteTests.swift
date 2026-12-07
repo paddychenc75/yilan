@@ -446,6 +446,82 @@ struct PairRawOnlyBatchTests {
     }
 }
 
+// MARK: - C16 审查修正：留下的那个
+
+@Suite("只删一半：确认前核对留下的那个文件（C16 审查修正）", .serialized)
+@MainActor
+struct PairOnlyDeleteRecheckTests {
+    /// 确认框开着时对留下的那个文件做的事
+    enum Change: CaseIterable { case deleted, movedAway, overwritten }
+
+    @Test("确认框开着时留下的那个被删、被移走、被同名不同内容覆盖：要删的那个不动；被删 / 移走写「已经不是原来的两个文件」，被换了内容当场重验、验不过拆开",
+          arguments: Change.allCases, [PairPart.raw, .shownImage])
+    func keptChanged(_ change: Change, _ part: PairPart) async throws {
+        let dir = try pairTmpFolder("only-kept-\(change)-\(part)", ["A.ARW", "A.JPG", "B.jpg"])
+        let away = try pairTmpFolder("only-kept-away", [])
+        defer {
+            try? FileManager.default.removeItem(at: dir)
+            try? FileManager.default.removeItem(at: away)
+        }
+        let settings = pairSettings()
+        settings.confirmBeforeDelete = true
+        let reader = PairTestReader(["A.JPG": cam, "A.ARW": cam])
+        let m = try pairModel(dir, reader: reader, settings: settings)
+        let (doomedName, keptName) = part == .raw ? ("A.ARW", "A.JPG") : ("A.JPG", "A.ARW")
+        let doomed = dir.appendingPathComponent(doomedName), kept = dir.appendingPathComponent(keptName)
+        let doomedBefore = try identity(dir)[doomedName]
+        m.trashOnly(part)
+        #expect(await T5.waitFor { m.pendingDelete != nil })
+        #expect(m.pendingDelete?.name == doomedName)
+        switch change {
+        case .deleted: try FileManager.default.removeItem(at: kept)
+        case .movedAway: try FileManager.default.moveItem(at: kept, to: away.appendingPathComponent(keptName))
+        case .overwritten:
+            try Data("another camera, another size".utf8).write(to: kept)
+            reader.set(keptName, pcOther)
+        }
+        m.confirmDelete()
+        #expect(await T5.waitFor { m.toast != nil && !m.trashBusy })
+        #expect(FileManager.default.fileExists(atPath: doomed.path))
+        #expect(try identity(dir)[doomedName] == doomedBefore)
+        #expect(m.toast?.text == (change == .overwritten ? OpSummary.splitNothingDeleted : OpSummary.pairChangedNothingDeleted))
+        #expect(m.toast?.tone == .warning)
+        #expect(!m.canUndo)
+    }
+
+    @Test("批量只删 RAW：确认框开着时一项的 JPEG 被删，那一项的 RAW 不动、算跳过；其他项照删")
+    func batchKeptDeleted() async throws {
+        let dir = try pairTmpFolder("raw-batch-kept", ["A.ARW", "A.JPG", "B.ARW", "B.JPG", "C.jpg"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let m = try pairModel(dir, reader: PairTestReader(["A.JPG": cam, "A.ARW": cam, "B.JPG": cam, "B.ARW": cam]), grid: true)
+        m.selectAllInGrid()
+        m.trashOnlyRAWBatch()
+        #expect(await T5.waitFor { m.pendingBatchDelete != nil })
+        #expect(m.pendingBatchDelete?.count == 2)
+        let rawBefore = try identity(dir)["A.ARW"]
+        try FileManager.default.removeItem(at: dir.appendingPathComponent("A.JPG"))
+        m.confirmBatchDelete()
+        #expect(await T5.waitFor { !m.batchRunning && !m.trashBusy && m.toast != nil })
+        #expect(try names(dir) == ["A.ARW", "B.JPG", "C.jpg"])
+        #expect(try identity(dir)["A.ARW"] == rawBefore)
+        #expect(Set(lastTrashed(m).keys) == ["B.ARW"])
+        #expect(m.toast?.text == OpSummary.rawOnlyDone(raws: 1, kept: 1, heif: false, skipped: 1))
+
+        // 全部项的 JPEG 都被删：一个都不删，「没有可以只删 RAW 的」
+        let dir2 = try pairTmpFolder("raw-batch-kept-all", ["A.ARW", "A.JPG", "B.ARW", "B.JPG"])
+        defer { try? FileManager.default.removeItem(at: dir2) }
+        let m2 = try pairModel(dir2, reader: PairTestReader(["A.JPG": cam, "A.ARW": cam, "B.JPG": cam, "B.ARW": cam]), grid: true)
+        m2.selectAllInGrid()
+        m2.trashOnlyRAWBatch()
+        #expect(await T5.waitFor { m2.pendingBatchDelete != nil })
+        for name in ["A.JPG", "B.JPG"] { try FileManager.default.removeItem(at: dir2.appendingPathComponent(name)) }
+        m2.confirmBatchDelete()
+        #expect(await T5.waitFor { !m2.batchRunning && !m2.trashBusy && m2.toast != nil })
+        #expect(try names(dir2) == ["A.ARW", "B.ARW"])
+        #expect(m2.toast?.text == OpSummary.rawOnlyNone && !m2.canUndo)
+    }
+}
+
 @Suite("只删一半的文字（C16）")
 struct PairOnlyDeleteTextTests {
     @Test("结束提示条按段拼，跳过数在有时才写（PR-202）")

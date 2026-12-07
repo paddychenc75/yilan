@@ -11171,6 +11171,17 @@
         }
       }
     },
+    "这一项已经不是原来的两个文件，没有删除任何文件" : {
+      "comment" : "「只删除 …」时另一个文件不在了或这一项换了种类的警告条（C16 审查修正，规格表没有，开发自拟）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This item no longer has the same two files. Nothing was deleted."
+          }
+        }
+      }
+    },
     "这两个文件不是同一张照片，已拆成两项。没有删除任何文件" : {
       "comment" : "「只删除 …」时当场验不过的警告条（PR-189）",
       "localizations" : {

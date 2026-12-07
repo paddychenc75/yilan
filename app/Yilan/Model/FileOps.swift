@@ -35,15 +35,19 @@ struct OpUnit: Sendable, Equatable {
     let files: [OpFile]
     /// 相机附带文件（.LRF / .LRV / .THM，C18）：只有删除、移动单独的一段视频时才有（planUnits 第 5 步）
     let companions: [URL]
+    /// 只删一半时这一项留下的那个文件，按计划时的样子（C16 审查修正）：确认框开着期间它被删、被移走、
+    /// 被换了内容，计划就算过时（planIsStale），动手前也要连它一起看锁定（excludingLockedPairs）。整项时为空
+    let kept: [MediaItem]
 
     /// 只有 planUnits（经 FileOps.expand）造得出来
-    fileprivate init(shown: MediaItem, kind: GroupKind?, files: [OpFile], companions: [URL] = []) {
+    fileprivate init(shown: MediaItem, kind: GroupKind?, files: [OpFile], companions: [URL] = [], kept: [MediaItem] = []) {
         precondition(!files.isEmpty, "OpUnit 至少要有一个文件")
         assert(files.allSatisfy { $0.sidecars.count <= 1 }, "一个文件最多一个小文件（U6）")
         self.shown = shown
         self.kind = kind
         self.files = files
         self.companions = companions
+        self.kept = kept
     }
 
     /// 照片和视频文件的个数（不算小文件、附带文件）
@@ -74,6 +78,9 @@ struct OpPlan: Sendable, Equatable {
     /// 这份计划按哪种范围展开的（C16）：确认框开着期间文件被换了、要重新计划时照原样的范围重算，
     /// 不会把「只删 RAW」的计划重算成整项删除
     var scope: OpScope = .whole
+    /// 确认后重新计划时不再是原来那一对的项（另一半不在了；C16 审查修正）。它们也在 notApplicable 里；
+    /// 批量只删 RAW 的结束提示条把它们算进跳过数
+    var droppedOnRefresh: [MediaItem] = []
 
     /// 全部 units 的照片和视频文件数（PR-140）
     var mediaFileCount: Int { units.reduce(0) { $0 + $1.files.count } }
@@ -211,8 +218,8 @@ enum FileOps {
                        grouping: FileGrouping, sidecars: SidecarIndex, protected: Set<URL>) -> OpPlan {
         var plan = OpPlan(scope: scope)
         var seen = Set<URL>()
-        // (显示文件, 种类, 文件)；小文件最后统一算（两个 RAW 共用小文件的规则要看整批）
-        var drafts: [(shown: MediaItem, kind: GroupKind?, files: [MediaItem])] = []
+        // (显示文件, 种类, 文件, 留下的文件)；小文件最后统一算（两个 RAW 共用小文件的规则要看整批）
+        var drafts: [(shown: MediaItem, kind: GroupKind?, files: [MediaItem], kept: [MediaItem])] = []
         for item in items {
             let found = grouping.group(forFile: item.url)
             // 只有验明了的一对才按「项」展开；没验明的（藏起来的那个也查得到）一律只看传进来的这个文件本身
@@ -248,7 +255,9 @@ enum FileOps {
                 plan.protected.append(shown)
                 continue
             }
-            drafts.append((shown, group?.kind, files))
+            // 只删一半：记下留下的那个文件（计划时的样子），确认后核对它还在、没变（C16 审查修正）
+            let kept = scope != .whole ? (group.map { [$0.shown, $0.other] } ?? []).filter { k in !files.contains { $0.url == k.url } } : []
+            drafts.append((shown, group?.kind, files, kept))
         }
         let sidecarList = sidecarsToMove(drafts.flatMap(\.files), sidecars: sidecars)
         var next = 0
@@ -269,7 +278,8 @@ enum FileOps {
                 companions = grouping.companions(ofVideo: draft.shown.url).filter { usedCompanions.insert($0).inserted }
             }
             // kind 只在真的两个文件一起动时才记（单独动的就是普通的一个文件）
-            plan.units.append(OpUnit(shown: draft.shown, kind: files.count > 1 ? draft.kind : nil, files: files, companions: companions))
+            plan.units.append(OpUnit(shown: draft.shown, kind: files.count > 1 ? draft.kind : nil, files: files,
+                                     companions: companions, kept: draft.kept))
         }
         return plan
     }
@@ -325,13 +335,25 @@ extension BrowserModel {
     }
 
     /// 计划里有文件在磁盘上已经不是计划时的样子（大小或修改时间变了，比如确认框开着时被别的程序用同名文件覆盖）。
-    /// 已经不在的不算：那由磁盘那一层的开始前检查报「已经不在」（PR-293）
+    /// 已经不在的不算：那由磁盘那一层的开始前检查报「已经不在」（PR-293）。
+    /// 只删一半时（C16 审查修正）还要看留下的那个：它不在了、变了，或者现在的分组已经不是计划时的那一对
+    /// （拆开了、回到候选），都算过时——不能删了 RAW 却说「留下 X.JPG」
     func planIsStale(_ plan: OpPlan) -> Bool {
-        plan.units.contains { unit in
-            unit.files.contains { file in
-                let now = FileStamp(url: file.item.url)
-                return now.exists && (now.size != file.item.fileSize || now.modificationDate != file.item.modificationDate)
+        func changed(_ item: MediaItem) -> Bool {
+            let now = FileStamp(url: item.url)
+            return now.size != item.fileSize || now.modificationDate != item.modificationDate
+        }
+        return plan.units.contains { unit in
+            if unit.files.contains(where: { FileStamp(url: $0.item.url).exists && changed($0.item) }) { return true }
+            guard plan.scope != .whole, !unit.kept.isEmpty else { return false }
+            // 留下的那个还要看文件编号：被别的文件顶替（大小、修改时间碰巧一样）也算变了
+            func replaced(_ item: MediaItem) -> Bool {
+                guard let id = item.fileID else { return false }
+                return (try? item.url.resourceValues(forKeys: [.fileIdentifierKey]).fileIdentifier) != id
             }
+            if unit.kept.contains(where: { !FileStamp(url: $0.url).exists || changed($0) || replaced($0) }) { return true }
+            guard let group = grouping.group(forFile: unit.files[0].item.url), group.state == .verified else { return true }
+            return Set([group.shown.url, group.other.url]) != Set(unit.files.map(\.item.url) + unit.kept.map(\.url))
         }
     }
 
@@ -344,12 +366,15 @@ extension BrowserModel {
         await syncPendingChanges()
         var fresh = await planUnits(for: plan.units.map(\.shown), action: action, scope: plan.scope)
         guard !fresh.cancelled else { return fresh }
+        // 原来要动、现在不适用的（只删一半时另一半不在了）：记下来，结束提示条算进跳过数
+        let dropped = fresh.notApplicable.filter { n in plan.units.contains { $0.shown.url == n.url } }
         func merged(_ old: [MediaItem], _ new: [MediaItem]) -> [MediaItem] {
             old + new.filter { n in !old.contains { $0.url == n.url } }
         }
         fresh.protected = merged(plan.protected, fresh.protected)
         fresh.splitNow = merged(plan.splitNow, fresh.splitNow)
         fresh.notApplicable = merged(plan.notApplicable, fresh.notApplicable)
+        fresh.droppedOnRefresh = merged(plan.droppedOnRefresh, dropped)
         return fresh
     }
 

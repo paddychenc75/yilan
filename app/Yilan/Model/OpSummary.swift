@@ -434,6 +434,12 @@ enum OpSummary {
         String(localized: "这两个文件不是同一张照片，已拆成两项。没有删除任何文件", comment: "「只删除 …」时当场验不过的警告条（PR-189）")
     }
 
+    /// 「只删除 …」确认后发现已经不是原来那一对（另一半被删、被移走，或分组换了种类）：什么都不删（C16 审查修正，新拟）
+    static var pairChangedNothingDeleted: String {
+        String(localized: "这一项已经不是原来的两个文件，没有删除任何文件",
+               comment: "「只删除 …」时另一个文件不在了或这一项换了种类的警告条（C16 审查修正，规格表没有，开发自拟）")
+    }
+
     /// 批量只删除 RAW 确认框标题：「将 5 个 RAW 文件移到废纸篓？」（PR-194）
     static func rawOnlyTitle(_ count: Int) -> String {
         String(localized: "将 \(count) 个 RAW 文件移到废纸篓？", comment: "批量只删除 RAW 的确认框标题（PR-194）；%lld 是真正会删的 RAW 文件数")

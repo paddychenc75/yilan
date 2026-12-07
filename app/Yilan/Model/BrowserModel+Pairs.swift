@@ -543,12 +543,15 @@ extension BrowserModel {
         }
     }
 
-    /// 「只删除 …」一个文件都没删：验不过拆开了（PR-189），或者受保护（PR-188）
+    /// 「只删除 …」一个文件都没删：验不过拆开了（PR-189），或者受保护（PR-188），
+    /// 或者已经不是原来那一对（另一半不在了，C16 审查修正）
     func reportTrashOnlyNothing(_ plan: OpPlan) {
         if !plan.splitNow.isEmpty {
             showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitNothingDeleted, tone: .warning, solid: true, duration: 4)
         } else if let item = plan.protected.first {
             showToast(symbol: "lock", text: trashOnlyProtectedHelp(item), tone: .warning, solid: true, duration: 4)
+        } else if !plan.notApplicable.isEmpty {
+            showToast(symbol: "exclamationmark.triangle", text: OpSummary.pairChangedNothingDeleted, tone: .warning, solid: true, duration: 4)
         }
     }
 
@@ -611,14 +614,15 @@ extension BrowserModel {
 
     /// 只删一半动手前再看一眼锁定（防线 D3 补的一条）：OpUnit 里只有要删的那个文件，磁盘那一层的开始前检查看不到另一个；
     /// 内存里的锁定状态可能还没读完或刚被改，所以这里对这一项的两个文件重新 lstat，任何一个锁定整项不动（PR-197、PR-216）。
-    /// 返回去掉这些项后的计划，去掉的并进 protected
+    /// 留下的那个按计划里记的（unit.kept，C16 审查修正），不靠现在的分组去找。返回去掉这些项后的计划，去掉的并进 protected
     func excludingLockedPairs(_ plan: OpPlan) -> OpPlan {
         guard plan.scope != .whole else { return plan }
         var result = plan
         result.units = []
         for unit in plan.units {
             let group = grouping.group(forFile: unit.files[0].item.url)
-            let files = group.map { [$0.shown, $0.other] } ?? unit.files.map(\.item)
+            let files = !unit.kept.isEmpty ? unit.files.map(\.item) + unit.kept
+                : group.map { [$0.shown, $0.other] } ?? unit.files.map(\.item)
             if files.contains(where: { FileLock.isLocked($0.url) }) {
                 result.protected.append(unit.shown)
             } else {
@@ -630,7 +634,7 @@ extension BrowserModel {
 
     /// 批量只删除 RAW 一个都删不了：全都受保护（PR-199），否则（验不过、一部分受保护一部分验不过，PR-200）
     func reportRawOnlyNothing(_ plan: OpPlan) {
-        let allProtected = !plan.protected.isEmpty && plan.splitNow.isEmpty
+        let allProtected = !plan.protected.isEmpty && plan.splitNow.isEmpty && plan.droppedOnRefresh.isEmpty
         showToast(symbol: allProtected ? "lock" : "exclamationmark.triangle",
                   text: allProtected ? OpSummary.rawOnlyAllProtected : OpSummary.rawOnlyNone,
                   tone: .warning, solid: true, duration: 4)

@@ -354,7 +354,7 @@ extension BrowserModel {
         } else if !moved.isEmpty, rawOnly {
             // 「已将 6 个 RAW 移到废纸篓，留下 6 个 JPEG」，有跳过接「，跳过 1 项」（PR-202）
             let text = OpSummary.rawOnlyDone(raws: moved.count, kept: moved.count, heif: moved.contains { PairSummary.isHEIF($0.shown) },
-                                             skipped: plan.protected.count + plan.splitNow.count)
+                                             skipped: plan.protected.count + plan.splitNow.count + plan.droppedOnRefresh.count)
             showToast(symbol: "trash", text: text,
                       detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete, duration: 4)
         } else if !moved.isEmpty {
