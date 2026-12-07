@@ -222,6 +222,7 @@ struct RootView: View {
             zoomCommand: model.zoomCommand,
             rotation: model.edit?.turns ?? model.stageRotation,
             videoLayer: showsVideoLayer ? model.video.layer : nil,
+            carry: model.slideshow == nil ? model.zoomCarry : nil,   // 换图保持放大（D，ZM）
             onNavigate: { model.step($0) },
             onZoomChanged: { model.zoomState = $0 },
             onNeedsFullResolution: { model.requestFullResolution() },
@@ -299,11 +300,14 @@ struct RootView: View {
         if let d = model.displayed {
             return .init(url: item.url, image: d.image, pixelSize: d.pixelSize, frames: d.frames,
                          frameDurations: d.frameDurations, allowsUpscale: item.format == .svg,
-                         identity: ObjectIdentifier(d))
+                         identity: ObjectIdentifier(d), keepsZoom: item.kind == .image && d.frames.count <= 1)
         }
         if let p = model.placeholder {
-            return .init(url: item.url, image: p, pixelSize: CGSize(width: p.width, height: p.height),
-                         frames: [], frameDurations: [], allowsUpscale: true, identity: ObjectIdentifier(p))
+            // 放大着换图时占位图按原图尺寸摆，才能套用保持放大的比例（ZM-08）
+            let original = model.placeholderPixelSize
+            return .init(url: item.url, image: p, pixelSize: original ?? CGSize(width: p.width, height: p.height),
+                         frames: [], frameDurations: [], allowsUpscale: original == nil || item.format == .svg,
+                         identity: ObjectIdentifier(p), keepsZoom: original != nil)
         }
         return nil
     }

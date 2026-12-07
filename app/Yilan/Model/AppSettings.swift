@@ -42,6 +42,8 @@ final class AppSettings {
         static let pairRawJPEG = "pairRawJPEG"
         static let pairLivePhoto = "pairLivePhoto"
         static let moveCompanions = "moveCompanions"
+        /// 「切换照片时保持放大」（v0.7 ZM-21、ZM-22）
+        static let keepZoom = "keepZoom"
     }
 
     /// 三个同名文件开关的默认值。规格 PR-36 是默认开；**暂时为关**：删除 / 移动 / 复制 / 打星 / 标签在合成一项上的
@@ -120,6 +122,16 @@ final class AppSettings {
     var pairRawJPEG: Bool { didSet { defaults.set(pairRawJPEG, forKey: Key.pairRawJPEG) } }
     var pairLivePhoto: Bool { didSet { defaults.set(pairLivePhoto, forKey: Key.pairLivePhoto) } }
     var moveCompanions: Bool { didSet { defaults.set(moveCompanions, forKey: Key.moveCompanions) } }
+    /// 切换照片时保持放大（v0.7 ZM-21，默认开：新装和从 0.6 升级的都是开，ZM-22）。
+    /// 关掉时模型里记着的比例和位置立即作废（ZM-23，见 keepZoomOffCount）
+    var keepZoom: Bool {
+        didSet {
+            defaults.set(keepZoom, forKey: Key.keepZoom)
+            if oldValue, !keepZoom { keepZoomOffCount += 1 }
+        }
+    }
+    /// 「保持放大」被关掉过几次（只在内存）：BrowserModel.zoomCarry 只认关掉之后记的
+    @ObservationIgnored private(set) var keepZoomOffCount = 0
 
     /// 三个开关合在一起（列表分组读它）
     var pairing: PairingSettings {
@@ -168,6 +180,7 @@ final class AppSettings {
             Key.pairRawJPEG: Self.pairingDefaultOn,
             Key.pairLivePhoto: Self.pairingDefaultOn,
             Key.moveCompanions: Self.pairingDefaultOn,
+            Key.keepZoom: true,
         ])
         loopVideo = defaults.bool(forKey: Key.loopVideo)
         autoplayVideo = defaults.bool(forKey: Key.autoplayVideo)
@@ -198,6 +211,7 @@ final class AppSettings {
         pairRawJPEG = defaults.bool(forKey: Key.pairRawJPEG)
         pairLivePhoto = defaults.bool(forKey: Key.pairLivePhoto)
         moveCompanions = defaults.bool(forKey: Key.moveCompanions)
+        keepZoom = defaults.bool(forKey: Key.keepZoom)
     }
 
     /// 上次运行的版本号；nil = 没记过（全新安装，或 v0.2 及更早）

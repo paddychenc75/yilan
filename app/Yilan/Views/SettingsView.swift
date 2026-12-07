@@ -265,6 +265,10 @@ struct SettingsView: View {
             SettingsRow("双击图片") {
                 SettingsMenu(selection: .constant(0), options: [(0, "在适应窗口和 100% 之间切换")])
             }
+            // v0.7 ZM-21：切换照片时保持放大（文案 TZ-01、TZ-02）
+            SettingsRow("切换照片时保持放大", note: "放大着切到另一张照片时，沿用同样的比例和位置，方便在连拍的几张之间比较。按 Z 回到适应窗口") {
+                SettingsSwitch(isOn: $settings.keepZoom)
+            }
         }
         SettingsGroup {
             SettingsRow("评星时在画面上闪现星级", note: "默认打开。按 0–5 评星后，画面底部居中闪现约 1 秒五星；关掉后画面上不出现任何东西，反馈只在缩略图栏信息行里") {

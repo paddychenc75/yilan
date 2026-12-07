@@ -1615,6 +1615,16 @@
         }
       }
     },
+    "切换照片时保持放大" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Zoom When Switching Photos"
+          }
+        }
+      }
+    },
     "切换适应窗口 / 实际大小" : {
       "localizations" : {
         "en" : {
@@ -4313,6 +4323,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fix the original’s orientation without losing quality (⌘Z undoes it)"
+          }
+        }
+      }
+    },
+    "放大着切到另一张照片时，沿用同样的比例和位置，方便在连拍的几张之间比较。按 Z 回到适应窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While zoomed in, the next photo opens at the same zoom level and position, handy for comparing shots in a burst. Press Z to fit the window again."
           }
         }
       }

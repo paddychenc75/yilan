@@ -43,6 +43,7 @@ extension BrowserModel {
         let session = EditSession(item: item, imageSize: PixelSize(shown.pixelSize), turns: rotation)
         session.originalProtected = isProtected(item)
         withAnimation(.easeOut(duration: 0.2)) { edit = session }
+        clearZoomCarry()   // 进编辑：保持放大的比例和位置清掉，出来是适应窗口（ZM-17）
         // 确实进入编辑了：等于关掉铺满开关（VX-58）。不能编辑的文件在上面已经返回，开关不动
         fillWindow = false
         noteMouseActivity()
@@ -59,6 +60,7 @@ extension BrowserModel {
         withAnimation(.easeOut(duration: 0.2)) { edit = nil }
         // 回到进入编辑前的显示旋转
         rotation = session.startTurns
+        zoom(.fit)   // 退出编辑回到适应窗口（ZM-17）
     }
 
     // MARK: - 按键（spec ED-07 ~ ED-09、ED-15 ~ ED-18、ED-26 ~ ED-30）
@@ -236,7 +238,10 @@ extension BrowserModel {
     /// 保存成功：退出编辑，显示新文件，提示可撤销（spec ED-37、ED-38）
     private func editSaved(_ outcome: EditSaveOutcome, mode: EditSaveMode, session s: EditSession, rating: Int) {
         let original = s.item
-        if edit === s { withAnimation(.easeOut(duration: 0.2)) { edit = nil } }
+        if edit === s {
+            withAnimation(.easeOut(duration: 0.2)) { edit = nil }
+            zoom(.fit)   // 退出编辑回到适应窗口（ZM-17）
+        }
         // 替换原图：新图解码好之前，旧画面按编辑时转的方向留着（裁切、缩小要等新图换上才看得到）
         if case .replace = mode, outcome.item != nil { rotation = s.turns } else { rotation = 0 }
         noteRatingWrite(outcome.rating, url: outcome.url, rating: rating)
