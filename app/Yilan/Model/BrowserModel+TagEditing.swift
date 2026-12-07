@@ -54,7 +54,8 @@ extension BrowserModel {
         // 勾和横线只按没保护的算；全是受保护的时按它们算（灰着的色点里已有的仍打勾，LK7-01、LK7-03）
         let targets = tagTargetsAllProtected ? handOffTargets : tagTargets
         guard !targets.isEmpty else { return .none }
-        let having = targets.filter { (tags[$0.url] ?? []).contains { $0.key == key } }.count
+        // 合成的一项按两个文件的合集算（PR-156）
+        let having = targets.filter { displayedTags(for: $0).contains { $0.key == key } }.count
         return having == 0 ? .none : having == targets.count ? .all : .some
     }
 
@@ -85,12 +86,13 @@ extension BrowserModel {
 
     // MARK: - 操作
 
-    /// 打上或去掉一个标签（TG2-04、TG3-02、TG8-01）：作用对象全都有 → 全部去掉；否则给还没有的全部打上
+    /// 打上或去掉一个标签（TG2-04、TG3-02、TG8-01）：作用对象全都有 → 全部去掉；否则给还没有的全部打上。
+    /// 「有没有」按一项的合集算（PR-156）；合成的一项两个文件都改（PR-154）
     func toggleTag(_ key: TagKey, source: TagSource) {
         guard canEditTags else { return }
         let targets = tagTargets
         if tagMark(key) == .all {
-            runTagEdits(targets.map { ($0, TagEdit.remove(key)) }, kind: .remove, key: key, source: source)
+            planTagEdits(targets, change: .remove(key), kind: .remove, key: key, source: source)
         } else {
             let raw: String
             switch key {
@@ -98,30 +100,90 @@ extension BrowserModel {
             // 自定义标签：用文件夹里这个标签的颜色（带色的自定义标签，如「代码」蓝色）
             case .name(let n): raw = FinderTagWriter.entry(name: n, color: customTagColor(n))
             }
-            let lacking = targets.filter { !(tags[$0.url] ?? []).contains { $0.key == key } }
-            runTagEdits(lacking.map { ($0, TagEdit.add(raw: raw, key: key)) }, kind: .add, key: key, source: source,
-                        processed: targets.count)
+            let lacking = targets.filter { !displayedTags(for: $0).contains { $0.key == key } }
+            planTagEdits(lacking, change: .add(raw: raw, key: key), kind: .add, key: key, source: source,
+                         processed: targets.count)
         }
     }
 
     /// ⌃0：去掉全部标签（TG8-02）。一个标签都没有时没有任何反应
     func clearTags(source: TagSource) {
         guard canEditTags else { return }
-        let targets = tagTargets.filter { !(tags[$0.url] ?? []).isEmpty }
+        let targets = tagTargets.filter { !displayedTags(for: $0).isEmpty }
         guard !targets.isEmpty else { return }
-        runTagEdits(targets.map { ($0, TagEdit.clear) }, kind: .clear, key: nil, source: source, processed: tagTargets.count)
+        planTagEdits(targets, change: .clear, kind: .clear, key: nil, source: source, processed: tagTargets.count)
     }
 
     /// 信息面板里点 × 去掉这一个标签（TG9-07）：进撤销记录，不出提示条
     func removeTag(_ key: TagKey, from item: MediaItem) {
-        guard edit == nil, pendingDelete == nil, !batchRunning, !batchModalOpen, !tagWriteBusy else { return }
-        runTagEdits([(item, .remove(key))], kind: .remove, key: key, source: .infoPanel)
+        guard edit == nil, pendingDelete == nil, !batchRunning, !batchModalOpen, !tagWriteBusy, !pairCheckRunning else { return }
+        planTagEdits([item], change: .remove(key), kind: .remove, key: key, source: .infoPanel)
     }
 
-    /// 在后台逐个写（TG3-04），写完交回主线程：更新色点、进撤销记录、给反馈
+    /// 先经 planUnits 把这些项展开成文件（v0.7 C11，技术方案第四部分 3.13）：还没验明的一对先当场验，
+    /// 验不过的拆开、只改显示的那个（PR-21、PR-25）；然后给每个文件算要做的改动，交给 runTagEdits
+    private func planTagEdits(_ targets: [MediaItem], change: TagEdit, kind: TagUndo.Kind, key: TagKey?, source: TagSource,
+                              processed: Int? = nil) {
+        if let plan = planUnitsIfReady(for: targets, action: .tag) {
+            runTagEdits(tagEdits(for: plan, change: change), kind: kind, key: key, source: source,
+                        processed: processed, plan: plan)
+            return
+        }
+        // 核对期间不接新的标签操作（和写的时候一样）
+        tagWriteBusy = true
+        let folder = folderURL
+        Task {
+            let plan = await planUnits(for: targets, action: .tag)
+            tagWriteBusy = false
+            guard !plan.cancelled, folderURL == folder else { return }
+            runTagEdits(tagEdits(for: plan, change: change), kind: kind, key: key, source: source,
+                        processed: processed, plan: plan)
+        }
+    }
+
+    /// 每一项的每个文件要做的改动（技术方案第四部分 3.13）：
+    /// 目标状态 = 合集 ± 这次的改动；打上 K → 缺 K 的文件各加；去掉 K → 有 K 的文件各去；清除 → 有标签的文件各清。
+    /// 两个文件的标签不一样时先「补齐」：每个文件补上目标状态里有、自己没有的（对方独有的），排在这次改动之前（PR-157）。
+    /// 一项只有一个文件时就是 0.6 的那一条改动
+    func tagEdits(for plan: OpPlan, change: TagEdit) -> [(MediaItem, TagEdit)] {
+        var edits: [(MediaItem, TagEdit)] = []
+        for unit in plan.units {
+            let files = unit.files.map(\.item)
+            guard files.count > 1 else {
+                if let file = files.first { edits.append((file, change)) }
+                continue
+            }
+            let own = files.map { tags[$0.url] ?? [] }
+            var union: [FinderTag] = []
+            var seen = Set<TagKey>()
+            for tag in own.joined() where seen.insert(tag.key).inserted { union.append(tag) }
+            let target: [FinderTag] = switch change {
+            case .add(_, let key): union.filter { $0.key != key }
+            case .remove(let key): union.filter { $0.key != key }
+            case .clear, .reinsert: []
+            }
+            for (file, mine) in zip(files, own) {
+                let have = Set(mine.map(\.key))
+                // 补齐：对方独有、改完后仍要有的
+                for tag in target where !have.contains(tag.key) {
+                    edits.append((file, .add(raw: FinderTagWriter.entry(name: tag.name, color: tag.color), key: tag.key)))
+                }
+                switch change {
+                case .add(_, let key) where !have.contains(key): edits.append((file, change))
+                case .remove(let key) where have.contains(key): edits.append((file, change))
+                case .clear where !mine.isEmpty: edits.append((file, change))
+                default: break
+                }
+            }
+        }
+        return edits
+    }
+
+    /// 在后台逐个写（TG3-04），写完交回主线程：更新色点、进撤销记录、给反馈。
+    /// plan：这次的计划（合成的一项一边失败、当场验不过拆开时的提示按它说）
     private func runTagEdits(_ edits: [(MediaItem, TagEdit)], kind: TagUndo.Kind, key: TagKey?, source: TagSource,
-                             processed: Int? = nil) {
-        let total = processed ?? edits.count
+                             processed: Int? = nil, plan: OpPlan) {
+        let total = processed ?? plan.units.count
         // 多选里跳过的受保护文件（LK7-03）：有跳过的时一定出提示条写明
         let skipped = source == .infoPanel ? [] : tagSkippedProtected
         let multi = total > 1 || !skipped.isEmpty
@@ -140,7 +202,9 @@ extension BrowserModel {
             }.value
             tagWriteBusy = false
             var written: [TagWriteResult] = []
-            var failures: [TagWriteError] = Array(repeating: .unreadable, count: blocked.count)
+            // 按文件记：一个文件只要有一条没写上就算这个文件没打上
+            var failedFiles: [URL: TagWriteError] = [:]
+            for (item, _) in blocked where failedFiles[item.url] == nil { failedFiles[item.url] = .unreadable }
             var updated = tags
             for (url, result) in outcome {
                 switch result {
@@ -148,20 +212,62 @@ extension BrowserModel {
                     updated[url] = r.tags
                     if r.changed { written.append(r) }
                 case .failure(let e):
-                    failures.append(e)
+                    if failedFiles[url] == nil { failedFiles[url] = e }
                 }
             }
             tags = updated
             tagsDidChange()
             // 写失败的不进记录；一个都没写成功的不进记录（TG5-02）
             if !written.isEmpty { undoHistory.push(.tags(TagUndo(kind: kind, results: written))) }
+            // 按项算失败（PR-159、PR-160）：一项的文件全都没打上算这一项失败；合成的一项只有一边没打上，单独说明
+            var failures: [TagWriteError] = []
+            var partial: [(failed: MediaItem, error: TagWriteError)] = []
+            for unit in plan.units {
+                let mine = unit.files.compactMap { file in failedFiles[file.item.url].map { (file.item, $0) } }
+                guard let first = mine.first else { continue }
+                if mine.count == unit.files.count {
+                    failures.append(first.1)
+                } else {
+                    partial.append((first.0, first.1))
+                }
+            }
+            if !multi, let one = partial.first {
+                // 单项：一边打上、一边失败（PR-159）
+                showTagPartialProblem(one.failed, one.error)
+                return
+            }
+            failures += partial.map(\.error)
+            if !multi, failures.isEmpty, let split = plan.splitNow.first {
+                // 单项当场验不过：只改了显示的那个，带撤销（PR-21、PR-22）
+                showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitTagged(name: split.name),
+                          detail: written.isEmpty ? nil : String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
+                          action: written.isEmpty ? nil : .undo, tone: .warning, solid: true, duration: 4)
+                return
+            }
             tagFeedback(kind: kind, name: name, key: key, source: source, total: total, multi: multi,
-                        failures: failures, anyWritten: !written.isEmpty, skipped: skipped)
+                        failures: failures, anyWritten: !written.isEmpty, skipped: skipped, split: plan.splitNow.count)
+        }
+    }
+
+    /// 合成的一项一边没打上：「DSC_0812.ARW 没打上标签：这个位置不能保存标签」（PR-159）
+    private func showTagPartialProblem(_ file: MediaItem, _ error: TagWriteError) {
+        let text = String(localized: "\(file.name) 没打上标签：\(Self.tagProblemReason(error))",
+                          comment: "合成的一项一边没打上标签的警告条（PR-159）；文件名、原因")
+        showToast(symbol: "exclamationmark.triangle", text: text, tone: .warning, solid: true, duration: 4)
+    }
+
+    /// 标签没写上的原因（句中）
+    static func tagProblemReason(_ error: TagWriteError) -> String {
+        switch error {
+        case .vanished: WallpaperError.vanished.reason
+        case .refused, .unsupportedVolume: String(localized: "这个位置不能保存标签", comment: "TX-G13")
+        case .mismatch: String(localized: "保存后读回的标签不一致", comment: "TX-G22")
+        case .unreadable: String(localized: "这个文件上已有的标签看不懂", comment: "标签属性格式不认识时的原因（新拟）")
         }
     }
 
     private func tagFeedback(kind: TagUndo.Kind, name: String?, key: TagKey?, source: TagSource, total: Int, multi: Bool,
-                             failures: [TagWriteError], anyWritten: Bool, skipped: [MediaItem] = []) {
+                             failures: [TagWriteError], anyWritten: Bool, skipped: [MediaItem] = [], split: Int = 0) {
         if !multi {
             // 单张：失败出警告条、不闪现（TG7-01、TG8-09）；成功只在按键时闪现，不出提示条（TG2-04、TG8-08）
             if let failure = failures.first { showTagProblem(failure); return }
@@ -178,7 +284,7 @@ extension BrowserModel {
             // 一部分写不进（TG7-03）；混有受保护的也接上后半句
             showToast(symbol: "exclamationmark.triangle",
                       text: String(localized: "\(total) 项里有 \(failures.count) 项所在的位置不能保存标签", comment: "多选打标签有一部分写不进（TX-G19）")
-                          + Self.protectedTagTail(skipped),
+                          + Self.protectedTagTail(skipped) + OpSummary.splitClause(split),
                       detail: anyWritten ? undo : nil, action: anyWritten ? .undo : nil, tone: .warning, duration: 4)
         } else {
             var text: String = switch kind {
@@ -186,8 +292,8 @@ extension BrowserModel {
             case .remove: String(localized: "已移除 \(total) 项的标签“\(name ?? "")”", comment: "多选去标签（TX-G11）；%1$lld 是数量，%2$@ 是标签名")
             case .clear: String(localized: "已清除 \(total) 项的全部标签", comment: "多选 ⌃0（TX-G12）；%lld 是数量")
             }
-            // 混有受保护的：后面加一句「N 张受保护的没有改」（TX-G15 至 TX-G18）
-            text += Self.protectedTagTail(skipped)
+            // 混有受保护的：后面加一句「N 张受保护的没有改」（TX-G15 至 TX-G18）；当场验不过拆开的再接半句（PR-26）
+            text += Self.protectedTagTail(skipped) + OpSummary.splitClause(split)
             showToast(symbol: "tag", text: text, detail: anyWritten ? undo : nil, action: anyWritten ? .undo : nil, duration: 4)
         }
         if source == .keyboard { flashTags(kind: kind, name: name, key: key, count: total) }
@@ -271,7 +377,8 @@ extension BrowserModel {
 
     /// 撤销一次标签操作（TG5、UD-04、UD-08）：先重读文件，只撤回这次改的，不覆盖别人后来加的
     func undoTags(_ undo: TagUndo) async {
-        let work: [(URL, TagEdit)] = undo.results.map { r in
+        // 倒着撤（同一个文件可能有两条：先补齐、再改动，PR-158）
+        let work: [(URL, TagEdit)] = undo.results.reversed().map { r in
             if let added = r.added, let key = FinderTagWriter.key(ofEntry: added) { return (r.url, .remove(key)) }
             return (r.url, .reinsert(r.removed))
         }
@@ -294,8 +401,9 @@ extension BrowserModel {
         }
         tags = updated
         tagsDidChange()
-        // 单张：切到那个文件；多选：图标视图里选中这些文件（UD-05）
-        let urls = undo.results.map(\.url)
+        // 单张：切到那个文件；多选：图标视图里选中这些文件（UD-05）。合成一项的两个文件算它的显示文件
+        var urls: [URL] = []
+        for url in undo.results.map({ grouping.shownURL(forFile: $0.url) }) where !urls.contains(url) { urls.append(url) }
         if urls.count == 1, let i = items.firstIndex(where: { $0.url == urls[0] }) {
             if isGrid { setGridSelection(GridSelection.click(urls[0]), scrollToFocus: true) } else if currentIndex != i { select(i) }
         } else if isGrid, urls.count > 1 {

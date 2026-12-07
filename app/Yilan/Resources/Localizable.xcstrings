@@ -10257,6 +10257,16 @@
           }
         }
       }
+    },
+    "%@ 没打上标签：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t tag %1$@: %2$@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
