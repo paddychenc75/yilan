@@ -298,7 +298,9 @@ private struct InfoSectionView<Accessory: View, Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
+                // 英文全大写显示，和筛选面板的分区小标题一样（负责人 2026-12-07 定照设计稿统一英文）
                 Text(title)
+                    .textCase(.uppercase)
                     .font(.system(size: 10.5, weight: .semibold))
                     .tracking(0.63)
                     .foregroundStyle(Theme.text3)
