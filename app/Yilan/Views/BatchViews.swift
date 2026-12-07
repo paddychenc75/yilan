@@ -27,17 +27,10 @@ struct BatchDeleteConfirm: View {
                     .foregroundStyle(Theme.text2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                // 有受保护的被留下：小锁 + 说明（设计稿 330；这一版没有「同时删除」的勾选框）
-                if let note = request.protectedNote {
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "lock").font(.system(size: 11, weight: .medium)).padding(.top, 1)
-                        Text(verbatim: note).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .foregroundStyle(.white.opacity(0.86))
-                    .padding(EdgeInsets(top: 9, leading: 11, bottom: 9, trailing: 11))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.08)))
-                    .padding(.top, 6)
+                // 说明块（设计稿 330、449）：受保护的 → 拆开的 → 两个文件的，几种同时有时各占一行（PR-134）
+                let notes = request.notes
+                if !notes.isEmpty {
+                    ConfirmNotes(notes: notes)
                 }
                 HStack(spacing: 10) {
                     Button(action: onCancel) { Text("取消") }
@@ -232,5 +225,26 @@ struct BatchReportAlert: View {
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
         }
+    }
+}
+
+/// 确认框里的说明块（设计稿 330、449）：每行一个小图标 + 说明，白 8% 底、圆角 10
+struct ConfirmNotes: View {
+    let notes: [(symbol: String, text: String)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: note.symbol).font(.system(size: 11, weight: .medium)).frame(width: 12).padding(.top, 1)
+                    Text(verbatim: note.text).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .foregroundStyle(.white.opacity(0.86))
+        .padding(EdgeInsets(top: 9, leading: 11, bottom: 9, trailing: 11))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.08)))
+        .padding(.top, 6)
     }
 }

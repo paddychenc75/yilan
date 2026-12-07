@@ -4,6 +4,8 @@ import SwiftUI
 /// 整个窗口压暗 38%，中间一张宽 300、圆角 26 的厚玻璃卡片。Return 确认，Esc 取消
 struct DeleteConfirm: View {
     let name: String
+    /// 合成的一项多出的一行（PR-127，设计稿 449）：「这一项是 RAW + JPEG，DSC_0812.ARW 会一起移走（共 2 个文件）。」
+    var note: String? = nil
     @Binding var dontAsk: Bool
     let onCancel: () -> Void
     let onConfirm: () -> Void
@@ -35,6 +37,9 @@ struct DeleteConfirm: View {
                 .foregroundStyle(Theme.text2)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+            if let note {
+                ConfirmNotes(notes: [(symbol: "doc", text: note)])
+            }
             Toggle(isOn: $dontAsk) { Text("不再询问") }
                 .toggleStyle(GlassCheckboxStyle())
                 .padding(.top, 4)
@@ -61,18 +66,22 @@ struct AlertButtonStyle: ButtonStyle {
     let destructive: Bool
     /// 白底深色字的主按钮（提示框里的「好」）
     var prominent = false
+    /// 蓝底白字的主按钮（放不回去的提示框里的「好」，设计稿 449）
+    var accent = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(prominent ? Color.black.opacity(0.88) : .white)
+            .foregroundStyle(prominent && !accent ? Color.black.opacity(0.88) : .white)
             .lineLimit(1)
             .minimumScaleFactor(0.85)
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity)
             .frame(height: 32)
             .background {
-                if prominent {
+                if accent {
+                    Capsule().fill(Theme.accent)
+                } else if prominent {
                     Capsule().fill(.white)
                 } else if destructive {
                     Capsule().fill(Theme.danger)

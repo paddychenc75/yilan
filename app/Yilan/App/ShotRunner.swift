@@ -183,6 +183,9 @@ enum ShotRunner {
                 if let item = model.current, isTemporary(item.url) {
                     await model.performDelete(item)
                 }
+            case "stranded", "strandedmove", "strandedlist", "leftovers":
+                // v0.7 C8：放不回去的提示框、多项提示框。只摆出提示框，不动任何文件
+                await showOpReport(ShotHooks.deleteState ?? "", model: model)
             default:
                 break
             }
@@ -197,6 +200,35 @@ enum ShotRunner {
     }
 
     #if DEBUG
+    /// 截图用：按当前这一项摆出 C8 的提示框（文件都不动）
+    private static func showOpReport(_ state: String, model: BrowserModel) async {
+        guard let item = model.current ?? model.items.first else { return }
+        let plan = await model.planUnits(for: [item], action: .trash)
+        let files = plan.units.first?.files.map(\.item.url) ?? [item.url]
+        let other = files.count > 1 ? files[1] : item.url
+        let folder = item.url.deletingLastPathComponent()
+        let target = folder.deletingLastPathComponent().appendingPathComponent("待修")
+        switch state {
+        case "stranded", "strandedmove":
+            let away: StrandedUnit.Place = state == "stranded"
+                ? .inTrash(URL(fileURLWithPath: "/tmp/trash").appendingPathComponent(item.name))
+                : .inFolder(target.appendingPathComponent(item.name))
+            let unit = StrandedUnit(shown: item, failedFile: other, reason: "",
+                                    locations: [.init(file: item.url, place: away), .init(file: other, place: .inPlace)], problem: .noPermission)
+            model.presentReports(model.strandedReports(state == "stranded" ? .trash : .move, [unit], plan: plan, folder: target))
+        case "strandedlist":
+            let units = model.items.prefix(7).map { shown in
+                StrandedUnit(shown: shown, failedFile: shown.url, reason: "",
+                             locations: [.init(file: shown.url, place: .inTrash(URL(fileURLWithPath: "/tmp/trash").appendingPathComponent(shown.name)))],
+                             problem: .noPermission)
+            }
+            model.presentReports([.list(OpSummary.strandedList(.trash, Array(units)))])
+        default:
+            let copies = model.items.prefix(3).map { target.appendingPathComponent($0.name) }
+            model.presentReports([.list(OpSummary.leftoverList(Array(copies)))])
+        }
+    }
+
     /// 截图用的假更新数据（格式和 docs/release-notes-template.md 一致）
     private static func showUpdate(_ state: String, model: BrowserModel) {
         let updater = UpdateChecker.shared

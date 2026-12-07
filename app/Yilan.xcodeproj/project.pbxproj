@@ -85,6 +85,7 @@
 		5945EAA7BD95392FB5EE0B04 /* BrowseFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5C6E21D42B6C3A04C09B175 /* BrowseFilter.swift */; };
 		599CD5ED0998B7616732CC17 /* V02Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C7D1A29BD05F1BB939D6406 /* V02Tests.swift */; };
 		5A00C92E72151FB40CFD999E /* CameraPreviewPopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19B5ABCB557D17B9237089FF /* CameraPreviewPopover.swift */; };
+		5A160CBF7A738133B0EF80D8 /* OpReportViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46956099777E401743A78136 /* OpReportViews.swift */; };
 		5C1B484DA94CD426DB968BFB /* RatingWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0A70A01C382C9A3BFEB00A4 /* RatingWriter.swift */; };
 		6093E7A38C1BFC9A5660E28A /* BrowserModel+TagsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0779FA1B0397D3FB59E0A27E /* BrowserModel+TagsPanel.swift */; };
 		60C3D4191332DF00310E61CA /* GridChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD549EE03BAF20F55CF99E18 /* GridChrome.swift */; };
@@ -285,6 +286,7 @@
 		4478841338024DED711BC638 /* BrowserModel+Keys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BrowserModel+Keys.swift"; sourceTree = "<group>"; };
 		4498C500C6FACE6C76855513 /* BrowserModel+TagEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BrowserModel+TagEditing.swift"; sourceTree = "<group>"; };
 		46752AE94BD1DBEF528D9ED1 /* FilterSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterSummaryTests.swift; sourceTree = "<group>"; };
+		46956099777E401743A78136 /* OpReportViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpReportViews.swift; sourceTree = "<group>"; };
 		4A2F0628112E21B6696FBB66 /* BrowserModel+Edit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BrowserModel+Edit.swift"; sourceTree = "<group>"; };
 		4ACB3006B8582B331C1193A8 /* CropOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropOverlayView.swift; sourceTree = "<group>"; };
 		50537040A32105F16978CFFC /* PairOpsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairOpsTests.swift; sourceTree = "<group>"; };
@@ -450,6 +452,7 @@
 				FBD4E7610235C84E615B4618 /* GridItemView.swift */,
 				09856E375604EF13C03CA487 /* GridView.swift */,
 				383ED9D9E149D131E164B173 /* InfoPanel.swift */,
+				46956099777E401743A78136 /* OpReportViews.swift */,
 				E68E3973F3327A3AD968B2A2 /* PairViews.swift */,
 				0D7B1CA002E665227AB415A6 /* RootView.swift */,
 				E11F3C1C318CA94211D249B1 /* SettingsView.swift */,
@@ -945,6 +948,7 @@
 				DECDDFA40CF6C0B1125F26DB /* MediaItem.swift in Sources */,
 				F435E77C64C118C4DE55A50F /* MediaMetadata.swift in Sources */,
 				2619F5775C836CCDBC8CA67F /* MemoryPressure.swift in Sources */,
+				5A160CBF7A738133B0EF80D8 /* OpReportViews.swift in Sources */,
 				B6B13E0042353AB43E645F91 /* OpSummary.swift in Sources */,
 				0A1F453A25EF48EA680E083D /* PNGXMPWriter.swift in Sources */,
 				EDB48BA15AA55197F126382F /* PairVerifier.swift in Sources */,

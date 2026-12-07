@@ -953,10 +953,22 @@ struct RootView: View {
                     .frame(width: size.width, height: size.height)
                     .transition(.opacity)
             }
+            if let report = model.itemListReport {
+                ItemListReportAlert(report: report, onAction: { model.dismissItemListReport(performAction: true) },
+                                    onDone: { model.dismissItemListReport(performAction: false) })
+                    .frame(width: size.width, height: size.height)
+                    .transition(.opacity)
+            }
+            if let alert = model.strandedAlert {
+                StrandedAlertView(alert: alert, onAction: model.strandedAlertAction, onDone: model.dismissStrandedAlert)
+                    .frame(width: size.width, height: size.height)
+                    .transition(.opacity)
+            }
 
             if let pending = model.pendingDelete {
                 DeleteConfirm(
                     name: pending.name,
+                    note: model.pendingDeleteNote,
                     dontAsk: $model.deleteDontAsk,
                     onCancel: model.cancelDelete,
                     onConfirm: model.confirmDelete
