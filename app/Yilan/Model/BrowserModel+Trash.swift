@@ -7,9 +7,10 @@ extension BrowserModel {
     var canDelete: Bool { current != nil && pendingDelete == nil && mainWindowIsKey && edit == nil && !pairCheckRunning }
     var canUndoDelete: Bool { canUndo }
 
-    /// ⌫ / ⌘⌫ / 菜单：按设置先弹确认框，或者直接删
+    /// ⌫ / ⌘⌫ / 菜单：按设置先弹确认框，或者直接删。
+    /// 先经 planUnits 定这一次要动的文件（v0.7）：已验明的当场就有；还没验明的一对先当场验（单项通常几毫秒）
     func requestDelete() {
-        guard let item = current, pendingDelete == nil, !trashBusy, edit == nil else { return }
+        guard let item = current, pendingDelete == nil, !trashBusy, edit == nil, !pairCheckRunning else { return }
         // 受保护的不删（系统不让，一览这一版也不解锁），说明原因（PRD 第 6 节「保护标记缩小范围」）
         if isProtected(item) {
             showToast(symbol: "lock", text: item.kind == .video ? Self.protectedVideoNotDeleted : Self.protectedPhotoNotDeleted,
@@ -18,30 +19,61 @@ extension BrowserModel {
         }
         // 视频正在播放时也可以删：先暂停再弹出确认
         if video.isPlaying { video.pause() }
-        if settings.confirmBeforeDelete {
-            deleteDontAsk = false
-            withAnimation(.easeOut(duration: 0.15)) { pendingDelete = item }
-        } else {
-            Task { await performDelete(item) }
+        if let plan = planUnitsIfReady(for: [item], action: .trash) {
+            proceedDelete(item, plan: plan)
+            return
+        }
+        trashBusy = true
+        Task {
+            let plan = await planUnits(for: [item], action: .trash)
+            trashBusy = false
+            guard !plan.cancelled else { return }
+            proceedDelete(item, plan: plan)
         }
     }
+
+    /// 计划好了：受保护的说明原因；按设置弹确认框（多一行说明另一个文件，PR-127），或者直接删
+    private func proceedDelete(_ item: MediaItem, plan: OpPlan) {
+        guard !plan.units.isEmpty else {
+            if !plan.protected.isEmpty {
+                showToast(symbol: "lock", text: item.kind == .video ? Self.protectedVideoNotDeleted : Self.protectedPhotoNotDeleted,
+                          tone: .warning, solid: true, duration: 4)
+            }
+            return
+        }
+        if settings.confirmBeforeDelete {
+            deleteDontAsk = false
+            pendingDeletePlan = plan
+            withAnimation(.easeOut(duration: 0.15)) { pendingDelete = item }
+        } else {
+            Task { await performDelete(item, plan: plan) }
+        }
+    }
+
+    /// 单项删除确认框多出的一行（PR-127）：「这一项是 RAW + JPEG，DSC_0812.ARW 会一起移走（共 2 个文件）。」；没有时 nil
+    var pendingDeleteNote: String? { OpSummary.singleConfirmNote(pendingDeletePlan?.units.first) }
 
     /// 确认框：移到废纸篓（Return）
     func confirmDelete() {
         guard let item = pendingDelete else { return }
         if deleteDontAsk { settings.confirmBeforeDelete = false }
+        let plan = pendingDeletePlan
+        pendingDeletePlan = nil
         withAnimation(.easeOut(duration: 0.12)) { pendingDelete = nil }
-        Task { await performDelete(item) }
+        Task { await performDelete(item, plan: plan) }
     }
 
-    /// 确认框：取消（Esc）
+    /// 确认框：取消（Esc）。已经拆开的保持拆开（PR-198）
     func cancelDelete() {
+        pendingDeletePlan = nil
         withAnimation(.easeOut(duration: 0.12)) { pendingDelete = nil }
     }
 
     /// 移到废纸篓；成功后显示下一个（已是最后一个时显示上一个），提示可以撤销。
-    /// v0.7 起和批量删除是同一段磁盘代码：planUnits 展开成一项 → BatchTrash.run
-    func performDelete(_ item: MediaItem) async {
+    /// v0.7 起和批量删除是同一段磁盘代码：planUnits 展开成一项 → BatchTrash.run。plan：确认框里的那一份（nil 时现做）
+    func performDelete(_ item: MediaItem, plan: OpPlan? = nil,
+                       trash: @escaping @Sendable (URL) throws -> URL = TrashService.trash,
+                       restore: @escaping @Sendable (TrashEntry) throws -> Void = TrashService.restore) async {
         guard !trashBusy else { return }
         trashBusy = true
         localChangeSerial += 1
@@ -49,8 +81,9 @@ extension BrowserModel {
             trashBusy = false
             localChangeSerial += 1
         }
-        let plan = await planUnits(for: [item], action: .trash)
-        guard !plan.cancelled else { return }
+        var planned = plan
+        if planned == nil { planned = await planUnits(for: [item], action: .trash) }
+        guard let plan = planned, !plan.cancelled else { return }
         guard let unit = plan.units.first else {
             // 受保护的不删（requestDelete 已经先挡住了；这里是兜底）
             if !plan.protected.isEmpty {
@@ -60,24 +93,44 @@ extension BrowserModel {
             return
         }
         let result = await Task.detached(priority: .userInitiated) {
-            BatchTrash.run([unit], stop: .init())
+            BatchTrash.run([unit], stop: .init(), trash: trash, restore: restore)
         }.value
         if let moved = result.moved.first {
             undoHistory.push(.trash(moved))
             // 照片进了废纸篓，它的 .xmp 小文件也一起进（spec S-23）
             for side in moved.files.compactMap(\.sidecar) { sidecars.noteRemoved(side.original) }
             removeAfterDelete(moved)
-            showToast(symbol: "trash", text: String(localized: "已移到废纸篓"),
-                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
-                      action: .undoDelete, duration: 4)
+            if plan.splitNow.contains(where: { $0.url == unit.shown.url }) {
+                // 当场验不过：只删了显示的那个，带撤销（PR-21、PR-22）
+                showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitOne(.trash, name: unit.shown.name),
+                          detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
+                          action: .undoDelete, tone: .warning, solid: true, duration: 4)
+            } else {
+                showToast(symbol: "trash", text: OpSummary.trashedOne(plan),
+                          detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
+                          action: .undoDelete, duration: 4)
+            }
             return
         }
-        // 没移成：一个都没动，或者动了一半已经放回（C8 换成按 UnitFailure.kind 选句子、StrandedAlert）
-        let reason = result.failed.first?.reason ?? result.stranded.first?.reason ?? ""
-        Log.app.error("移到废纸篓失败 \(item.name, privacy: .public)：\(reason, privacy: .public)")
-        showToast(symbol: "exclamationmark.triangle",
-                  text: String(localized: "无法移到废纸篓：\(reason)", comment: "%@ 是原因：没有权限、这个位置没有废纸篓等（和批量删除用同一套说法），认不出时是系统给出的原因"),
-                  duration: 4)
+        // 动到一半又放不回去：提示框逐个写明每个文件在哪（PR-119）；不进撤销记录
+        if !result.stranded.isEmpty {
+            presentReports(strandedReports(.trash, result.stranded, plan: plan))
+            return
+        }
+        guard let failure = result.failed.first else { return }
+        Log.app.error("移到废纸篓失败 \(item.name, privacy: .public)：\(failure.reason, privacy: .public)")
+        // 文件已经不在原处：先按文件夹里的实际情况更新列表（PR-293）
+        if failure.kind == .missing { folderDidChange() }
+        if let text = OpSummary.failure(.trash, failure, unit: unit) {
+            // 一项两个文件：写明是哪个文件、为什么，两个都留在原处 / 已放回（PR-113、PR-117）
+            showToast(symbol: failure.problem == .locked ? "lock" : "exclamationmark.triangle", text: text,
+                      tone: .warning, solid: true, duration: 4)
+        } else {
+            // 一个文件：和 0.6 一样
+            showToast(symbol: "exclamationmark.triangle",
+                      text: String(localized: "无法移到废纸篓：\(failure.reason)", comment: "%@ 是原因：没有权限、这个位置没有废纸篓等（和批量删除用同一套说法），认不出时是系统给出的原因"),
+                      duration: 4)
+        }
     }
 
     /// 从列表里拿掉删除的这一项（它的全部文件），显示相邻的一个

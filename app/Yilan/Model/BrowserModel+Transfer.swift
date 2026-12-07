@@ -26,13 +26,13 @@ extension BrowserModel {
     /// 菜单「复制到文件夹…」「移动到文件夹…」：先弹系统的选择文件夹面板，取消时什么都不发生（spec R9-02）
     func requestTransfer(_ mode: BatchTransfer.Mode) {
         guard mode == .copy ? canTransfer : canMove else { return }
-        // 移动时跳过受保护的，完成后写明（LK8-01）；复制照常（副本保持锁定，LK8-03）
+        // 全部交给 performTransfer：移动时受保护的由 planUnits 排除，完成后写明（LK8-01）；复制照常（副本保持锁定，LK8-03）。
+        // 面板标题里的数量照 0.6 写不受保护的项数
         let all = transferTargets
-        let targets = mode == .move ? all.filter { !isProtected($0) } : all
-        let skipped = mode == .move ? all.filter(isProtected) : []
-        guard let folder = chooseTransferFolder(mode, count: targets.count) else { return }
+        let count = mode == .move ? all.filter { !isProtected($0) }.count : all.count
+        guard let folder = chooseTransferFolder(mode, count: count) else { return }
         settings.lastTransferFolder = folder
-        Task { await performTransfer(mode, targets, to: folder, skippedProtected: skipped) }
+        Task { await performTransfer(mode, all, to: folder) }
     }
 
     /// 系统的选择文件夹面板：标题「复制 N 项到…」，按钮「复制到这里」，可以新建文件夹，默认停在上次选的目标。
@@ -59,8 +59,14 @@ extension BrowserModel {
         a.standardizedFileURL.resolvingSymlinksInPath().path == b.standardizedFileURL.resolvingSymlinksInPath().path
     }
 
-    /// 复制 / 移动到 folder。disk：测试里换成会在某一步失败的版本
-    func performTransfer(_ mode: BatchTransfer.Mode, _ targets: [MediaItem], to folder: URL, disk: BatchTransfer.Disk = .live,
+    /// 复制 / 移动到 folder（技术方案第四部分 3.8）：「已经在这个文件夹里」→ planUnits → 有 confirm 就先问（拿到的就是随后执行的那一份计划，
+    /// 返回 false 什么都不动）→ BatchTransfer.run → 结束提示。
+    /// origin：.favorite 是常用文件夹（D 的 TF1），只影响提示条里重名的半句（TF-82）。disk：测试里换成会在某一步失败的版本。
+    /// skippedProtected：调用方自己先筛掉的受保护的项（0.6 的写法），和 planUnits 排除的一起算
+    func performTransfer(_ mode: BatchTransfer.Mode, _ targets: [MediaItem], to folder: URL,
+                         origin: TransferOrigin = .panel,
+                         confirm: ((OpPlan) async -> Bool)? = nil,
+                         disk: BatchTransfer.Disk = .live,
                          skippedProtected: [MediaItem] = []) async {
         guard !batchRunning, !trashBusy, !targets.isEmpty else { return }
         // 移动到它们本来就在的文件夹：提示一句，不做任何事（spec R9-03）。复制照常进行，得到带序号的副本
@@ -69,19 +75,22 @@ extension BrowserModel {
             return
         }
         // 经 planUnits 展开成项（v0.7 C3）：小文件跟着走，共用小文件的规则同批量删除（spec R9-04、X3-06）；
-        // 移动时受保护的由它排除（requestTransfer 已经先筛过，这里是兜底），和调用方传进来的一起算
+        // 没验明的一对先当场验（C7）；移动时受保护的由它排除，和调用方传进来的一起算
         trashBusy = true
-        let plan = await planUnits(for: targets, action: mode == .move ? .move : .copy)
+        var plan = await planUnits(for: targets, action: mode == .move ? .move : .copy)
         trashBusy = false
         guard !plan.cancelled else { return }
-        let skippedProtected = skippedProtected + plan.protected.filter { p in !skippedProtected.contains { $0.url == p.url } }
+        plan.protected = skippedProtected + plan.protected.filter { p in !skippedProtected.contains { $0.url == p.url } }
         let units = plan.units
         guard !units.isEmpty else {
-            if !skippedProtected.isEmpty {
+            if !plan.protected.isEmpty {
                 showToast(symbol: "lock", text: Self.protectedMoveHint, tone: .warning, solid: true, duration: 4)
             }
             return
         }
+        // 先问（常用文件夹一次超过 20 项，TF-59 至 TF-62）：确认框里的数字就是这份计划的；取消时已经拆开的保持拆开
+        if let confirm, !(await confirm(plan)) { return }
+        guard !batchRunning, !trashBusy else { return }
         let stop = BatchTrash.StopFlag()
         batchStop = stop
         batchCounter.done = 0
@@ -112,8 +121,8 @@ extension BrowserModel {
         trashBusy = false
         localChangeSerial += 1
         switch mode {
-        case .copy: finishCopy(outcome.0, added: outcome.1, to: folder)
-        case .move: finishMove(outcome.0, to: folder, skipped: skippedProtected)
+        case .copy: finishCopy(outcome.0, added: outcome.1, to: folder, plan: plan)
+        case .move: finishMove(outcome.0, to: folder, plan: plan, origin: origin)
         }
         batchDidEnd()
     }
@@ -126,42 +135,73 @@ extension BrowserModel {
         replaceFiles(filesInserting(added, removing: urls), showing: isGrid ? nil : current)
     }
 
-    /// 没做成的项，每项一行；放不回的（C8 之前没有专门的提示框）也列进来，不能悄悄不说
-    private func failureRows(_ result: BatchTransfer.Result) -> [BatchTrash.Failure] {
-        result.failed.map(\.asFailure) + result.stranded.map(\.asFailure)
+    /// 没做成的项要出的提示：
+    /// - 只动一项、这一项有两个文件：一条警告条，写明哪个文件、为什么（PR-113、PR-117、PR-118）
+    /// - 其余：0.6 的「有 N 个项目无法复制 / 移动」提示框，每项一行（PR-135）
+    /// - 放不回去的：一项一个提示框，不止一项时只出一个（PR-119 至 PR-123）
+    /// - 回退时没能删掉的副本：单独一个提示框，逐个写明在哪
+    /// 返回 true：已经出了提示（成功的提示条就不出了）
+    private func reportTransferProblems(_ mode: BatchTransfer.Mode, _ result: BatchTransfer.Result, to folder: URL, plan: OpPlan) -> Bool {
+        let op: OpSummary.Op = mode == .copy ? .copy : .move
+        var reports: [QueuedReport] = []
+        var toast: (text: String, locked: Bool)?
+        if !result.failed.isEmpty {
+            for f in result.failed { Log.app.error("\(mode == .copy ? "复制" : "移动")失败 \(f.file.name, privacy: .public)：\(f.reason, privacy: .public)") }
+            if plan.units.count == 1, result.stranded.isEmpty, let failure = result.failed.first,
+               let text = OpSummary.failure(op, failure, unit: plan.units.first) {
+                toast = (text, failure.problem == .locked && mode == .move)
+                if failure.kind == .missing { folderDidChange() }
+            } else {
+                let failures = result.failed.map(\.asFailure)
+                let title = mode == .copy
+                    ? String(localized: "有 \(failures.count) 个项目无法复制", comment: "复制到文件夹有文件失败的提示框标题；%lld 是数量")
+                    : String(localized: "有 \(failures.count) 个项目无法移动", comment: "移动到文件夹有文件失败的提示框标题；%lld 是数量")
+                reports.append(.batch(.make(title: title, message: nil, failures: failures,
+                                            actionTitle: String(localized: "在访达中显示"), action: .reveal(failures.map(\.item.url)))))
+            }
+        }
+        reports += strandedReports(op, result.stranded, plan: plan, folder: folder)
+        let leftovers = result.failed.flatMap(\.leftovers) + result.stranded.flatMap(\.leftovers)
+        // 放不回去的提示框里已经列了它的副本；其余的副本单独报
+        let unlisted = result.stranded.count == 1 ? result.failed.flatMap(\.leftovers) : leftovers
+        if !unlisted.isEmpty {
+            Log.app.error("回退时没能删掉 \(unlisted.count) 个副本")
+            reports.append(.list(OpSummary.leftoverList(unlisted)))
+        }
+        if let toast {
+            showToast(symbol: toast.locked ? "lock" : "exclamationmark.triangle", text: toast.text, tone: .warning, solid: true, duration: 4)
+        }
+        if !reports.isEmpty { presentReports(reports) }
+        return toast != nil || !reports.isEmpty
     }
 
-    private func finishCopy(_ result: BatchTransfer.Result, added: [MediaItem], to folder: URL) {
+    private func finishCopy(_ result: BatchTransfer.Result, added: [MediaItem], to folder: URL, plan: OpPlan) {
         let placed = result.placed
-        let failures = failureRows(result)
         addPlaced(result, added: added, to: folder)
         let name = folder.lastPathComponent
-        if !failures.isEmpty {
-            for f in failures { Log.app.error("复制失败 \(f.item.name, privacy: .public)：\(f.reason, privacy: .public)") }
-            withAnimation(.easeOut(duration: 0.15)) {
-                batchReport = .make(title: String(localized: "有 \(failures.count) 个项目无法复制", comment: "复制到文件夹有文件失败的提示框标题；%lld 是数量"),
-                                    message: nil, failures: failures,
-                                    actionTitle: String(localized: "在访达中显示"), action: .reveal(failures.map(\.item.url)))
-            }
-        } else if !result.untouched.isEmpty {
+        if reportTransferProblems(.copy, result, to: folder, plan: plan) { return }
+        if !result.untouched.isEmpty {
             showToast(symbol: "stop.circle",
                       text: String(localized: "已停止：\(placed.count) 项已复制，\(result.untouched.count) 项没有复制", comment: "复制到文件夹被停止后的提示条"),
                       detail: placed.isEmpty ? nil : String(localized: "在访达中显示"),
                       action: placed.isEmpty ? nil : .reveal(placed.flatMap(\.files).map(\.destination)), duration: 4)
         } else if !placed.isEmpty {
+            let destinations = placed.flatMap(\.files).map(\.destination)
+            if plan.units.count == 1, let only = placed.first, plan.splitNow.contains(where: { $0.url == only.shown.url }) {
+                // 单项当场验不过：只复制了显示的那个（PR-21；复制不带撤销）
+                showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitOne(.copy, name: only.shown.name),
+                          detail: String(localized: "在访达中显示"), action: .reveal(destinations), tone: .warning, solid: true, duration: 4)
+                return
+            }
             // 有重名加了序号时多说一句（spec R9-07）
-            let renamed = placed.filter(\.renamed).count
-            let text = renamed > 0
-                ? String(localized: "已复制 \(placed.count) 项到“\(name)”，其中 \(renamed) 项重名，已加序号", comment: "复制到文件夹完成；数量、文件夹名、重名数")
-                : String(localized: "已复制 \(placed.count) 项到“\(name)”", comment: "复制到文件夹完成；%lld 是数量，%@ 是文件夹名")
-            showToast(symbol: "folder", text: text, detail: String(localized: "在访达中显示"),
-                      action: .reveal(placed.flatMap(\.files).map(\.destination)), duration: 4)
+            let text = OpSummary.copied(units: placed.count, files: placed.reduce(0) { $0 + $1.files.count }, folder: name,
+                                        renamed: placed.filter(\.renamed).count, split: plan.units.count > 1 ? plan.splitNow.count : 0)
+            showToast(symbol: "folder", text: text, detail: String(localized: "在访达中显示"), action: .reveal(destinations), duration: 4)
         }
     }
 
-    private func finishMove(_ result: BatchTransfer.Result, to folder: URL, skipped: [MediaItem] = []) {
+    private func finishMove(_ result: BatchTransfer.Result, to folder: URL, plan: OpPlan, origin: TransferOrigin) {
         let moved = result.placed
-        let failures = failureRows(result)
         if !moved.isEmpty {
             undoHistory.push(.moveBatch(moved))
             for side in moved.flatMap(\.files).compactMap(\.sidecar) { sidecars.noteRemoved(side.source) }
@@ -183,26 +223,23 @@ extension BrowserModel {
             replaceFiles(allFiles.filter { !gone.contains($0.url) }, showing: target)
         }
         let name = folder.lastPathComponent
-        if !failures.isEmpty {
-            for f in failures { Log.app.error("移动失败 \(f.item.name, privacy: .public)：\(f.reason, privacy: .public)") }
-            withAnimation(.easeOut(duration: 0.15)) {
-                batchReport = .make(title: String(localized: "有 \(failures.count) 个项目无法移动", comment: "移动到文件夹有文件失败的提示框标题；%lld 是数量"),
-                                    message: nil, failures: failures,
-                                    actionTitle: String(localized: "在访达中显示"), action: .reveal(failures.map(\.item.url)))
-            }
-        } else if !result.untouched.isEmpty {
+        if reportTransferProblems(.move, result, to: folder, plan: plan) { return }
+        if !result.untouched.isEmpty {
             showToast(symbol: "stop.circle",
                       text: String(localized: "已停止：\(moved.count) 项已移动，\(result.untouched.count) 项没有移动", comment: "移动到文件夹被停止后的提示条"),
                       detail: moved.isEmpty ? nil : String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
                       action: moved.isEmpty ? nil : .undo, duration: 4)
         } else if !moved.isEmpty {
-            var text = String(localized: "已移动 \(moved.count) 项到“\(name)”", comment: "移动到文件夹完成；%lld 是数量，%@ 是文件夹名")
-            // 跳过了受保护的：后面加一句（TX-L11、TX-L12）
-            if !skipped.isEmpty {
-                text += skipped.contains { $0.kind == .video }
-                    ? String(localized: "，\(skipped.count) 项受保护的没有移动", comment: "移动提示条后半句（TX-L12）；%lld 是数量")
-                    : String(localized: "，\(skipped.count) 张受保护的没有移动", comment: "移动提示条后半句（TX-L11）；%lld 是数量")
+            if plan.units.count == 1, let only = moved.first, plan.splitNow.contains(where: { $0.url == only.shown.url }) {
+                // 单项当场验不过：只移动了显示的那个，带撤销（PR-21、PR-22）
+                showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitOne(.move, name: only.shown.name),
+                          detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undo,
+                          tone: .warning, solid: true, duration: 4)
+                return
             }
+            let text = OpSummary.moved(units: moved.count, files: moved.reduce(0) { $0 + $1.files.count }, folder: name,
+                                       renamed: moved.filter(\.renamed).count, origin: origin, skipped: plan.protected,
+                                       split: plan.units.count > 1 ? plan.splitNow.count : 0)
             showToast(symbol: "folder", text: text,
                       detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undo, duration: 4)
         }

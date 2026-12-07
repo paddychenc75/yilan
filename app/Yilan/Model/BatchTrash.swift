@@ -72,8 +72,11 @@ enum BatchTrash {
                 done.append(entry)
             } catch {
                 let reason = reason(for: error, url: url)
-                guard k > 0 else { return .failed(UnitFailure(shown: unit.shown, file: file.item, reason: reason, kind: .failed)) }
-                return rollBack(unit, done: done, failed: file.item, reason: reason, restore: restore)
+                let problem = problem(for: error, url: url)
+                guard k > 0 else {
+                    return .failed(UnitFailure(shown: unit.shown, file: file.item, reason: reason, kind: .failed, problem: problem))
+                }
+                return rollBack(unit, done: done, failed: file.item, reason: reason, problem: problem, restore: restore)
             }
         }
         return .moved(TrashedUnit(shown: unit.shown, files: done))
@@ -81,7 +84,7 @@ enum BatchTrash {
 
     /// 第 k 个文件（k ≥ 1）失败：把已经进废纸篓的按相反的顺序放回原处（连小文件）。
     /// 全部放回 → 失败（已放回）；有放不回的 → 逐个文件记下现在在哪
-    private static func rollBack(_ unit: OpUnit, done: [TrashEntry], failed: MediaItem, reason: String,
+    private static func rollBack(_ unit: OpUnit, done: [TrashEntry], failed: MediaItem, reason: String, problem: FileProblem,
                                  restore: (TrashEntry) throws -> Void) -> UnitOutcome {
         let fm = FileManager.default
         var putBack: [URL] = []
@@ -111,36 +114,40 @@ enum BatchTrash {
         let moved = Set(done.map(\.item.url))
         for file in unit.files where !moved.contains(file.item.url) {
             locations.append(.init(file: file.item.url, place: .inPlace))
+            // 它的小文件也没动过（逐个文件都要有下落，防线 D4）
+            for side in file.sidecars { locations.append(.init(file: side, place: .inPlace)) }
         }
         if stranded {
-            return .stranded(StrandedUnit(shown: unit.shown, failedFile: failed.url, reason: reason, locations: locations))
+            return .stranded(StrandedUnit(shown: unit.shown, failedFile: failed.url, reason: reason, locations: locations, problem: problem))
         }
-        return .failed(UnitFailure(shown: unit.shown, file: failed, reason: reason, putBack: putBack, kind: .rolledBack))
+        return .failed(UnitFailure(shown: unit.shown, file: failed, reason: reason, putBack: putBack, kind: .rolledBack, problem: problem))
     }
 
     /// 开始前检查（防线 D3）。mode 为 nil 是移到废纸篓；.copy 只要求读得到。
-    /// 都在原处是每一项都查（0.6 批量删除本来就查）。锁定、所在位置可写 / 可读只在一项有两个以上文件时查：
-    /// 一个文件的项没有「动了一半」的可能，失败了和 0.6 一样由动手时的错误说明原因，这样各种磁盘上的行为和 0.6 完全一致
-    /// （access 在 exFAT、SMB 上可不可信还没验证，技术方案第四部分第 8 节第 7 条）
+    /// 都在原处是每一项都查（0.6 批量删除本来就查）。锁定、所在位置可写 / 可读只在一项有两个以上文件时查（C8 定）：
+    /// 一个文件的项没有「动了一半」的可能，失败了和 0.6 一样由动手时的错误说明原因，各种磁盘上的行为、提示的原因和 0.6 完全一致
+    /// （PR-39、PR-40「开关全关和 0.6 一样」）。access 的结论：exFAT 上已验证可信（可写的卷上和真的写一致，只读挂载时报不可写；
+    /// exFAT 没有权限位，chmod 不起作用，access 也照样报可写）；SMB 没有条件验证，万一误报可写，动到一半失败时由回退兜底，
+    /// 误报不可写则这一项两个都不动并说明（技术方案第四部分第 8 节第 7 条）
     static func preflight(_ unit: OpUnit, mode: BatchTransfer.Mode?) -> UnitFailure? {
         let fm = FileManager.default
         for file in unit.files where !fm.fileExists(atPath: file.item.url.path) {
-            return UnitFailure(shown: unit.shown, file: file.item, reason: String(localized: "文件已经不在原处"), kind: .missing)
+            return UnitFailure(shown: unit.shown, file: file.item, reason: String(localized: "文件已经不在原处"), kind: .missing, problem: .missing)
         }
         guard unit.files.count > 1 else { return nil }
         for file in unit.files {
             let url = file.item.url
             if mode == .copy {
                 if access(url.path, R_OK) != 0 {
-                    return UnitFailure(shown: unit.shown, file: file.item, reason: String(localized: "没有权限"), kind: .preflight)
+                    return UnitFailure(shown: unit.shown, file: file.item, reason: String(localized: "没有权限"), kind: .preflight, problem: .noPermission)
                 }
                 continue
             }
             if FileLock.isLocked(url) {
-                return UnitFailure(shown: unit.shown, file: file.item, reason: String(localized: "文件已锁定"), kind: .preflight)
+                return UnitFailure(shown: unit.shown, file: file.item, reason: String(localized: "文件已锁定"), kind: .preflight, problem: .locked)
             }
             if access(url.deletingLastPathComponent().path, W_OK) != 0 {
-                return UnitFailure(shown: unit.shown, file: file.item, reason: String(localized: "没有权限"), kind: .preflight)
+                return UnitFailure(shown: unit.shown, file: file.item, reason: String(localized: "没有权限"), kind: .preflight, problem: .noPermission)
             }
         }
         return nil
@@ -150,23 +157,37 @@ enum BatchTrash {
 
     /// 移不走的原因（spec X3-13）
     static func reason(for error: Error, url: URL) -> String {
-        if error is Missing || !FileManager.default.fileExists(atPath: url.path) { return String(localized: "文件已经不在原处") }
+        switch problem(for: error, url: url) {
+        case .missing: String(localized: "文件已经不在原处")
+        case .locked: String(localized: "文件已锁定")
+        case .noTrash: String(localized: "这个位置没有废纸篓")
+        case .noPermission: String(localized: "没有权限")
+        // 磁盘满和其他原因：照 0.6 用系统给的原文（提示框每行的原因不变）；拼句子时按 problem 写「磁盘已满」
+        case .diskFull, .other: (error as NSError).localizedDescription
+        }
+    }
+
+    /// 移不走的原因归类（拼句子用，PR-113、PR-117、PR-118、PR-289）
+    static func problem(for error: Error, url: URL) -> FileProblem {
+        if error is Missing || !FileManager.default.fileExists(atPath: url.path) { return .missing }
         // 访达里「已锁定」的文件
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-        if attributes?[.immutable] as? Bool == true { return String(localized: "文件已锁定") }
+        if attributes?[.immutable] as? Bool == true { return .locked }
         let ns = error as NSError
         // 复制 / 移动（spec R9）直接给的是系统错误码
         let posix = ns.domain == NSPOSIXErrorDomain ? ns.code : (ns.userInfo[NSUnderlyingErrorKey] as? NSError)?.code
         if ns.domain == NSCocoaErrorDomain {
             switch ns.code {
-            case NSFeatureUnsupportedError: return String(localized: "这个位置没有废纸篓")
-            case NSFileWriteNoPermissionError, NSFileReadNoPermissionError: return String(localized: "没有权限")
-            case NSFileWriteVolumeReadOnlyError: return String(localized: "没有权限")
+            case NSFeatureUnsupportedError: return .noTrash
+            case NSFileWriteNoPermissionError, NSFileReadNoPermissionError: return .noPermission
+            case NSFileWriteVolumeReadOnlyError: return .noPermission
+            case NSFileWriteOutOfSpaceError: return .diskFull
             default: break
             }
         }
-        if posix == Int(EACCES) || posix == Int(EPERM) || posix == Int(EROFS) { return String(localized: "没有权限") }
-        return ns.localizedDescription
+        if posix == Int(EACCES) || posix == Int(EPERM) || posix == Int(EROFS) { return .noPermission }
+        if posix == Int(ENOSPC) || posix == Int(EDQUOT) { return .diskFull }
+        return .other
     }
 
     struct RestoreResult: Sendable {

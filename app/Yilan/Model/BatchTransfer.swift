@@ -102,6 +102,8 @@ enum BatchTransfer {
         let error: Error
         /// 已经动过、又放回原处的原件
         var putBack: [URL] = []
+        /// 回退时没能删掉的、一览自己刚复制出来的副本
+        var leftovers: [URL] = []
     }
 
     /// 复制或移动一项。目标里有同名文件时在文件名后加空格和序号（「IMG_2035 2.HEIC」），
@@ -142,11 +144,13 @@ enum BatchTransfer {
                 let reason = BatchTrash.reason(for: failure.error, url: file.url)
                 let anyMoved = failure.step > 0
                 return .failed(UnitFailure(shown: unit.shown, file: file, reason: reason, putBack: failure.putBack,
-                                           kind: anyMoved ? .rolledBack : .failed))
+                                           kind: anyMoved ? .rolledBack : .failed,
+                                           problem: BatchTrash.problem(for: failure.error, url: file.url), leftovers: failure.leftovers))
             case .stranded(let failure, let locations):
                 let file = unit.files[steps[failure.step].file].item
                 return .stranded(StrandedUnit(shown: unit.shown, failedFile: file.url,
-                                              reason: BatchTrash.reason(for: failure.error, url: file.url), locations: locations))
+                                              reason: BatchTrash.reason(for: failure.error, url: file.url), locations: locations,
+                                              problem: BatchTrash.problem(for: failure.error, url: file.url), leftovers: failure.leftovers))
             }
         }
         let file = unit.files[0].item
@@ -226,14 +230,14 @@ enum BatchTransfer {
                 try place(step.source, at: step.dest, mode: .copy, disk: disk)
                 created.insert(step.dest)
             } catch {
-                let failure = StepError(step: k, error: error)
-                var leftovers: [StrandedUnit.Location] = []
+                var failure = StepError(step: k, error: error)
+                // 原件都在原处，只是目标里多了删不掉的副本：不丢文件，按失败报，并写明留下了哪些副本（dev-notes：不能只写日志）
                 for made in steps[..<k] where !removeOwnCopy(made.dest, created: created, disk: disk) {
-                    leftovers.append(.init(file: made.source, place: .inPlace))
+                    failure.leftovers.append(made.dest)
                 }
-                if !leftovers.isEmpty {
-                    // 原件都在原处，只是目标里多了删不掉的副本：不丢文件，按失败报，记一笔
-                    Log.app.error("复制失败后没能删掉 \(leftovers.count) 个副本")
+                if !failure.leftovers.isEmpty {
+                    Log.app.error("复制失败后没能删掉 \(failure.leftovers.count) 个副本")
+                    return .failed(failure)   // 有删不掉的副本时不再换序号重来，如实报出
                 }
                 return isConflict(error) ? .conflict : .failed(failure)
             }
@@ -244,7 +248,7 @@ enum BatchTransfer {
             do {
                 try removeMovedOriginal(step, created: created, disk: disk)
             } catch {
-                let failure = StepError(step: k, error: error)
+                var failure = StepError(step: k, error: error)
                 var locations: [StrandedUnit.Location] = []
                 var stranded = false
                 // 已经删了原件的：从副本复制回原处，再删副本
@@ -253,6 +257,7 @@ enum BatchTransfer {
                         try place(back.dest, at: back.source, mode: .copy, disk: disk)
                         locations.append(.init(file: back.source, place: .inPlace))
                         if !removeOwnCopy(back.dest, created: created, disk: disk) {
+                            failure.leftovers.append(back.dest)
                             Log.app.error("跨盘移动回退后没能删掉副本 \(back.dest.lastPathComponent, privacy: .public)")
                         }
                     } catch {
@@ -271,6 +276,7 @@ enum BatchTransfer {
                     }
                     locations.append(.init(file: rest.source, place: .inPlace))
                     if !removeOwnCopy(rest.dest, created: created, disk: disk) {
+                        failure.leftovers.append(rest.dest)
                         Log.app.error("跨盘移动失败后没能删掉副本 \(rest.dest.lastPathComponent, privacy: .public)")
                     }
                 }

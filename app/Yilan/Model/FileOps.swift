@@ -61,7 +61,7 @@ extension OpUnit {
 #endif
 
 /// 一次操作的计划：planUnits 的结果
-struct OpPlan: Sendable {
+struct OpPlan: Sendable, Equatable {
     var units: [OpUnit] = []
     /// 当场验不过、已拆开的项（显示文件）
     var splitNow: [MediaItem] = []
@@ -104,6 +104,17 @@ struct PlacedUnit: Equatable, Sendable {
     var item: MediaItem { shown }
 }
 
+/// 文件为什么动不了：拼提示条、提示框的句子用（原因的原文另存在 reason 里，0.6 的提示框照用原文）
+enum FileProblem: Equatable, Sendable {
+    case noPermission
+    case missing
+    case locked
+    case diskFull
+    case noTrash
+    /// 其他：句子里照写系统给的原因
+    case other
+}
+
 /// 一项没有动成（全部文件都在原处：没动过，或者动了一半已经放回）
 struct UnitFailure: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
@@ -124,6 +135,9 @@ struct UnitFailure: Equatable, Sendable {
     /// 已经放回原处的文件
     var putBack: [URL] = []
     var kind: Kind
+    var problem: FileProblem = .other
+    /// 回退时没能删掉的、一览自己刚复制出来的副本（在目标文件夹里；原文件都在原处）。要报出来，不能只写日志
+    var leftovers: [URL] = []
 
     /// 0.6 的写法：出问题的文件（批量时转成 BatchTrash.Failure 进 BatchReport 的一行）
     var item: MediaItem { file }
@@ -147,9 +161,12 @@ struct StrandedUnit: Equatable, Sendable {
     let failedFile: URL
     let reason: String
     var locations: [Location]
+    var problem: FileProblem = .other
+    /// 回退时没能删掉的、一览自己刚复制出来的副本（在目标文件夹里）
+    var leftovers: [URL] = []
 
-    /// C8 之前没有专门的提示框：先按 0.6 的样子当成一行失败报出来（不能悄悄不说）
-    var asFailure: BatchTrash.Failure { BatchTrash.Failure(item: shown, reason: reason) }
+    /// 没能回到原处的第一个文件和它现在在哪（多项提示框每项一行，PR-123）
+    var firstAway: Location? { locations.first { $0.place != .inPlace } }
 }
 
 /// 附带文件没跟上（PR-253，C18 接上）

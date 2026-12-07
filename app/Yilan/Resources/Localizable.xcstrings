@@ -2403,50 +2403,6 @@
         }
       }
     },
-    "将筛选出的全部 %lld 个项目移到废纸篓？" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Move the %lld filtered item to the Trash?"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Move all %lld filtered items to the Trash?"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "将这个文件夹里的全部 %lld 个项目移到废纸篓？" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Move the %lld item in this folder to the Trash?"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Move all %lld items in this folder to the Trash?"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "尚未检查" : {
       "localizations" : {
         "en" : {
@@ -9237,6 +9193,729 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Checking… %lld of %lld"
+          }
+        }
+      }
+    },
+    "实况照片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Photo"
+          }
+        }
+      }
+    },
+    "（%@）" : {
+      "comment" : "提示条、确认框里的括号；英文是前面带空格的半角括号",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (%@)"
+          }
+        }
+      }
+    },
+    "含 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "includes %@"
+          }
+        }
+      }
+    },
+    "%@，另含 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, plus %2$@"
+          }
+        }
+      }
+    },
+    "%lld 个附带文件" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sidecar file"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sidecar files"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "两个文件都还在，没有丢失。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Both files still exist. Nothing was lost."
+          }
+        }
+      }
+    },
+    "文件都还在，没有丢失。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All files still exist. Nothing was lost."
+          }
+        }
+      }
+    },
+    "在废纸篓里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the Trash"
+          }
+        }
+      }
+    },
+    "，其中 %lld 项重名，已加序号" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld was renamed to avoid duplicates."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld were renamed to avoid duplicates."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "op.problem.diskFull" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the disk is full"
+          }
+        }
+      }
+    },
+    "op.problem.noTrash" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "this location has no Trash"
+          }
+        }
+      }
+    },
+    "op.problem.short.noPermission" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no permission"
+          }
+        }
+      }
+    },
+    "op.problem.short.missing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the file is no longer there"
+          }
+        }
+      }
+    },
+    "op.problem.short.locked" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the file is locked"
+          }
+        }
+      }
+    },
+    "op.label.heif" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the HEIF"
+          }
+        }
+      }
+    },
+    "op.label.jpeg" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the JPEG"
+          }
+        }
+      }
+    },
+    "op.label.raw" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the RAW"
+          }
+        }
+      }
+    },
+    "%@ 没有权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no permission for %@"
+          }
+        }
+      }
+    },
+    "%@ 已经不在这个文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is no longer in this folder"
+          }
+        }
+      }
+    },
+    "%@ 已锁定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is locked"
+          }
+        }
+      }
+    },
+    "%lld 项 RAW + JPEG" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld RAW + JPEG"
+          }
+        }
+      }
+    },
+    "%lld 项实况照片" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Live Photo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Live Photos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 项的两个文件不是同一张照片，已拆成两项，只处理显示的那个文件。" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item’s files aren’t the same photo. It’s now two items, and only the file shown is affected."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items’ files aren’t the same photo. They’re now separate items, and only the file shown is affected."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "，%lld 项不是同一张照片，已拆成两项" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld item wasn’t the same photo and is now two items."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld items weren’t the same photo and are now separate items."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@ 没能移到废纸篓（%@），已经进了废纸篓的 %@ 也没能放回原处。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ couldn’t be moved to the Trash (%2$@), and %3$@, already in the Trash, couldn’t be put back."
+          }
+        }
+      }
+    },
+    "%@ 没能移动到“%@”（%@），已经移过去的 %@ 也没能放回原处。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ couldn’t be moved to “%2$@” (%3$@), and %4$@, already moved, couldn’t be put back."
+          }
+        }
+      }
+    },
+    "“%@”的两个文件现在不在一起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The two files of “%@” are now in different places"
+          }
+        }
+      }
+    },
+    "在原处：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still in its folder: %@"
+          }
+        }
+      }
+    },
+    "在“%@”里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In “%@”"
+          }
+        }
+      }
+    },
+    "多出的副本，在“%@”里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extra copy, in “%@”"
+          }
+        }
+      }
+    },
+    "这几项各有一个文件没能放回原处，两个文件现在不在一起。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One file from each of these items couldn’t be put back, so their two files are now in different places."
+          }
+        }
+      }
+    },
+    "有 %lld 个副本没能删掉" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld copy couldn’t be deleted"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld copies couldn’t be deleted"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "这些是一览刚复制出来的副本，原文件都在原处，没有丢失。可以在访达里把这些副本删掉。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These are copies Yilan just made. The original files are still in place. Nothing was lost. You can delete these copies in Finder."
+          }
+        }
+      }
+    },
+    "这一项是 %@，%@ 会一起移走（共 %lld 个文件）。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This item is %1$@. %2$@ is moved with it (%#@files@ in total)."
+          },
+          "substitutions" : {
+            "files" : {
+              "argNum" : 3,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg file"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg files"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "这一项是实况照片，%@ 会一起移走（共 %lld 个文件）。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This item is a Live Photo. %1$@ is moved with it (%#@files@ in total)."
+          },
+          "substitutions" : {
+            "files" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg file"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg files"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "将 %lld 项%@移到废纸篓？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move %#@n@%2$@ to the Trash?"
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "将筛选出的全部 %lld 项%@移到废纸篓？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move %#@n@%2$@ to the Trash?"
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "the %arg filtered item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "all %arg filtered items"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "将这个文件夹里的全部 %lld 项%@移到废纸篓？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move %#@n@%2$@ to the Trash?"
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "the %arg item in this folder"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "all %arg items in this folder"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "其中 %lld 项各有两个文件（%@），两个文件一起移走。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of them have two files each (%2$@). Both files are moved together."
+          }
+        }
+      }
+    },
+    "其中 1 项有两个文件（%@），两个文件一起移走。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 of them has two files (%@). Both files are moved together."
+          }
+        }
+      }
+    },
+    "没有复制：%@ 读不出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not copied: %@ couldn’t be read."
+          }
+        }
+      }
+    },
+    "没有复制：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not copied: %@."
+          }
+        }
+      }
+    },
+    "没有删除：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not deleted: %@."
+          }
+        }
+      }
+    },
+    "没有移动：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not moved: %@."
+          }
+        }
+      }
+    },
+    "没有删除：%@。两个文件都留在原处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not deleted: %@. Both files were left in place."
+          }
+        }
+      }
+    },
+    "没有移动：%@。两个文件都留在原处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not moved: %@. Both files were left in place."
+          }
+        }
+      }
+    },
+    "无法复制：%@。两个文件都没有复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t copy: %@. Neither file was copied."
+          }
+        }
+      }
+    },
+    "无法移到废纸篓：%@。%@ 已放回原处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t move to Trash: %1$@. %2$@ was put back."
+          }
+        }
+      }
+    },
+    "无法移动：%@。%@ 已放回原处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t move: %1$@. %2$@ was put back."
+          }
+        }
+      }
+    },
+    "这一项受保护（%@ 已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This item is protected (%@ is locked). Neither file was deleted. Turn off Locked in Finder’s Get Info first."
+          }
+        }
+      }
+    },
+    "这一项受保护（%@ 已锁定），先在访达的“显示简介”里取消“已锁定”才能移动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This item is protected (%@ is locked). Turn off Locked in Finder’s Get Info to move it."
+          }
+        }
+      }
+    },
+    "这两个文件不是同一张照片，已拆成两项。只删除了 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These two files aren’t the same photo and are now two items. Only %@ was deleted."
+          }
+        }
+      }
+    },
+    "这两个文件不是同一张照片，已拆成两项。只移动了 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These two files aren’t the same photo and are now two items. Only %@ was moved."
+          }
+        }
+      }
+    },
+    "这两个文件不是同一张照片，已拆成两项。只复制了 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These two files aren’t the same photo and are now two items. Only %@ was copied."
           }
         }
       }

@@ -1,26 +1,34 @@
 import AppKit
 import SwiftUI
 
-/// 批量确认框里要显示的内容（spec X3-02）
+/// 批量确认框里要显示的内容（spec X3-02）。v0.7 起带着这次要执行的那一份计划（OpPlan）：
+/// 确认框里的项数、文件数、受保护数、拆开数和确认后实际动的一定一致（技术方案第四部分 3.10）
 struct BatchDeleteRequest: Equatable {
     enum Scope: Equatable { case some, wholeFolder, wholeFilter }
 
-    let items: [MediaItem]
+    /// 确认后执行的就是它
+    let plan: OpPlan
     let scope: Scope
-    /// 选中的里面受保护、这次不删的（LK3）
-    var protectedItems: [MediaItem] = []
 
-    var count: Int { items.count }
+    init(plan: OpPlan, scope: Scope) {
+        self.plan = plan
+        self.scope = scope
+    }
+
+    /// 真正会删的项（显示文件）
+    var items: [MediaItem] { plan.units.map(\.shown) }
+    /// 选中的里面受保护、这次不删的（LK3）
+    var protectedItems: [MediaItem] { plan.protected }
+
+    /// 红色数字：项数（PR-133）
+    var count: Int { plan.units.count }
     var videos: Int { items.filter { $0.kind == .video }.count }
     /// 叠放的前三张（按列表顺序）
     var preview: [MediaItem] { Array(items.prefix(3)) }
 
+    /// 「将 3 项（5 个文件）移到废纸篓？」；没有合成的项时没有括号（PR-129、PR-131、PR-132）
     var title: String {
-        switch scope {
-        case .some: String(localized: "将 \(count) 个项目移到废纸篓？", comment: "批量删除确认框标题；%lld 是数量")
-        case .wholeFolder: String(localized: "将这个文件夹里的全部 \(count) 个项目移到废纸篓？", comment: "批量删除确认框标题；%lld 是数量")
-        case .wholeFilter: String(localized: "将筛选出的全部 \(count) 个项目移到废纸篓？", comment: "批量删除确认框标题；%lld 是数量")
-        }
+        OpSummary.batchTitle(scope: scope, units: count, files: plan.mediaFileCount, companions: plan.companionCount)
     }
 
     /// 有受保护的被留下时，正文下面的说明（TX-N05；受保护的里面有视频时 TX-N10）
@@ -32,11 +40,26 @@ struct BatchDeleteRequest: Equatable {
             : String(localized: "选中了 \(selected) 项，其中 \(protectedItems.count) 张是受保护的照片，不会删除。", comment: "批量删除确认框说明（TX-N05）")
     }
 
+    /// 说明块（PR-134）：受保护的 → 不是同一张照片所以拆开的 → 两个文件的（→ 附带文件的，C18）。图标、文字
+    var notes: [(symbol: String, text: String)] {
+        var notes: [(String, String)] = []
+        if let note = protectedNote { notes.append(("lock", note)) }
+        if let note = OpSummary.splitNote(plan.splitNow.count) { notes.append(("rectangle.split.2x1", note)) }
+        let pairs = plan.units.filter { $0.files.count > 1 }
+        if let note = OpSummary.pairsNote(rawPlusJPEG: pairs.filter { $0.kind == .rawPlusJPEG }.count,
+                                          live: pairs.filter { $0.kind == .livePhoto }.count) {
+            notes.append(("doc", note))
+        }
+        return notes
+    }
+
     var message: String {
         let body = String(localized: "可以在废纸篓里恢复，\n删除后按 ⌘Z 可以一次全部撤销。", comment: "批量删除确认框正文；「恢复，」后固定换行，同单张确认框")
         guard videos > 0 else { return body }
         return String(localized: "其中有 \(videos) 个视频。", comment: "批量删除确认框正文的前缀；%lld 是数量") + body
     }
+
+    static func == (a: BatchDeleteRequest, b: BatchDeleteRequest) -> Bool { a.plan == b.plan && a.scope == b.scope }
 }
 
 /// 已经处理了几个。单独放在一个对象里，只有进度条自己看它：
@@ -90,6 +113,42 @@ struct BatchReport: Equatable {
     }
 }
 
+/// 这一版新增的多项提示框（技术方案第四部分 3.10）：批量里不止一项放不回去（PR-123）、撤销时不止一项放不回去（PR-308）、
+/// 回退时没能删掉的副本。前 5 行 + 「还有 N 个」（N ≥ 1 时才有这一行），即最多 6 行；0.6 的 BatchReport「前 4 行 + 1 行」不动，两种截断并存是有意的
+struct ItemListReport: Equatable {
+    struct Row: Equatable {
+        /// 文件名
+        let name: String
+        /// 现在在哪，或者为什么放不回去
+        let detail: String
+    }
+
+    var title: String
+    var message: String
+    /// 正文后面加粗的一句（「文件都还在，没有丢失。」）；没有时 nil
+    var emphasis: String?
+    /// 最多 5 行
+    var rows: [Row]
+    /// 没列出来的个数
+    var more: Int
+    var actionTitle: String
+    var action: BatchReport.Action
+
+    static func make(title: String, message: String, emphasis: String? = nil, rows: [Row],
+                     actionTitle: String, action: BatchReport.Action) -> ItemListReport {
+        let shown = Array(rows.prefix(5))
+        return ItemListReport(title: title, message: message, emphasis: emphasis, rows: shown, more: rows.count - shown.count,
+                              actionTitle: actionTitle, action: action)
+    }
+}
+
+/// 排着队的提示框：一次只显示一个，关掉一个再出下一个（例如一批里既有失败的、又有放不回去的）
+enum QueuedReport: Equatable {
+    case batch(BatchReport)
+    case list(ItemListReport)
+    case stranded(OpSummary.Stranded)
+}
+
 /// 批量操作（spec 第 6、7 节）
 extension BrowserModel {
     /// 正在批量移到废纸篓、复制或移动（spec X3-08）：这期间别的操作都不响应
@@ -99,45 +158,62 @@ extension BrowserModel {
         isMultiSelection && !batchRunning && !trashBusy && !pairCheckRunning && pendingDelete == nil && pendingBatchDelete == nil && mainWindowIsKey
     }
 
-    /// 确认框、结束提示框开着：只有回车和 Esc 起作用（spec X3-03、X3-04）
-    var batchModalOpen: Bool { pendingBatchDelete != nil || batchReport != nil }
+    /// 确认框、结束提示框开着：只有回车和 Esc 起作用（spec X3-03、X3-04）；v0.7 加上多项提示框、放不回去的提示框（MN-33）
+    var batchModalOpen: Bool { pendingBatchDelete != nil || batchReport != nil || itemListReport != nil || strandedAlert != nil }
 
     // MARK: - 移到废纸篓（spec X3）
 
-    /// 多选时按 ⌫、选「将 N 项移到废纸篓」：一定先确认，不管「删除前确认」设置（spec X3-01）
+    /// 多选时按 ⌫、选「将 N 项移到废纸篓」：一定先确认，不管「删除前确认」设置（spec X3-01）。
+    /// 弹框之前先经 planUnits 整批核对（PR-23）：都验明过的当场就弹；有没验明的先当场验（可能显示「正在核对…」，Esc 取消）
     func requestBatchDelete() {
         guard canBatchDelete else { return }
         let all = selectedItems
         guard all.count > 1 else { return }
-        // 受保护的不删：确认框写明留下几张；全是受保护的时不弹框，直接说明（LK3，缩小后的范围）
-        let selected = all.filter { !isProtected($0) }
-        let kept = all.filter(isProtected)
-        if selected.isEmpty {
-            showToast(symbol: "lock", text: String(localized: "这 \(kept.count) 项都受保护，没有删除。先在访达的“显示简介”里取消“已锁定”",
-                                                   comment: "批量删除时选中的全是受保护的"),
-                      tone: .warning, solid: true, duration: 4)
+        if let plan = planUnitsIfReady(for: all, action: .trash) {
+            showBatchDeleteConfirm(plan)
+            return
+        }
+        trashBusy = true
+        Task {
+            let plan = await planUnits(for: all, action: .trash)
+            trashBusy = false
+            // 核对中途按了 Esc：不弹确认框、不动文件、选中不变（PR-24）
+            guard !plan.cancelled else { return }
+            showBatchDeleteConfirm(plan)
+        }
+    }
+
+    /// 按计划弹确认框。受保护的不删：确认框写明留下几项；全是受保护的时不弹框，直接说明（LK3，缩小后的范围）
+    private func showBatchDeleteConfirm(_ plan: OpPlan) {
+        let kept = plan.protected
+        guard !plan.units.isEmpty else {
+            if !kept.isEmpty {
+                showToast(symbol: "lock", text: String(localized: "这 \(kept.count) 项都受保护，没有删除。先在访达的“显示简介”里取消“已锁定”",
+                                                       comment: "批量删除时选中的全是受保护的"),
+                          tone: .warning, solid: true, duration: 4)
+            }
             return
         }
         var scope = BatchDeleteRequest.Scope.some
         // 「全部」的写法只在这次要删的正好是眼前列表的全部时用（LK3-06）
-        if kept.isEmpty, selected.count == items.count {
+        if kept.isEmpty, plan.units.count == items.count {
             scope = browseFilter.isActive || filter != .all ? .wholeFilter : .wholeFolder
         }
         withAnimation(.easeOut(duration: 0.15)) {
-            pendingBatchDelete = BatchDeleteRequest(items: selected, scope: scope, protectedItems: kept)
+            pendingBatchDelete = BatchDeleteRequest(plan: plan, scope: scope)
         }
     }
 
-    /// 确认框：取消（Esc）。没有任何文件被移动，选择不变（spec X3-05）
+    /// 确认框：取消（Esc）。没有任何文件被移动，选择不变（spec X3-05）；已经拆开的保持拆开（PR-198）
     func cancelBatchDelete() {
         withAnimation(.easeOut(duration: 0.12)) { pendingBatchDelete = nil }
     }
 
-    /// 确认框：移到废纸篓（回车）
+    /// 确认框：移到废纸篓（回车）。执行的就是确认框里的那一份计划
     func confirmBatchDelete() {
         guard let request = pendingBatchDelete else { return }
         withAnimation(.easeOut(duration: 0.12)) { pendingBatchDelete = nil }
-        Task { await performBatchDelete(request.items, kept: request.protectedItems) }
+        Task { await performBatchDelete(plan: request.plan) }
     }
 
     /// 进度条上的「停止」：正在处理的那一个做完后停下（spec X3-11）
@@ -148,15 +224,24 @@ extension BrowserModel {
 
     /// trash：测试里换成会失败的版本。先经 planUnits 展开成项（v0.7 C3），整批交给 BatchTrash.run
     func performBatchDelete(_ targets: [MediaItem], kept: [MediaItem] = [],
-                            trash: @escaping @Sendable (URL) throws -> URL = TrashService.trash) async {
+                            trash: @escaping @Sendable (URL) throws -> URL = TrashService.trash,
+                            restore: @escaping @Sendable (TrashEntry) throws -> Void = TrashService.restore) async {
         guard !batchRunning, !trashBusy, !targets.isEmpty else { return }
         // 先占住：planUnits 之后才进后台，期间不让第二个删除叠进来
         trashBusy = true
-        let plan = await planUnits(for: targets, action: .trash)
+        var plan = await planUnits(for: targets, action: .trash)
         trashBusy = false
         guard !plan.cancelled else { return }
         // 受保护的由 planUnits 排除（requestBatchDelete 已经先筛过，这里是兜底），和调用方传进来的一起算
-        let kept = kept + plan.protected.filter { p in !kept.contains { $0.url == p.url } }
+        plan.protected = kept + plan.protected.filter { p in !kept.contains { $0.url == p.url } }
+        await performBatchDelete(plan: plan, trash: trash, restore: restore)
+    }
+
+    /// 按计划整批移到废纸篓（确认框确认后走这里：执行的就是确认框里的那一份）
+    func performBatchDelete(plan: OpPlan, trash: @escaping @Sendable (URL) throws -> URL = TrashService.trash,
+                            restore: @escaping @Sendable (TrashEntry) throws -> Void = TrashService.restore) async {
+        guard !batchRunning, !trashBusy else { return }
+        let kept = plan.protected
         let units = plan.units
         guard !units.isEmpty else {
             if !kept.isEmpty {
@@ -181,7 +266,7 @@ extension BrowserModel {
         }
         let throttle = ProgressThrottle(total: units.count)
         let result = await Task.detached(priority: .userInitiated) {
-            BatchTrash.run(units, stop: stop, trash: trash, progress: { [weak self] done in
+            BatchTrash.run(units, stop: stop, trash: trash, restore: restore, progress: { [weak self] done in
                 guard throttle.shouldReport(done) else { return }
                 Task { @MainActor in self?.batchCounter.done = done }
             })
@@ -191,50 +276,130 @@ extension BrowserModel {
         withAnimation(.easeOut(duration: 0.2)) { batchProgress = nil }
         trashBusy = false
         localChangeSerial += 1
-        finishBatchDelete(result, requested: units.count, kept: kept)
+        finishBatchDelete(result, plan: plan)
         batchDidEnd()
     }
 
-    private func finishBatchDelete(_ result: BatchTrash.Result, requested: Int, kept: [MediaItem] = []) {
+    private func finishBatchDelete(_ result: BatchTrash.Result, plan: OpPlan) {
         let moved = result.moved
+        let kept = plan.protected
         if !moved.isEmpty {
             undoHistory.push(.trashBatch(moved))
             for side in moved.flatMap(\.files).compactMap(\.sidecar) { sidecars.noteRemoved(side.original) }
             let gone = Set(moved.flatMap(\.files).map(\.item.url))
             // 焦点落在第一张被删文件原来的位置上现在的那一张（spec X3-10）
-            if isGrid, let first = items.first(where: { gone.contains($0.url) }) { grid.focus = first.url }
+            if isGrid, let first = items.first(where: { gone.contains($0.url) || $0.url == moved.first?.shown.url }) { grid.focus = first.url }
             forgetMetadata(for: gone)
             // 列表一次性更新：被移走的格子同时消失（spec X3-09）；选中集合里移走的自动去掉，移不走和没动的保持选中
             replaceFiles(allFiles.filter { !gone.contains($0.url) }, showing: isGrid ? nil : current)
         }
-        // 没移成的项，每项一行；放不回的（C8 之前没有专门的提示框）也列进来，不能悄悄不说
-        let failures = result.failed.map(\.asFailure) + result.stranded.map(\.asFailure)
+        // 没移成的项，每项一行（PR-135：一项算一行，出问题的那个文件和原因）
+        let failures = result.failed.map(\.asFailure)
+        var reports: [QueuedReport] = []
         if !failures.isEmpty {
             for f in failures { Log.app.error("移到废纸篓失败 \(f.item.name, privacy: .public)：\(f.reason, privacy: .public)") }
-            let title = moved.isEmpty
+            let title = moved.isEmpty && result.stranded.isEmpty
                 ? String(localized: "这 \(failures.count) 个项目无法移到废纸篓", comment: "批量删除全部失败的提示框标题；%lld 是数量")
                 : String(localized: "有 \(failures.count) 个项目无法移到废纸篓", comment: "批量删除部分失败的提示框标题；%lld 是数量")
             let message = moved.isEmpty ? nil
                 : String(localized: "其余 \(moved.count) 项已经移到废纸篓，按 ⌘Z 可以撤销。", comment: "批量删除部分失败的提示框正文；%lld 是数量")
-            withAnimation(.easeOut(duration: 0.15)) {
-                batchReport = .make(title: title, message: message, failures: failures,
-                                    actionTitle: String(localized: "在访达中显示"), action: .reveal(failures.map(\.item.url)))
-            }
+            reports.append(.batch(.make(title: title, message: message, failures: failures,
+                                        actionTitle: String(localized: "在访达中显示"), action: .reveal(failures.map(\.item.url)))))
+        }
+        // 动到一半又放不回去的：一项一个提示框，不止一项时整批只出一个（PR-119、PR-123）
+        reports += strandedReports(.trash, result.stranded, plan: plan)
+        if !reports.isEmpty {
+            presentReports(reports)
         } else if !result.untouched.isEmpty {
             showToast(symbol: "stop.circle",
                       text: String(localized: "已停止：\(moved.count) 项已移到废纸篓，\(result.untouched.count) 项没有移动", comment: "批量删除被停止后的提示条"),
                       detail: moved.isEmpty ? nil : String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
                       action: moved.isEmpty ? nil : .undoDelete, duration: 4)
         } else if !moved.isEmpty {
-            var text = String(localized: "已将 \(moved.count) 项移到废纸篓", comment: "批量删除后的提示条；%lld 是数量")
-            // 留下了受保护的：后面加一句（TX-N15、TX-N16）
-            if !kept.isEmpty {
-                text += kept.contains { $0.kind == .video }
-                    ? String(localized: "，\(kept.count) 项受保护的没有删除", comment: "批量删除提示条后半句（TX-N16）；%lld 是数量")
-                    : String(localized: "，\(kept.count) 张受保护的照片没有删除", comment: "批量删除提示条后半句（TX-N15）；%lld 是数量")
-            }
-            showToast(symbol: "trash", text: text,
+            let files = moved.reduce(0) { $0 + $1.files.count }
+            showToast(symbol: "trash", text: OpSummary.trashed(units: moved.count, files: files, kept: kept),
                       detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete, duration: 4)
+        }
+    }
+
+    // MARK: - 放不回去、多项提示框（C8，PR-119 至 PR-123）
+
+    /// 放不回去的项要出的提示框：一项 → StrandedAlert；不止一项 → 一个多项提示框
+    func strandedReports(_ op: OpSummary.Op, _ stranded: [StrandedUnit], plan: OpPlan, folder: URL? = nil) -> [QueuedReport] {
+        guard !stranded.isEmpty else { return [] }
+        for s in stranded {
+            let places = s.locations.map { "\($0.file.lastPathComponent)=\($0.place)" }.joined(separator: ", ")
+            Log.app.error("一项没能全部放回 \(s.shown.name, privacy: .public)：\(s.reason, privacy: .public)；\(places, privacy: .public)")
+        }
+        var reports: [QueuedReport]
+        if stranded.count == 1, let one = stranded.first {
+            let kind = plan.units.first { $0.shown.url == one.shown.url }?.kind
+            reports = [.stranded(OpSummary.stranded(op, one, kind: kind, folder: folder))]
+        } else {
+            reports = [.list(OpSummary.strandedList(op, stranded))]
+        }
+        // 回退时没能删掉的副本也要报出来（放不回去的提示框里已经逐行列了它们）
+        return reports
+    }
+
+    /// 出提示框：现在没有提示框开着就出第一个，其余排队，关掉一个再出下一个
+    func presentReports(_ reports: [QueuedReport]) {
+        queuedReports += reports
+        // 放不回去的：提示框关掉后按文件夹里实际剩下的文件显示（PR-122）
+        if reports.contains(where: { if case .stranded = $0 { true } else if case .list = $0 { true } else { false } }) {
+            refreshAfterReports = true
+        }
+        showNextReport()
+    }
+
+    private func showNextReport() {
+        guard batchReport == nil, itemListReport == nil, strandedAlert == nil, !queuedReports.isEmpty else { return }
+        let next = queuedReports.removeFirst()
+        withAnimation(.easeOut(duration: 0.15)) {
+            switch next {
+            case .batch(let report): batchReport = report
+            case .list(let report): itemListReport = report
+            case .stranded(let alert): strandedAlert = alert
+            }
+        }
+    }
+
+    /// 一个提示框关掉了：出下一个；都关完了、有放不回去的，重扫一遍文件夹（PR-122）
+    private func reportDismissed() {
+        showNextReport()
+        guard batchReport == nil, itemListReport == nil, strandedAlert == nil, refreshAfterReports else { return }
+        refreshAfterReports = false
+        folderDidChange()
+    }
+
+    /// 多项提示框的按钮：「好」关掉；「打开废纸篓」「在访达中显示」做了也关掉（同 0.6 的 BatchReportAlert）
+    func dismissItemListReport(performAction: Bool) {
+        guard let report = itemListReport else { return }
+        withAnimation(.easeOut(duration: 0.12)) { itemListReport = nil }
+        if performAction { performReportAction(report.action) }
+        reportDismissed()
+    }
+
+    /// 放不回去的提示框：「好」关掉（回车、Esc 都是它）；次要按钮做了不关框（PR-120、PR-121）
+    func strandedAlertAction() {
+        guard let alert = strandedAlert else { return }
+        performReportAction(alert.action)
+    }
+
+    func dismissStrandedAlert() {
+        guard strandedAlert != nil else { return }
+        withAnimation(.easeOut(duration: 0.12)) { strandedAlert = nil }
+        reportDismissed()
+    }
+
+    /// 提示框的次要按钮：在访达里选中这些文件（还在的），或者打开废纸篓
+    func performReportAction(_ action: BatchReport.Action) {
+        switch action {
+        case .reveal(let urls):
+            let existing = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+            if !existing.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(existing) }
+        case .openTrash:
+            if let trash = FileManager.default.urls(for: .trashDirectory, in: .userDomainMask).first { NSWorkspace.shared.open(trash) }
         }
     }
 
@@ -242,6 +407,7 @@ extension BrowserModel {
     func dismissBatchReport(performAction: Bool) {
         guard let report = batchReport else { return }
         withAnimation(.easeOut(duration: 0.12)) { batchReport = nil }
+        defer { reportDismissed() }
         guard performAction else { return }
         switch report.action {
         case .reveal(let urls):

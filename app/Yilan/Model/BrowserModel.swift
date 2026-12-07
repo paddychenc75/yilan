@@ -127,6 +127,16 @@ final class BrowserModel {
     @ObservationIgnored var pairCheckReader: PairVerifier.Reader?
     /// 文件夹有变化、0.3 秒合并后的那次同步还没做完（C7：planUnits 的第 0 步先把它做完）
     @ObservationIgnored var syncPending = false
+    /// 这一版新增的多项提示框（批量 / 撤销时不止一项放不回去、没能删掉的副本，C8、C9）
+    internal(set) var itemListReport: ItemListReport?
+    /// 一项动到一半又放不回去的提示框（PR-119 至 PR-121）
+    internal(set) var strandedAlert: OpSummary.Stranded?
+    /// 排着队等前一个提示框关掉的提示框
+    @ObservationIgnored var queuedReports: [QueuedReport] = []
+    /// 有放不回去的：提示框都关掉后重扫一遍文件夹（PR-122）
+    @ObservationIgnored var refreshAfterReports = false
+    /// 单项删除确认框对应的那一份计划（确认后执行的就是它；确认框多出的一行按它写，PR-127）
+    internal(set) var pendingDeletePlan: OpPlan?
 
     // MARK: 大图
 
