@@ -53,6 +53,7 @@ extension BrowserModel {
         } else if !result.verified.isEmpty {
             grouping.markVerified(result.verified)
         }
+        if !result.verified.isEmpty || !result.rejected.isEmpty { showPairHintIfDue() }
     }
 
     /// 当场验的结论：验明的、验不过的
@@ -327,5 +328,69 @@ extension BrowserModel {
         return [GroupKind.livePhoto, .rawPlusJPEG].filter { kind in
             (kind == .livePhoto ? s.livePhoto : s.rawPlusJPEG) && (here.contains(kind) || active.contains(kind))
         }
+    }
+}
+
+// MARK: - 第一次遇到的提示（C14，PR10，spec PR-263 至 PR-272；技术方案第四部分 3.19）
+
+extension BrowserModel {
+    /// 提示条停留多久（PR-267：鼠标停着不消失，移开重新计满）
+    static let pairHintDuration: Double = 8
+
+    /// 这一种第一次遇到的提示（纯数据，测试用）
+    enum PairHint: Equatable {
+        case rawPlusJPEG, livePhoto
+
+        var text: String {
+            switch self {
+            case .rawPlusJPEG: String(localized: "同名的 RAW 和 JPEG 已合成一项，删除、移动时两个文件一起走",
+                                      comment: "第一次遇到 RAW + JPEG 合成一项时的提示条（PR-263）")
+            case .livePhoto: String(localized: "实况照片的照片和视频已合成一项，点「实况」标记可以播放",
+                                    comment: "第一次遇到实况照片合成一项时的提示条（PR-264）")
+            }
+        }
+
+        var symbol: String { self == .rawPlusJPEG ? "doc" : "livephoto" }
+    }
+
+    /// 该不该出、出哪一条（PR-263 至 PR-266、PR-270、PR-271）。pairsDidLoad / 当场验出结论时、打开文件夹当场验明时调；
+    /// B 的 stopSlideshow() 结束后也调一次（幻灯片中欠下的那一条，PR-271）
+    func showPairHintIfDue() {
+        guard let hint = duePairHint() else { return }
+        // 显示的那一刻就记下，之后被别的提示条顶掉也不补（PR-269）
+        pairHintShownInFolder = true
+        switch hint {
+        case .rawPlusJPEG: settings.didShowPairHintRaw = true
+        case .livePhoto: settings.didShowPairHintLive = true
+        }
+        showToast(symbol: hint.symbol, text: hint.text,
+                  detail: String(localized: "设置…", comment: "第一次遇到合成一项的提示条右边的蓝色链接（PR-263）"),
+                  action: .openPairSettings, duration: Self.pairHintDuration, restartOnHoverEnd: true)
+    }
+
+    /// 现在该出的那一条；不该出时 nil
+    func duePairHint() -> PairHint? {
+        // 幻灯片进行中不出，留到退出后（PR-271）；这个文件夹已经出过一条：另一种留到下一次打开文件夹（PR-266）
+        guard slideshow == nil, !pairHintShownInFolder, !grouping.isEmpty else { return nil }
+        // 开关关着：不出也不记（PR-270）——关着时根本没有这一种分组
+        let rawDue = settings.pairRawJPEG && !settings.didShowPairHintRaw
+        let liveDue = settings.pairLivePhoto && !settings.didShowPairHintLive
+        guard rawDue || liveDue else { return nil }
+        var rawVerified = false, rawPending = false, liveVerified = false
+        grouping.forEachGroup { group in
+            switch (group.kind, group.state) {
+            case (.rawPlusJPEG, .verified): rawVerified = true
+            case (.rawPlusJPEG, .candidate): rawPending = true
+            case (.livePhoto, .verified): liveVerified = true
+            case (.livePhoto, .candidate): break
+            }
+        }
+        if rawDue {
+            // 后台至少验明了一对才出（PR-263）
+            if rawVerified { return .rawPlusJPEG }
+            // 还有没验完的 RAW + JPEG：先等它们，两种都有时先出 RAW + JPEG（PR-266）
+            if rawPending { return nil }
+        }
+        return liveDue && liveVerified ? .livePhoto : nil
     }
 }

@@ -110,6 +110,44 @@ struct ToastView: View {
     var onAction: ((ToastAction) -> Void)? = nil
 
     var body: some View {
+        if toast.action == .openPairSettings, let detail = toast.detail {
+            linkWrapping(detail)
+        } else {
+            singleLine
+        }
+    }
+
+    /// 第一次遇到合成一项的提示（v0.7 设计稿 451，PR-263 至 PR-272）：正文后面直接跟蓝色「设置…」，没有圆点；
+    /// 窄窗口放不下时折成两行（高 50），「设置…」跟在第二行末尾（PR-272）
+    private func linkWrapping(_ detail: String) -> some View {
+        var body = AttributedString(toast.text + "\u{2003}")
+        body.font = .system(size: 12, weight: .medium)
+        var link = AttributedString(detail)
+        link.font = .system(size: 12, weight: .semibold)
+        link.foregroundColor = Theme.link
+        link.link = Self.actionURL
+        return HStack(spacing: 8) {
+            Image(systemName: toast.symbol).font(.system(size: 13, weight: .medium))
+            Text(body + link)
+                .lineLimit(2)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .tint(Theme.link)
+                .environment(\.openURL, OpenURLAction { _ in
+                    if let action = toast.action { onAction?(action) }
+                    return .handled
+                })
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(minHeight: 34)
+        .modifier(GlassIfNeeded(enabled: true))
+    }
+
+    private static let actionURL = URL(string: "yilan-toast:action")!
+
+    private var singleLine: some View {
         HStack(spacing: 8) {
             // symbol 为空：不画图标（「已清除筛选 · 恢复」，设计稿 420）
             if !toast.symbol.isEmpty {

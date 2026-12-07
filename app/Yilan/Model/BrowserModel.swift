@@ -127,6 +127,8 @@ final class BrowserModel {
     @ObservationIgnored var pairCheckReader: PairVerifier.Reader?
     /// 实况照片的小播放器（C13，PR2）：声音跟着 video 的静音和音量走
     @ObservationIgnored lazy var livePlayer = LivePhotoPlayer(audio: video)
+    /// 这个文件夹里已经出过一条「第一次遇到」的提示（C14，PR-266：两种都有时这一次只出一条）；换文件夹清掉
+    @ObservationIgnored var pairHintShownInFolder = false
     /// 文件夹有变化、0.3 秒合并后的那次同步还没做完（C7：planUnits 的第 0 步先把它做完）
     @ObservationIgnored var syncPending = false
     /// 这一版新增的多项提示框（批量 / 撤销时不止一项放不回去、没能删掉的副本，C8、C9）

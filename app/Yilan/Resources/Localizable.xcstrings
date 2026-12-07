@@ -10327,6 +10327,28 @@
           }
         }
       }
+    },
+    "同名的 RAW 和 JPEG 已合成一项，删除、移动时两个文件一起走" : {
+      "comment" : "第一次遇到 RAW + JPEG 合成一项时的提示条（PR-263）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RAW and JPEG files with the same name are now one item. They’re deleted and moved together."
+          }
+        }
+      }
+    },
+    "实况照片的照片和视频已合成一项，点「实况」标记可以播放" : {
+      "comment" : "第一次遇到实况照片合成一项时的提示条（PR-264）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each Live Photo’s photo and video are now one item. Click the LIVE badge to play it."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

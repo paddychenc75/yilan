@@ -945,6 +945,8 @@ struct RootView: View {
             } else if let toast = model.toast {
                 // 窗口很窄时提示条两边至少留 24，放不下就截短正文（撤销链接始终完整）
                 ToastView(toast: toast) { model.performToastAction($0) }
+                    // 第一次遇到合成一项的提示：鼠标停着不消失、移开重新计时（PR-267）；别的顶部提示条照 0.6 不管悬停
+                    .onHover { if toast.action == .openPairSettings { model.toastHovered = $0 } }
                     .frame(maxWidth: max(0, size.width - 48))
                     .padding(.top, toastTop)
                     .transition(.opacity)
