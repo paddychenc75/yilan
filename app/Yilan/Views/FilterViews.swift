@@ -141,6 +141,31 @@ struct FilterConditionList: View {
     }
 }
 
+/// 筛选面板中间分区展开后滚到哪（FL-32）：纯函数，测试见 CaptureFilterTests
+enum FilterScroll {
+    /// 分区在滚动内容里量位置用的坐标系
+    static let space = "yilan.filter.sections"
+
+    /// frame：展开的分区（连同它那一行）在内容里的位置；offset：现在滚到的 y；viewport：可见的高度。
+    /// 露得全：滚最少的量让它整个露出来；露不全（比可见区高）：让分区那一行贴着可见区顶端。已经整个看得见时不滚（nil）
+    static func target(frame: CGRect, offset: CGFloat, viewport: CGFloat, contentHeight: CGFloat) -> CGFloat? {
+        guard viewport > 0 else { return nil }
+        let maxOffset = max(0, contentHeight - viewport)
+        let y: CGFloat
+        if frame.height > viewport {
+            y = frame.minY
+        } else if frame.maxY > offset + viewport {
+            y = frame.maxY - viewport
+        } else if frame.minY < offset {
+            y = frame.minY
+        } else {
+            return nil
+        }
+        let clamped = min(max(0, y), maxOffset)
+        return abs(clamped - offset) < 0.5 ? nil : clamped
+    }
+}
+
 /// 筛选面板（设计稿 .fpop）：宽 336，圆角 22，内边距 14 / 16 / 12，厚玻璃；分区可以继续往下加
 struct FilterPanel: View {
     static let width: CGFloat = 336
@@ -174,32 +199,48 @@ struct FilterPanel: View {
     /// 格式分区第三行的插槽：C 的「实况」「RAW + JPEG」两个胶囊（技术方案第三部分 3.2.8）
     var pairChips: AnyView? = nil
 
+    /// 中间各分区的滚动位置（FL-32 展开分区后按算好的位置滚，见 FilterScroll）
+    @State private var scroll = ScrollPosition(edge: .top)
+    /// 此刻滚到哪（内容的 y）、内容多高
+    @State private var scrollOffset: CGFloat = 0
+    @State private var contentHeight: CGFloat = 0
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
-            ScrollViewReader { proxy in
-                ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        // 分区顺序：星级 → 标签 → 保护 → 格式 →「拍摄信息」一组（FL-24）
-                        ratingSection
-                        if !tagFacets.isEmpty { tagSection }
-                        // 文件夹里有受保护的文件才出现；条件生效时保留到取消（LK2-01）
-                        if facets.hasProtected || filter.protection.isActive { protectionSection }
-                        if !formatGroups.isEmpty || pairChips != nil { formatSection }
-                        CaptureFilterGroup(table: table, type: type, filter: filter, facets: facets, progress: captureProgress,
-                                           onToggle: onCapture, onMonth: onCaptureMonth) { p in
-                            // 等展开的内容排好再滚（FL-32）：露得全就整个露出来，露不全就让这一行贴着顶
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-                                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(p, anchor: nil) }
-                            }
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 14) {
+                    // 分区顺序：星级 → 标签 → 保护 → 格式 →「拍摄信息」一组（FL-24）
+                    ratingSection
+                    if !tagFacets.isEmpty { tagSection }
+                    // 文件夹里有受保护的文件才出现；条件生效时保留到取消（LK2-01）
+                    if facets.hasProtected || filter.protection.isActive { protectionSection }
+                    if !formatGroups.isEmpty || pairChips != nil { formatSection }
+                    CaptureFilterGroup(table: table, type: type, filter: filter, facets: facets, progress: captureProgress,
+                                       onToggle: onCapture, onMonth: onCaptureMonth) { frame in
+                        // 展开的分区排好了（frame 是它在滚动内容里的位置）：露得全就整个露出来，露不全就让这一行贴着顶（FL-32）。
+                        // 原来用 ScrollViewReader.scrollTo(id, anchor: nil)：在这个固定高度的滚动区里不滚，所以自己算位置。
+                        // 等面板跟着展开长高的动画（0.15 秒）走完再算、再滚：中途改滚动位置会被长高的过程吃掉
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                            let viewport = min(contentHeight, maxSectionsHeight)
+                            guard let y = FilterScroll.target(frame: frame, offset: scrollOffset, viewport: viewport,
+                                                              contentHeight: contentHeight) else { return }
+                            withAnimation(.easeOut(duration: 0.2)) { scroll.scrollTo(y: y) }
                         }
                     }
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .scrollIndicators(.never)
-                .frame(maxHeight: maxSectionsHeight)
-                .fixedSize(horizontal: false, vertical: true)
+                // 量分区位置的坐标系跟着内容走，量到的就是内容里的 y（和滚到哪无关）
+                .coordinateSpace(.named(FilterScroll.space))
             }
+            .scrollPosition($scroll)
+            .onScrollGeometryChange(for: CGPoint.self) { CGPoint(x: $0.contentOffset.y, y: $0.contentSize.height) } action: { _, g in
+                scrollOffset = g.x
+                contentHeight = g.y
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.never)
+            .frame(maxHeight: maxSectionsHeight)
+            .fixedSize(horizontal: false, vertical: true)
             if let sort { sortRow(sort) }
             footer
         }

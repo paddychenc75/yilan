@@ -12,10 +12,12 @@ struct CaptureFilterGroup: View {
     let progress: BrowserModel.CaptureProgress?
     let onToggle: (CaptureValue) -> Void
     let onMonth: ([Int32]) -> Void
-    /// 展开一个分区后滚到让它露出来（FL-32）
-    var onExpand: (CapturePartition) -> Void = { _ in }
+    /// 展开一个分区、排好之后：参数是它在滚动内容里的位置（FilterScroll.space），面板按它滚到露出来（FL-32）
+    var onExpand: (CGRect) -> Void = { _ in }
 
-    @State private var open: CapturePartition? = ShotHooks.captureOpen.flatMap(CapturePartition.init)
+    @State private var open: CapturePartition?
+    /// 刚点开、还等着排好位置再滚的分区（FL-32）
+    @State private var pendingScroll: CapturePartition?
     @State private var showAll: Set<CapturePartition> = []
     @State private var openMonths: Set<Int32> = []
     /// 打开面板那一刻定下来的：拍摄日期按月折叠（超过 14 天），面板开着期间不变（FL-58、FL-116）
@@ -52,6 +54,10 @@ struct CaptureFilterGroup: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .onAppear {
+                // 截图（--shot-capture-open）：面板出来后照点一下那一行的路子展开，滚动也走 FL-32 的同一条路
+                if let p = ShotHooks.captureOpen.flatMap(CapturePartition.init), open == nil {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if open == nil { toggle(p) } }
+                }
                 if byMonth == nil { byMonth = values.days.count > CapturePanel.dayLimit }
                 // 有选中的天的月份自动展开（FL-61）
                 openMonths = Set(CapturePanel.months(Array(values.days)).filter { m in m.days.contains(where: filter.captureDay.days.contains) }.map(\.id))
@@ -59,19 +65,28 @@ struct CaptureFilterGroup: View {
         }
     }
 
+    /// 点一下分区那一行：展开（同一时间只展开一个）或收起；展开时滚到露出来（FL-32）
+    private func toggle(_ p: CapturePartition) {
+        withAnimation(.easeOut(duration: 0.15)) { open = open == p ? nil : p }
+        pendingScroll = open
+    }
+
     private var divider: some View { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
 
     @ViewBuilder
     private func partition(_ p: CapturePartition) -> some View {
         VStack(spacing: 0) {
-            CaptureRowHeader(title: p.title, value: CapturePanel.value(p, filter, table: table), open: open == p) {
-                withAnimation(.easeOut(duration: 0.15)) { open = open == p ? nil : p }
-                if open == p { onExpand(p) }
-            }
+            CaptureRowHeader(title: p.title, value: CapturePanel.value(p, filter, table: table), open: open == p) { toggle(p) }
             if open == p {
                 partitionBody(p)
                     .padding(EdgeInsets(top: 2, leading: 11, bottom: 11, trailing: 10))
             }
+        }
+        // 展开后的位置排好了（布局的值是最终的，不跟着展开动画走）才滚（FL-32）
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(FilterScroll.space)) } action: { frame in
+            guard pendingScroll == p, open == p else { return }
+            pendingScroll = nil
+            onExpand(frame)
         }
     }
 }

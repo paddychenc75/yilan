@@ -176,4 +176,19 @@ struct CaptureFilterTests {
         #expect(facets.bandCounts == [.superTele: 1, .normal: 1])   // 星级条件下的焦段数量
         #expect(facets.exactCounts[2] == 1 && facets.exactCounts[4] == 1)   // 焦距条件下的星级数量
     }
+
+    // 阶段 5 设计稿对照（画板 416、417、419）：FL-32 展开分区后滚到哪
+    @Test("FL-32：露得全的分区滚最少的量整个露出来；比可见区高的让那一行贴顶；已经看得见的不滚；不滚出内容")
+    func expandScrollTarget() {
+        // 可见 420、内容 470：镜头分区 286…438 露不全，往下滚 18
+        #expect(FilterScroll.target(frame: CGRect(x: 0, y: 286, width: 304, height: 152), offset: 0, viewport: 420, contentHeight: 470) == 18)
+        // 已经整个看得见：不滚
+        #expect(FilterScroll.target(frame: CGRect(x: 0, y: 100, width: 304, height: 152), offset: 0, viewport: 420, contentHeight: 470) == nil)
+        // 比可见区高（拍摄日期 30 天）：那一行贴着顶
+        #expect(FilterScroll.target(frame: CGRect(x: 0, y: 250, width: 304, height: 600), offset: 0, viewport: 420, contentHeight: 900) == 250)
+        // 上面被滚出去了一截：滚回到它的顶
+        #expect(FilterScroll.target(frame: CGRect(x: 0, y: 40, width: 304, height: 100), offset: 80, viewport: 420, contentHeight: 900) == 40)
+        // 不超过内容底：最多滚到 内容高 − 可见高
+        #expect(FilterScroll.target(frame: CGRect(x: 0, y: 400, width: 304, height: 300), offset: 0, viewport: 420, contentHeight: 500) == 80)
+    }
 }
