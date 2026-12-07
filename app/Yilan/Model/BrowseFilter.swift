@@ -64,6 +64,9 @@ struct ItemFacts {
     var capture: CaptureRecord? = nil
     /// 合成的种类（「实况」「RAW + JPEG」胶囊用，C 给值；没合成是 nil）
     var pair: GroupKind? = nil
+    /// RAW + JPEG 的另一个文件的格式（v0.7 PR-91：选 RAW、选 JPEG 都能筛出这一项，两个胶囊各算一次）；
+    /// 和显示文件同一种格式、实况照片的小视频（PR-92）都是 nil
+    var otherFormat: FormatGroup? = nil
     /// 从 capture 换算好的小整数：匹配时不比字符串（相机、镜头的编号由 FactsTable 填）
     var shot = ShotFacts()
 }
@@ -291,6 +294,7 @@ struct FormatCriterion: FilterCriterion {
     func matches(_ facts: ItemFacts) -> Bool {
         guard isActive else { return true }
         if FormatGroup.of(facts.item).map(selected.contains) == true { return true }
+        if facts.otherFormat.map(selected.contains) == true { return true }
         return facts.pair.map(pairKinds.contains) == true
     }
 }
@@ -555,6 +559,7 @@ struct FilterFacets: Equatable {
             }
             if mask & ~formatBit == 0 {
                 if let group = table.formats[row] { facets.formatCounts[group, default: 0] += 1 }
+                if let other = facts.otherFormat { facets.formatCounts[other, default: 0] += 1 }
                 if captureCounts, let pair = facts.pair { facets.pairCounts[pair, default: 0] += 1 }
             }
             guard captureCounts else { continue }
@@ -656,6 +661,7 @@ struct PartitionValues: Equatable, Sendable {
         if let b = shot.band { bands.insert(b) } else { noBand = true }
         if let o = shot.orientation { orientations.insert(o) }
         if let format { formats.insert(format) }
+        if let other = facts.otherFormat { formats.insert(other) }
         if let pair = facts.pair { pairKinds.insert(pair) }
     }
 }
@@ -689,9 +695,11 @@ struct FactsTable {
 
     static let empty = make(items: [], ratings: [:], tags: [:], protected: [])
 
-    /// 星级、标签、锁定都按项给（模型传 display*）；拍摄信息按显示文件的地址查；pairs：合成的种类（C 给）
+    /// 星级、标签、锁定都按项给（模型传 display*）；拍摄信息按显示文件的地址查；pairs：合成的种类（C 给）；
+    /// otherFormats：RAW + JPEG 另一个文件的格式（C 给，PR-91）
     static func make(items: [MediaItem], ratings: [URL: Int], tags: [URL: [FinderTag]], protected: Set<URL>,
-                     capture: [URL: CaptureRecord] = [:], pairs: [URL: GroupKind] = [:]) -> FactsTable {
+                     capture: [URL: CaptureRecord] = [:], pairs: [URL: GroupKind] = [:],
+                     otherFormats: [URL: FormatGroup] = [:]) -> FactsTable {
         var facts: [ItemFacts] = [], tagKeys: [[TagKey]] = [], formats: [FormatGroup?] = []
         facts.reserveCapacity(items.count)
         tagKeys.reserveCapacity(items.count)
@@ -708,6 +716,8 @@ struct FactsTable {
             var f = makeFacts(item, rating: ratings[item.url], tags: tags[item.url], protected: protected.contains(item.url),
                               capture: record)
             f.pair = pairs[item.url]
+            let group = FormatGroup.of(item)
+            if let other = otherFormats[item.url], other != group { f.otherFormat = other }
             if let name = record?.camera { f.shot.camera = cameras.id(for: name, make: record?.make) }
             if let name = record?.lens { f.shot.lens = lenses.id(for: name, make: nil) }
             var keys: [TagKey] = []
@@ -716,8 +726,8 @@ struct FactsTable {
                 if tagColors[key] == nil { tagColors[key] = .some(tag.color) }
                 if !keys.contains(key) { keys.append(key) }
             }
-            let group = FormatGroup.of(item)
             if let group { present.insert(group) }
+            if let other = f.otherFormat { present.insert(other) }
             if f.protected { hasProtected = true }
             if rows[item.url] == nil { rows[item.url] = facts.count }
             facts.append(f)

@@ -534,6 +534,14 @@ struct RootView: View {
         }
     }
 
+    /// 格式分区第三行的「实况」「RAW + JPEG」（v0.7 PR-98）：没有要出的就不给，分区照 0.6 只有两行
+    private var pairChips: AnyView? {
+        let kinds = model.pairChipKinds
+        guard !kinds.isEmpty else { return nil }
+        return AnyView(PairFilterChips(kinds: kinds, counts: model.filterFacets.pairCounts,
+                                       selected: model.browseFilter.format.pairKinds, onToggle: { model.togglePairKind($0) }))
+    }
+
     /// 筛选面板：从按钮下方 8 展开，左缘对齐按钮；窗口窄时往左挪，不出窗口（spec R5-06、E1-13）。
     /// 筛选按钮左缘的 x
     private func filterButtonLeft(size: CGSize, tier: TopBarTier, widths: TopBarWidths) -> CGFloat {
@@ -580,7 +588,8 @@ struct RootView: View {
                     captureProgress: model.captureProgress,
                     onCapture: { model.toggleCaptureValue($0) },
                     onCaptureMonth: { model.toggleCaptureMonth($0) },
-                    sort: model.sortOrder)
+                    sort: model.sortOrder,
+                    pairChips: pairChips)
             // 面板自己吃掉落在它身上的点击，不让下面“点面板外关闭”收到
             .onTapGesture {}
             .onHover { model.setHovering("filterPanel", $0) }

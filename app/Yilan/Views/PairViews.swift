@@ -88,3 +88,31 @@ enum PairFormatting {
         return String(localized: "\(number) 秒", comment: "信息面板：实况小视频的时长；%@ 是一位小数的秒数")
     }
 }
+
+/// 筛选面板「格式」分区第三行的「实况」「RAW + JPEG」两个胶囊（v0.7 PR-98 至 PR-106）：样子、状态和别的格式胶囊相同
+struct PairFilterChips: View {
+    /// 出哪几个（模型按开关、当前类型、正在生效的条件定好，「实况」在前）
+    let kinds: [GroupKind]
+    let counts: [GroupKind: Int]
+    let selected: Set<GroupKind>
+    let onToggle: (GroupKind) -> Void
+
+    nonisolated static func title(_ kind: GroupKind) -> String {
+        switch kind {
+        case .livePhoto: String(localized: "实况", comment: "筛选面板「格式」分区第三行的胶囊、按钮摘要：实况照片")
+        case .rawPlusJPEG: "RAW + JPEG"
+        }
+    }
+
+    var body: some View {
+        FlowLayout(spacing: 6) {
+            ForEach(kinds, id: \.self) { kind in
+                let count = counts[kind] ?? 0
+                let on = selected.contains(kind)
+                // 数量为 0 的变灰不能点；正在生效的仍然可以点掉（PR-103、PR-106）
+                FilterChip(title: Text(verbatim: Self.title(kind)), count: Formatting.count(count),
+                           selected: on, enabled: count > 0 || on) { onToggle(kind) }
+            }
+        }
+    }
+}

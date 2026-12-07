@@ -38,8 +38,10 @@ extension BrowserModel {
         replaceFiles(filesInserting([fresh], removing: [fresh.url]), showing: reveal ? fresh : current)
     }
 
-    /// 打开文件夹（apply）：换上扫描结果，只生成 allItems；当前项由 apply 照 0.6 的规则自己定
-    func adoptScannedFiles(_ files: [MediaItem]) {
+    /// 打开文件夹（apply）：换上扫描结果，只生成 allItems；当前项由 apply 照 0.6 的规则自己定。
+    /// companions：同一趟扫到的相机附带文件名（.LRF / .LRV / .THM）
+    func adoptScannedFiles(_ files: [MediaItem], companions: [String] = []) {
+        companionNames = companions
         allFiles = files
         captureFilesDidChange()
         // 回到看过的文件夹：记录从 CaptureMemo 来，当场就能验（apply 随后生成 items）

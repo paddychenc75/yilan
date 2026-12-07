@@ -15,8 +15,15 @@ extension BrowserModel {
 
     /// 只在这里建表：按项显示的星级、标签、锁定（C 的 display*）
     func makeFactsTable() -> FactsTable {
-        FactsTable.make(items: allItems, ratings: displayRatings, tags: displayTags, protected: displayProtected,
-                        capture: captureRecords)
+        // 合成的一项（C6）：种类、RAW + JPEG 另一个文件的格式（PR-91、PR-92）。没有分组时两张表都是空的，和 0.6 一样
+        var pairs: [URL: GroupKind] = [:], otherFormats: [URL: FormatGroup] = [:]
+        grouping.forEachGroup { group in
+            let facts = Self.pairFacts(group)
+            pairs[group.shown.url] = facts.pair
+            if facts.formats.count > 1 { otherFormats[group.shown.url] = facts.formats[1] }
+        }
+        return FactsTable.make(items: allItems, ratings: displayRatings, tags: displayTags, protected: displayProtected,
+                               capture: captureRecords, pairs: pairs, otherFormats: otherFormats)
     }
 
     /// 当前类型、当前条件下的数量（面板 + 类型切换上的数字，一趟算出），按版本号、类型、条件缓存。
@@ -41,7 +48,13 @@ extension BrowserModel {
     var hasChosenFilter: Bool { chosenFilter.isActive }
 
     /// 顶部按钮的摘要和条件列表（按生效的那一份，FL-124）
-    var filterSummary: FilterSummary { FilterSummary.make(browseFilter, table: factsTable()) }
+    var filterSummary: FilterSummary { FilterSummary.make(browseFilter, table: factsTable(), pairPart: Self.pairSummaryPart) }
+
+    /// 摘要、条件列表里「实况」「RAW + JPEG」两个胶囊的写法（PR-107）：「实况」在前；两个都选时用「、」连起来
+    nonisolated static func pairSummaryPart(_ f: BrowseFilter) -> String? {
+        let titles = [GroupKind.livePhoto, .rawPlusJPEG].filter(f.format.pairKinds.contains).map(PairFilterChips.title)
+        return titles.isEmpty ? nil : titles.joined(separator: String(localized: "、"))
+    }
 
     /// 这个文件符合筛选条件（不看类型；暂时不起作用的值按当前类型去掉）。在表里就用表里的那一行，不在（刚扫到、还没进列表）就现查这一项
     func matchesBrowseFilter(_ item: MediaItem) -> Bool {
@@ -137,6 +150,13 @@ extension BrowserModel {
     func toggleFormat(_ group: FormatGroup) {
         var f = browseFilter
         if f.format.selected.contains(group) { f.format.selected.remove(group) } else { f.format.selected.insert(group) }
+        setBrowseFilter(f)
+    }
+
+    /// 格式分区第三行的「实况」「RAW + JPEG」胶囊（v0.7 PR-101、PR-102）
+    func togglePairKind(_ kind: GroupKind) {
+        var f = browseFilter
+        if f.format.pairKinds.contains(kind) { f.format.pairKinds.remove(kind) } else { f.format.pairKinds.insert(kind) }
         setBrowseFilter(f)
     }
 

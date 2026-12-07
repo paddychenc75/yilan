@@ -9212,6 +9212,94 @@
           }
         }
       }
+    },
+    "同名文件" : {
+      "comment" : "设置 › 浏览：「同名文件」一组的小标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files with the Same Name"
+          }
+        }
+      }
+    },
+    "同名的 RAW 和 JPEG 合成一项" : {
+      "comment" : "设置：同名文件开关一",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combine RAW and JPEG with the Same Name"
+          }
+        }
+      }
+    },
+    "同一个文件夹里文件名、拍摄时间、相机都相同的一个 RAW 和一个 JPEG（或 HEIF）显示成一项，删除、移动时两个文件一起走" : {
+      "comment" : "设置：同名文件开关一的小字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A RAW and a JPEG (or HEIF) in the same folder with the same name, capture time and camera appear as one item. Both files are deleted and moved together."
+          }
+        }
+      }
+    },
+    "实况照片合成一项" : {
+      "comment" : "设置：同名文件开关二",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combine Live Photos into One Item"
+          }
+        }
+      }
+    },
+    "照片和它的那段小视频显示成一张照片，角上有「实况」标记，点一下可以播放" : {
+      "comment" : "设置：同名文件开关二的小字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Live Photo’s photo and its short video appear as one photo with a LIVE badge. Click the badge to play it."
+          }
+        }
+      }
+    },
+    "相机的附带文件跟着视频走" : {
+      "comment" : "设置：同名文件开关三",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Camera Sidecar Files with Videos"
+          }
+        }
+      }
+    },
+    "删除、移动视频时，带上相机放在旁边的同名小文件（大疆的 .LRF，GoPro 的 .LRV 和 .THM）。复制时不带" : {
+      "comment" : "设置：同名文件开关三的小字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you delete or move a video, the small files the camera saved next to it (DJI .LRF, GoPro .LRV and .THM) go with it. Copies don’t include them."
+          }
+        }
+      }
+    },
+    "实况" : {
+      "comment" : "筛选面板「格式」分区第三行的胶囊、按钮摘要：实况照片",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

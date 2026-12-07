@@ -143,6 +143,7 @@ struct SettingsView: View {
     // MARK: - 右侧（距左 236，内边距 22 / 28，分组间距 16）
 
     private var content: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text(pane.title)
@@ -170,6 +171,20 @@ struct SettingsView: View {
         }
         .scrollIndicators(.never)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // 「设置…」从提示条打开时滚到「同名文件」一组（PR-268）；滚完清掉
+        .onAppear { scrollToTarget(proxy) }
+        .onChange(of: nav.scrollTarget) { scrollToTarget(proxy) }
+        .onChange(of: pane) { scrollToTarget(proxy) }
+        }
+    }
+
+    private func scrollToTarget(_ proxy: ScrollViewProxy) {
+        guard let target = nav.scrollTarget, pane == .browsing else { return }
+        // 等这一页排好再滚
+        DispatchQueue.main.async {
+            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .top) }
+            nav.scrollTarget = nil
+        }
     }
 
     @State private var updater = UpdateChecker.shared
@@ -266,6 +281,7 @@ struct SettingsView: View {
                 SettingsMenu(selection: .constant(0), options: [(0, "在适应窗口和 100% 之间切换")])
             }
         }
+        pairGroup
         SettingsGroup {
             SettingsRow("评星时在画面上闪现星级", note: "默认打开。按 0–5 评星后，画面底部居中闪现约 1 秒五星；关掉后画面上不出现任何东西，反馈只在缩略图栏信息行里") {
                 SettingsSwitch(isOn: $settings.flashRatingOnStage)
@@ -305,6 +321,41 @@ struct SettingsView: View {
             }
         }
         defaultViewerGroup
+    }
+
+    /// 「同名文件」一组三个开关（v0.7 设计稿 460，PR-35 至 PR-38）：改了立即生效
+    private var pairGroup: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("同名文件")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.text3)
+                SettingsNewTag()
+            }
+            .padding(.horizontal, 4)
+            SettingsGroup {
+                SettingsRow("同名的 RAW 和 JPEG 合成一项",
+                            note: "同一个文件夹里文件名、拍摄时间、相机都相同的一个 RAW 和一个 JPEG（或 HEIF）显示成一项，删除、移动时两个文件一起走") {
+                    SettingsSwitch(isOn: pairBinding(\.pairRawJPEG))
+                }
+                SettingsRow("实况照片合成一项", note: "照片和它的那段小视频显示成一张照片，角上有「实况」标记，点一下可以播放") {
+                    SettingsSwitch(isOn: pairBinding(\.pairLivePhoto))
+                }
+                SettingsRow("相机的附带文件跟着视频走",
+                            note: "删除、移动视频时，带上相机放在旁边的同名小文件（大疆的 .LRF，GoPro 的 .LRV 和 .THM）。复制时不带") {
+                    SettingsSwitch(isOn: pairBinding(\.moveCompanions))
+                }
+            }
+        }
+        .id(SettingsNavigation.pairSection)
+    }
+
+    /// 开关改了：通知列表重新分组（PR-38）
+    private func pairBinding(_ key: ReferenceWritableKeyPath<AppSettings, Bool>) -> Binding<Bool> {
+        Binding(get: { settings[keyPath: key] }, set: {
+            settings[keyPath: key] = $0
+            BrowserModel.shared.pairingSettingsChanged()
+        })
     }
 
     /// 星级保存到哪里（spec SE-01、S-02）：两个单选 + 一行说明
@@ -518,6 +569,19 @@ final class SettingsNavigation {
     /// 打开后要滚到的那一组（用完由设置页清掉）；目前只有「同名文件」（PR-268）
     var scrollTarget: String?
     static let pairSection = "pairs"
+}
+
+/// 这一版新增的设置项后面的「新」（设计稿 .newdot：9.5 粗体，圆角 4，左右 5，粉字粉底）
+struct SettingsNewTag: View {
+    var body: some View {
+        Text("新", comment: "设置里这一版新增的项后面的小标记（英文 New）")
+            .font(.system(size: 9.5, weight: .semibold))
+            .foregroundStyle(Color(hex: 0xFF8AD0))
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color(red: 1, green: 45 / 255, blue: 146 / 255).opacity(0.18)))
+            .fixedSize()
+    }
 }
 
 /// 设计稿 .tg：38 × 22 的开关，打开时蓝色

@@ -522,7 +522,7 @@ final class BrowserModel {
             resetPairs()
         }
         folderURL = result.folder
-        adoptScannedFiles(result.items)
+        adoptScannedFiles(result.items, companions: result.companions)
         sidecars = result.sidecars
         folderWritable = SafeReplace.isWritable(folder: result.folder)
         hasOpenedFolder = true

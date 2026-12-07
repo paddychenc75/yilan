@@ -27,9 +27,9 @@ extension BrowserModel {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled, let folder = folderURL else { return }
             let serial = localChangeSerial
-            let scanned = await Task.detached(priority: .utility) { () -> ([MediaItem], SidecarIndex)? in
-                guard let items = try? FolderScanner.scan(folder: folder) else { return nil }
-                return (items, SidecarIndex.scan(folder: folder, media: items))
+            let scanned = await Task.detached(priority: .utility) { () -> ([MediaItem], SidecarIndex, [String])? in
+                guard let found = try? FolderScanner.scanWithCompanions(folder: folder) else { return nil }
+                return (found.items, SidecarIndex.scan(folder: folder, media: found.items), found.companions)
             }.value
             guard !Task.isCancelled, folder == folderURL, let scanned else { return }
             // 扫描期间一览自己删除、恢复了文件或写了星级：结果可能已经过时，重新扫一次。
@@ -38,7 +38,7 @@ extension BrowserModel {
                 folderDidChange()
                 return
             }
-            applySync(scanned.0, sidecars: scanned.1)
+            applySync(scanned.0, sidecars: scanned.1, companions: scanned.2)
         }
     }
 
@@ -54,7 +54,9 @@ extension BrowserModel {
 
     /// 用新的扫描结果更新列表（测试里直接调用）。
     /// 当前文件还在就不动；被改名时继续显示它；被删除或移走时显示相邻的一个
-    func applySync(_ scannedItems: [MediaItem], sidecars newSidecars: SidecarIndex? = nil) {
+    /// companions：同一趟扫到的相机附带文件名（nil：不变）
+    func applySync(_ scannedItems: [MediaItem], sidecars newSidecars: SidecarIndex? = nil, companions: [String]? = nil) {
+        if let companions { companionNames = companions }
         // 一览自己写星级改了的文件（大小变了、修改时间没变）：当作没变，沿用原来的条目（技术方案 3.4、4.5）
         let oldByPath = Dictionary(allFiles.map { ($0.url.path, $0) }, uniquingKeysWith: { a, _ in a })
         let scanned = scannedItems.map { item -> MediaItem in
@@ -107,6 +109,8 @@ extension BrowserModel {
                 target = same                      // 还在（内容变了时会原地重新加载）
             } else if let renamed = diff.renamed[cur] {
                 target = renamed                   // 改名：视为同一个文件，不提示
+            } else if let survivor = pairSurvivor(of: cur, in: scanned) {
+                target = survivor                  // 合成的一项只少了显示的那个文件：停在剩下的那个上，不提示（PR-28）
             } else {
                 currentGone = true
                 replacement = SyncSelection.replacement(for: cur, oldList: items, newList: scanned.filter { filter.includes($0) && matchesBrowseFilter($0) })

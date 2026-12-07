@@ -203,3 +203,50 @@ extension BrowserModel {
                       comment: "信息面板：合成的一项两个文件星级不一样时评星组下面的小字；第一个数是 RAW 的星级，%@ 是 JPEG 或 HEIF")
     }
 }
+
+// MARK: - 开关、筛选、同步（C6）
+
+extension BrowserModel {
+    /// 设置里「同名文件」的开关改了（PR-38 立即生效）：关掉的那一种，格式分区里对应的胶囊条件一起取消，
+    /// 不出「已清除筛选」提示条、别的条件不动（PR-43）；然后重新分组。当前项、图标视图的选中停在显示的那个文件上（PR-41、PR-45）
+    func pairingSettingsChanged() {
+        let s = pairingSettings
+        var f = chosenFilter
+        if !s.rawPlusJPEG { f.format.pairKinds.remove(.rawPlusJPEG) }
+        if !s.livePhoto { f.format.pairKinds.remove(.livePhoto) }
+        if f != chosenFilter { chosenFilter = f }
+        rebuildList(keeping: current)
+    }
+
+    /// B 的筛选表要的两个值（技术方案第四部分 3.16）：这一项按哪几种格式算、合成的种类。没有分组时和 0.6 一样
+    func pairFacts(for item: MediaItem) -> (formats: [FormatGroup], pair: GroupKind?) {
+        guard let group = grouping.group(for: item) else { return ([FormatGroup.of(item)].compactMap { $0 }, nil) }
+        return Self.pairFacts(group)
+    }
+
+    /// RAW + JPEG：两个文件各自的格式，显示文件的在前、去重（PR-91）；实况照片只按照片的格式算（PR-92）
+    nonisolated static func pairFacts(_ group: ItemGroup) -> (formats: [FormatGroup], pair: GroupKind?) {
+        var formats = [FormatGroup.of(group.shown)].compactMap { $0 }
+        if group.kind == .rawPlusJPEG, let other = FormatGroup.of(group.other), !formats.contains(other) { formats.append(other) }
+        return (formats, group.kind)
+    }
+
+    /// 文件夹同步时当前显示的文件没了、同一项的另一个文件还在：停在剩下的那个上（PR-28）
+    func pairSurvivor(of item: MediaItem, in scanned: [MediaItem]) -> MediaItem? {
+        guard let group = grouping.group(forFile: item.url) else { return nil }
+        let partner = group.shown.url == item.url ? group.other.url : group.shown.url
+        return scanned.first { $0.url == partner }
+    }
+
+    /// 格式分区第三行出哪几个胶囊（PR-98、PR-99、PR-104 至 PR-106）：「实况」在前；开关关着的不出；
+    /// 当前类型下有这种项，或者这个胶囊正在生效（保留到取消）才出
+    var pairChipKinds: [GroupKind] {
+        let s = pairingSettings
+        guard s.rawPlusJPEG || s.livePhoto else { return [] }
+        let here = factsTable().available[filter]?.pairKinds ?? []
+        let active = browseFilter.format.pairKinds
+        return [GroupKind.livePhoto, .rawPlusJPEG].filter { kind in
+            (kind == .livePhoto ? s.livePhoto : s.rawPlusJPEG) && (here.contains(kind) || active.contains(kind))
+        }
+    }
+}

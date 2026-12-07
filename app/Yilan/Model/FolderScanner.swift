@@ -11,21 +11,23 @@ enum FolderScanner {
         var folderUnreadable = false
         /// 文件夹里的 .xmp 小文件（评星用）
         var sidecars: SidecarIndex = .empty
+        /// 相机放在视频旁边的附带文件名（.LRF / .LRV / .THM，v0.7 PR16）
+        var companions: [String] = []
     }
 
     /// 打开文件或文件夹。传入文件时扫描它所在的文件夹并选中它；传入文件夹时从第一个开始
     static func open(_ url: URL) throws -> Result {
         let values = try url.resourceValues(forKeys: [.isDirectoryKey])
         if values.isDirectory == true {
-            let items = try scan(folder: url)
+            let (items, companions) = try scanWithCompanions(folder: url)
             SafeReplace.cleanStaleTemps(in: url)
             return Result(folder: url, items: items, initialIndex: items.isEmpty ? nil : 0,
-                          sidecars: SidecarIndex.scan(folder: url, media: items))
+                          sidecars: SidecarIndex.scan(folder: url, media: items), companions: companions)
         }
         let folder = url.deletingLastPathComponent()
-        let items: [MediaItem]
+        let items: [MediaItem], companions: [String]
         do {
-            items = try scan(folder: folder)
+            (items, companions) = try scanWithCompanions(folder: folder)
         } catch {
             // 读不了文件夹，但打开的这个文件本身可以读：退化为只看这一个
             guard let format = SupportedFormats.format(forExtension: url.pathExtension) else { throw error }
@@ -38,19 +40,26 @@ enum FolderScanner {
         let index = items.firstIndex { $0.url.standardizedFileURL.resolvingSymlinksInPath().path == target }
         SafeReplace.cleanStaleTemps(in: folder)
         return Result(folder: folder, items: items, initialIndex: index ?? (items.isEmpty ? nil : 0),
-                      sidecars: SidecarIndex.scan(folder: folder, media: items))
+                      sidecars: SidecarIndex.scan(folder: folder, media: items), companions: companions)
     }
 
     private static let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .fileSizeKey,
                                                   .contentModificationDateKey, .fileIdentifierKey]
 
     static func scan(folder: URL) throws -> [MediaItem] {
+        try scanWithCompanions(folder: folder).items
+    }
+
+    /// 同一趟列目录顺带记下相机的附带文件名（.LRF / .LRV / .THM，v0.7 C6）：不读它们的属性，只要名字
+    static func scanWithCompanions(folder: URL) throws -> (items: [MediaItem], companions: [String]) {
         let urls = try FileManager.default.contentsOfDirectory(
             at: folder,
             includingPropertiesForKeys: keys,
             options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants, .skipsPackageDescendants]
         )
-        return naturalSorted(urls.compactMap(item(at:)))
+        let companions = urls.lazy.map(\.lastPathComponent)
+            .filter { FileGrouping.companionExtensions.contains(($0 as NSString).pathExtension.lowercased()) }
+        return (naturalSorted(urls.compactMap(item(at:))), Array(companions).sorted())
     }
 
     /// 一个文件对应的 MediaItem；不支持的格式、文件夹返回 nil

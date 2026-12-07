@@ -326,8 +326,9 @@ struct FilterPanel: View {
         let images = formatGroups.filter { $0.kind == .image }
         let videos = formatGroups.filter { $0.kind == .video }
         return VStack(alignment: .leading, spacing: 8) {
+            // 「实况」「RAW + JPEG」也算在「已选 N 种」里（设计稿 f4Fmt）
             sectionTitle(Text("格式"), value: filter.format.isActive
-                ? Text("已选 \(filter.format.selected.count) 种", comment: "筛选面板格式分区的当前值") : Text("不限"))
+                ? Text("已选 \(filter.format.selected.count + filter.format.pairKinds.count) 种", comment: "筛选面板格式分区的当前值") : Text("不限"))
             VStack(alignment: .leading, spacing: 6) {
                 if !images.isEmpty { chips(images) }
                 if !videos.isEmpty { chips(videos) }
