@@ -170,7 +170,8 @@ extension BrowserModel {
         replaceFiles(newAll, showing: target)
     }
 
-    /// ⌘Z / 提示条里的“撤销”：把最近删除的那一项从废纸篓放回原处并显示它
+    /// ⌘Z / 提示条里的“撤销”：把最近删除的那一项从废纸篓放回原处并显示它。
+    /// 幻灯片进行中：放回来的按排序回到列表里，当前放的这一张不变（SL-77）
     func undoDelete() async {
         guard case .trash(let unit)? = undoHistory.last, !trashBusy, pendingDelete == nil else { return }
         trashBusy = true
@@ -197,7 +198,7 @@ extension BrowserModel {
             }
             if !here.isEmpty {
                 let shown = here.first { $0.url == unit.shown.url } ?? here[0]
-                replaceFiles(filesInserting(here, removing: Set(here.map(\.url))), showing: shown)
+                replaceFiles(filesInserting(here, removing: Set(here.map(\.url))), showing: slideshowUndoTarget ?? shown)
             }
         }
         // 有文件放不回去（PR-142）；只是小文件放不回去也说明（C9，PR-259：不再悄悄跳过）
@@ -207,6 +208,12 @@ extension BrowserModel {
                       text: String(localized: "无法撤销：\(message)", comment: "%@ 是原因"),
                       duration: 4)
         }
+    }
+
+    /// 幻灯片进行中撤销删除时留在眼前的那一张：当前放的这一张（SL-77）。不跳到放回来的那张，
+    /// 随机顺序时放回来的也就不算放过，由 slideshowItemsDidChange 排进还没放的部分（SL-116）。平时是 nil，照 0.6 显示放回来的
+    var slideshowUndoTarget: MediaItem? {
+        slideshow != nil ? current : nil
     }
 
     /// 菜单“编辑 › 撤销”：主窗口在前时撤销删除；设置窗口在前时交给输入框自己的撤销

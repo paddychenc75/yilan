@@ -608,6 +608,64 @@ struct SlideshowModelTests {
         await m.undoLast()
     }
 
+    @Test("SL-77：幻灯片进行中 ⌘Z 撤销删除，放回来的按排序回到列表里，当前放的这一张不变、不重新计时；退出后撤销照 0.6 显示放回来的那张")
+    func undoDeleteKeepsShowing() async throws {
+        let (m, _) = try model()
+        m.settings.confirmBeforeDelete = false
+        m.select(1)
+        let order = m.items.map(\.url)
+        m.toggleSlideshow()
+        await waitTiming(m)
+        let doomed = try #require(m.current)
+        m.requestDelete()
+        #expect(await T5.waitFor { !m.items.contains(doomed) })
+        await waitTiming(m)
+        let showing = try #require(m.current)
+        #expect(showing != doomed)
+        advance(m, by: 1)
+        await m.undoLast()
+        #expect(await T5.waitFor { m.items.contains(doomed) })
+        #expect(m.items.map(\.url) == order)   // 按排序回到原来的位置
+        #expect(m.current == showing && m.slideshow?.showing == showing.url)
+        // 不重新计时：这一张还剩 2 秒
+        advance(m, by: 1.9)
+        #expect(m.current == showing)
+        advance(m, by: 0.1)
+        #expect(m.current != showing)
+        m.stopSlideshow()
+        // 平时：撤销删除照 0.6 跳到放回来的那一张
+        let again = try #require(m.current)
+        m.requestDelete()
+        #expect(await T5.waitFor { !m.items.contains(again) })
+        await m.undoLast()
+        #expect(await T5.waitFor { m.current == again })
+    }
+
+    @Test("SL-77：幻灯片进行中 ⌘Z 撤销之前的批量删除，当前放的这一张也不变")
+    func undoBatchDeleteKeepsShowing() async throws {
+        let (m, _) = try model()
+        m.setViewMode(.grid)
+        m.selectAllInGrid()
+        m.gridClick(m.items[1].url, command: true, shift: false)
+        m.gridClick(m.items[2].url, command: true, shift: false)
+        m.gridClick(m.items[3].url, command: true, shift: false)
+        let doomed = m.selectedItems
+        #expect(doomed.count == 2)
+        m.requestBatchDelete()
+        #expect(await T5.waitFor { m.pendingBatchDelete != nil })
+        m.confirmBatchDelete()
+        #expect(await T5.waitFor { m.items.count == photos.count - 2 && !m.batchRunning && m.batchReport == nil })
+        m.setViewMode(.gallery)
+        m.select(1)
+        m.toggleSlideshow()
+        await waitTiming(m)
+        let showing = try #require(m.current)
+        await m.undoLast()
+        #expect(await T5.waitFor { m.items.count == photos.count })
+        #expect(m.current == showing && m.slideshow?.showing == showing.url && !m.isGrid)
+        m.stopSlideshow()
+    }
+
     @Test("SL-123：出错卡片停 1 秒跳过")
     func failureSkips() async throws {
         let (m, _) = try model(["broken.jpg", "aurora.jpg"])

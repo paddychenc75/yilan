@@ -487,7 +487,10 @@ extension BrowserModel {
         if !here.isEmpty {
             let urls = Set(here.map(\.url))
             let newAll = filesInserting(here, removing: urls)
-            if isGrid {
+            if let keep = slideshowUndoTarget {
+                // 幻灯片进行中：当前放的这一张不变（SL-77）
+                replaceFiles(newAll, showing: keep)
+            } else if isGrid {
                 replaceFiles(newAll, showing: nil)
                 // 放回的文件全部选中，第一张滚到可见。放回来的 RAW 又合进了一项（批量只删 RAW 的撤销，PR-204）：选中显示的那个
                 let visible = Set(itemURLs).intersection(Set(urls.map { grouping.shownURL(forFile: $0) }))

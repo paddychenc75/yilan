@@ -278,7 +278,7 @@ struct ShuffleModelTests {
         m.stopSlideshow()
     }
 
-    @Test("SL-115、SL-116、SL-117：删掉的从这一轮去掉、共几张跟着减；撤销回来的排进没放的；点缩略图算放过")
+    @Test("SL-115、SL-116、SL-117、SL-77：删掉的从这一轮去掉、共几张跟着减；撤销回来的排进没放的、当前这一张不变；点缩略图算放过")
     func listChanges() async throws {
         let m = try model()
         m.settings.confirmBeforeDelete = false
@@ -293,12 +293,16 @@ struct ShuffleModelTests {
         #expect(!deck.played.contains(doomed.url) && !deck.remaining.contains(doomed.url))
         #expect(deck.played.count + deck.remaining.count == 4)
         #expect(deck.current == m.current?.url)   // 跳到的相邻那一张算放过
+        let showing = try #require(m.current)
+        let position = m.slideshowPosition
         await m.undoLast()
         #expect(await T5.waitFor { m.items.contains { $0.url == doomed.url } })
-        // 撤销删除照 0.6 显示放回来的那一张（它这时算跳转、记为放过）；不管停在哪，这一轮里都有它
+        // 撤销删除：当前放的这一张不变（SL-77），放回来的没放过，排进还没放的部分（SL-116）
+        #expect(m.current == showing && m.slideshow?.showing == showing.url)
         let back = try #require(m.slideshow?.deck)
+        #expect(back.current == showing.url && m.slideshowPosition == position)
         #expect(back.played.count + back.remaining.count == 5)
-        #expect(back.played.contains(doomed.url) || back.remaining.contains(doomed.url))
+        #expect(back.remaining.contains(doomed.url) && !back.played.contains(doomed.url))
         // 点缩略图跳到还没放的一张
         let target = try #require(m.slideshow?.deck?.remaining.first { $0 != doomed.url })
         let before = m.slideshowPosition
