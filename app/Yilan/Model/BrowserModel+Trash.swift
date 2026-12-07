@@ -13,7 +13,7 @@ extension BrowserModel {
         guard let item = current, pendingDelete == nil, !trashBusy, edit == nil, !pairCheckRunning else { return }
         // 受保护的不删（系统不让，一览这一版也不解锁），说明原因（PRD 第 6 节「保护标记缩小范围」）
         if isProtected(item) {
-            showToast(symbol: "lock", text: item.kind == .video ? Self.protectedVideoNotDeleted : Self.protectedPhotoNotDeleted,
+            showToast(symbol: "lock", text: protectedNotDeletedText(item),
                       tone: .warning, solid: true, duration: 4)
             return
         }
@@ -36,7 +36,7 @@ extension BrowserModel {
     private func proceedDelete(_ item: MediaItem, plan: OpPlan) {
         guard !plan.units.isEmpty else {
             if !plan.protected.isEmpty {
-                showToast(symbol: "lock", text: item.kind == .video ? Self.protectedVideoNotDeleted : Self.protectedPhotoNotDeleted,
+                showToast(symbol: "lock", text: protectedNotDeletedText(item),
                           tone: .warning, solid: true, duration: 4)
             }
             return
@@ -87,7 +87,7 @@ extension BrowserModel {
         guard let unit = plan.units.first else {
             // 受保护的不删（requestDelete 已经先挡住了；这里是兜底）
             if !plan.protected.isEmpty {
-                showToast(symbol: "lock", text: item.kind == .video ? Self.protectedVideoNotDeleted : Self.protectedPhotoNotDeleted,
+                showToast(symbol: "lock", text: protectedNotDeletedText(item),
                           tone: .warning, solid: true, duration: 4)
             }
             return

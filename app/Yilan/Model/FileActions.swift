@@ -177,7 +177,7 @@ extension BrowserModel {
         let transferGroup: [FileMenuItem] = [
             item(.copyTo, String(localized: "复制到文件夹…"), nil, canTransfer),
             FileMenuItem(kind: .action(.moveTo), title: String(localized: "移动到文件夹…"), enabled: canMove,
-                         help: canTransfer && !canMove ? Self.protectedMoveHint : nil),
+                         help: canTransfer && !canMove ? moveProtectedHint : nil),
             .separator,
         ]
         // 标记：色点一排、标签…（spec CM-01、TG2、TG9）

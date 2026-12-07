@@ -10267,6 +10267,26 @@
           }
         }
       }
+    },
+    "这一项受保护（两个文件都已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This item is protected (both files are locked). Neither file was deleted. Turn off Locked in Finder’s Get Info first."
+          }
+        }
+      }
+    },
+    "这一项受保护（两个文件都已锁定），先在访达的“显示简介”里取消“已锁定”才能移动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This item is protected (both files are locked). Turn off Locked in Finder’s Get Info to move it."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
