@@ -10591,6 +10591,28 @@
           }
         }
       }
+    },
+    "%@ · +%lld 秒" : {
+      "comment" : "滚轮往前调进度时圆点上方的提示；%1$@ 是新时间，%2$lld 是累计前进的秒数（TW-17）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · +%2$lld s"
+          }
+        }
+      }
+    },
+    "%@ · −%lld 秒" : {
+      "comment" : "滚轮往回调进度时圆点上方的提示；%1$@ 是新时间，%2$lld 是累计后退的秒数（TW-17）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · −%2$lld s"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

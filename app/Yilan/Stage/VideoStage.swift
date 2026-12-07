@@ -84,7 +84,7 @@ final class VideoPlayerController: VideoStageController {
 
     // MARK: 逐帧（v0.7 VT2，Stage/VideoStepping.swift）
 
-    /// 进度圆点上方的提示：逐帧时的百分之一秒时间（VT-23），以后滚轮调进度的提示也放这里。控制条淡出时清掉
+    /// 进度圆点上方的提示：逐帧时的百分之一秒时间（VT-23）、滚轮调进度的「0:22 · +5 秒」（TW-17）。控制条淡出时清掉
     var readout: ScrubReadout?
     /// 时间已经对齐到当前这一帧的开头（实验 4 发现一）。播放、跳转、拖进度、换视频、循环重播都清掉
     @ObservationIgnored var frameAligned = false
@@ -98,6 +98,20 @@ final class VideoPlayerController: VideoStageController {
     /// 正在走的那一串（测试等它走完）
     @ObservationIgnored var frameTask: Task<Void, Never>?
 
+    // MARK: 滚轮调进度（v0.7 WS1，Stage/VideoWheelScrub.swift）
+
+    /// 控制条边缘亮起：滚轮现在管控制条（TW-17）。停止滚动 0.8 秒后熄灭
+    var wheelGlow = false
+    /// 这一次连续滚动开始时的位置（算累计秒数）、上一步的目标（连滚几格在它上面累加）；nil = 不在滚
+    @ObservationIgnored var wheelOrigin: Double?
+    @ObservationIgnored var wheelLast: Double?
+    /// 平滑滚动鼠标累计的量，够 30 算一步（TW-20）
+    @ObservationIgnored var wheelSmooth: CGFloat = 0
+    /// 触控板左右滑：开始时的进度和手指累计移动的距离（TW-19）
+    @ObservationIgnored var wheelSwipe: (fraction: Double, distance: CGFloat)?
+    /// 这一次滚到了结尾：播到结尾按停住处理，不循环（TW-16）。别的跳转、播放会清掉
+    @ObservationIgnored var wheelHoldsAtEnd = false
+
     /// 画面层：由大图区挂在图片的位置上，跟着缩放、旋转一起变
     @ObservationIgnored let layer: AVPlayerLayer
     @ObservationIgnored let player: AVPlayer
@@ -108,7 +122,8 @@ final class VideoPlayerController: VideoStageController {
     /// 播放器打不开当前视频（格式不支持、文件损坏等）时通知外面显示出错卡片；第二个参数是系统给的错误说明
     @ObservationIgnored var onPlaybackFailed: (@MainActor (MediaItem, String?) -> Void)?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
-    @ObservationIgnored private var wasPlayingBeforeScrub = false
+    /// 拖动前在播：松手后接着播（触控板滑到结尾时由 VideoWheelScrub 改成不播，TW-16）
+    @ObservationIgnored var wasPlayingBeforeScrub = false
     @ObservationIgnored private let loopAtEnd: @MainActor () -> Bool
     @ObservationIgnored private let autoplay: @MainActor () -> Bool
 
@@ -174,6 +189,7 @@ final class VideoPlayerController: VideoStageController {
         frameAligned = false
         readout = nil
         if VideoTransport.isAtEnd(currentTime, duration: duration) {
+            wheelHoldsAtEnd = false
             player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
             currentTime = 0
         }
@@ -192,6 +208,7 @@ final class VideoPlayerController: VideoStageController {
         loadTask?.cancel()
         loadTask = nil
         resetFrameStepping()
+        endWheelScrub(force: true)
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
         if let failObserver { NotificationCenter.default.removeObserver(failObserver) }
@@ -219,6 +236,7 @@ final class VideoPlayerController: VideoStageController {
     func seek(to seconds: Double, precise: Bool) {
         frameAligned = false
         readout = nil
+        wheelHoldsAtEnd = false
         currentTime = seconds
         let time = CMTime(seconds: seconds, preferredTimescale: 600)
         let tolerance = precise ? CMTime.zero : CMTime(seconds: 0.1, preferredTimescale: 600)
@@ -293,8 +311,10 @@ final class VideoPlayerController: VideoStageController {
 
     private func didReachEnd() {
         onPlayedToEnd?()
-        // 幻灯片里播完不循环，不看「播完后循环」（SL5）
-        switch VideoTransport.endAction(loop: loopAtEnd() && !slideshowMode) {
+        // 幻灯片里播完不循环，不看「播完后循环」（SL5）；用滚轮滚到结尾也不循环（TW-16）
+        let heldByWheel = wheelHoldsAtEnd
+        wheelHoldsAtEnd = false
+        switch VideoTransport.endAction(loop: loopAtEnd() && !slideshowMode && !heldByWheel) {
         case .restart:
             frameAligned = false
             player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
