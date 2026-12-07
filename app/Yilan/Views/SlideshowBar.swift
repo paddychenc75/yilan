@@ -14,12 +14,15 @@ struct SlideshowBar: View {
     let total: Int
     let interval: Int
     let loop: Bool
+    /// 勾了随机顺序：计数前画一个小的随机标记（SL-113），间隔菜单里「随机顺序」打勾
+    var shuffle = false
     var onHold: (FloatingBarHold, Bool) -> Void = { _, _ in }
     var onPrevious: () -> Void = {}
     var onTogglePause: () -> Void = {}
     var onNext: () -> Void = {}
     var onInterval: @MainActor (Int) -> Void = { _ in }
     var onToggleLoop: @MainActor () -> Void = {}
+    var onToggleShuffle: @MainActor () -> Void = {}
     var onClose: () -> Void = {}
 
     /// 轮到视频时进度条的宽：设计稿 190；放不下时变短，最短 80（SL-130）
@@ -58,19 +61,30 @@ struct SlideshowBar: View {
                     .foregroundStyle(Theme.text2)
             }
             SlideshowDivider()
-            Text(verbatim: "\(position) / \(total)")
-                .font(Theme.mono(11.5))
-                .foregroundStyle(.white)
-                .monospacedDigit()
-                .fixedSize()
-                .accessibilityLabel(Text(verbatim: "\(position) / \(total)"))
+            HStack(spacing: 6) {
+                // 随机标记（设计稿 .v1shuf：14 × 14，图形 13，白色，和数字隔 6）
+                if shuffle {
+                    Image(systemName: "shuffle")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 14, height: 14)
+                        .accessibilityLabel(String(localized: "随机顺序"))
+                }
+                Text(verbatim: "\(position) / \(total)")
+                    .font(Theme.mono(11.5))
+                    .foregroundStyle(.white)
+                    .monospacedDigit()
+                    .accessibilityLabel(Text(verbatim: "\(position) / \(total)"))
+            }
+            .fixedSize()
             SlideshowDivider()
             // 间隔按钮：写「每张 3 秒」，点了弹出间隔菜单（SL-44、SL-97）；没有悬停提示（SL-94）
             SlideshowIntervalButton(title: Self.intervalTitle(interval), open: menuOpen) { anchor in
                 menuOpen = true
                 onHold(.menu, true)
-                SlideshowIntervalMenu.popUp(above: anchor, interval: interval, loop: loop,
-                                            onInterval: onInterval, onToggleLoop: onToggleLoop)
+                SlideshowIntervalMenu.popUp(above: anchor, interval: interval, loop: loop, shuffle: shuffle,
+                                            onInterval: onInterval, onToggleLoop: onToggleLoop,
+                                            onToggleShuffle: onToggleShuffle)
                 menuOpen = false
                 onHold(.menu, false)
             }
@@ -175,12 +189,13 @@ private struct MenuAnchorView: NSViewRepresentable {
     func updateNSView(_ view: NSView, context: Context) {}
 }
 
-/// 间隔菜单（设计稿 411、413；SL-97）：系统样式。小标题「每张停留」；2、3、5、10 秒，当前的打勾；分隔线；「循环播放」。
-/// 这一版没做随机顺序（SL11），没有那一行（SL-122）。菜单开着时幻灯片停住计时（菜单的跟踪通知，SL-44）
+/// 间隔菜单（设计稿 411、413；SL-97）：系统样式。小标题「每张停留」；2、3、5、10 秒，当前的打勾；分隔线；「循环播放」；
+/// 「随机顺序」（SL11）。菜单开着时幻灯片停住计时（菜单的跟踪通知，SL-44）
 @MainActor
 enum SlideshowIntervalMenu {
-    static func make(interval: Int, loop: Bool, onInterval: @escaping @MainActor (Int) -> Void,
-                     onToggleLoop: @escaping @MainActor () -> Void) -> NSMenu {
+    static func make(interval: Int, loop: Bool, shuffle: Bool, onInterval: @escaping @MainActor (Int) -> Void,
+                     onToggleLoop: @escaping @MainActor () -> Void,
+                     onToggleShuffle: @escaping @MainActor () -> Void) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.appearance = NSAppearance(named: .darkAqua)
@@ -193,13 +208,16 @@ enum SlideshowIntervalMenu {
         }
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "循环播放"), checked: loop, run: onToggleLoop))
+        menu.addItem(item(String(localized: "随机顺序"), checked: shuffle, run: onToggleShuffle))
         return menu
     }
 
     /// 弹在按钮上方，右边和按钮右边对齐，下沿离按钮上沿 6
-    static func popUp(above anchor: NSView, interval: Int, loop: Bool, onInterval: @escaping @MainActor (Int) -> Void,
-                      onToggleLoop: @escaping @MainActor () -> Void) {
-        let menu = make(interval: interval, loop: loop, onInterval: onInterval, onToggleLoop: onToggleLoop)
+    static func popUp(above anchor: NSView, interval: Int, loop: Bool, shuffle: Bool,
+                      onInterval: @escaping @MainActor (Int) -> Void, onToggleLoop: @escaping @MainActor () -> Void,
+                      onToggleShuffle: @escaping @MainActor () -> Void) {
+        let menu = make(interval: interval, loop: loop, shuffle: shuffle, onInterval: onInterval,
+                        onToggleLoop: onToggleLoop, onToggleShuffle: onToggleShuffle)
         let size = menu.size
         let x = anchor.bounds.maxX - size.width
         let top = anchor.isFlipped ? -(6 + size.height) : anchor.bounds.maxY + 6 + size.height

@@ -771,12 +771,14 @@ struct RootView: View {
                 SlideshowBar(video: model.video, isVideo: isVideo, paused: show.looksPaused,
                              position: model.slideshowPosition, total: model.items.count,
                              interval: model.settings.slideshowInterval, loop: model.settings.slideshowLoop,
+                             shuffle: model.slideshowShuffling,
                              onHold: { model.setFloatingBarHold($0, $1) },
                              onPrevious: { model.previous() },
                              onTogglePause: { model.toggleSlideshowPause() },
                              onNext: { model.next() },
                              onInterval: { model.setSlideshowInterval($0) },
                              onToggleLoop: { model.toggleSlideshowLoop() },
+                             onToggleShuffle: { model.toggleSlideshowShuffle() },
                              onClose: { model.stopSlideshow() })
                     .frame(maxWidth: max(0, layout.barRegion.width - 64))
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.slideshowRuntime.barWidth = $0 }
@@ -924,7 +926,9 @@ struct RootView: View {
                     // 受保护的照片上悬停不出现 ×（LK7-01）
                     onRemoveTag: !model.currentIsProtected ? { tag in
                         if let item = model.current { model.removeTag(tag.key, from: item) }
-                    } : nil
+                    } : nil,
+                    funnels: model.funnels,
+                    onFunnel: { model.toggleFunnel($0) }
                 )
                 .onHover { model.setHovering("info", $0) }
                 .padding(.top, top)

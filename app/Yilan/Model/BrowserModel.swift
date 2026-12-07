@@ -84,6 +84,7 @@ final class BrowserModel {
         didSet {
             itemsVersion &+= 1
             if viewMode == .grid, items != oldValue { gridListChanged(old: oldValue) }
+            if slideshow?.deck != nil, items != oldValue { slideshowItemsDidChange() }   // 随机顺序跟着列表变（SL-115、SL-116）
         }
     }
     /// 列表、选中集合每变一次加 1：下面几个「按选中算出来的东西」靠它判断缓存还能不能用
@@ -932,7 +933,7 @@ final class BrowserModel {
         guard let i = currentIndex else { return }
         let d = browseDirection
         // 动图解码很占内存，不预加载；视频只预加载静帧
-        let ahead = [i + d, i + 2 * d].filter { items.indices.contains($0) }.map { items[$0] }
+        let ahead = slideshowPreloadExtra + [i + d, i + 2 * d].filter { items.indices.contains($0) }.map { items[$0] }   // 随机时多预加载往后那一张（SL11）
         let behind = [i - d, i - 2 * d].filter { items.indices.contains($0) }.map { items[$0] }
         let jobs = PreloadOrder.jobs(ahead: ahead.filter { $0.format != .gif }, behind: behind.filter { $0.format != .gif },
                                      generation: loadGeneration, includeFull: includeFull, display: displayVariant(for:))
@@ -952,6 +953,7 @@ final class BrowserModel {
         var keep = Set((i - 2...i + 2).filter { items.indices.contains($0) }.map { items[$0].url })
         if let current { keep.insert(current.url) }
         if let displayedItem { keep.insert(displayedItem.url) }
+        keep.formUnion(slideshowPreloadExtra.map(\.url))   // 随机时往后那一张（SL11）
         return keep
     }
 

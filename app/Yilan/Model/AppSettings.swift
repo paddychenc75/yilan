@@ -55,6 +55,8 @@ final class AppSettings {
         static let slideshowInterval = "slideshowInterval"
         /// 幻灯片循环播放（v0.7 SL-98）
         static let slideshowLoop = "slideshowLoop"
+        /// 幻灯片随机顺序（v0.7 SL-120）
+        static let slideshowShuffle = "slideshowShuffle"
     }
 
     /// 三个同名文件开关的默认值。规格 PR-36 是默认开；**暂时为关**：删除 / 移动 / 复制 / 打星 / 标签在合成一项上的
@@ -158,6 +160,8 @@ final class AppSettings {
     var slideshowInterval: Int { didSet { defaults.set(slideshowInterval, forKey: Key.slideshowInterval) } }
     /// 幻灯片循环播放（SL-96、SL-98），默认不勾
     var slideshowLoop: Bool { didSet { defaults.set(slideshowLoop, forKey: Key.slideshowLoop) } }
+    /// 幻灯片随机顺序（SL-108、SL-120），默认不勾
+    var slideshowShuffle: Bool { didSet { defaults.set(slideshowShuffle, forKey: Key.slideshowShuffle) } }
 
     nonisolated static func validInterval(_ value: Int) -> Int {
         SlideshowSession.intervals.contains(value) ? value : SlideshowSession.defaultInterval
@@ -259,6 +263,7 @@ final class AppSettings {
         defaultSort = Self.decodeSort(defaults.string(forKey: Key.defaultSort))
         slideshowInterval = Self.validInterval(defaults.integer(forKey: Key.slideshowInterval))
         slideshowLoop = defaults.bool(forKey: Key.slideshowLoop)
+        slideshowShuffle = defaults.bool(forKey: Key.slideshowShuffle)
     }
 
     /// 上次运行的版本号；nil = 没记过（全新安装，或 v0.2 及更早）

@@ -19,8 +19,11 @@ extension BrowserModel {
     /// 每张停多久（秒）
     var slideshowInterval: Double { Double(settings.slideshowInterval) }
 
-    /// 「第几张」：当前这一张在当前列表里的位置（SL-92）
-    var slideshowPosition: Int { (currentIndex ?? 0) + 1 }
+    /// 「第几张」：当前这一张在当前列表里的位置（SL-92）；随机时是这一轮已经放了几张（SL-113）
+    var slideshowPosition: Int { slideshow?.deck?.position ?? (currentIndex ?? 0) + 1 }
+
+    /// 正在按随机顺序放（控制条的计数前画随机标记，SL-113）
+    var slideshowShuffling: Bool { slideshow?.deck != nil }
 
     /// ⇧⌘F、菜单、右键：没在放时开始，正在放时退出（SL-09）。item 是右键点的那一张（SL-05、SL-06）
     func toggleSlideshow(from item: MediaItem? = nil) {
@@ -81,6 +84,10 @@ extension BrowserModel {
         var session = SlideshowSession()
         let now = slideshowRuntime.clock.now
         session.load(first.url, isVideo: first.kind == .video, now: now)
+        // 勾着随机顺序：从这一张开始打乱（SL-108）
+        if settings.slideshowShuffle {
+            session.deck = ShuffleDeck(items: items.map(\.url), current: first.url, using: &slideshowRuntime.random)
+        }
         if failure != nil {
             session.failed(now: now)
         } else if first.kind != .video, displayedItem == first, let shown = displayed {
@@ -196,6 +203,8 @@ extension BrowserModel {
         if !slideshowRuntime.autoStep { slideshowRuntime.fadeURL = nil }
         updateSlideshow { s, now in
             s.load(item.url, isVideo: item.kind == .video, now: now)
+            // 随机时不是这一轮自己换到的（点缩略图、删除后跳到相邻的一张）：算作已经放过（SL-117）
+            if s.deck != nil, s.deck?.current != item.url { s.deck?.jump(to: item.url) }
             return false
         }
     }
@@ -234,9 +243,20 @@ extension BrowserModel {
 
     // MARK: - 换张（3.4.5）
 
-    /// 幻灯片里上一张 / 下一张是第几项：按「循环播放」，不看「设置」里的到头循环（SL-65、SL-66）。nil = 到头了
+    /// 幻灯片里上一张 / 下一张是第几项：按「循环播放」，不看「设置」里的到头循环（SL-65、SL-66）。nil = 到头了。
+    /// 随机时按这一轮走（会把这一轮往前 / 往后挪一格，调了就要换过去）：往前回到刚才放过的，往后先沿放过的、
+    /// 再取没放过的；一轮放完勾了循环就重新打乱（SL-109 至 SL-112）
     func slideshowStepTarget(_ delta: Int) -> Int? {
         guard let i = currentIndex, !items.isEmpty else { return nil }
+        if var deck = slideshow?.deck {
+            var step = delta > 0 ? deck.forward() : deck.back()
+            if step == .roundEnded, settings.slideshowLoop {
+                step = deck.newRound(items: items.map(\.url), using: &slideshowRuntime.random).map { .show($0) } ?? .none
+            }
+            slideshow?.deck = deck
+            guard case .show(let url) = step else { return nil }
+            return items.firstIndex { $0.url == url }
+        }
         let target = i + (delta > 0 ? 1 : -1)
         if items.indices.contains(target) { return target }
         guard settings.slideshowLoop else { return nil }
@@ -326,6 +346,38 @@ extension BrowserModel {
     /// 间隔菜单里的「循环播放」（SL-96、SL-98）：之后到头时按它走，不影响这一张的计时
     func toggleSlideshowLoop() {
         settings.slideshowLoop.toggle()
+    }
+
+    /// 间隔菜单里的「随机顺序」（SL-108、SL-118 至 SL-120）：全应用记一个。进行中勾上：从这一张起把其余的打乱，
+    /// 这一张算第 1 张、重新计时；取消：之后从这一张按列表顺序往后放
+    func toggleSlideshowShuffle() {
+        settings.slideshowShuffle.toggle()
+        let on = settings.slideshowShuffle
+        guard let showing = slideshow?.showing ?? current?.url else { return }
+        let urls = items.map(\.url)
+        updateSlideshow { s, now in
+            if on {
+                s.deck = ShuffleDeck(items: urls, current: showing, using: &slideshowRuntime.random)
+                s.restartTiming(now: now)
+            } else {
+                s.deck = nil
+            }
+            return false
+        }
+    }
+
+    /// `items` 变了（删除、同步、改筛选，`items.didSet`）：随机时这一轮跟着去掉没了的、插进新来的（SL-115、SL-116）
+    func slideshowItemsDidChange() {
+        guard var deck = slideshow?.deck else { return }
+        deck.reconcile(with: items.map(\.url), using: &slideshowRuntime.random)
+        if deck != slideshow?.deck { slideshow?.deck = deck }
+    }
+
+    /// 随机时往后一张不挨着当前这一张：预加载它，并且不让「取消范围以外的解码」误杀（技术方案 3.4.6）
+    var slideshowPreloadExtra: [MediaItem] {
+        guard let url = slideshow?.deck?.upcoming, url != current?.url,
+              let item = items.first(where: { $0.url == url }) else { return [] }
+        return [item]
     }
 
     /// 菜单、间隔菜单、筛选面板、速查表开着：停住，关掉后接着剩下的时间（SL-44、SL-46、SL-47）
