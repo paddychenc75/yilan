@@ -10724,6 +10724,160 @@
           }
         }
       }
+    },
+    "写入的文件不完整" : {
+      "comment" : "存当前画面时临时文件大小不对的原因，接在「无法存为图片：」后面",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the written file is incomplete"
+          }
+        }
+      }
+    },
+    "无法存为图片：%@" : {
+      "comment" : "存当前画面失败；%@ 是系统给的原因（VT-63）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t save the frame: %@"
+          }
+        }
+      }
+    },
+    "拷贝当前画面" : {
+      "comment" : "视频右键、⋯ 菜单（VT-31）；存不了的警告条右边可以点的字（VT-48）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Current Frame"
+          }
+        }
+      }
+    },
+    "已拷贝当前画面" : {
+      "comment" : "拷贝当前画面后的底部提示条（VT-45）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied the current frame"
+          }
+        }
+      }
+    },
+    "无法存为图片：这个文件夹是只读的" : {
+      "comment" : "存当前画面失败：只读、写保护、没有权限（VT-63）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t save the frame: this folder is read-only."
+          }
+        }
+      }
+    },
+    "已把当前画面存为「%@」" : {
+      "comment" : "存好当前画面的底部提示条；%@ 是新文件名（VT-39）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved the current frame as “%@”"
+          }
+        }
+      }
+    },
+    "%@ · −%lld 秒" : {
+      "comment" : "滚轮往回调进度时圆点上方的提示；%1$@ 是新时间，%2$lld 是累计后退的秒数（TW-17）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · −%2$lld s"
+          }
+        }
+      }
+    },
+    "把当前画面存为图片" : {
+      "comment" : "视频右键、⋯ 菜单（VT-31）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Current Frame as Image"
+          }
+        }
+      }
+    },
+    "无法生成 JPEG" : {
+      "comment" : "存当前画面时编码失败的原因，接在「无法存为图片：」后面",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "couldn’t create the JPEG"
+          }
+        }
+      }
+    },
+    "显示" : {
+      "comment" : "存好当前画面的提示条右边可以点的字（VT-39）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        }
+      }
+    },
+    "无法存为图片：磁盘空间不足" : {
+      "comment" : "存当前画面失败（VT-63）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t save the frame: not enough disk space."
+          }
+        }
+      }
+    },
+    "无法存为图片：读不出这一帧画面" : {
+      "comment" : "存当前画面失败（VT-63）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t save the frame: this frame couldn’t be read."
+          }
+        }
+      }
+    },
+    "无法拷贝当前画面" : {
+      "comment" : "拷贝当前画面失败（VT-47）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t copy the current frame"
+          }
+        }
+      }
+    },
+    "%@ · +%lld 秒" : {
+      "comment" : "滚轮往前调进度时圆点上方的提示；%1$@ 是新时间，%2$lld 是累计前进的秒数（TW-17）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · +%2$lld s"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

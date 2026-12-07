@@ -1,8 +1,8 @@
 import AppKit
 
-/// 滚轮分流（v0.7 TW1、TW2、TW-26；技术方案第二部分 3.9）。
+/// 滚轮分流（v0.7 TW1、TW2、WS1；技术方案第二部分 3.9）。
 /// `ImageStageView` 的滚轮监听最先问 `routeWheel`：缩略图栏上的鼠标滚轮改成横滚缩略图栏，
-/// 控制条上的滚轮吃掉（WS1 滚轮调进度这一版没做），其余照 0.6
+/// 控制条上的滚轮调进度（WS1），其余照 0.6
 extension BrowserModel {
     /// 一格移动两个缩略图（格子 76 + 间距 6，TW-03）
     nonisolated static let stripNotchStep: CGFloat = 2 * (76 + 6)
@@ -27,8 +27,9 @@ extension BrowserModel {
         case .stage:
             return false
         case .floatingBar:
-            // TW-26：控制条上滚轮没有反应（不调进度、不切换、不缩放）；滚的时候控制条不淡出
+            // WS1：控制条上滚轮调进度；一律不往下传（不切换、不缩放，TW-21）；滚的时候控制条不淡出
             noteWheelOnFloatingBar()
+            scrubWithWheel(event, barWidth: layout.floatingBarWidth)
             return true
         case .strip:
             // 触控板、⇧ + 滚轮、左右为主：放行给缩略图条，和 0.6 相同（TW-07）
@@ -88,14 +89,49 @@ extension BrowserModel {
         }
     }
 
-    /// 控制条上滚轮：挂上 .wheel，停止滚动 0.8 秒后放开（VX-13）
+    /// 控制条上滚轮：挂上 .wheel，停止滚动 0.8 秒后放开，提示和亮边一起消失（VX-13、TW-17）
     func noteWheelOnFloatingBar() {
         setFloatingBarHold(.wheel, true)
         barWheelRelease?.cancel()
         barWheelRelease = Task { [weak self] in
             try? await Task.sleep(for: Self.barWheelLinger)
-            guard !Task.isCancelled else { return }
-            self?.setFloatingBarHold(.wheel, false)
+            guard !Task.isCancelled, let self else { return }
+            self.video.endWheelScrub()
+            self.setFloatingBarHold(.wheel, false)
         }
+    }
+
+    /// 控制条上的一次滚动换成进度（WS1）。鼠标滚轮一格一步（TW-14），平滑滚动鼠标累计够一格算一步（TW-20），
+    /// 方向和大图上相同：delta < 0（大图上会切到下一个的那种）前进（TW-15）。
+    /// 触控板左右滑连续拖进度，惯性部分不算，上下滑吃掉（TW-19）。没准备好时只吃掉（TW-24）
+    func scrubWithWheel(_ event: NSEvent, barWidth: CGFloat) {
+        guard currentHasVideoBar, video.isReady else { return }
+        if Self.isMouseWheel(precise: event.hasPreciseScrollingDeltas, phaseEmpty: event.phase.isEmpty,
+                             momentumEmpty: event.momentumPhase.isEmpty) {
+            // 上下滚为主；横向滚轮（⇧ 或左右滚的鼠标）也按同样的方向算
+            let delta = abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX) ? event.scrollingDeltaY : event.scrollingDeltaX
+            guard delta != 0 else { return }
+            if !event.hasPreciseScrollingDeltas {
+                video.wheelStep(delta < 0 ? 1 : -1)
+            } else {
+                let steps = VideoTransport.smoothWheelSteps(&video.wheelSmooth, adding: delta)
+                for _ in 0..<abs(steps) { video.wheelStep(steps < 0 ? 1 : -1) }
+            }
+            return
+        }
+        guard event.momentumPhase.isEmpty else { return }   // 惯性部分不算
+        let phase: VideoPlayerController.SwipePhase
+        if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+            phase = .ended
+        } else if event.phase.contains(.began) {
+            phase = .began
+        } else {
+            phase = .changed
+        }
+        // 上下滑：没有反应（已经开始的左右滑照常收尾）
+        guard video.wheelSwipe != nil || abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return }
+        // 还原成手指移动的方向：向右是前进
+        let finger = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
+        video.wheelSwipe(phase, fingerDX: finger, barWidth: barWidth)
     }
 }

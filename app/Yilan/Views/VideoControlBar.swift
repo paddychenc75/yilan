@@ -52,6 +52,12 @@ struct VideoControlBar: View {
         .padding(.trailing, 14)
         .frame(height: 46)
         .regularGlass(Capsule())
+        // 滚轮在控制条上调进度时边缘亮起（TW-17，设计稿 414）；停止滚动 0.8 秒后熄灭
+        .overlay {
+            Capsule().strokeBorder(Color.white.opacity(video.wheelGlow ? 0.55 : 0), lineWidth: 1.5)
+                .animation(.easeOut(duration: 0.2), value: video.wheelGlow)
+                .allowsHitTesting(false)
+        }
         .onChange(of: speedMenu != nil) { _, open in onHold(.speedMenu, open) }
     }
 
@@ -242,7 +248,7 @@ struct ScrubTrack: View {
             .frame(maxHeight: .infinity)
             .overlay(alignment: .topLeading) {
                 if dragX == nil, let readout = video.readout {
-                    // 逐帧（以后还有滚轮调进度）：画在进度圆点上方（VT-23）
+                    // 逐帧、滚轮调进度：画在进度圆点上方（VT-23、TW-17）
                     ScrubTooltip(text: readout.text)
                         .fixedSize()
                         .position(x: w * played, y: geo.size.height / 2 - 23)

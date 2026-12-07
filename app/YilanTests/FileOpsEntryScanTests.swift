@@ -84,6 +84,7 @@ struct FileOpsEntryScanTests {
         "Model/BrowserModel+Edit.swift": 3,
         "Model/Trash.swift": 4,
         "Model/Wallpaper.swift": 2,
+        "Stage/FrameGrabber.swift": 1,   // v0.7 A11：存当前画面失败时删自己的临时文件
         "Views/ContextMenu.swift": 1,   // NSMenu.removeItem，不是文件
     ]
 
