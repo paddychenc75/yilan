@@ -121,6 +121,22 @@ struct LivePhotoPairTests {
         m.cancelEdit()
     }
 
+    @Test("SL-57、SL-58：开始幻灯片时正在播的实况停下；放映中没有标记，退出后标记回来")
+    func stopsOnSlideshow() async throws {
+        let (m, folder, _) = try await liveModel(seconds: 3)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        m.slideshowRuntime.sleepBlocker = FakeSleepBlocker()
+        m.toggleLivePhoto()
+        #expect(await waitUntilPlaying(m))
+        m.toggleSlideshow()
+        #expect(m.slideshow != nil && !m.livePhotoPlaying && m.livePlayer.player == nil && !m.showsLiveBadge)
+        // 放映中点标记也不播（没有标记可点）
+        m.toggleLivePhoto()
+        #expect(!m.livePhotoPlaying)
+        m.stopSlideshow()
+        #expect(m.slideshow == nil && m.showsLiveBadge)
+    }
+
     @Test("PR-68：声音跟着视频的静音和音量；播放中 M 照常开关静音；没在播时 M 不被放行")
     func followsMute() async throws {
         let (m, folder, _) = try await liveModel(seconds: 3)

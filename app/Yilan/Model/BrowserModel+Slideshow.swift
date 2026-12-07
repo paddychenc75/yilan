@@ -68,6 +68,8 @@ extension BrowserModel {
         clearZoomCarry()
         closeSpeedMenu()
         dismissFillHint()
+        // 正在播的实况停下，回到照片；放映中不画「实况」标记（SL-57、SL-58，showsLiveBadge 已看 slideshow）
+        stopLivePhoto()
         // 视频不看自动播放、循环、倍速（SL-49 至 SL-51）；当前是视频就从头播（SL-55）
         video.slideshowMode = true
         video.slideshowAutoplay = true
@@ -124,6 +126,15 @@ extension BrowserModel {
             showToast(symbol: "", text: String(localized: "幻灯片放完了"),
                       detail: String(localized: "共 \(items.count) 张", comment: "幻灯片放完的提示条后半句；数字是结束时当前列表的项数"),
                       duration: 2)
+            // 幻灯片中欠下的「第一次遇到合成一项」提示（PR-271）：等「放完了」这条显示完再出，免得把它顶掉
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                guard let self, self.slideshow == nil else { return }
+                self.showPairHintIfDue()
+            }
+        } else {
+            // 幻灯片中欠下的「第一次遇到合成一项」提示，退出后补出（PR-271）
+            showPairHintIfDue()
         }
     }
 
