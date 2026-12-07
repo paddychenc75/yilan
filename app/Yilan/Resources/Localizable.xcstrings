@@ -573,16 +573,6 @@
         }
       }
     },
-    "⌘F 开关 · Esc 关闭" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘F toggles · Esc closes"
-          }
-        }
-      }
-    },
     "⌘Z 撤销" : {
       "comment" : "删除后提示条里可以点的链接",
       "localizations" : {
@@ -3041,16 +3031,16 @@
         }
       }
     },
-    "已给 %lld 张图片评 %lld 星" : {
-      "comment" : "批量评星后的提示条：张数、星级",
+    "已给 %lld 项评 %lld 星" : {
+      "comment" : "批量评星后的提示条：项数、星级（v0.7 VR-21）",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rated %#@photos@ %#@stars@"
+            "value" : "Rated %#@items@ %#@stars@"
           },
           "substitutions" : {
-            "photos" : {
+            "items" : {
               "argNum" : 1,
               "formatSpecifier" : "lld",
               "variations" : {
@@ -3058,13 +3048,13 @@
                   "one" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "%arg photo"
+                      "value" : "%arg item"
                     }
                   },
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "%arg photos"
+                      "value" : "%arg items"
                     }
                   }
                 }
@@ -3085,79 +3075,6 @@
                     "stringUnit" : {
                       "state" : "translated",
                       "value" : "%arg stars"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "已给 %lld 张图片评 %lld 星，%lld 个视频已跳过" : {
-      "comment" : "批量评星后的提示条：张数、星级、跳过的视频数",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rated %#@photos@ %#@stars@. Skipped %#@videos@."
-          },
-          "substitutions" : {
-            "photos" : {
-              "argNum" : 1,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg photo"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg photos"
-                    }
-                  }
-                }
-              }
-            },
-            "stars" : {
-              "argNum" : 2,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg star"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg stars"
-                    }
-                  }
-                }
-              }
-            },
-            "videos" : {
-              "argNum" : 3,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg video"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg videos"
                     }
                   }
                 }
@@ -5152,7 +5069,8 @@
         }
       }
     },
-    "有 %lld 张的星级无法保存：此位置不可写" : {
+    "有 %lld 项的星级无法保存：此位置不可写" : {
+      "comment" : "批量评星有文件写不进去的提示条；%lld 是项数（v0.7：图片和视频都算）",
       "localizations" : {
         "en" : {
           "variations" : {
@@ -5160,13 +5078,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Couldn’t save the rating for %lld photo: this location is read-only"
+                  "value" : "Couldn’t save the rating for %lld item: this location is read-only"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Couldn’t save the rating for %lld photos: this location is read-only"
+                  "value" : "Couldn’t save the rating for %lld items: this location is read-only"
                 }
               }
             }
@@ -5726,6 +5644,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The photo itself isn’t changed. The rating is stored in this .xmp file with the same name."
+          }
+        }
+      }
+    },
+    "视频本身不会被改动，星级记在旁边的 .xmp 小文件里。" : {
+      "comment" : "第一次给视频建星级小文件时的说明（VR-10）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The video itself isn’t changed. The rating is stored in an .xmp file next to it."
           }
         }
       }
@@ -6460,26 +6389,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Video · %@"
-          }
-        }
-      }
-    },
-    "视频不支持星级" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Videos don’t have ratings"
-          }
-        }
-      }
-    },
-    "视频暂不支持评星" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Videos can’t be rated yet"
           }
         }
       }

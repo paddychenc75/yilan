@@ -372,6 +372,7 @@ struct NoSimpleModeKeyTests {
         AppSettings.Key.ambientBackground, AppSettings.Key.scrollZooms, AppSettings.Key.confirmBeforeDelete,
         AppSettings.Key.autoAdvanceAfterRating, AppSettings.Key.flashRatingOnStage, AppSettings.Key.autoCheckUpdates,
         AppSettings.Key.ratingStorage, AppSettings.Key.lastLaunchedVersion, AppSettings.Key.didShowSidecarHint,
+        AppSettings.Key.didShowVideoSidecarHint,
         AppSettings.Key.didShowCameraPreviewHint, AppSettings.Key.lastViewMode, AppSettings.Key.openFolderView,
         AppSettings.Key.gridSize, AppSettings.Key.lastTransferFolder, AppSettings.Key.fillWindow, AppSettings.Key.didShowFillHint,
         AppSettings.Key.pairRawJPEG, AppSettings.Key.pairLivePhoto, AppSettings.Key.moveCompanions,

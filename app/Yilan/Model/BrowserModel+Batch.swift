@@ -365,17 +365,11 @@ extension BrowserModel {
 
     // MARK: - 批量评星（spec X7）
 
-    /// 多选时按 1–5 / 0：选中的图片全部设成这个星级，视频跳过，已经是这个星级的不动（spec X7-01）
+    /// 多选时按 1–5 / 0：选中的项全部设成这个星级（v0.7 起视频一起打，VR-21），已经是这个星级的不动（spec X7-01）
     func rateSelection(_ value: Int) {
         guard isMultiSelection, !batchRunning, !batchModalOpen, pendingDelete == nil, edit == nil else { return }
-        let selected = selectedItems
-        let photos = selected.filter(RatingFileIO.isRatable)
-        let skipped = selected.count - photos.count
-        // 选中的全是视频：和单张一样，1–5 给一句提示，0 什么都不做
-        guard !photos.isEmpty else {
-            if value > 0 { showToast(symbol: "video", text: String(localized: "视频暂不支持评星"), solid: true, duration: 1.6) }
-            return
-        }
+        let photos = selectedItems.filter(RatingFileIO.isRatable)
+        guard !photos.isEmpty else { return }
         dismissHint(.shortcutsChanged)
         let changes = photos.compactMap { item -> RatingChange? in
             let old = ratings[item.url] ?? 0
@@ -399,9 +393,8 @@ extension BrowserModel {
             // 一起刷新一次结果列表：不再符合筛选条件的全部暂留（spec X7-05）
             ratingsDidChange()
         }
-        let text = skipped > 0
-            ? String(localized: "已给 \(shown) 张图片评 \(value) 星，\(skipped) 个视频已跳过", comment: "批量评星后的提示条：张数、星级、跳过的视频数")
-            : String(localized: "已给 \(shown) 张图片评 \(value) 星", comment: "批量评星后的提示条：张数、星级")
+        // 选中的可能有图片也有视频，写「项」（VR-21）
+        let text = String(localized: "已给 \(shown) 项评 \(value) 星", comment: "批量评星后的提示条：项数、星级")
         showToast(symbol: "star", text: text,
                   detail: changes.isEmpty ? nil : String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
                   action: changes.isEmpty ? nil : .undo, duration: 4)
@@ -427,10 +420,10 @@ extension BrowserModel {
         if owned, progress.reported > 0 { showBatchRatingFailure(progress.reported) }
     }
 
-    /// 「有 N 张的星级无法保存：此位置不可写」（spec X7-04）
+    /// 「有 N 项的星级无法保存：此位置不可写」（spec X7-04；v0.7 起视频一起打，「张」改成「项」）
     private func showBatchRatingFailure(_ count: Int) {
         showToast(symbol: "exclamationmark.triangle",
-                  text: String(localized: "有 \(count) 张的星级无法保存：此位置不可写", comment: "批量评星有文件写不进去的提示条；%lld 是数量"),
+                  text: String(localized: "有 \(count) 项的星级无法保存：此位置不可写", comment: "批量评星有文件写不进去的提示条；%lld 是项数"),
                   tone: .warning, solid: true, duration: 4)
     }
 

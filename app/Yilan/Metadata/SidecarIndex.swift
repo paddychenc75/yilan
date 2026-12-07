@@ -27,6 +27,9 @@ struct SidecarIndex: Sendable, Equatable {
             let base = Self.base(of: item.url)
             perBase[base, default: 0] += 1
             if item.format == .raw { raws[base, default: 0] += 1 }
+            // 视频的星级小文件是「完整文件名.xmp」（IMG_1.MOV.xmp，v0.7 VR-07）：它的完整文件名也占一个名字，
+            // 免得碰巧叫 IMG_1.MOV.jpg 的图片按「去掉扩展名.xmp」读到、写进视频的小文件
+            if item.kind == .video { perBase[item.name.lowercased(), default: 0] += 1 }
         }
         mediaPerBase = perBase
         rawPerBase = raws
@@ -54,8 +57,8 @@ struct SidecarIndex: Sendable, Equatable {
 
     /// 读星级时用哪个小文件（不存在时 nil）
     func readURL(for item: MediaItem) -> URL? {
-        // 视频不评星：它旁边的小文件不读、不改、不跟着进废纸篓
-        guard item.kind == .image else { return nil }
+        // 视频（v0.7 VR-07、VR-09）：只认「完整文件名.xmp」；别的软件放的 IMG_1.xmp 不读、不改、不跟着走
+        if item.kind == .video { return existing(item.name + ".xmp") }
         let base = Self.base(of: item.url)
         if item.format == .raw { return existing(base + ".xmp") }
         if let full = existing(item.name + ".xmp") { return full }
@@ -67,6 +70,7 @@ struct SidecarIndex: Sendable, Equatable {
     /// 写星级时用哪个小文件（可能还不存在）
     func writeURL(for item: MediaItem) -> URL {
         if let url = readURL(for: item) { return url }
+        if item.kind == .video { return item.url.deletingLastPathComponent().appendingPathComponent(item.name + ".xmp") }
         let base = item.url.deletingPathExtension().lastPathComponent
         let dir = item.url.deletingLastPathComponent()
         if item.format == .raw || mediaPerBase[Self.base(of: item.url), default: 0] <= 1 {
@@ -75,9 +79,10 @@ struct SidecarIndex: Sendable, Equatable {
         return dir.appendingPathComponent(item.name + ".xmp")
     }
 
-    /// 删除这个文件时要一起进废纸篓的小文件（spec S-23）：两个 RAW 共用同名小文件时不动
+    /// 删除这个文件时要一起进废纸篓的小文件（spec S-23）：两个 RAW 共用同名小文件时不动。
+    /// 视频只按文件名回答「完整文件名.xmp 在不在」，不看它是不是实况照片的一部分、也不看合成开关（VR-22、VR-23、PR-306）
     func sidecarToMoveWith(_ item: MediaItem) -> URL? {
-        guard item.kind == .image else { return nil }
+        if item.kind == .video { return readURL(for: item) }
         guard let url = readURL(for: item) else { return nil }
         if item.format == .raw, rawPerBase[Self.base(of: item.url), default: 0] > 1 { return nil }
         return url

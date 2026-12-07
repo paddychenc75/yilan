@@ -16,6 +16,8 @@ enum HintCard: Equatable {
     case shortcutsChanged
     /// 第一次为图片创建 .xmp（spec S-17），带小文件名、是不是 RAW
     case sidecarCreated(String, isRaw: Bool)
+    /// 第一次为视频创建「完整文件名.xmp」（v0.7 VR-10），带小文件名；和照片的分开记、各出一次
+    case videoSidecarCreated(String)
     /// 第一次显示相机预览图（spec C1-13）
     case cameraPreview
     /// 从低于 0.5 的版本升级后第一次启动：新变化（spec T5-01）
@@ -26,13 +28,13 @@ enum HintCard: Equatable {
 extension BrowserModel {
     // MARK: - 状态
 
-    /// 当前文件的星级（还没读出来时 nil；视频永远 nil）
-    var currentRating: Int? { current.flatMap { $0.kind == .image ? displayRating(for: $0) : nil } }
+    /// 当前文件的星级（还没读出来时 nil）。v0.7 起视频也有（VR-01）
+    var currentRating: Int? { current.flatMap { displayRating(for: $0) } }
 
-    /// 当前文件是图片（v0.3 只给图片评星）
+    /// 当前文件能评星：图片和视频都能（v0.7 VR1）
     var currentIsRatable: Bool { current.map(RatingFileIO.isRatable) ?? false }
 
-    /// 当前文件能不能评星：视频不能；显示错误卡片时不能（spec R1-09），位置不可写时不能（spec R1-10）
+    /// 当前文件能不能评星：显示错误卡片时不能（spec R1-09），位置不可写时不能（spec R1-10）
     var canRateCurrent: Bool { currentIsRatable && failure == nil && folderWritable }
 
     /// 信息面板“保存位置”：内嵌写“文件内部”，小文件写文件名（spec R3-07）
@@ -47,12 +49,8 @@ extension BrowserModel {
 
     /// 给当前文件打星（键盘 1–5 / 0、点五星、菜单）
     func rateCurrent(_ value: Int, fromKeyboard: Bool) {
-        guard let item = current, pendingDelete == nil, edit == nil else { return }
-        // 视频：1–5 给一句提示，0 什么都不做；不写、不进撤销记录
-        guard RatingFileIO.isRatable(item) else {
-            if value > 0 { showToast(symbol: "video", text: String(localized: "视频暂不支持评星"), solid: true, duration: 1.6) }
-            return
-        }
+        // 视频和照片走同一条路（v0.7 VR-02）：星级写进视频旁边的「完整文件名.xmp」，不碰视频文件
+        guard let item = current, RatingFileIO.isRatable(item), pendingDelete == nil, edit == nil else { return }
         dismissHint(.shortcutsChanged)
         guard failure == nil else {
             showRatingProblem(String(localized: "无法评星：文件无法读取"))
@@ -122,9 +120,17 @@ extension BrowserModel {
                 info.embedded = value
             }
             ratingInfo[item.url] = info
-            if let created = result.createdSidecar, !settings.didShowSidecarHint {
-                settings.didShowSidecarHint = true
-                enqueueHint(.sidecarCreated(created.lastPathComponent, isRaw: item.format == .raw))
+            if let created = result.createdSidecar {
+                // 视频和照片各出一次（VR-10）：看过照片那张说明的人，第一次给视频打星仍然出一次
+                if item.kind == .video {
+                    if !settings.didShowVideoSidecarHint {
+                        settings.didShowVideoSidecarHint = true
+                        enqueueHint(.videoSidecarCreated(created.lastPathComponent))
+                    }
+                } else if !settings.didShowSidecarHint {
+                    settings.didShowSidecarHint = true
+                    enqueueHint(.sidecarCreated(created.lastPathComponent, isRaw: item.format == .raw))
+                }
             }
         case .superseded:
             break
@@ -211,7 +217,8 @@ extension BrowserModel {
         let all = allFiles
         let index = sidecars
         let center = current.flatMap { all.firstIndex(of: $0) } ?? 0
-        let missing = all.filter { $0.kind == .image && ratings[$0.url] == nil }
+        // 视频也读（v0.7 VR-18）：没有小文件的视频只查内存里的索引，不碰磁盘
+        let missing = all.filter { RatingFileIO.isRatable($0) && ratings[$0.url] == nil }
         guard !missing.isEmpty else { ratingsLoaded = true; return }
         ratingsLoaded = false
         ratingLoadTask = Task {

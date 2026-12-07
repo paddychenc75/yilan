@@ -171,6 +171,7 @@ enum ShotRunner {
             case "shortcuts": model.enqueueHint(.shortcutsChanged)
             case "whatsnew": model.enqueueHint(.whatsNew)
             case "xmp": model.enqueueHint(.sidecarCreated("DSC_0812.xmp", isRaw: true))
+            case "xmp-video": model.enqueueHint(.videoSidecarCreated("IMG_2036.mov.xmp"))
             default: break
             }
             switch ShotHooks.deleteState {

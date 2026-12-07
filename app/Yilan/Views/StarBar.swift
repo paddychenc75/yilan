@@ -223,7 +223,7 @@ struct HintCardView: View {
     @ViewBuilder private var title: some View {
         switch card {
         case .shortcutsChanged: Text("快捷键有变化")
-        case .sidecarCreated(let name, _): Text("已在旁边创建 \(name)", comment: "第一次为图片创建 .xmp 的提示；%@ 是小文件名")
+        case .sidecarCreated(let name, _), .videoSidecarCreated(let name): Text("已在旁边创建 \(name)", comment: "第一次为图片创建 .xmp 的提示；%@ 是小文件名")
         case .cameraPreview: Text("这张 RAW 显示的是相机预览图")
         case .whatsNew: Text("0.5 的新变化")
         }
@@ -238,6 +238,9 @@ struct HintCardView: View {
         case .sidecarCreated(_, let isRaw):
             // RAW 多一句 Lightroom 的读取方法
             isRaw ? Text("照片本身不会被改动，星级记在这个同名的 .xmp 小文件里。Lightroom 里要用「元数据 › 从文件读取元数据」才会看到新星级。") : Text("照片本身不会被改动，星级记在这个同名的 .xmp 小文件里。")
+        case .videoSidecarCreated:
+            // 第一次给视频建星级小文件（VR-10）
+            Text("视频本身不会被改动，星级记在旁边的 .xmp 小文件里。")
         case .cameraPreview:
             Text("macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大、打星和删除；要编辑，先「导出为 JPEG」。macOS 支持这台相机后会自动换成完整解码。")
         case .whatsNew:
@@ -248,7 +251,7 @@ struct HintCardView: View {
     @ViewBuilder private var primaryTitle: some View {
         switch card {
         case .shortcutsChanged: Text("查看快捷键")
-        case .sidecarCreated, .cameraPreview, .whatsNew: Text("知道了")
+        case .sidecarCreated, .videoSidecarCreated, .cameraPreview, .whatsNew: Text("知道了")
         }
     }
 }
@@ -450,13 +453,15 @@ extension HintCard {
     var hasCloseButton: Bool {
         switch self {
         case .shortcutsChanged, .cameraPreview, .whatsNew: true
-        case .sidecarCreated: false
+        case .sidecarCreated, .videoSidecarCreated: false
         }
     }
 
     /// 按钮是白底的主按钮（只有「知道了」一个动作的 .xmp 说明）
     var usesPrimaryButton: Bool {
-        if case .sidecarCreated = self { return true }
-        return false
+        switch self {
+        case .sidecarCreated, .videoSidecarCreated: true
+        default: false
+        }
     }
 }

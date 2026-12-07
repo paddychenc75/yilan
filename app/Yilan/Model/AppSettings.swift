@@ -26,6 +26,8 @@ final class AppSettings {
         static let ratingStorage = "ratingStorageMode"
         static let lastLaunchedVersion = "lastLaunchedVersion"
         static let didShowSidecarHint = "didShowSidecarHint"
+        /// 第一次给视频建星级小文件的说明出过没有（v0.7 VR-10，和照片的分开记）
+        static let didShowVideoSidecarHint = "didShowVideoSidecarHint"
         /// 第一次显示相机预览图的说明已经出现过（spec C1-13）
         static let didShowCameraPreviewHint = "didShowCameraPreviewHint"
         /// 上次用户主动选的视图、打开文件夹时用哪种视图、图标视图的缩略图大小（spec V6、V5）
@@ -101,6 +103,7 @@ final class AppSettings {
     var ratingStorage: RatingStorageMode { didSet { defaults.set(ratingStorage.rawValue, forKey: Key.ratingStorage) } }
     /// 第一次为 RAW 创建 .xmp 的提示已经出现过（spec S-17）
     var didShowSidecarHint: Bool { didSet { defaults.set(didShowSidecarHint, forKey: Key.didShowSidecarHint) } }
+    var didShowVideoSidecarHint: Bool { didSet { defaults.set(didShowVideoSidecarHint, forKey: Key.didShowVideoSidecarHint) } }
     var didShowCameraPreviewHint: Bool { didSet { defaults.set(didShowCameraPreviewHint, forKey: Key.didShowCameraPreviewHint) } }
 
     /// 用户上次主动选的视图（spec V6-01）
@@ -189,6 +192,7 @@ final class AppSettings {
         autoCheckUpdates = defaults.bool(forKey: Key.autoCheckUpdates)
         ratingStorage = defaults.string(forKey: Key.ratingStorage).flatMap(RatingStorageMode.init(rawValue:)) ?? .sidecar
         didShowSidecarHint = defaults.bool(forKey: Key.didShowSidecarHint)
+        didShowVideoSidecarHint = defaults.bool(forKey: Key.didShowVideoSidecarHint)
         didShowCameraPreviewHint = defaults.bool(forKey: Key.didShowCameraPreviewHint)
         lastViewMode = defaults.string(forKey: Key.lastViewMode).flatMap(ViewMode.init(rawValue:)) ?? .gallery
         openFolderView = defaults.string(forKey: Key.openFolderView).flatMap(OpenFolderView.init(rawValue:)) ?? .last

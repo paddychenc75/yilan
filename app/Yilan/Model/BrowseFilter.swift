@@ -271,8 +271,7 @@ struct RatingCriterion: FilterCriterion {
     var isActive: Bool { mode != .any }
 
     func matches(_ facts: ItemFacts) -> Bool {
-        // 视频没有星级：任何星级条件（包括“未评星”）都不包含视频
-        if mode != .any, facts.item.kind == .video { return false }
+        // v0.7 起视频也按星级算（VR-18）：没打星的视频算「未评星」
         let r = facts.rating ?? 0
         switch mode {
         case .any: return true
@@ -554,8 +553,8 @@ struct FilterFacets: Equatable {
                 for key in keys { facets.tagCounts[key, default: 0] += 1 }
             }
             if mask & ~ratingBit == 0 {
-                if unrated.matches(facts) { facets.unratedCount += 1 }   // 只算图片（视频没有星级）
-                if !isVideo, let r = facts.rating, (1...5).contains(r) { facets.exactCounts[r] += 1 }
+                if unrated.matches(facts) { facets.unratedCount += 1 }   // 图片和视频都算（v0.7 VR-20）
+                if let r = facts.rating, (1...5).contains(r) { facets.exactCounts[r] += 1 }
             }
             if mask & ~formatBit == 0 {
                 if let group = table.formats[row] { facets.formatCounts[group, default: 0] += 1 }

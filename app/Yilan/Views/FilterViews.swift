@@ -232,18 +232,14 @@ struct FilterPanel: View {
         return 0
     }
 
+    /// 「只看视频」时也照常可用（v0.7 VR-19：视频能评星了）
     private var ratingSection: some View {
-        let videoOnly = type == .videos
-        return VStack(alignment: .leading, spacing: 8) {
-            if videoOnly {
-                sectionTitle(Text("星级"), value: Text("视频暂不支持评星"))
-            } else {
-                // 标题右边：「不低于」|「等于」，只对选中的 N 星起作用；不限 / 未评星时置灰
-                HStack {
-                    Text("星级").font(.system(size: 10.5, weight: .semibold)).tracking(0.63).foregroundStyle(Theme.text3)
-                    Spacer()
-                    ComparisonSegments(level: ratingValue, selected: filter.rating.effectiveComparison, onSelect: onComparison)
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            // 标题右边：「不低于」|「等于」，只对选中的 N 星起作用；不限 / 未评星时置灰
+            HStack {
+                Text("星级").font(.system(size: 10.5, weight: .semibold)).tracking(0.63).foregroundStyle(Theme.text3)
+                Spacer()
+                ComparisonSegments(level: ratingValue, selected: filter.rating.effectiveComparison, onSelect: onComparison)
             }
             HStack(spacing: 8) {
                 FilterChip(title: Text("不限"), count: nil, selected: filter.rating.mode == .any, enabled: true) { onRating(.any) }
@@ -263,9 +259,6 @@ struct FilterPanel: View {
                     onRating(filter.rating.mode == .unrated ? .any : .unrated)
                 }
             }
-            // 类型是“视频”时整个星级分区不可用（视频不评星）
-            .disabled(videoOnly)
-            .opacity(videoOnly ? 0.35 : 1)
         }
     }
 
@@ -369,7 +362,7 @@ struct FilterPanel: View {
                     .foregroundStyle(clearable ? Theme.link : Theme.text3)
                     .disabled(!clearable)
                 Spacer()
-                Text(type == .videos ? "⌘F 开关 · Esc 关闭" : "数字键选星级 · ⌘F 开关 · Esc 关闭").font(.system(size: 11)).foregroundStyle(Theme.text3)
+                Text("数字键选星级 · ⌘F 开关 · Esc 关闭").font(.system(size: 11)).foregroundStyle(Theme.text3)
             }
         }
     }

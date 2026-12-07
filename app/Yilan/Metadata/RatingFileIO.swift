@@ -13,8 +13,8 @@ enum RatingFileIO {
         case imageIO
     }
 
-    /// v0.3 只给图片评星，视频不能评（产品 2026-11-18 改定）
-    static func isRatable(_ item: MediaItem) -> Bool { item.kind == .image }
+    /// 图片和视频都能评星（v0.7 VR1）。视频永远是 .sidecarOnly：星级只写旁边的「完整文件名.xmp」，不碰视频文件（VR-07）
+    static func isRatable(_ item: MediaItem) -> Bool { item.kind == .image || item.kind == .video }
 
     static func kind(for item: MediaItem) -> Kind {
         guard item.format == .standard else { return .sidecarOnly }
@@ -36,8 +36,7 @@ enum RatingFileIO {
     /// 读一个文件的星级（spec R4-01 ~ R4-03）
     static func read(_ item: MediaItem, sidecars: SidecarIndex) -> RatingInfo {
         var info = RatingInfo.unrated
-        // 视频旁边别的软件写的小文件：不读、不改
-        guard isRatable(item) else { return info }
+        // 视频只读「完整文件名.xmp」（readURL 的规则）；视频没有内嵌星级，不打开视频文件
         if let url = sidecars.readURL(for: item), let data = try? Data(contentsOf: url),
            let packet = try? XMPPacket(data: data) {
             info.sidecarURL = url
@@ -89,12 +88,12 @@ enum RatingFileIO {
     /// 把星级写进文件（value 0 = 清除）。失败抛 RatingWriteError
     static func write(_ value: Int, for item: MediaItem, mode: RatingStorageMode, sidecars: SidecarIndex) throws -> WriteResult {
         precondition((0...5).contains(value))
-        guard isRatable(item) else { throw RatingWriteError.unsupported("视频不能评星") }
         guard FileManager.default.fileExists(atPath: item.url.path) else { throw RatingWriteError.vanished }
         let kind = kind(for: item)
         let existingSidecar = sidecars.readURL(for: item).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
         // 文件已锁定（受保护，LK4-01）：不尝试写进文件内部，直接写旁边的 .xmp 小文件（和 RAW 同一条路），照片一个字节都不动
-        if kind != .sidecarOnly, mode == .embedded, !FileLock.isLocked(item.url) {
+        // 视频不管设置怎么选，一律只写小文件（VR-08）：kind(for:) 对视频本来就是 .sidecarOnly，这里再明写一次，绝不打开视频文件
+        if kind != .sidecarOnly, item.kind != .video, mode == .embedded, !FileLock.isLocked(item.url) {
             do {
                 try writeEmbedded(value, to: item.url, kind: kind)
                 var result = WriteResult(location: .embedded, touched: [item.url])
