@@ -58,6 +58,7 @@ final class LivePhotoPlayer {
         generation += 1
         let serial = generation
         let item = AVPlayerItem(url: video)
+        TestHostAudio.silence(item)
         let player = AVPlayer(playerItem: item)
         player.actionAtItemEnd = .pause
         player.isMuted = muted

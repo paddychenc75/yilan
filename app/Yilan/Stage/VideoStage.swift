@@ -2,6 +2,26 @@ import AVFoundation
 import Observation
 import SwiftUI
 
+/// 跑单元测试时（一览是测试宿主）播放不出声：测试里播的 river.mp4、实况的小视频都带音轨，会从扬声器放出来。
+/// 只给播放的 AVPlayerItem 挂一个音量为 0 的混音，不动播放器的 isMuted / volume（测试要检查它们跟着设置走）。
+/// 用户正常打开一览时没有 XCTestConfigurationFilePath，这里什么都不做，产品行为不变
+enum TestHostAudio {
+    static let silent = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
+    static func silence(_ item: AVPlayerItem) {
+        guard silent else { return }
+        // 文件里的音轨编号一般是 1、2；多给几个，不存在的编号会被忽略
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = (1...16).map { id in
+            let parameters = AVMutableAudioMixInputParameters()
+            parameters.trackID = CMPersistentTrackID(id)
+            parameters.setVolume(0, at: .zero)
+            return parameters
+        }
+        item.audioMix = mix
+    }
+}
+
 /// 视频播放的接入点：切到视频时 prepare，切走时 stop（停止加载）
 @MainActor
 protocol VideoStageController: AnyObject {
@@ -142,6 +162,7 @@ final class VideoPlayerController: VideoStageController {
         playerItem.preferredForwardBufferDuration = 5
         // 变速不变调（VT-07）：显式写明算法，不依赖系统默认（实验 5：.spectral 在 2 倍时有偏差且更费 CPU）
         playerItem.audioTimePitchAlgorithm = .timeDomain
+        TestHostAudio.silence(playerItem)
         player.replaceCurrentItem(with: playerItem)
         player.isMuted = isMuted
         player.volume = volume
