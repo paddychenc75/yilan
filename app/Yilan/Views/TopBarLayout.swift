@@ -32,9 +32,10 @@ struct TopBarTier: Equatable {
     /// 计数只显示数量部分（spec TB-04）：最后一档
     var counterShort = false
 
-    /// 筛选按钮只写条件个数（“筛选 · 2”），不写完整条件：条件一变按钮宽度就变，顶部栏会抖，也放不下。
-    /// 收缩顺序：① 缩放只留百分比 ② 类型只留图标 ③ 筛选缩成漏斗 ④ 缩放进 ⋯ 菜单 ⑤ 筛选组靠左
+    /// 放得下时筛选按钮写全文（「筛选 · 长焦」，v0.7 设计稿 420 恢复这一档，FL-65、FL-70）；放不下再只写条件个数（“筛选 · 2”）。
+    /// 收缩顺序：⓪ 筛选只写个数 ① 缩放只留百分比 ② 类型只留图标 ③ 筛选缩成漏斗 ④ 缩放进 ⋯ 菜单 ⑤ 筛选组靠左
     static let steps: [TopBarTier] = [
+        .init(filter: .full, zoom: .full, segSlim: false, leftAligned: false),
         .init(filter: .count, zoom: .full, segSlim: false, leftAligned: false),
         .init(filter: .count, zoom: .percent, segSlim: false, leftAligned: false),
         .init(filter: .count, zoom: .percent, segSlim: true, leftAligned: false),
