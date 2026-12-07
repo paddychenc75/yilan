@@ -449,6 +449,16 @@ final class BrowserModel {
     @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored var windowObservers: [NSObjectProtocol] = []
 
+    // MARK: 滚轮分流（BrowserModel+Wheel）
+
+    /// 缩略图条背后的滚动视图（TW1）
+    @ObservationIgnored weak var stripScrollView: NSScrollView?
+    /// 一格一格的滚轮连滚时在「上一次的目标」上累加（TW-03）
+    @ObservationIgnored var stripWheelTarget: CGFloat?
+    @ObservationIgnored var stripWheelTime: TimeInterval = 0
+    /// 控制条上停止滚动 0.8 秒后放开 .wheel
+    @ObservationIgnored var barWheelRelease: Task<Void, Never>?
+
     // MARK: 视频小工具（BrowserModel+VideoTools）
 
     /// 倍速菜单开着（VT-02 至 VT-04）。开着时控制条不淡出，Esc 只关它（VX-56）

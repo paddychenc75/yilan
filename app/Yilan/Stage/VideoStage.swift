@@ -54,7 +54,8 @@ enum VideoTransport {
 final class VideoPlayerController: VideoStageController {
     private(set) var item: MediaItem?
     private(set) var isPlaying = false
-    private(set) var currentTime: Double = 0
+    /// 逐帧（VideoStepping.swift）走完一步时也写它
+    var currentTime: Double = 0
     private(set) var duration: Double = 0
     /// 已缓冲到的位置（进度条上浅色的一段）
     private(set) var bufferedTime: Double = 0
@@ -80,6 +81,22 @@ final class VideoPlayerController: VideoStageController {
     @ObservationIgnored var onPlayedToEnd: (@MainActor () -> Void)?
     /// 此刻真正生效的倍速
     var effectiveSpeed: Float { slideshowMode ? 1 : speed }
+
+    // MARK: 逐帧（v0.7 VT2，Stage/VideoStepping.swift）
+
+    /// 进度圆点上方的提示：逐帧时的百分之一秒时间（VT-23），以后滚轮调进度的提示也放这里。控制条淡出时清掉
+    var readout: ScrubReadout?
+    /// 时间已经对齐到当前这一帧的开头（实验 4 发现一）。播放、跳转、拖进度、换视频、循环重播都清掉
+    @ObservationIgnored var frameAligned = false
+    /// 逐帧用的画面输出：第一次逐帧时才挂到当前的播放项上，换视频时丢掉（平时播放不多拷一份帧）
+    @ObservationIgnored var frameOutput: AVPlayerItemVideoOutput?
+    /// 当前视频的画面轨道（看前后还有没有帧用）
+    @ObservationIgnored var frameTrack: AVAssetTrack?
+    /// 一步正在走；走的期间又来的按键只记最新的一次（VT-18）
+    @ObservationIgnored var frameStepping = false
+    @ObservationIgnored var framePending: Int?
+    /// 正在走的那一串（测试等它走完）
+    @ObservationIgnored var frameTask: Task<Void, Never>?
 
     /// 画面层：由大图区挂在图片的位置上，跟着缩放、旋转一起变
     @ObservationIgnored let layer: AVPlayerLayer
@@ -154,6 +171,8 @@ final class VideoPlayerController: VideoStageController {
 
     func play() {
         guard item != nil else { return }
+        frameAligned = false
+        readout = nil
         if VideoTransport.isAtEnd(currentTime, duration: duration) {
             player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
             currentTime = 0
@@ -172,6 +191,7 @@ final class VideoPlayerController: VideoStageController {
     func stop() {
         loadTask?.cancel()
         loadTask = nil
+        resetFrameStepping()
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
         if let failObserver { NotificationCenter.default.removeObserver(failObserver) }
@@ -197,6 +217,8 @@ final class VideoPlayerController: VideoStageController {
     }
 
     func seek(to seconds: Double, precise: Bool) {
+        frameAligned = false
+        readout = nil
         currentTime = seconds
         let time = CMTime(seconds: seconds, preferredTimescale: 600)
         let tolerance = precise ? CMTime.zero : CMTime(seconds: 0.1, preferredTimescale: 600)
@@ -274,6 +296,7 @@ final class VideoPlayerController: VideoStageController {
         // 幻灯片里播完不循环，不看「播完后循环」（SL5）
         switch VideoTransport.endAction(loop: loopAtEnd() && !slideshowMode) {
         case .restart:
+            frameAligned = false
             player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
             currentTime = 0
             player.play()

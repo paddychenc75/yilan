@@ -411,10 +411,16 @@ extension BrowserModel {
         return true
     }
 
-    /// 视频那一层：空格 播放/暂停，J / L 快退/快进 5 秒，M 静音（方向键留给切换文件）。
-    /// 阶段 3 由 A 接管（逐帧、倍速等加在这里或搬到 A 的文件）
+    /// 视频那一层：空格 播放/暂停，J / L 快退/快进 5 秒，M 静音（方向键留给切换文件）；
+    /// 逗号 / 句号 后退 / 前进一帧（v0.7 VT2），按 `KeyChord.matches` 认键位或打出的字符（含全角「，」「。」，VT-17），按住连续走
     func handleVideoKey(_ chord: KeyChord, isRepeat: Bool) -> Bool {
-        guard KeyBindings.videoChords.contains(chord), current?.kind == .video, failure == nil, video.isActive else { return false }
+        guard current?.kind == .video, failure == nil, video.isActive else { return false }
+        if let direction = Self.frameStepDirection(chord) {
+            video.stepFrame(direction)   // 没准备好时不动（VT-27），但键照样吃掉
+            revealFloatingBarForKey()    // 控制条出现，圆点上方显示百分之一秒（VT-23）
+            return true
+        }
+        guard KeyBindings.videoChords.contains(chord) else { return false }
         switch chord.key {
         case .code(49): video.togglePlay()
         case .char("j"): video.skip(by: -VideoTransport.skipSeconds)
@@ -424,6 +430,13 @@ extension BrowserModel {
         }
         revealFloatingBarForKey()   // 控制条出现 2.5 秒，不动光标（VX-14）
         return true
+    }
+
+    /// 逗号后退一帧、句号前进一帧；不是这两个键返回 nil（带 ⌘、⌥、⌃ 不算，VT-25）
+    nonisolated static func frameStepDirection(_ chord: KeyChord) -> Int? {
+        if chord.matches(.period) { return 1 }
+        if chord.matches(.comma) { return -1 }
+        return nil
     }
 
     // MARK: - Esc 的顺序（只写在这两个函数里，别处不接 Esc）

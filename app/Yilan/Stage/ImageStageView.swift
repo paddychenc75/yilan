@@ -29,6 +29,8 @@ final class ImageStageView: NSView {
     }
 
     var onNavigate: ((Int) -> Void)?
+    /// 滚轮分流（v0.7 TW1、TW-26）：监听最先问它，返回 true 表示已处理（缩略图栏、控制条上），这里不再管
+    var onWheel: ((NSEvent) -> Bool)?
     var onZoomChanged: ((ZoomState?) -> Void)?
     var onNeedsFullResolution: (() -> Void)?
     /// 所在屏幕的长边物理像素变了（换了屏幕、缩放比例变了），参数是新的像素数
@@ -186,6 +188,8 @@ final class ImageStageView: NSView {
             guard let self, let window = self.window, event.window === window,
                   let content = window.contentView, let frameView = content.superview else { return event }
             guard self.bounds.contains(self.convert(event.locationInWindow, from: nil)) else { return event }
+            // 缩略图栏上的鼠标滚轮、控制条上的滚轮：在缩放、切换之前分走（TW-09、TW-26）
+            if self.onWheel?(event) == true { return nil }
             let hit = content.hitTest(frameView.convert(event.locationInWindow, from: nil))
             // 正常情况：事件本来就会送到这里
             if let hit, hit === self || hit.isDescendant(of: self) { return event }
@@ -641,6 +645,7 @@ struct ImageStage: NSViewRepresentable {
     /// 换图时带过去的比例和位置（保持放大，v0.7 ZM）；nil = 换图回到适应窗口
     var carry: ZoomCarry? = nil
     let onNavigate: (Int) -> Void
+    var onWheel: ((NSEvent) -> Bool)? = nil
     let onZoomChanged: (ZoomState?) -> Void
     let onNeedsFullResolution: () -> Void
     var onDisplayChanged: (Int) -> Void = { _ in }
@@ -671,6 +676,7 @@ struct ImageStage: NSViewRepresentable {
 
     func updateNSView(_ view: ImageStageView, context: Context) {
         view.onNavigate = onNavigate
+        view.onWheel = onWheel
         view.onNeedsFullResolution = onNeedsFullResolution
         view.onDisplayChanged = onDisplayChanged
         view.onZoomChanged = { percent in

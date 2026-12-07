@@ -241,7 +241,13 @@ struct ScrubTrack: View {
             .frame(height: 5)
             .frame(maxHeight: .infinity)
             .overlay(alignment: .topLeading) {
-                if let x = tipX {
+                if dragX == nil, let readout = video.readout {
+                    // 逐帧（以后还有滚轮调进度）：画在进度圆点上方（VT-23）
+                    ScrubTooltip(text: readout.text)
+                        .fixedSize()
+                        .position(x: w * played, y: geo.size.height / 2 - 23)
+                        .allowsHitTesting(false)
+                } else if let x = tipX {
                     let t = VideoTransport.time(atFraction: x / w, duration: video.duration)
                     ScrubTooltip(text: Formatting.clock(t))
                         .fixedSize()

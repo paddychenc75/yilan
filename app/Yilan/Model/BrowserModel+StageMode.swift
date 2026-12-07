@@ -284,6 +284,7 @@ extension BrowserModel {
             if floatingBarVisible {
                 withAnimation(.easeOut(duration: floatingBarFade.hide)) { floatingBarVisible = false }
             }
+            video.readout = nil   // 逐帧的百分之一秒时间跟控制条一起淡出（VT-23）
             let playing = currentHasVideoBar && video.isPlaying
             if Self.hidesCursorWithFloatingBar(playing: playing, mouseInWindow: mouseInMainWindow, overlayOpen: floatingBarOverlayOpen) {
                 NSCursor.setHiddenUntilMouseMoves(true)
