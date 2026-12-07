@@ -83,7 +83,8 @@ enum ShortcutCatalog {
             Shortcut(action: "拷贝文件路径", keys: [[.text("⌥⌘C")]]),
             Shortcut(action: "编辑", keys: [[.text("E")]]),
             Shortcut(action: "把 RAW 导出为 JPEG", keys: [[.text("⇧⌘E")]]),
-            // 阶段 4（D4-1）：「移动到第 1 / 2 / 3 个常用文件夹 ⌥1 ⌥2 ⌥3」排在「移到废纸篓」上面（KH-30）；没做时不加（TF-39）
+            // v0.7 KH-30（D4-1）：「移动到第 1 / 2 / 3 个常用文件夹」排在「移到废纸篓」上面，一行三个键帽
+            Shortcut(action: "移动到第 1 / 2 / 3 个常用文件夹", keys: [[.text("⌥1"), .text("⌥2"), .text("⌥3")]]),
             Shortcut(action: "移到废纸篓（一张或选中的全部）", keys: [[.symbol("delete.left", label: "⌫")]]),
             Shortcut(action: "撤销上一次评星 / 删除（批量删除一次全部撤销）", keys: [[.text("⌘Z")]]),
             Shortcut(action: "打开…", keys: [[.text("⌘O")]]),

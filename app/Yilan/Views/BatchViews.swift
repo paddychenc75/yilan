@@ -8,27 +8,84 @@ struct BatchDeleteConfirm: View {
     let onConfirm: () -> Void
 
     var body: some View {
+        BatchConfirmShell(preview: request.preview, count: request.count, tint: .red, title: request.title,
+                          notes: request.notes, confirmTitle: request.confirmTitle, width: request.width,
+                          onCancel: onCancel, onConfirm: onConfirm) {
+            Text(verbatim: request.message)
+                .font(.system(size: 12))
+                .lineSpacing(12 * 0.55)
+                .foregroundStyle(Theme.text2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// 送到常用文件夹一次超过 20 项的确认框（v0.7 D4-1，设计稿 463、464，TF-58 至 TF-63）：和批量删除同一个外壳，
+/// 数量和默认按钮是蓝色（文件没有被删）。正文三行：数量、目标文件夹的完整路径（等宽字）、能不能撤销；受保护的写在下面的说明块里
+struct FavoriteTransferConfirm: View {
+    let request: FavoriteTransferRequest
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+
+    var body: some View {
+        BatchConfirmShell(preview: request.preview, count: request.count, tint: .blue, title: request.title,
+                          notes: request.protectedNote.map { [(symbol: "lock", text: $0)] } ?? [],
+                          confirmTitle: request.confirmTitle, width: 340, onCancel: onCancel, onConfirm: onConfirm) {
+            VStack(spacing: 0) {
+                Text(verbatim: request.countLine)
+                pathLine
+                Text(verbatim: request.footLine)
+            }
+            .font(.system(size: 12))
+            .lineSpacing(12 * 0.55)
+            .foregroundStyle(Theme.text2)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// 「移动到 ~/Pictures/2026 精选」：路径是等宽 11 号白字（设计稿 .mz-path）
+    private var pathLine: Text {
+        let path = Text(verbatim: request.folder.displayPath).font(Theme.mono(11, .regular)).foregroundColor(.white)
+        return request.mode == .move
+            ? Text("移动到 \(path)", comment: "常用文件夹确认框第二行（TF-T16）；%@ 是目标文件夹的完整路径")
+            : Text("复制到 \(path)", comment: "常用文件夹确认框第二行（TF-T16）；%@ 是目标文件夹的完整路径")
+    }
+}
+
+/// 红 / 蓝两种确认框的外壳（v0.7 技术方案第五部分 3.6：从批量删除确认框抽出来）：叠放的缩略图和数量、标题、正文、说明块、两个按钮。
+/// 红色是删除（数量和默认按钮红色），蓝色是送到常用文件夹
+struct BatchConfirmShell<Message: View>: View {
+    enum Tint { case red, blue }
+
+    let preview: [MediaItem]
+    let count: Int
+    let tint: Tint
+    let title: String
+    let notes: [(symbol: String, text: String)]
+    let confirmTitle: String
+    let width: CGFloat
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+    @ViewBuilder let message: Message
+
+    var body: some View {
         ZStack {
             Color.black.opacity(0.38)
                 .contentShape(Rectangle())
                 .onTapGesture {}
             VStack(spacing: 8) {
                 stack
-                Text(verbatim: request.title)
+                Text(verbatim: title)
                     .font(.system(size: 14, weight: .semibold))
                     .lineSpacing(14 * 0.4)
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
-                Text(verbatim: request.message)
-                    .font(.system(size: 12))
-                    .lineSpacing(12 * 0.55)
-                    .foregroundStyle(Theme.text2)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                // 说明块（设计稿 330、449）：受保护的 → 拆开的 → 两个文件的，几种同时有时各占一行（PR-134）
-                let notes = request.notes
+                message
+                // 说明块（设计稿 330、449、464）：受保护的 → 拆开的 → 两个文件的，几种同时有时各占一行（PR-134）
                 if !notes.isEmpty {
                     ConfirmNotes(notes: notes)
                 }
@@ -36,26 +93,25 @@ struct BatchDeleteConfirm: View {
                     Button(action: onCancel) { Text("取消") }
                         .buttonStyle(AlertButtonStyle(destructive: false))
                         .keyboardShortcut(.cancelAction)
-                    // 批量只删除 RAW 时是「只删除 RAW」（PR-198）
-                    Button(action: onConfirm) { Text(verbatim: request.confirmTitle) }
-                        .buttonStyle(AlertButtonStyle(destructive: true))
+                    Button(action: onConfirm) { Text(verbatim: confirmTitle) }
+                        .buttonStyle(tint == .red ? AlertButtonStyle(destructive: true)
+                                                  : AlertButtonStyle(destructive: false, accent: true, ring: true))
                         .keyboardShortcut(.defaultAction)
                 }
                 .padding(.top, 12)
             }
             .padding(EdgeInsets(top: 22, leading: 20, bottom: 18, trailing: 20))
-            .frame(width: request.width)
+            .frame(width: width)
             .thickGlass(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
         }
     }
 
-    /// 三张叠放（设计稿 .stack）：68 × 46，白边，后两张各歪一点；右上角红色数量
+    /// 三张叠放（设计稿 .stack）：68 × 46，白边，后两张各歪一点；右上角数量（删除红色、送走蓝色）
     private var stack: some View {
-        let shown = request.preview
-        return ZStack {
-            ForEach(Array(shown.enumerated().reversed()), id: \.element.url) { index, item in
+        ZStack {
+            ForEach(Array(preview.enumerated().reversed()), id: \.element.url) { index, item in
                 StackThumbnail(item: item)
                     .rotationEffect(.degrees(index == 0 ? 0 : index == 1 ? 7 : -9))
                     .offset(x: index == 0 ? 0 : index == 1 ? 12 : -12, y: index == 0 ? 0 : 2.5)
@@ -63,13 +119,13 @@ struct BatchDeleteConfirm: View {
         }
         .frame(width: 96, height: 64)
         .overlay(alignment: .topTrailing) {
-            Text(verbatim: Formatting.count(request.count))
+            Text(verbatim: Formatting.count(count))
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 6)
                 .frame(minWidth: 20)
                 .frame(height: 20)
-                .background(Capsule().fill(Theme.danger))
+                .background(Capsule().fill(tint == .red ? Theme.danger : Theme.accent))
                 .overlay(Capsule().stroke(Color.black.opacity(0.35), lineWidth: 1))
                 .offset(x: 4, y: -2)
         }

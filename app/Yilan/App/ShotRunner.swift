@@ -124,6 +124,7 @@ enum ShotRunner {
             if ShotHooks.openInfo { model.setInfoVisible(true) }
             // 截图时一览不在最前面，主窗口不是 key：直接摆出开着的样子
             if ShotHooks.cheatSheet { model.cheatSheetOpen = true }
+            if let favorite = ShotHooks.favorite { await showFavorite(favorite, model: model) }
             // 实况播放中（v0.7 C13）：等后台验明出标记，播到约 1.2 秒停住，标记停在「1.2 / 总长」
             if ShotHooks.live == "play" {
                 for _ in 0..<100 where !model.showsLiveBadge { try? await Task.sleep(for: .milliseconds(100)) }
@@ -340,6 +341,27 @@ enum ShotRunner {
         case "saved":
             // 真的另存副本：只对 /tmp 下的测试副本
             if isTemporary(s.item.url) { model.saveEdit() }
+        default: break
+        }
+    }
+
+    /// 常用文件夹的确认框和提示条（v0.7 D4-1）。截图时主窗口不是 key、菜单项是灰的：直接摆出样子，文字走的是同一份代码
+    private static func showFavorite(_ state: String, model: BrowserModel) async {
+        let list = model.settings.favoriteFolders
+        guard let first = list.first else { return }
+        switch state {
+        case "confirm", "copy":
+            let mode: BatchTransfer.Mode = state == "copy" ? .copy : .move
+            let targets = model.transferTargets
+            let plan = await model.planUnits(for: targets, action: mode == .move ? .move : .copy)
+            Task { _ = await model.askFavoriteConfirm(mode, folder: first, plan: plan, selectedCount: targets.count) }
+        case "missing":
+            model.showFavoriteMissingToast(list[list.count - 1], mode: .move)
+        case "unset":
+            model.showFavoriteUnsetToast(list.count)
+        case "moved":
+            guard let item = model.current, isTemporary(item.url), isTemporary(first.url) else { return }
+            await model.performTransfer(.move, [item], to: first.url, origin: .favorite)
         default: break
         }
     }

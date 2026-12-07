@@ -63,6 +63,9 @@ enum ShotHooks {
     static let peek: String? = value("shot-peek")
     /// `--shot-cheatsheet` 启动后打开快捷键速查（v0.7 KH1）
     static let cheatSheet = CommandLine.arguments.contains("--shot-cheatsheet")
+    /// 常用文件夹（v0.7 D4-1）：`confirm` / `copy` 对着当前选中的弹确认框；`missing` 最后一个常用文件夹不在的警告条；
+    /// `unset` 没设下一个的提示条；`moved` 真的把当前这一张移到第一个常用文件夹（只对 /tmp 下的测试副本）
+    static let favorite: String? = value("shot-favorite")
     static let edit: String? = value("shot-edit")
     /// `--shot-angle=20`：拉直到这个角度，刻度尺开着；加 `--shot-angle-drag` 是正在拖刻度尺的样子
     static let editAngle: Double? = value("shot-angle").flatMap(Double.init)
@@ -110,6 +113,7 @@ enum ShotHooks {
     static let live: String? = nil
     static let peek: String? = nil
     static let cheatSheet = false
+    static let favorite: String? = nil
     static let edit: String? = nil
     static let editAngle: Double? = nil
     static let editAngleDragging = false
@@ -130,7 +134,7 @@ enum ShotHooks {
     static var keepsChrome: Bool { hoverFraction != nil || openInfo || deleteState != nil || showStars || edit != nil || peek != nil }
     static var anyRatingShot: Bool {
         rating != nil || showStars || hint != nil || stripHidden || seedRatings || filterSpec != nil || filterPanel || update != nil
-            || edit != nil || live != nil || peek != nil || cheatSheet
+            || edit != nil || live != nil || peek != nil || cheatSheet || favorite != nil
     }
 }
 

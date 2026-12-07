@@ -189,10 +189,11 @@ struct SettingsView: View {
 
     @State private var updater = UpdateChecker.shared
 
-    /// 通用（设计稿 05 · 设置 · 通用）：界面语言、更新检查（spec U7）
+    /// 通用（设计稿 05 · 设置 · 通用；v0.7 设计稿 461）：界面语言、常用文件夹（TF-01、SM-03）、更新检查（spec U7）
     @ViewBuilder
     private var generalPane: some View {
         languageGroup
+        FavoriteFoldersSettings(settings: settings)
         if UpdateChecker.isAvailable {
             SettingsGroup {
                 SettingsRow("自动检查更新", note: "一览只在检查更新时联网，不会上传任何信息。") {

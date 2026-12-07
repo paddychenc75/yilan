@@ -68,6 +68,8 @@ struct AlertButtonStyle: ButtonStyle {
     var prominent = false
     /// 蓝底白字的主按钮（放不回去的提示框里的「好」，设计稿 449）
     var accent = false
+    /// 蓝底按钮外面 3pt 的光圈 rgba(10,132,255,.32)（常用文件夹确认框的「移动」「复制」，设计稿 463、464）
+    var ring = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -81,6 +83,7 @@ struct AlertButtonStyle: ButtonStyle {
             .background {
                 if accent {
                     Capsule().fill(Theme.accent)
+                        .overlay(Capsule().stroke(Theme.accent.opacity(ring ? 0.32 : 0), lineWidth: 3).padding(-1.5))
                 } else if prominent {
                     Capsule().fill(.white)
                 } else if destructive {

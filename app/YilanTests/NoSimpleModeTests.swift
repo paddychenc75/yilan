@@ -378,7 +378,7 @@ struct NoSimpleModeKeyTests {
         AppSettings.Key.pairRawJPEG, AppSettings.Key.pairLivePhoto, AppSettings.Key.moveCompanions, AppSettings.Key.keepZoom,
         AppSettings.Key.didShowPairHintRaw, AppSettings.Key.didShowPairHintLive,
         AppSettings.Key.defaultSort, AppSettings.Key.slideshowInterval, AppSettings.Key.slideshowLoop,
-        AppSettings.Key.slideshowShuffle,
+        AppSettings.Key.slideshowShuffle, AppSettings.Key.favoriteFolders,
     ]
 
     @Test("现用的键名不和已退役的重复；手列的个数和源码里 Key 的个数对得上（SM-20）")
@@ -434,6 +434,7 @@ struct NoSimpleModeScanTests {
         let card = "按 G 切换到图标视图，一屏看很多张，可以选中多张一起删除或拷贝。在图片上点右键能直接操作。"
         let en = ((((strings[card] as? [String: Any])?["localizations"] as? [String: Any])?["en"] as? [String: Any])?["stringUnit"] as? [String: Any])?["value"] as? String
         #expect(en == "Press G for Icon View to see many photos at once and select several to delete or copy together. Right-click a photo for quick actions.")
-        for gone in ["撤销上一次删除", "打开设置", "保护", "保护 %lld 项"] { #expect(strings[gone] == nil, "\(gone)") }
+        // 「打开设置」：卡片上那个按钮去掉了（SM-25）；D4-1 常用文件夹的提示条又用上这几个字（TF-T24 至 TF-T26，链接到「设置 › 通用」），不再算去掉的
+        for gone in ["撤销上一次删除", "保护", "保护 %lld 项"] { #expect(strings[gone] == nil, "\(gone)") }
     }
 }

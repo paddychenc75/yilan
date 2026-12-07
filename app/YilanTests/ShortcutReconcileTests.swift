@@ -185,10 +185,20 @@ struct ShortcutReconcileTests {
         #expect(KeyBindings.command(for: try #require(chord("⌥⌘F")), in: .shared)?.command == .clearFilter)
         #expect(KeyBindings.command(for: try #require(chord("⇧⌘F")), in: .shared)?.command == .slideshow)
         #expect(KeyBindings.command(for: try #require(chord("⇧F")), in: .shared)?.command == .fillWindow)
-        // 速查表（D4-2）：「查看」最后一行「快捷键速查 ?」（KH-29）；常用文件夹没做，不在表里（TF-39）
+        // 速查表（D4-2）：「查看」最后一行「快捷键速查 ?」（KH-29）
         #expect(vids.last == "快捷键速查" && view.rows.last?.keys == [[.text("?")]])
         let all = ShortcutCatalog.sections.flatMap { $0.rows.flatMap { $0.keys.flatMap { $0.map(keyText) } } }
-        #expect(all.filter { $0 == "?" }.count == 1 && !all.contains("⌥1"))
+        #expect(all.filter { $0 == "?" }.count == 1)
+        // 常用文件夹（D4-1，KH-30）：「文件」一组「移到废纸篓」上面一行，一行里三个键帽 ⌥1 ⌥2 ⌥3；判定表认成第 1、2、3 个
+        let file = try #require(ShortcutCatalog.sections.first { $0.id == "文件" })
+        let fids = file.rows.map(\.id)
+        let trash = try #require(fids.firstIndex(of: "移到废纸篓（一张或选中的全部）"))
+        #expect(fids[trash - 1] == "移动到第 1 / 2 / 3 个常用文件夹")
+        #expect(file.rows[trash - 1].keys == [[.text("⌥1"), .text("⌥2"), .text("⌥3")]])
+        #expect(all.filter { $0 == "⌥1" }.count == 1)
+        for (n, text) in ["⌥1", "⌥2", "⌥3"].enumerated() {
+            #expect(KeyBindings.command(for: try #require(chord(text)), in: .shared)?.command == .favorite(n))
+        }
     }
 
     @Test("菜单栏显示的快捷键都在快捷键表里（三处一致），除了 0.6 起就不在表里的几项")

@@ -120,6 +120,8 @@ enum KeyCommand: Hashable, Sendable {
     case fillWindow
     /// ⇧⌘F：开始 / 退出幻灯片（v0.7 SL-09）
     case slideshow
+    /// ⌥1–⌥3：移动到第几个常用文件夹（v0.7 TF-22、KB-07，从 0 数）
+    case favorite(Int)
     case selectAll, deselectAll, gridMove(GridSelection.Direction, extend: Bool), gridEdge(first: Bool), gridPage(down: Bool), gridOpen
     /// 认领但什么都不做（不交回系统、不发提示音）：图标视图里的 Z、T、R、E、J、L、M、⌘0、⌘9
     case swallow
@@ -201,6 +203,11 @@ enum KeyBindings {
         ]
         rows += charShiftToo("i", .shared, .info)
         rows += commandDigits(.shared, [(18, .type(.all)), (19, .type(.images)), (20, .type(.videos)), (29, .zoomActual), (25, .zoomFit)])
+        // ⌥1–⌥3：移动到第 1、2、3 个常用文件夹（TF-32、KB-26）：主键盘和小键盘的数字都按键位认；
+        // 按住不放只送一次（TF-33）。⌥4–⌥9、⌥0 不认领（KB-20）
+        for (index, codes) in [(0, [18, 83]), (1, [19, 84]), (2, [20, 85])] as [(Int, [UInt16])] {
+            for c in codes { rows.append(code(c, [.option], .shared, .favorite(index), repeats: false)) }
+        }
         // 1–5 评星、0 清除；⌃1–⌃7 打标签、⌃0 清除全部标签。按住不放的重复不算
         for (c, value) in digitCodes {
             if value <= 5 { rows.append(code(c, [], .shared, .rate(value), repeats: false)) }
@@ -410,6 +417,9 @@ extension BrowserModel {
         case .fullScreen: toggleFullScreen()
         case .fillWindow: toggleFillWindow()  // 图标视图、编辑、全屏、幻灯片中没有反应（VX-49、VX-59）
         case .slideshow: toggleSlideshow()    // ⇧⌘F：灰的时候没有反应（SL-14、SL-15）
+        case .favorite(let index):
+            // ⌥1–⌥3（TF-22、KB-07）：没设第 N 个出提示条、受保护出警告条、文件夹不在出警告条；其余不能用时没有反应
+            sendToFavorite(index, mode: .move, source: .key)
         case .viewMode: toggleViewMode()      // G：画廊视图 ↔ 图标视图（spec K-01）
         case .edit: enterEdit()               // 不能编辑的文件上无反应（spec ED-02）
         case .spaceBack:

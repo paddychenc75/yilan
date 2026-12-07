@@ -518,6 +518,11 @@ final class BrowserModel {
     /// 速查表开着（KH1）；只在内存。开关只走 toggleCheatSheet / closeCheatSheet
     internal(set) var cheatSheetOpen = false
 
+    // MARK: 常用文件夹（BrowserModel+Favorites）
+
+    /// 一次送到常用文件夹超过 20 项时的确认框（TF-53 至 TF-65）；nil = 没开着。只经 askFavoriteConfirm / answerFavoriteConfirm 改
+    internal(set) var pendingFavoriteTransfer: FavoriteTransferRequest?
+
     init(settings: AppSettings = .shared, recents: RecentFolders = .shared, pipeline: ImagePipeline = .shared) {
         self.settings = settings
         self.recents = recents

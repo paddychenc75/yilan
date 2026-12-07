@@ -160,8 +160,9 @@ struct ToastView: View {
             if let detail = toast.detail {
                 // 设计稿：圆点白 44%，补充说明白 68%；可以点的是蓝色链接（#64B5FF，600 字重）
                 Group {
-                    // 存不了的警告条：正文后面直接跟「拷贝当前画面」，没有圆点（设计稿 436）
-                    if toast.action != .copyFrame {
+                    // 存不了的警告条：正文后面直接跟「拷贝当前画面」，没有圆点（设计稿 436）；
+                    // 常用文件夹的「打开设置」也一样（v0.7 设计稿 464）
+                    if toast.action != .copyFrame, toast.action != .openSettings {
                         Text(verbatim: "·").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text3)
                     }
                     detailView(detail)

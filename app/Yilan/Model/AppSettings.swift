@@ -57,6 +57,8 @@ final class AppSettings {
         static let slideshowLoop = "slideshowLoop"
         /// 幻灯片随机顺序（v0.7 SL-120）
         static let slideshowShuffle = "slideshowShuffle"
+        /// 常用文件夹（v0.7 TF1）：`[{"path": …}]` 的 JSON Data，最多 3 个
+        static let favoriteFolders = "favoriteFolders"
     }
 
     /// 三个同名文件开关的默认值。规格 PR-36 是默认开；**暂时为关**：删除 / 移动 / 复制 / 打星 / 标签在合成一项上的
@@ -163,6 +165,12 @@ final class AppSettings {
     /// 幻灯片随机顺序（SL-108、SL-120），默认不勾
     var slideshowShuffle: Bool { didSet { defaults.set(slideshowShuffle, forKey: Key.slideshowShuffle) } }
 
+    /// 常用文件夹（v0.7 TF-01 至 TF-18）：按设置里的顺序，第 1、2、3 个对应 ⌥1、⌥2、⌥3。
+    /// 是 @Observable 的属性：设置里一改，菜单和快捷键马上跟着变（TF-18）
+    var favoriteFolders: [FavoriteFolder] {
+        didSet { defaults.set(FavoriteFolders.encode(favoriteFolders), forKey: Key.favoriteFolders) }
+    }
+
     nonisolated static func validInterval(_ value: Int) -> Int {
         SlideshowSession.intervals.contains(value) ? value : SlideshowSession.defaultInterval
     }
@@ -264,6 +272,7 @@ final class AppSettings {
         slideshowInterval = Self.validInterval(defaults.integer(forKey: Key.slideshowInterval))
         slideshowLoop = defaults.bool(forKey: Key.slideshowLoop)
         slideshowShuffle = defaults.bool(forKey: Key.slideshowShuffle)
+        favoriteFolders = FavoriteFolders.decode(defaults.data(forKey: Key.favoriteFolders))
     }
 
     /// 上次运行的版本号；nil = 没记过（全新安装，或 v0.2 及更早）

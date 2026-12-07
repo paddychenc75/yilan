@@ -47,6 +47,8 @@ enum FileAction: Hashable, Sendable {
     case saveFrame, copyFrame
     /// 「帮助 › 快捷键」：开 / 关快捷键速查（v0.7 KH-01、KH-12）
     case cheatSheet
+    /// 移动到 / 复制到第几个常用文件夹（v0.7 TF1，从 0 数；MN-03）
+    case moveToFavorite(Int), copyToFavorite(Int)
 }
 
 /// 合成的一项里的哪一个文件（「只删除 …」用）
@@ -241,7 +243,8 @@ extension BrowserModel {
                 // v0.7 VT-31、MN-22：视频时「把当前画面存为图片」「拷贝当前画面」单独一组（缩略图栏里别的视频上没有，VT-33）
                 + frameMenuItems(.single) + [.separator]
                 + transferGroup
-                // 阶段 4（D4-1）：常用文件夹一组 favoriteMenuItems(.single) 在这里（MN-20）
+                // v0.7 D4-1：常用文件夹一组单独成组，在色点一排上面（MN-03、MN-20）；没设时没有这一组（MN-04）
+                + favoriteMenuItems(.single) + [.separator]
                 + markGroup
                 + [item(.trash, String(localized: "移到废纸篓"), .delete, canDelete)]
                 // 「移到废纸篓」下面紧接「只删除 …」，中间没有分隔线；不是合成的项时没有（MN-23、MN-24、MN-39，PR-276）
@@ -256,9 +259,9 @@ extension BrowserModel {
                 if rawTarget { items.append(exportItem) }
                 items += [item(.toggleInfo, infoTitle, MenuShortcut(key: "i"), hasFile), slideshowMenuItem(), .separator]
             }
-            // 阶段 4：transferGroup 后面是常用文件夹一组（D4-1）。
+            // transferGroup 后面是常用文件夹一组（D4-1，MN-26、MN-27；多选时写法不变，MN-29）。
             // 最后是「只删除 …」：单张同大图（MN-26），多选是「只删除 RAW（N 个）」（MN-27、MN-28）
-            return items + transferGroup + markGroup + [item(.trash, trashTitle, .delete, canTrash)]
+            return items + transferGroup + favoriteMenuItems(.gridItem) + [.separator] + markGroup + [item(.trash, trashTitle, .delete, canTrash)]
                 + trashOnlyMenuItems(.gridItem)
         case .more:
             // 这一版不变（spec CM-17）：「拷贝文件路径」仍单独一行，不显示快捷键；导出在「移到废纸篓」之前
@@ -331,8 +334,9 @@ extension BrowserModel {
             item(.edit, String(localized: "编辑"), MenuShortcut(key: "e"), canEditCurrent && !isEditing && mainWindowIsKey && !isGrid),
             item(.exportJPEG, String(localized: "导出为 JPEG"), MenuShortcut(key: "e", command: true, shift: true), canExportCurrent && mainWindowIsKey),
             .separator,
-        ] + transferGroup + [
-            // 阶段 4：transferGroup 后面是常用文件夹一组（D4-1，MN-01）
+        ] + transferGroup
+            // transferGroup 后面是常用文件夹一组（D4-1，MN-01、MN-03），和右键菜单出自同一个函数（MN-32）
+            + favoriteMenuItems(.menuBarFile) + [.separator] + [
             item(.trash, trashTitle, .delete, canTrash),
         ]
             // 「移到废纸篓」下面紧接「只删除 …」，和右键菜单出自同一份（MN-07、MN-32，PR-276）
@@ -393,6 +397,9 @@ extension BrowserModel {
         // 存当前画面（v0.7 VT3）：作用于当前这一段视频，不能用时没有反应（VT-34）
         case .saveFrame: saveCurrentFrame(); return
         case .copyFrame: copyCurrentFrame(); return
+        // 常用文件夹（v0.7 D4-1）：作用于 transferTargets（大图是当前这一张，图标视图是选中的，TF-23）
+        case .moveToFavorite(let index): sendToFavorite(index, mode: .move, source: .menu); return
+        case .copyToFavorite(let index): sendToFavorite(index, mode: .copy, source: .menu); return
         default: break
         }
         // 多选：作用于全部选中的文件（spec X4）
@@ -408,7 +415,8 @@ extension BrowserModel {
             case .toggleInfo: toggleInfo()
             case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
             case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
-                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet: break
+                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet,
+                 .moveToFavorite, .copyToFavorite: break
             }
             return
         }
@@ -426,7 +434,8 @@ extension BrowserModel {
         case .moveTo: requestTransfer(.move)
         case .open: showOpenPanel()
         case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
-                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet: break
+                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet,
+                 .moveToFavorite, .copyToFavorite: break
         }
     }
 

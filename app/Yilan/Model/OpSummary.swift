@@ -53,8 +53,9 @@ enum OpSummary {
     static func moved(units: Int, files: Int, companions: Int = 0, folder: String, renamed: Int = 0, origin: TransferOrigin = .panel,
                       skipped: [MediaItem] = [], split: Int = 0) -> String {
         var text = String(localized: "已移动 \(units) 项到“\(folder)”", comment: "移动到文件夹完成；%lld 是数量，%@ 是文件夹名")
-            + parenthetical(units: units, files: files, companions: companions)
-        if origin == .favorite, renamed > 0 { text += renamedClause(renamed) }
+        let paren = parenthetical(units: units, files: files, companions: companions)
+        // 送到常用文件夹有重名：「已移动 N 项到“精选”，其中 R 项重名，已加序号（M 个文件）」，括号接在这一整句最后（TF-82）
+        if origin == .favorite, renamed > 0 { text += renamedClause(renamed) + paren } else { text += paren }
         // 跳过了受保护的：后面加一句（TX-L11、TX-L12）
         if !skipped.isEmpty {
             text += skipped.contains { $0.kind == .video }

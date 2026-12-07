@@ -1031,6 +1031,13 @@ struct RootView: View {
                     .frame(width: size.width, height: size.height)
                     .transition(.opacity)
             }
+            // 送到常用文件夹一次超过 20 项（v0.7 D4-1，TF-53）：蓝色的确认框
+            if let request = model.pendingFavoriteTransfer {
+                FavoriteTransferConfirm(request: request, onCancel: { model.answerFavoriteConfirm(false) },
+                                        onConfirm: { model.answerFavoriteConfirm(true) })
+                    .frame(width: size.width, height: size.height)
+                    .transition(.opacity)
+            }
             if let report = model.batchReport {
                 BatchReportAlert(report: report, onAction: { model.dismissBatchReport(performAction: true) },
                                  onDone: { model.dismissBatchReport(performAction: false) })
