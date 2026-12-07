@@ -429,6 +429,22 @@ final class BrowserModel {
     /// 阶段 0（B0）只是空壳，恒为 nil，让读 `slideshow != nil` 的代码先能编译
     var slideshow: SlideshowSession?
 
+    // MARK: 记住位置（BrowserModel+FolderMemory）
+
+    /// 每个文件夹上次看到哪一张、排序方式。正式运行是 FolderMemory.shared；跑测试时每个模型一份只在内存里的
+    @ObservationIgnored var folderMemory: FolderMemory = AppDefaults.dataDirectory == nil ? FolderMemory(fileURL: nil) : .shared
+    /// 「清除菜单」之后、下一次打开文件夹之前不记位置（RM-15，PRD 1.10 第 1 条）
+    @ObservationIgnored var positionsSuspended = false
+    /// 当前文件夹打不开、只显示单个文件（扫描结果的 folderUnreadable）：不记位置（RM-27）
+    @ObservationIgnored var folderUnreadable = false
+
+    // MARK: 换图保持放大（BrowserModel+ZoomCarry）
+
+    /// 放大着离开上一张时记下的比例和位置（ZM）；只在内存，不跨启动（ZM-31）。外面读 zoomCarry
+    var zoomCarryState: ZoomCarryState?
+    /// 放大着换图时，占位缩略图按这个原图尺寸摆（ZM-08 的 ②）；nil = 按缩略图自己的尺寸
+    internal(set) var placeholderPixelSize: CGSize?
+
     init(settings: AppSettings = .shared, recents: RecentFolders = .shared, pipeline: ImagePipeline = .shared) {
         self.settings = settings
         self.recents = recents
@@ -453,13 +469,8 @@ final class BrowserModel {
         Task {
             await recents.refreshAvailability()
             guard !openRequested, let last = recents.existing(limit: 1).first else { return }
-            let cover = last.coverPath
-            let coverExists = await Task.detached(priority: .userInitiated) {
-                cover.map { FileManager.default.fileExists(atPath: $0) } ?? false
-            }.value
-            guard !openRequested else { return }
-            // 有封面（上次停留的文件）就从那个文件开始
-            open(coverExists ? URL(fileURLWithPath: cover ?? last.path) : last.url, asFolder: true)
+            // 以文件夹方式打开，停在哪一张按记住的位置（和「打开…」、最近打开、拖进来同一段代码，RM-06、RM-11）
+            open(last.url, asFolder: true)
         }
     }
 
@@ -474,6 +485,7 @@ final class BrowserModel {
         scanTask?.cancel()
         openError = nil
         saveRecentCover()
+        rememberPosition()   // 离开这个文件夹：记下停在哪一张（RM-01）
         Perf.mark("open")
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
         let pipeline = self.pipeline
@@ -512,7 +524,8 @@ final class BrowserModel {
     /// 显示扫描结果（测试里直接调用，绕过文件扫描）
     func apply(_ result: FolderScanner.Result) {
         Perf.mark("folder scanned")
-        if result.folder.standardizedFileURL.path != folderURL?.standardizedFileURL.path {
+        let folderChanged = result.folder.standardizedFileURL.path != folderURL?.standardizedFileURL.path
+        if folderChanged {
             resetRatings()
             resetCapture()
             resetTags()
@@ -527,8 +540,9 @@ final class BrowserModel {
         folderWritable = SafeReplace.isWritable(folder: result.folder)
         hasOpenedFolder = true
         recount()
-        // 打开的是合成一项里藏起来的那个文件（从访达双击 RAW、实况的小视频）：停在这一项上（PR-284）
-        let opened = result.initialIndex.map { shownItem(for: result.items[$0]) }
+        // 打开的是合成一项里藏起来的那个文件（从访达双击 RAW、实况的小视频）：停在这一项上（PR-284）。
+        // 打开的是文件夹本身时没有 opened，停在记住的那一张（RM1）
+        let opened = result.openedFolder ? nil : result.initialIndex.map { shownItem(for: result.items[$0]) }
         // 记住的类型里没有内容，或者打开的文件不属于这个类型时，回到“全部”
         if counts[filter] == 0 || (opened.map { !filter.includes($0) } ?? false) {
             filter = .all
@@ -536,8 +550,11 @@ final class BrowserModel {
         items = resultList()
         displayed = nil
         displayedItem = nil
-        let index = FilterSelection.index(keeping: opened, in: allItems, newList: items)
+        let index = opened == nil && result.openedFolder ? rememberedIndex(in: result.folder)
+            : FilterSelection.index(keeping: opened, in: allItems, newList: items)
         select(index)
+        folderOpenedForMemory(result)
+        if folderChanged { clearZoomCarry() }   // 换文件夹回到适应窗口（ZM-15）
         // 图标视图里打开：选中打开的那一张（启动时回到上次停留的文件，spec V6-05）
         if viewMode == .grid { selectInGridAfterOpen(index) }
         loadRatings()
@@ -617,6 +634,7 @@ final class BrowserModel {
         guard index != currentIndex || displayedItem != items[index] else { return }
         Perf.beginSwitch(to: items[index].url)
         captureScheduler.noteUserActivity()   // 翻图时读拍摄信息让位（B4）
+        captureZoomCarry()   // 放大着离开这一张：记下比例和位置，下一张照着摆（ZM）
         // 同一个文件换了版本（原地改写）：旧画面先按刚才的显示方向留着，新内容解码好再换上
         let carriedTurns = items[index].url == displayedItem?.url ? rotation : 0
         currentIndex = index
@@ -754,10 +772,14 @@ final class BrowserModel {
             }
             // 还没解码好：先用缩略图占位（模糊一点也比黑屏好）
             failure = nil
-            if displayedItem != item {
+            // 放大着换图：占位图按原图尺寸摆；拿不到尺寸就不放占位图，旧画面留着等清晰的（ZM-08）
+            let carriedSize = await carriedPixelSize(for: item)
+            guard !isStale() else { return }
+            if displayedItem != item, carriedSize != nil || !carriesZoom(to: item) {
                 displayed = nil
                 displayedItem = item
                 placeholder = ThumbnailStore.shared.cached(item)?.image
+                placeholderPixelSize = carriedSize
                 showingStaleDisplay = false
                 heldTurns = 0
             }
@@ -901,6 +923,7 @@ final class BrowserModel {
         rotation = 0
         rotationMenuOpen = false
         zoomState = nil
+        clearZoomCarry()   // 进图标视图：回来时是适应窗口（ZM-16）
         let pipeline = self.pipeline
         Task {
             await pipeline.cancelAll(except: [])

@@ -15,6 +15,17 @@ final class ImageStageView: NSView {
         let allowsUpscale: Bool
         /// 同一个文件换了更清晰的版本（RAW 预览 → 完整解码、屏幕尺寸 → 原始分辨率）
         let identity: ObjectIdentifier
+        /// 换图时可以套用保持放大的比例和位置（v0.7 ZM）：静态照片是；视频、动图、
+        /// 还不知道原图尺寸的占位缩略图不是（ZM-10、ZM-11、ZM-27）
+        var keepsZoom = false
+    }
+
+    /// 换图之前模型来问：这一张现在的缩放状态（ZM-01、ZM-32）
+    enum ZoomSnapshot: Equatable {
+        /// 视频、动图、出错卡片、没有内容：不改模型里记着的
+        case notApplicable
+        case fit
+        case zoomed(ZoomCarry)
     }
 
     var onNavigate: ((Int) -> Void)?
@@ -49,8 +60,9 @@ final class ImageStageView: NSView {
     var rotation = 0 {
         didSet {
             guard oldValue != rotation else { return }
-            // 旋转后回到适应窗口
+            // 旋转后回到适应窗口（按 R 算用户动过缩放，ZM-06；换图带来的方向复位随后由 setContent 重新定）
             scale = nil
+            userTouchedZoom = true
             layoutImage(animated: window != nil && animatesRotation)
         }
     }
@@ -103,6 +115,12 @@ final class ImageStageView: NSView {
     /// 放大时图片中心在视图里的位置
     private var zoomCenter: CGPoint = .zero
     private var reportedZoom: ZoomState?
+    /// 换上这一张时带进来的保持放大（ZM-32）：小图在这个比例下只能适应窗口时，不算用户回到了适应窗口
+    private var carriedIn: ZoomCarry?
+    /// 这一张上用户动过缩放（放大、缩小、⌘9、⌘0、Z、双击、捏合、缩放菜单、按 R）
+    private var userTouchedZoom = false
+    /// 测试用：每次布局记一笔是不是适应窗口（ZM-08：换图期间不出现适应窗口）
+    var layoutLog: [Bool]?
 
     // 滚轮切换
     private var scrollAccumulator: CGFloat = 0
@@ -197,7 +215,8 @@ final class ImageStageView: NSView {
     // MARK: - 内容
 
     /// fade 为 false 时直接换上，不交叉淡入（换图的同时方向也变了：淡出的旧图会按新方向画出来，看上去转了一下）
-    func setContent(_ new: Content?, fade allowsFade: Bool = true) {
+    /// carry：换了文件时按它定比例和位置（保持放大，ZM-02、ZM-04、ZM-12 至 ZM-14）；nil 时回到适应窗口
+    func setContent(_ new: Content?, fade allowsFade: Bool = true, carry: ZoomCarry? = nil) {
         let old = content
         guard old?.identity != new?.identity || old?.url != new?.url else { return }
         content = new
@@ -206,7 +225,15 @@ final class ImageStageView: NSView {
             onZoomChanged?(nil)
         }
         let sameFile = old?.url == new?.url
-        if !sameFile { scale = nil }
+        if !sameFile {
+            scale = nil
+            userTouchedZoom = false
+            carriedIn = nil
+            if let new, new.keepsZoom, let carry { applyCarry(carry) }
+        } else if old?.keepsZoom == true, new?.keepsZoom == false, !userTouchedZoom {
+            // 占位图按保持放大摆着、换上来的原来是动图：不放大（ZM-10）
+            scale = nil
+        }
 
         // 切换图片：交叉淡入 0.18s；同一文件换成更清晰的版本：0.3s
         if allowsFade, old != nil, new != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
@@ -225,6 +252,33 @@ final class ImageStageView: NSView {
         CATransaction.commit()
         layoutImage(animated: false)
         if let new { Perf.displayed(new.url) }
+    }
+
+    /// 按带进来的比例和位置摆新的一张（先不布局，setContent 末尾统一布局，中间不出现适应窗口）。
+    /// 这个比例不大于新图的适应比例（小图）时这一张按适应窗口显示，但记着的不丢（ZM-32）
+    private func applyCarry(_ carry: ZoomCarry) {
+        carriedIn = carry
+        let fit = fitScale
+        guard carry.scale > fit * 1.001 else { return }
+        let s = min(carry.scale, maxScale)
+        let rotated = rotatedPixelSize
+        scale = s
+        zoomCenter = ZoomGeometry.center(anchor: carry.anchor,
+                                         imageSize: CGSize(width: rotated.width * s, height: rotated.height * s), in: fitArea)
+    }
+
+    /// 这一张现在的缩放状态（模型换图前来问，ZM-01、ZM-07、ZM-32）。位置现算，拖过、改过比例之后用的是改过的
+    var zoomSnapshot: ZoomSnapshot {
+        guard let c = content, c.keepsZoom, !isEditing else { return .notApplicable }
+        if let scale {
+            let rotated = rotatedPixelSize
+            let size = CGSize(width: rotated.width * scale, height: rotated.height * scale)
+            let frame = CGRect(x: zoomCenter.x - size.width / 2, y: zoomCenter.y - size.height / 2,
+                               width: size.width, height: size.height)
+            return .zoomed(ZoomCarry(scale: scale, anchor: ZoomGeometry.anchor(frame: frame, in: fitArea)))
+        }
+        if !userTouchedZoom, let carriedIn { return .zoomed(carriedIn) }
+        return .fit
     }
 
     /// 挂上或取下视频画面层
@@ -384,6 +438,7 @@ final class ImageStageView: NSView {
         CATransaction.commit()
 
         // 顶部缩放控件：适应窗口时也显示实际比例（spec E1-02）；最小是适应窗口，最大 3200%（PD-02）
+        layoutLog?.append(isFit)
         let state = ZoomState(percent: max(1, Int((s * 100).rounded())), isFit: isFit,
                               canZoomIn: s < maxScale * 0.999, canZoomOut: !isFit)
         if state != reportedZoom {
@@ -403,6 +458,7 @@ final class ImageStageView: NSView {
 
     private func zoom(to newScale: CGFloat, around point: CGPoint, animated: Bool) {
         guard content != nil else { return }
+        userTouchedZoom = true
         let fit = fitScale
         if newScale <= fit * 1.001 {
             scale = nil
@@ -582,6 +638,8 @@ struct ImageStage: NSViewRepresentable {
     let zoomCommand: ZoomCommand?
     var rotation = 0
     var videoLayer: CALayer?
+    /// 换图时带过去的比例和位置（保持放大，v0.7 ZM）；nil = 换图回到适应窗口
+    var carry: ZoomCarry? = nil
     let onNavigate: (Int) -> Void
     let onZoomChanged: (ZoomState?) -> Void
     let onNeedsFullResolution: () -> Void
@@ -627,7 +685,7 @@ struct ImageStage: NSViewRepresentable {
             view.rotation = rotation
             view.animatesRotation = true
         }
-        view.setContent(content, fade: !swapsWithTurn)
+        view.setContent(content, fade: !swapsWithTurn, carry: carry)
         view.setVideoLayer(videoLayer)
         view.cropOverlay.onCropChanged = onCropChanged
         view.rotation = rotation
