@@ -333,6 +333,8 @@ final class VideoPlayerController: VideoStageController {
     }
 
     private func didReachEnd() {
+        // 幻灯片中例外，负责人 2026-12-07 定：在幻灯片控制条上用滚轮滚到结尾当作播完，照常换下一张（SL-54、TW-25），
+        // 所以 onPlayedToEnd 不看 wheelHoldsAtEnd；平时看视频没有这个回调，按 TW-16 停在结尾
         onPlayedToEnd?()
         // 幻灯片里播完不循环，不看「播完后循环」（SL5）；用滚轮滚到结尾也不循环（TW-16）
         let heldByWheel = wheelHoldsAtEnd

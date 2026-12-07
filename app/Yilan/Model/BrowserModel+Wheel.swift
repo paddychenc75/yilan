@@ -20,16 +20,15 @@ extension BrowserModel {
         let target = StageZones.wheelTarget(x: p.x, yFromTop: size.height - p.y, layout: layout,
                                             dockShown: stageMode == .normal || edgeBottomRevealed,
                                             stripVisible: stripVisible && current != nil,
-                                            // 幻灯片里轮到视频时整条幻灯片控制条都算（TW-25）；轮到照片时控制条上没有进度条，滚轮照样换张
-                                            barShown: floatingBarVisible && current?.kind == .video && failure == nil,
-                                            barWidth: slideshow != nil ? slideshowRuntime.barWidth : nil)
+                                            barShown: wheelBarShown, barWidth: wheelBarWidth)
         switch target {
         case .stage:
             return false
         case .floatingBar:
             // WS1：控制条上滚轮调进度；一律不往下传（不切换、不缩放，TW-21）；滚的时候控制条不淡出
             noteWheelOnFloatingBar()
-            scrubWithWheel(event, barWidth: layout.floatingBarWidth)
+            // 触控板左右滑按此刻这条控制条的宽算（TW-19；幻灯片里是幻灯片控制条，TW-25）
+            scrubWithWheel(event, barWidth: wheelBarWidth ?? layout.floatingBarWidth)
             return true
         case .strip:
             // 触控板、⇧ + 滚轮、左右为主：放行给缩略图条，和 0.6 相同（TW-07）
@@ -41,6 +40,14 @@ extension BrowserModel {
             return true   // 一屏放得下时也吃掉，不切换文件（TW-10）
         }
     }
+
+    /// 滚轮分流里有没有控制条那一块：当前是能播放的视频且浮动控制条没淡出（TW-14、TW-23）。
+    /// 幻灯片里同一套：轮到视频时整条幻灯片控制条都算（TW-25）；轮到照片、动图、实况照片时控制条上没有进度条，
+    /// 为假，落到画面，滚轮照样换张（SL-63）。幻灯片控制条和视频控制条共用 floatingBarVisible
+    var wheelBarShown: Bool { floatingBarVisible && currentHasVideoBar }
+
+    /// 控制条此刻的宽：幻灯片进行中是幻灯片控制条报上来的宽（按内容定宽，TW-25）；nil = 视频控制条（layout.floatingBarWidth）
+    var wheelBarWidth: CGFloat? { slideshow != nil ? slideshowRuntime.barWidth : nil }
 
     /// 是「鼠标滚轮」：一格一格的，或者有精确增量但没有手势阶段的平滑滚动鼠标（TW-04；判断同 ImageStageView.navigate）
     nonisolated static func isMouseWheel(precise: Bool, phaseEmpty: Bool, momentumEmpty: Bool) -> Bool {

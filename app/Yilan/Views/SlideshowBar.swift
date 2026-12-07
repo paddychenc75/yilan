@@ -81,6 +81,12 @@ struct SlideshowBar: View {
         .padding(.trailing, 8)
         .frame(height: Theme.videoBarHeight)
         .regularGlass(Capsule())
+        // 轮到视频时滚轮在控制条上调进度，边缘亮起，和视频控制条一样（TW-17、TW-25）；停止滚动 0.8 秒后熄灭
+        .overlay {
+            Capsule().strokeBorder(Color.white.opacity(isVideo && video.wheelGlow ? 0.55 : 0), lineWidth: 1.5)
+                .animation(.easeOut(duration: 0.2), value: video.wheelGlow)
+                .allowsHitTesting(false)
+        }
     }
 
     /// 「每张 3 秒」

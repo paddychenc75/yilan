@@ -127,4 +127,61 @@ struct SlideshowBarTests {
         // 照片：没有进度条，滚轮照样换张
         #expect(target(600, barShown: false, width: 300) == .stage)
     }
+
+    @Test("TW-25：幻灯片里轮到视频时幻灯片控制条接进滚轮分流（按它报上来的宽）；轮到照片、控制条淡出后不算；退出后回到视频控制条的宽")
+    func wheelWiring() async throws {
+        let m = try model(["aurora.jpg", "river.mp4"])
+        defer { m.stopSlideshow(); m.video.stop() }
+        m.toggleSlideshow()
+        try #require(m.slideshow != nil)
+        m.slideshowRuntime.barWidth = 620
+        #expect(m.current?.name == "aurora.jpg")
+        #expect(!m.wheelBarShown)   // 照片：滚轮照样换张（SL-63）
+        #expect(m.wheelBarWidth == 620)
+        m.next()
+        #expect(m.current?.name == "river.mp4")
+        #expect(m.wheelBarShown)
+        #expect(m.wheelBarWidth == 620)
+        m.floatingBarVisible = false
+        #expect(!m.wheelBarShown)   // 淡出后那里算画面（TW-23）
+        m.floatingBarVisible = true
+        m.stopSlideshow()
+        #expect(m.wheelBarWidth == nil)
+        #expect(m.wheelBarShown)   // 平时的视频控制条（TW-14）
+    }
+
+    @Test("TW-16、TW-25、SL-54：幻灯片里在控制条上把视频滚到结尾当作播完，换下一张（幻灯片中例外，负责人 2026-12-07 定）；平时看视频停在结尾不换")
+    func wheelToEndInSlideshow() async throws {
+        let dir = try CaptureFixtures.folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // 20 秒的视频（一格 1 秒），前后各一张照片
+        let spec = FrameVideo.Spec(codec: .h264, fileType: .mov, ext: "mov", frameValue: 1, timescale: 30, frames: 600)
+        let clip = try await FrameVideo.make(spec, in: dir)
+        for name in ["aurora.jpg", "zz.jpg"] {
+            try FileManager.default.copyItem(at: MetaFixtures.sample.appendingPathComponent("aurora.jpg"), to: dir.appendingPathComponent(name))
+        }
+        let m = try T5.model(dir)
+        m.slideshowRuntime.clock.manual = 0
+        m.slideshowRuntime.sleepBlocker = FakeSleepBlocker()
+        defer { m.stopSlideshow(); m.video.stop() }
+        let videoIndex = try #require(m.items.firstIndex { $0.name == clip.lastPathComponent })
+
+        // 平时：播放中滚到结尾停住，不换文件（TW-16）
+        m.select(videoIndex)
+        try #require(await T5.waitFor { m.video.isReady })
+        m.video.play()
+        for _ in 0..<25 { m.video.wheelStep(1) }
+        #expect(await T5.waitFor { !m.video.isPlaying })
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(m.current?.name == clip.lastPathComponent)
+        m.video.endWheelScrub()
+
+        // 幻灯片：从这段视频开始（从头播，SL-55），滚到结尾就换下一张，不等 20 秒放完
+        m.toggleSlideshow()
+        try #require(m.slideshow != nil)
+        try #require(await T5.waitFor { m.video.isReady && m.video.isPlaying && m.video.currentTime < 5 })
+        for _ in 0..<25 { m.video.wheelStep(1) }
+        #expect(await T5.waitFor { m.current?.name == "zz.jpg" })
+        #expect(m.slideshow != nil)
+    }
 }
