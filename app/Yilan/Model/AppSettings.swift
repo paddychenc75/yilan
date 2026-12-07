@@ -38,7 +38,16 @@ final class AppSettings {
         static let fillWindow = "fillWindow"
         /// 第一次打开铺满的提示已经出现过（v0.7 VX-37）
         static let didShowFillHint = "didShowFillHint"
+        /// 「同名文件」一组的三个开关（v0.7 PR9、PR16）
+        static let pairRawJPEG = "pairRawJPEG"
+        static let pairLivePhoto = "pairLivePhoto"
+        static let moveCompanions = "moveCompanions"
     }
+
+    /// 三个同名文件开关的默认值。规格 PR-36 是默认开；**暂时为关**：删除 / 移动 / 复制 / 打星 / 标签在合成一项上的
+    /// 完整行为（C7–C12）和「动到一半放不回」的提示框（C8）还没做，开关先默认关着合并（技术方案第一部分 10.2 阶段 2）。
+    /// TODO(v0.7 C7–C12、C8 提示框做完后)：改回 true，并让测试共用的建模型函数显式关掉三个开关（技术方案第四部分 3.20）
+    static let pairingDefaultOn = false
 
     /// 已经不用的键名（v0.7 去掉简洁模式，spec SM-20）。老用户的偏好里还有这些键，不能拿来存别的东西；
     /// 代码不读、不写、不删。第一个是 0.5、0.6 的简洁模式开关；后三个是 0.5 开发期间试用版存过的
@@ -106,6 +115,16 @@ final class AppSettings {
     var fillWindow: Bool { didSet { defaults.set(fillWindow, forKey: Key.fillWindow) } }
     /// 第一次打开铺满的提示已经出现过（VX-37）；从幻灯片进入的铺满不算（VX-39）
     var didShowFillHint: Bool { didSet { defaults.set(didShowFillHint, forKey: Key.didShowFillHint) } }
+    /// 「同名的 RAW 和 JPEG 合成一项」「实况照片合成一项」「相机的附带文件跟着视频走」（PR-35 至 PR-38）。
+    /// 改了以后由改的地方调 BrowserModel.pairingSettingsChanged()（设置页的开关）
+    var pairRawJPEG: Bool { didSet { defaults.set(pairRawJPEG, forKey: Key.pairRawJPEG) } }
+    var pairLivePhoto: Bool { didSet { defaults.set(pairLivePhoto, forKey: Key.pairLivePhoto) } }
+    var moveCompanions: Bool { didSet { defaults.set(moveCompanions, forKey: Key.moveCompanions) } }
+
+    /// 三个开关合在一起（列表分组读它）
+    var pairing: PairingSettings {
+        PairingSettings(rawPlusJPEG: pairRawJPEG, livePhoto: pairLivePhoto, companions: moveCompanions)
+    }
 
     /// 「复制到 / 移动到文件夹」上次选的目标文件夹，选文件夹面板默认停在这里（spec R9-02）
     var lastTransferFolder: URL? {
@@ -146,6 +165,9 @@ final class AppSettings {
             Key.didShowSidecarHint: false,
             Key.fillWindow: false,
             Key.didShowFillHint: false,
+            Key.pairRawJPEG: Self.pairingDefaultOn,
+            Key.pairLivePhoto: Self.pairingDefaultOn,
+            Key.moveCompanions: Self.pairingDefaultOn,
         ])
         loopVideo = defaults.bool(forKey: Key.loopVideo)
         autoplayVideo = defaults.bool(forKey: Key.autoplayVideo)
@@ -173,6 +195,9 @@ final class AppSettings {
         gridSize = GridSize(rawValue: defaults.integer(forKey: Key.gridSize)) ?? .default
         fillWindow = defaults.bool(forKey: Key.fillWindow)
         didShowFillHint = defaults.bool(forKey: Key.didShowFillHint)
+        pairRawJPEG = defaults.bool(forKey: Key.pairRawJPEG)
+        pairLivePhoto = defaults.bool(forKey: Key.pairLivePhoto)
+        moveCompanions = defaults.bool(forKey: Key.moveCompanions)
     }
 
     /// 上次运行的版本号；nil = 没记过（全新安装，或 v0.2 及更早）

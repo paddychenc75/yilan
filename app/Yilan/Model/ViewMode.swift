@@ -321,4 +321,12 @@ struct GridMetrics: Equatable, Sendable {
         y = min(max(y, 0), maxY)
         return abs(y - current) > 0.5 ? y : nil
     }
+
+    /// 拆合重排后保持眼前的格子不跳（v0.7 PR-17）：锚点项重排前离可见区顶端多远，重排后还是多远。
+    /// anchorBefore / anchorAfter：锚点项重排前后的 minY；current：重排前滚到的位置。夹在内容范围内
+    static func anchoredOffset(anchorBefore: CGFloat, anchorAfter: CGFloat, current: CGFloat,
+                               viewportHeight: CGFloat, contentHeight: CGFloat) -> CGFloat {
+        let y = current + (anchorAfter - anchorBefore)
+        return min(max(y, 0), max(0, contentHeight - viewportHeight))
+    }
 }

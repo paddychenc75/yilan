@@ -117,6 +117,8 @@ final class BrowserModel {
     @ObservationIgnored var pairRejected: Set<PairKey> = []
     /// 扫描时顺带记下的相机附带文件名（.LRF / .LRV / .THM）
     @ObservationIgnored var companionNames: [String] = []
+    /// 一次性标记（PR-17）：拆合引起的重排之后的 itemsVersion。图标视图重排时看到它对得上，就保持眼前的格子不跳
+    @ObservationIgnored var gridKeepAnchor: Int?
 
     // MARK: 大图
 

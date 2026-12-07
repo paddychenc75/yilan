@@ -176,6 +176,7 @@ extension BrowserModel {
     func applyCapture(_ batch: [(MediaItem, CaptureRecord)], generation: Int) {
         guard generation == captureGeneration else { return }
         var accepted = 0
+        var acceptedURLs: [URL] = []
         for (item, record) in batch {
             captureMemo.store(record, for: item)
             let stamp = CaptureStamp(item)
@@ -184,6 +185,7 @@ extension BrowserModel {
             captureRecords[item.url] = record
             captureStamps[item.url] = stamp
             accepted += 1
+            acceptedURLs.append(item.url)
         }
         guard accepted > 0 else { return }
         factsRevision &+= 1
@@ -191,7 +193,8 @@ extension BrowserModel {
             captureCounter.done += accepted
             if captureProgress != nil { captureProgress = captureCounter }
         }
-        // C4：pairsDidLoad(urls:)；B8：读完之后的增量按拍摄时间重排
+        // 同名文件的后台验明（C4）：这一批里有验不过的就拆开，一批最多重排一次。B8：读完之后的增量按拍摄时间重排
+        pairsDidLoad(urls: acceptedURLs)
         captureResultsDidChange()
     }
 

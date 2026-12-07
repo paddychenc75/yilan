@@ -178,6 +178,14 @@ struct FileGrouping: Sendable, Equatable {
         groupsByShown.values.reduce(into: [:]) { $0[$1.kind, default: 0] += 1 }
     }
 
+    /// 后台验明了这几对：只改 state，不重算分组（界面没有任何依赖 state 的画法，PR-15）。不在表里的钥匙不管
+    mutating func markVerified(_ keys: Set<PairKey>) {
+        guard !keys.isEmpty else { return }
+        for (url, group) in groupsByShown where group.state == .candidate && keys.contains(group.key) {
+            groupsByShown[url]?.state = .verified
+        }
+    }
+
     // MARK: - 内部
 
     /// 一个文件的桶名「规整后的文件夹路径/去掉扩展名的名字（小写）」和小写的扩展名。

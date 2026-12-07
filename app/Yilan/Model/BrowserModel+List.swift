@@ -5,12 +5,12 @@ import Foundation
 /// 文件夹内容变了（删除、撤销、移动、复制、导出、编辑、外部增删）一律调 `replaceFiles`；
 /// 只是分组或排序变了（开关、验明、改排序）调 `rebuildList`。
 ///
-/// 阶段 1：三个合成开关写死全关，`grouping` 恒为空表，`allItems == allFiles`，列表和 0.6 完全一样。
+/// 三个合成开关全关时 `grouping` 恒为空表，`allItems == allFiles`，列表和 0.6 完全一样。
 extension BrowserModel {
     // MARK: - 合成开关
 
-    /// 设置里「同名文件」一组的三个开关。阶段 1（C2、C3）写死全关；C6 接到 AppSettings 上
-    var pairingSettings: PairingSettings { .off }
+    /// 设置里「同名文件」一组的三个开关（默认值见 AppSettings.pairingDefaultOn）
+    var pairingSettings: PairingSettings { settings.pairing }
 
     // MARK: - 生成列表
 
@@ -18,17 +18,18 @@ extension BrowserModel {
     /// （target 不在当前类型里时回到「全部」）。当前项没变时只改位置，不重新加载大图
     func replaceFiles(_ newFiles: [MediaItem], showing target: MediaItem?) {
         allFiles = newFiles
-        layoutList(keeping: target)
-        // 拍摄信息增量更新的唯一挂点（B 的约定：同步、返回前删掉不在了、内容变了的文件的旧记录）
+        // 拍摄信息增量更新的唯一挂点（B 的约定：同步、返回前删掉不在了、内容变了的文件的旧记录）。
+        // 放在排版之前：排版里的补验拿到的要么是新内容的记录、要么没有记录，不会拿旧记录判（技术方案第四部分 3.5 第 4 步）
         captureFilesDidChange()
-        // C4：在这里补验（verifyCandidatesFromRecords）：对还是候选、两边都有拍摄信息记录的一对判一次
+        layoutList(keeping: target)
     }
 
     /// 文件没变、只是分组或排序变了（开关、后台验明拆开、排序方式）：重新生成列表。
-    /// target 为 nil 时保持当前项
-    func rebuildList(keeping target: MediaItem? = nil) {
-        // C4：先补验，再排版
+    /// target 为 nil 时保持当前项。keepGridAnchor：拆合引起的重排，图标视图保持眼前的格子不跳（PR-17）
+    func rebuildList(keeping target: MediaItem? = nil, keepGridAnchor: Bool = false) {
+        // 先补验，再排版（layoutList 里：重新合上的一对记录早就有了，当场判，验不过的不合）
         layoutList(keeping: target ?? current)
+        gridKeepAnchor = keepGridAnchor ? itemsVersion : nil
     }
 
     /// 一览自己新建的文件进列表（另存副本、导出为 JPEG；以后还有存当前画面）。
@@ -40,8 +41,9 @@ extension BrowserModel {
     /// 打开文件夹（apply）：换上扫描结果，只生成 allItems；当前项由 apply 照 0.6 的规则自己定
     func adoptScannedFiles(_ files: [MediaItem]) {
         allFiles = files
-        layoutAllItems()
         captureFilesDidChange()
+        // 回到看过的文件夹：记录从 CaptureMemo 来，当场就能验（apply 随后生成 items）
+        layoutVerifiedItems()
     }
 
     /// 换文件夹：清掉上一个文件夹的验明结论和附带文件名
@@ -85,9 +87,10 @@ extension BrowserModel {
     /// 重算分组和 allItems，然后按 0.6 的规则生成 items、定当前项
     private func layoutList(keeping target: MediaItem?) {
         let previous = current
-        layoutAllItems()
-        // 停在合成一项里藏起来的那个文件上：换成显示文件（PR-31、PR-45）。图标视图选中的换法在 C4 做
+        layoutVerifiedItems()
+        // 停在合成一项里藏起来的那个文件上：换成显示文件（PR-31、PR-45）；图标视图的选中、暂留同样换过去
         let target = target.map(shownItem(for:))
+        carrySelectionToShownFiles()
         recount()
         if let target, !filter.includes(target) { filter = .all }
         if counts[filter] == 0 { filter = .all }
@@ -99,6 +102,18 @@ extension BrowserModel {
             currentIndex = index   // 同一个文件，只是位置变了：不重新加载
         } else {
             select(index)
+        }
+    }
+
+    /// 补验后再排：先按现有结论分组，对两边已有拍摄信息记录的候选当场判；判出结论就按它重新分组。
+    /// 这样开关重新打开、第三个同名文件没了时，早就验不过的那一对不会先合上再拆开（技术方案第四部分 3.4）
+    private func layoutVerifiedItems() {
+        layoutAllItems()
+        let verdicts = verifyCandidatesFromRecords()
+        if !verdicts.rejected.isEmpty {
+            layoutAllItems()
+        } else if !verdicts.verified.isEmpty {
+            grouping.markVerified(verdicts.verified)
         }
     }
 

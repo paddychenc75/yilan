@@ -176,6 +176,8 @@ struct GridCollection: NSViewRepresentable {
             let metrics = GridMetrics(size: p.size, width: max(p.viewport.width, 1))
             let metricsChanged = metrics != layout.metrics
             let itemsChanged = p.items != items
+            // 拆合引起的重排（PR-17）：重排前记下锚点项和它离可见区顶端的距离
+            let anchor = itemsChanged ? keptAnchor() : nil
             items = p.items
             selection = p.selection
             ratings = p.ratings
@@ -194,6 +196,7 @@ struct GridCollection: NSViewRepresentable {
                     for case let item as GridItem in view.visibleItems() { item.cell.reloadThumbnailForSize(metrics) }
                 }
                 view.setFrameSize(layout.collectionViewContentSize)
+                if let anchor { restore(anchor) }
             }
             // 不重建，只改看得见的格子的状态
             for case let item as GridItem in view.visibleItems() {
@@ -220,6 +223,37 @@ struct GridCollection: NSViewRepresentable {
                 reveal(focus)
             }
             reportVisible()
+        }
+
+        /// 模型刚因拆合重排过（gridKeepAnchor 对得上这一版 items）：锚点项是焦点（看得见时），否则第一个看得见的格子。
+        /// 在 items 换成新的之前调，frame 按旧的排法算
+        private func keptAnchor() -> (url: URL, minY: CGFloat, scrollY: CGFloat)? {
+            guard let version = model.gridKeepAnchor else { return nil }
+            model.gridKeepAnchor = nil
+            guard version == model.itemsVersion, let scroll, let view else { return nil }
+            let clip = scroll.contentView.bounds
+            let visible = view.indexPathsForVisibleItems().map(\.item).filter { items.indices.contains($0) }.sorted()
+            let index: Int?
+            if let focus = model.grid.focus, let f = items.firstIndex(where: { $0.url == focus }), visible.contains(f),
+               layout.frame(at: f).intersects(clip) {
+                index = f
+            } else {
+                index = visible.first { layout.frame(at: $0).maxY > clip.minY }
+            }
+            guard let index else { return nil }
+            return (items[index].url, layout.frame(at: index).minY, clip.minY)
+        }
+
+        private func restore(_ anchor: (url: URL, minY: CGFloat, scrollY: CGFloat)) {
+            guard let scroll, let view, let index = items.firstIndex(where: { $0.url == anchor.url }) else { return }
+            let clip = scroll.contentView
+            let y = GridMetrics.anchoredOffset(anchorBefore: anchor.minY, anchorAfter: layout.frame(at: index).minY,
+                                               current: anchor.scrollY, viewportHeight: clip.bounds.height,
+                                               contentHeight: layout.collectionViewContentSize.height)
+            guard abs(y - clip.bounds.minY) > 0.5 else { return }
+            view.layoutSubtreeIfNeeded()
+            clip.scroll(to: NSPoint(x: 0, y: y))
+            scroll.reflectScrolledClipView(clip)
         }
 
         /// 滚到这一张完整露在顶部栏和信息条之间
