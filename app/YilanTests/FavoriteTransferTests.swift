@@ -150,6 +150,49 @@ struct FavoriteTransferTests {
         #expect(try T5.snapshot(dir) == before && !exists(gone))
     }
 
+    @Test("同名的另一块盘：路径在、但卷标识和添加时记的不同，按 ⌥1 出 TF-77 警告条，文件不动（D4-1 审查修正第 1 条）")
+    func otherVolumeSamePath() async throws {
+        let dir = try tmpFolder("src", [("aurora.jpg", "aurora.jpg"), ("IMG_2034.jpg", "IMG_2034.jpg")])
+        let a = try tmpFolder("精选")
+        defer { cleanup(dir, a) }
+        let before = try T5.snapshot(dir)
+        // 设置里存的是「这个路径，在另一块卷上」：路径现在指到的是 /tmp 所在的卷
+        let (defaults, _) = T5.suite()
+        defaults.set(Data(#"[{"path":"\#(a.path)","volume":"00000000-0000-0000-0000-0000000000AA"}]"#.utf8), forKey: AppSettings.Key.favoriteFolders)
+        let m = try T5.model(dir, settings: AppSettings(defaults: defaults))
+        #expect(m.handleKey(try optionDigit(0)))
+        #expect(await settle(m))
+        #expect(m.toast?.text == String(localized: "找不到常用文件夹“\("精选")”，文件没有移动。它所在的硬盘可能没有接上"))
+        #expect(try T5.snapshot(dir) == before && listing(a).isEmpty)
+    }
+
+    @Test("超过 20 项的确认框开着时常用文件夹不见了（拔了盘）：点「移动」后再查一次，出 TF-77 警告条，什么都不动（D4-1 审查修正第 2 条）")
+    func goneWhileConfirming() async throws {
+        let dir = try tmpFolder("src", jpegs(21))
+        let a = try tmpFolder("精选")
+        let away = a.deletingLastPathComponent().appendingPathComponent("挪走了", isDirectory: true)
+        defer { cleanup(dir, a, away) }
+        let before = try T5.snapshot(dir)
+        let m = try model(dir, favorites: [a], grid: true)
+        m.selectAllInGrid()
+        m.perform(.moveToFavorite(0))
+        #expect(await T5.waitFor { m.pendingFavoriteTransfer != nil })
+        // 框开着时文件夹被挪走（相当于盘被拔掉）
+        try FileManager.default.moveItem(at: a, to: away)
+        m.answerFavoriteConfirm(true)
+        #expect(await settle(m))
+        #expect(m.toast?.text == String(localized: "找不到常用文件夹“\("精选")”，文件没有移动。它所在的硬盘可能没有接上"))
+        #expect(m.toast?.tone == .warning && m.toast?.action == .openSettings)
+        #expect(try T5.snapshot(dir) == before && listing(away).isEmpty && !exists(a))
+        #expect(m.grid.selection.count == 21)
+        // 复制也一样，说「没有复制」
+        m.hideToast()
+        m.perform(.copyToFavorite(0))
+        #expect(await settle(m))
+        #expect(m.toast?.text == String(localized: "找不到常用文件夹“\("精选")”，文件没有复制。它所在的硬盘可能没有接上"))
+        #expect(m.pendingFavoriteTransfer == nil)
+    }
+
     @Test("受保护的：按 ⌥1 出小锁警告条、不移动（TF-28）；菜单里「移动到」是灰的、悬停写原因，「复制到」照常（TF-27、MN-05）")
     func protectedItem() async throws {
         let dir = try tmpFolder("src", [("aurora.jpg", "aurora.jpg"), ("IMG_2034.jpg", "IMG_2034.jpg")])

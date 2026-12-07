@@ -123,7 +123,17 @@ extension BrowserModel {
             await performTransfer(mode, targets, to: folder.url, origin: .favorite, confirm: { plan in
                 // 按项数算，移动时已去掉受保护的，复制不去（TF-53 至 TF-57）
                 guard plan.units.count > Self.favoriteConfirmThreshold else { return true }
-                return await self.askFavoriteConfirm(mode, folder: folder, plan: plan, selectedCount: targets.count)
+                guard await self.askFavoriteConfirm(mode, folder: folder, plan: plan, selectedCount: targets.count) else { return false }
+                // 确认框开着期间可能拔了盘、换上了同名的另一块盘：确认之后、执行之前再查一次（含卷标识，D4-1 审查修正第 2 条）。
+                // 不在就出 TF-77 的警告条，什么都不动。查的这一会儿照样占住
+                self.trashBusy = true
+                let again = await Task.detached(priority: .userInitiated) { FavoriteFolders.state(of: folder) }.value
+                self.trashBusy = false
+                guard again != .missing else {
+                    self.showFavoriteMissingToast(folder, mode: mode)
+                    return false
+                }
+                return true
             })
         }
     }
