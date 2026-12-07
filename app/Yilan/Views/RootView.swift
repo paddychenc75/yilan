@@ -155,12 +155,13 @@ struct RootView: View {
     /// 菜单、面板开着时：点别处关掉
     @ViewBuilder
     private func popupCatcher(_ size: CGSize) -> some View {
-        if model.edit?.anyPopupOpen == true || model.rotationMenuOpen {
+        if model.edit?.anyPopupOpen == true || model.rotationMenuOpen || model.speedMenuOpen {
             Color.black.opacity(0.001)
                 .frame(width: size.width, height: size.height)
                 .onTapGesture {
                     model.edit?.closePopups()
                     model.rotationMenuOpen = false
+                    model.closeSpeedMenu()   // 倍速菜单：点外面关掉，不改速度（VT-04）
                 }
         }
     }
@@ -745,7 +746,13 @@ struct RootView: View {
                 VideoControlBar(video: model.video, settings: model.settings,
                                 onHold: { model.setFloatingBarHold($0, $1) },
                                 fill: model.isFullScreen ? .disabled : model.fillWindow ? .on : .off,
-                                onToggleFill: { model.toggleFillWindow() })
+                                onToggleFill: { model.toggleFillWindow() },
+                                speed: model.video.speed,
+                                onSpeed: { model.toggleSpeedMenu() },
+                                speedMenu: model.speedMenuOpen
+                                    ? AnyView(SpeedMenu(current: model.video.speed) { model.chooseSpeed($0) }) : nil)
+                    // 控制条不在了（切到照片、进编辑）：倍速菜单跟着关
+                    .onDisappear { model.closeSpeedMenu() }
                     .frame(width: layout.floatingBarWidth)
                     .onHover {
                         model.setHovering("vbar", $0)

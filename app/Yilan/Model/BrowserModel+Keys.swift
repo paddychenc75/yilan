@@ -428,7 +428,8 @@ extension BrowserModel {
     /// 0b 只搬 0.6 现有的步骤，顺序不变；标「阶段 n」的注释是后面各家要加的那一行的位置
     func handleEscapeInGallery() -> Bool {
         // 阶段 3（C）：「正在核对…」时只取消核对 —— if pairCheckRunning { cancelPairCheck(); return true }
-        // 阶段 3（A）：倍速菜单开着时只关它 —— if speedMenuOpen { closeSpeedMenu(); return true }
+        // 倍速菜单开着时只关它（VX-56、VT-04）
+        if speedMenuOpen { closeSpeedMenu(); return true }
         // 先关「标签…」面板和相机预览图气泡（spec KB-06、PV2-04）
         if tagsPanelOpen { closeTagsPanel(); return true }
         if cameraPreviewPopoverOpen { closeCameraPreviewPopover(); return true }

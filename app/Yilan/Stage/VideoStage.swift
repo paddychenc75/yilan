@@ -68,6 +68,19 @@ final class VideoPlayerController: VideoStageController {
     /// 正在拖动进度条：这期间不让播放进度覆盖拖动位置
     private(set) var isScrubbing = false
 
+    // MARK: 倍速（v0.7 VT1，技术方案第二部分 3.7）
+
+    /// 倍速菜单的五档（VT-02）
+    static let speeds: [Float] = [0.5, 1, 1.25, 1.5, 2]
+    /// 选定的倍速。不存盘：控制器整个应用只有一个，所以换视频、换文件夹都保持，退出一览后回到 1×（VT-08）
+    private(set) var speed: Float = 1
+    /// 幻灯片进行中由幻灯片设成 true：生效的倍速一律 1×，播完不循环（VT-12、SL5）；关掉后回到原来选的倍速
+    var slideshowMode = false { didSet { if slideshowMode != oldValue { applyRate() } } }
+    /// 播到结尾时叫一次（幻灯片用来换下一张）；在处理循环之前调
+    @ObservationIgnored var onPlayedToEnd: (@MainActor () -> Void)?
+    /// 此刻真正生效的倍速
+    var effectiveSpeed: Float { slideshowMode ? 1 : speed }
+
     /// 画面层：由大图区挂在图片的位置上，跟着缩放、旋转一起变
     @ObservationIgnored let layer: AVPlayerLayer
     @ObservationIgnored let player: AVPlayer
@@ -108,6 +121,8 @@ final class VideoPlayerController: VideoStageController {
         let playerItem = AVPlayerItem(url: item.url)
         // 只缓冲前面几秒，不把整段读进来
         playerItem.preferredForwardBufferDuration = 5
+        // 变速不变调（VT-07）：显式写明算法，不依赖系统默认（实验 5：.spectral 在 2 倍时有偏差且更费 CPU）
+        playerItem.audioTimePitchAlgorithm = .timeDomain
         player.replaceCurrentItem(with: playerItem)
         player.isMuted = isMuted
         player.volume = volume
@@ -190,6 +205,23 @@ final class VideoPlayerController: VideoStageController {
 
     func toggleMute() { setMuted(!isMuted) }
 
+    /// 选一档倍速（VT-03）：播放中立刻按新速度播、不停顿；暂停中仍然暂停，下次播放用新速度
+    func setSpeed(_ s: Float) {
+        guard Self.speeds.contains(s), s != speed else { return }
+        speed = s
+        applyRate()
+    }
+
+    /// 倍速按钮上、菜单里的字：「1×」「1.25×」（中英文相同，VT-01）
+    nonisolated static func label(_ s: Float) -> String { String(format: "%g×", Double(s)) }
+
+    /// 生效的倍速交给播放器：只设 defaultRate（play() 和循环时都按它播）；
+    /// 正在播时同时设 rate。暂停时不碰 rate（暂停时设 rate 会让视频自己播起来，实验 5）
+    private func applyRate() {
+        player.defaultRate = effectiveSpeed
+        if isPlaying, !isScrubbing, player.rate != 0 { player.rate = effectiveSpeed }
+    }
+
     func setMuted(_ muted: Bool) {
         isMuted = muted
         player.isMuted = muted
@@ -238,7 +270,9 @@ final class VideoPlayerController: VideoStageController {
     }
 
     private func didReachEnd() {
-        switch VideoTransport.endAction(loop: loopAtEnd()) {
+        onPlayedToEnd?()
+        // 幻灯片里播完不循环，不看「播完后循环」（SL5）
+        switch VideoTransport.endAction(loop: loopAtEnd() && !slideshowMode) {
         case .restart:
             player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
             currentTime = 0

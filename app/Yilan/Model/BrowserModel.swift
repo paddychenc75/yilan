@@ -431,6 +431,11 @@ final class BrowserModel {
     @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored var windowObservers: [NSObjectProtocol] = []
 
+    // MARK: 视频小工具（BrowserModel+VideoTools）
+
+    /// 倍速菜单开着（VT-02 至 VT-04）。开着时控制条不淡出，Esc 只关它（VX-56）
+    var speedMenuOpen = false
+
     // MARK: 幻灯片（BrowserModel+Slideshow）
 
     /// 进行中的幻灯片；nil = 没在放。幻灯片是叠在铺满 / 全屏上的一段会话，置空布局就回到原样（技术方案第三部分 3.4.1）。

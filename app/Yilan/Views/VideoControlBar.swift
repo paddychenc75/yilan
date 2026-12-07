@@ -33,8 +33,8 @@ struct VideoControlBar: View {
     var onHold: (FloatingBarHold, Bool) -> Void = { _, _ in }
     var fill: FillButtonState = .off
     var onToggleFill: () -> Void = {}
-    /// 倍速按钮上的字和点它要做的事（倍速功能是 A8，这里先只有按钮，固定「1×」）
-    var speedLabel = "1×"
+    /// 选定的倍速：按钮上写「1×」「1.5×」，不是 1× 时亮着（VT-01、VT-05）。点按钮开关倍速菜单
+    var speed: Float = 1
     var onSpeed: () -> Void = {}
     /// 倍速菜单（A8 给）：从倍速按钮上方弹出，菜单下沿离按钮下沿 34（设计稿 v1spMenu）
     var speedMenu: AnyView?
@@ -88,7 +88,7 @@ struct VideoControlBar: View {
                 .foregroundStyle(Theme.text2)
 
             // 倍速按钮：挨着总时长（VT-01）；不是 1× 时亮着（VT-05）
-            Button(action: onSpeed) { SpeedButtonLabel(text: speedLabel, isOn: speedLabel != "1×") }
+            Button(action: onSpeed) { SpeedButtonLabel(text: VideoPlayerController.label(speed), isOn: speed != 1) }
                 .buttonStyle(.plain)
                 .padding(.horizontal, -4)
                 .overlay(alignment: .bottom) {
@@ -98,7 +98,7 @@ struct VideoControlBar: View {
                 }
                 .help(Text("播放速度"))
                 .accessibilityLabel(Text("播放速度"))
-                .accessibilityValue(Text(verbatim: speedLabel))
+                .accessibilityValue(Text(verbatim: BrowserModel.speedAccessibilityValue(speed)))
 
             Button { settings.loopVideo.toggle() } label: {
                 Image(systemName: "repeat")

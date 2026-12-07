@@ -63,9 +63,10 @@ struct VideoControlBarTests {
         #expect(FloatingBarButtonFill.opacity(on: true, hovering: true) == 0.34)
     }
 
-    @Test("VT-01：倍速按钮先显示 1×（倍速功能在 A8）")
+    @Test("VT-01：倍速按钮默认 1×；按钮上的字「0.5×」「1.25×」")
     func speedPlaceholder() {
-        #expect(bar().speedLabel == "1×")
+        #expect(bar().speed == 1 && VideoPlayerController.label(bar().speed) == "1×")
+        #expect(VideoPlayerController.speeds.map(VideoPlayerController.label) == ["0.5×", "1×", "1.25×", "1.5×", "2×"])
     }
 
     @Test("铺满按钮的图形：没铺满角标朝外、铺满中朝里，都在 24 × 24 的框里")
