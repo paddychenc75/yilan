@@ -119,6 +119,14 @@ final class BrowserModel {
     @ObservationIgnored var companionNames: [String] = []
     /// 一次性标记（PR-17）：拆合引起的重排之后的 itemsVersion。图标视图重排时看到它对得上，就保持眼前的格子不跳
     @ObservationIgnored var gridKeepAnchor: Int?
+    /// 「正在核对… n / N」（PR-24）：不为 nil = 顶部正显示（当场验过了 0.5 秒才给值）
+    internal(set) var pairCheck: PairCheckProgress?
+    /// 当场验的那组并发任务；不为 nil = 正在核对（0.5 秒之前也算，Esc 同样取消）
+    @ObservationIgnored var pairCheckTask: Task<PairVerdicts, Never>?
+    /// 当场验读文件用的读取器（测试换成慢的、说「不是一对」的）；nil = CaptureReader.read
+    @ObservationIgnored var pairCheckReader: PairVerifier.Reader?
+    /// 文件夹有变化、0.3 秒合并后的那次同步还没做完（C7：planUnits 的第 0 步先把它做完）
+    @ObservationIgnored var syncPending = false
 
     // MARK: 大图
 

@@ -929,6 +929,13 @@ struct RootView: View {
 
             editAlerts(size)
 
+            // 当场验明超过 0.5 秒：「正在核对… n / N」，在提示条的位置（PR-24）
+            if let check = model.pairCheck {
+                PairCheckBanner(progress: check)
+                    .padding(.top, toastTop)
+                    .transition(.opacity.combined(with: .offset(y: -8)))
+            }
+
             // 批量操作：进度条在顶部栏下面（spec X3-07）
             if let progress = model.batchProgress, progress.visible {
                 BatchProgressBar(progress: progress, counter: model.batchCounter) { model.stopBatch() }

@@ -96,7 +96,7 @@ extension BrowserModel {
     var batchRunning: Bool { batchProgress != nil }
 
     var canBatchDelete: Bool {
-        isMultiSelection && !batchRunning && !trashBusy && pendingDelete == nil && pendingBatchDelete == nil && mainWindowIsKey
+        isMultiSelection && !batchRunning && !trashBusy && !pairCheckRunning && pendingDelete == nil && pendingBatchDelete == nil && mainWindowIsKey
     }
 
     /// 确认框、结束提示框开着：只有回车和 Esc 起作用（spec X3-03、X3-04）

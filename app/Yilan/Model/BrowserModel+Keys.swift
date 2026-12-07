@@ -308,8 +308,12 @@ extension BrowserModel {
         }
         // 批量确认框、结束提示框：只有回车和 Esc 起作用，交给框里的按钮（spec X3-03、X3-04）
         if batchModalOpen { return !(event.keyCode == 36 || event.keyCode == 76 || event.keyCode == 53) }
-        // 批量操作进行中：按键都不响应（spec X3-08、K-24）。
-        // 阶段 3（C）：「正在核对…」显示着时，Esc 在这里转调 handleEscapeInGallery / handleEscapeInGrid 取消核对
+        // 「正在核对…」（当场验明，0.5 秒之前也算）：Esc 取消核对，其他按键都不响应（PR-24；期间不能再叠一个会动文件的操作）
+        if pairCheckRunning {
+            if event.keyCode == 53 { _ = viewMode == .grid ? handleEscapeInGrid() : handleEscapeInGallery() }
+            return true
+        }
+        // 批量操作进行中：按键都不响应（spec X3-08、K-24）
         if batchRunning { return true }
 
         // —— 第 2 层：快捷键速查开着（阶段 4，D4-2 接上） ——
@@ -427,7 +431,8 @@ extension BrowserModel {
     /// 大图视图（KB-10）：一次 Esc 只做一件事（spec K-20）。
     /// 0b 只搬 0.6 现有的步骤，顺序不变；标「阶段 n」的注释是后面各家要加的那一行的位置
     func handleEscapeInGallery() -> Bool {
-        // 阶段 3（C）：「正在核对…」时只取消核对 —— if pairCheckRunning { cancelPairCheck(); return true }
+        // 「正在核对…」时只取消核对（PR-24）
+        if pairCheckRunning { cancelPairCheck(); return true }
         // 阶段 3（A）：倍速菜单开着时只关它 —— if speedMenuOpen { closeSpeedMenu(); return true }
         // 先关「标签…」面板和相机预览图气泡（spec KB-06、PV2-04）
         if tagsPanelOpen { closeTagsPanel(); return true }
@@ -446,7 +451,8 @@ extension BrowserModel {
 
     /// 图标视图（KB-11）：关面板 → 取消选中 → 退出全屏，每次只做一件（spec K-02）
     func handleEscapeInGrid() -> Bool {
-        // 阶段 3（C）：「正在核对…」时只取消核对 —— if pairCheckRunning { cancelPairCheck(); return true }
+        // 「正在核对…」时只取消核对（PR-24）
+        if pairCheckRunning { cancelPairCheck(); return true }
         if tagsPanelOpen { closeTagsPanel(); return true }
         if cameraPreviewPopoverOpen { closeCameraPreviewPopover(); return true }
         // 阶段 4（D）：关快捷键速查 —— if cheatSheetOpen { closeCheatSheet(); return true }

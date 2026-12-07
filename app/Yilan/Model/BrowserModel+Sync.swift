@@ -18,28 +18,50 @@ extension BrowserModel {
         watcher = nil
         syncTask?.cancel()
         syncTask = nil
+        syncPending = false
     }
 
     /// 文件夹有变化：等 0.3 秒（期间又有变化就再等），合并成一次重新扫描
     func folderDidChange() {
         syncTask?.cancel()
+        syncPending = true
         syncTask = Task {
             try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled, let folder = folderURL else { return }
+            guard !Task.isCancelled else { return }
+            guard let folder = folderURL else { syncPending = false; return }
             let serial = localChangeSerial
-            let scanned = await Task.detached(priority: .utility) { () -> ([MediaItem], SidecarIndex, [String])? in
-                guard let found = try? FolderScanner.scanWithCompanions(folder: folder) else { return nil }
-                return (found.items, SidecarIndex.scan(folder: folder, media: found.items), found.companions)
-            }.value
-            guard !Task.isCancelled, folder == folderURL, let scanned else { return }
+            let scanned = await Self.scanForSync(folder)
+            guard !Task.isCancelled else { return }
+            guard folder == folderURL, let scanned else { syncPending = false; return }
             // 扫描期间一览自己删除、恢复了文件或写了星级：结果可能已经过时，重新扫一次。
             // 正在导出 JPEG 时也等它做完（spec C6-09：新文件由导出自己放进列表）
             if serial != localChangeSerial || trashBusy || pendingRatingWrites > 0 || exportingURL != nil {
                 folderDidChange()
                 return
             }
+            syncPending = false
             applySync(scanned.0, sidecars: scanned.1, companions: scanned.2)
         }
+    }
+
+    /// 同步用的一次扫描（后台）：文件、小文件索引、相机附带文件名
+    nonisolated static func scanForSync(_ folder: URL, priority: TaskPriority = .utility) async -> ([MediaItem], SidecarIndex, [String])? {
+        await Task.detached(priority: priority) { () -> ([MediaItem], SidecarIndex, [String])? in
+            guard let found = try? FolderScanner.scanWithCompanions(folder: folder) else { return nil }
+            return (found.items, SidecarIndex.scan(folder: folder, media: found.items), found.companions)
+        }.value
+    }
+
+    /// 有还没做完的文件夹变化（0.3 秒的合并还没到，或者正在扫）：不等了，现在就扫一遍并同步（C7，planUnits 的第 0 步）。
+    /// 堵的是「别的程序刚换掉了一对里的一个文件，用户就按了删除」的窗口：变了内容的文件 PairKey 跟着变，回到候选，会被重新验
+    func syncPendingChanges() async {
+        guard syncPending, let folder = folderURL else { return }
+        syncTask?.cancel()
+        syncTask = nil
+        let scanned = await Self.scanForSync(folder, priority: .userInitiated)
+        syncPending = false
+        guard folder == folderURL, let scanned else { return }
+        applySync(scanned.0, sidecars: scanned.1, companions: scanned.2)
     }
 
     /// 只是属性变了的文件（访达里改了标签等，实验 T3）：只重读它们的标签，不重扫、不清缩略图缓存、不重读星级。

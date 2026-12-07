@@ -116,3 +116,28 @@ struct PairFilterChips: View {
         }
     }
 }
+
+/// 「正在核对… 120 / 800」（PR-24）：批量操作前当场验明超过 0.5 秒时，顶部提示条的位置和样子（玻璃胶囊）；
+/// 不会自己消失，核对完收起。数字只让这一行重画（PairCheckProgress 单独观察）
+struct PairCheckBanner: View {
+    let progress: PairCheckProgress
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView()
+                .controlSize(.small)
+                .tint(.white)
+                .frame(width: 16, height: 16)
+            Text("正在核对… \(min(progress.done, progress.total)) / \(progress.total)",
+                 comment: "批量操作前当场验明同名文件的进度：已核对的项数 / 要核对的总项数（PR-24）")
+                .font(.system(size: 12, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 34)
+        .regularGlass(Capsule())
+        .accessibilityElement(children: .combine)
+    }
+}

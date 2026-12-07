@@ -11,7 +11,7 @@ extension BrowserModel {
 
     /// 菜单里两项能不能用：有文件，没有别的批量操作、确认框、编辑（spec X3-08）
     var canTransfer: Bool {
-        !transferTargets.isEmpty && !batchRunning && !trashBusy && !batchModalOpen && pendingDelete == nil
+        !transferTargets.isEmpty && !batchRunning && !trashBusy && !pairCheckRunning && !batchModalOpen && pendingDelete == nil
             && pendingBatchDelete == nil && edit == nil && mainWindowIsKey
     }
 

@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// 同名文件合成一项：后台验明、拆开（v0.7 C4，技术方案第四部分 3.4）。
 /// 「先合后验」：扫描完按文件名先合成一项（候选）；拍摄信息读回来后验不过的拆成两项，只会从一项变两项（PR-18）。
@@ -55,6 +55,76 @@ extension BrowserModel {
         }
     }
 
+    /// 当场验的结论：验明的、验不过的
+    typealias PairVerdicts = (verified: Set<PairKey>, rejected: Set<PairKey>)
+
+    // MARK: - 当场验明（C7，技术方案第四部分 3.6 第 2 步，spec PR-19 至 PR-25）
+
+    /// 正在当场验（0.5 秒之前也算）：Esc 在按键分发里转调 cancelPairCheck；期间别的会动文件的操作不可用
+    var pairCheckRunning: Bool { pairCheckTask != nil }
+
+    /// Esc：取消当场验。planUnits 等这组任务停下后返回 cancelled，调用方什么都不做（不弹框、不动文件、选中不变）；
+    /// 取消前已经出结果的结论保留（PR-24）
+    func cancelPairCheck() {
+        pairCheckTask?.cancel()
+    }
+
+    /// 当场验超过这么久才在顶部显示「正在核对… n / N」（PR-24）
+    static let pairCheckBannerDelay: Duration = .milliseconds(500)
+    /// 并发几路（实验 1 结论 4）
+    static let pairCheckLanes = 4
+
+    /// 当场验这些还没验明的一对：最多 4 路并发，结论边出边记进 pairVerified / pairRejected。
+    /// 有验不过的 → 重排一次（先拆开，再往下，PR-21、PR-25）；只有验明的 → 只改 state。
+    /// 返回：是否被取消，和验不过、已拆开的那几项的显示文件
+    func checkPairsNow(_ groups: [ItemGroup]) async -> (cancelled: Bool, split: [MediaItem]) {
+        guard !groups.isEmpty, pairCheckTask == nil else { return (pairCheckTask != nil, []) }
+        let reader: PairVerifier.Reader = pairCheckReader ?? { await CaptureReader.read($0) }
+        let folder = folderURL
+        let progress = PairCheckProgress(total: groups.count)
+        let task = Task { @MainActor [weak self] () -> PairVerdicts in
+            var verified = Set<PairKey>(), rejected = Set<PairKey>()
+            await withTaskGroup(of: (PairKey, Bool?).self) { lanes in
+                var queue = groups[...]
+                func addNext() {
+                    guard let group = queue.popFirst() else { return }
+                    lanes.addTask { (group.key, await PairVerifier.verifyNow(group, reader: reader)) }
+                }
+                for _ in 0..<Self.pairCheckLanes { addNext() }
+                for await (key, verdict) in lanes {
+                    // 出了结论的马上记下（取消前出结果的保留）；被取消时正在读、还没出结果的什么都不记，仍是候选
+                    if let verdict {
+                        if verdict {
+                            verified.insert(key)
+                            self?.pairVerified.insert(key)
+                        } else {
+                            rejected.insert(key)
+                            self?.pairRejected.insert(key)
+                        }
+                    }
+                    progress.done += 1
+                    if Task.isCancelled { lanes.cancelAll() } else { addNext() }
+                }
+            }
+            return (verified, rejected)
+        }
+        pairCheckTask = task
+        let banner = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.pairCheckBannerDelay)
+            guard !Task.isCancelled, let self, self.pairCheckTask != nil else { return }
+            withAnimation(.easeOut(duration: 0.2)) { self.pairCheck = progress }
+        }
+        let (verified, rejected) = await task.value
+        banner.cancel()
+        pairCheckTask = nil
+        if pairCheck != nil { withAnimation(.easeOut(duration: 0.2)) { pairCheck = nil } }
+        // 期间换了文件夹：结论记在旧文件夹的钥匙上，不影响新文件夹；这次操作作废
+        guard folderURL == folder else { return (true, []) }
+        applyVerdicts((verified, rejected))
+        let split = groups.filter { rejected.contains($0.key) }.map(\.shown)
+        return (task.isCancelled, split)
+    }
+
     // MARK: - 合上时换到显示文件
 
     /// 合上（开关打开、配上了另一个文件）时：原来停在或选中「另一个文件」的换成显示文件（PR-31、PR-45、RM-22）。
@@ -76,6 +146,14 @@ extension BrowserModel {
         }
         if let anchor = emptyResultAnchor { emptyResultAnchor = shownItem(for: anchor) }
     }
+}
+
+/// 「正在核对… n / N」的进度（PR-24）。单独一个对象，照 BatchCounter：数字变只让顶部那一行重画，不让整个窗口重算
+@MainActor @Observable
+final class PairCheckProgress {
+    var done = 0
+    let total: Int
+    init(total: Int) { self.total = total }
 }
 
 // MARK: - 显示（C5）：角标、信息行的格式段、信息面板的一组、保护一行、星级不一致的小字

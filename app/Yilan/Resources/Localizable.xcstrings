@@ -9229,6 +9229,17 @@
           }
         }
       }
+    },
+    "正在核对… %lld / %lld" : {
+      "comment" : "批量操作前当场验明同名文件的进度：已核对的项数 / 要核对的总项数（PR-24）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking… %lld of %lld"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

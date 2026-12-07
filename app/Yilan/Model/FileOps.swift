@@ -6,8 +6,8 @@ import Foundation
 // 全部文件」（OpUnit）；磁盘那一层 BatchTrash.run / BatchTransfer.run 只收 [OpUnit]，所以编译器保证每一次
 // 动文件都经过了这里。OpUnit 的构造函数是 fileprivate：这个文件以外的产品代码造不出来（防线 D1、D2）。
 //
-// 阶段 1：三个合成开关写死全关，grouping 恒为空表，每个 OpUnit 就是「一个文件 + 它的 .xmp 小文件」，和 0.6 一样。
-// C7 在 planUnits 里接上「当场验明」（现在遇到还没验明的一对只动传进来的那个文件本身，见 expand）。
+// 三个合成开关全关时 grouping 恒为空表，每个 OpUnit 就是「一个文件 + 它的 .xmp 小文件」，和 0.6 一样。
+// 还没验明的一对由 planUnits 当场验（C7）；expand 本身遇到没验明的一对只动传进来的那个文件本身（防线 D1）。
 
 /// 要做的操作
 enum OpAction: Sendable, Equatable { case trash, move, copy, rate, tag }
@@ -63,13 +63,13 @@ extension OpUnit {
 /// 一次操作的计划：planUnits 的结果
 struct OpPlan: Sendable {
     var units: [OpUnit] = []
-    /// 当场验不过、已拆开的项（显示文件）。C7 填
+    /// 当场验不过、已拆开的项（显示文件）
     var splitNow: [MediaItem] = []
     /// 因为有文件锁定被排除的项
     var protected: [MediaItem] = []
     /// scope 不适用的项（批量只删 RAW 时不是 RAW + JPEG 的，PR-196）
     var notApplicable: [MediaItem] = []
-    /// 核对中途按了 Esc：调用方什么都不做。C7 填
+    /// 核对中途按了 Esc：调用方什么都不做
     var cancelled = false
 
     /// 全部 units 的照片和视频文件数（PR-140）
@@ -191,7 +191,8 @@ enum FileOps {
                 case .shownOnly: files = [group.shown]
                 }
             } else {
-                // 不成对，或者还没验明（C7 之前没有当场验）：只动传进来的这个文件本身，绝不带上、也不换成另一个（U3、D1）；
+                // 不成对，或者还没验明（planUnits 会先当场验；直接调 expand 时仍按没验明）：只动传进来的这个文件本身，
+                // 绝不带上、也不换成另一个（U3、D1）；
                 // 只删一半不适用
                 guard scope == .whole else {
                     plan.notApplicable.append(item)
@@ -246,17 +247,52 @@ enum FileOps {
 
 extension BrowserModel {
     /// 唯一入口：把这些项展开成这次要动的文件。删除、移动、复制都先调它，再把 plan.units 交给磁盘那一层。
-    /// C7 在这里加：先消化待处理的文件夹变化、当场验明还没验明的一对（超过 0.5 秒显示「正在核对…」、可取消）
+    /// 0. 有还没做完的文件夹变化：先做完那次同步，再按新的列表重新认这些项（C7）；
+    /// 1–2. 其中还没验明的一对当场验（4 路并发；超过 0.5 秒顶部显示「正在核对…」，Esc 取消 → cancelled，什么都不动）；
+    ///      验不过的先拆开、记进 splitNow，这一次只处理显示的那个文件（PR-21、PR-25）；
+    /// 3–6. 展开成文件、带上小文件、排除受保护的（FileOps.expand）
     func planUnits(for items: [MediaItem], action: OpAction, scope: OpScope = .whole) async -> OpPlan {
-        if let ready = planUnitsIfReady(for: items, action: action, scope: scope) { return ready }
-        // 有还没验明的一对：C7 之前不当场验，按「没验明」展开（只动传进来的那个文件本身）
+        if syncPending { await syncPendingChanges() }
+        let items = currentVersions(of: items)
+        var split: [MediaItem] = []
+        let candidates = candidateGroups(items)
+        if !candidates.isEmpty {
+            let checked = await checkPairsNow(candidates)
+            if checked.cancelled { return OpPlan(cancelled: true) }
+            split = checked.split
+        }
+        var plan = expandUnits(items, action: action, scope: scope)
+        plan.splitNow = split
+        // 只删一半时验不过的：什么都不删，算在 splitNow 里，不算「不适用」（PR-189、PR-197）
+        if !split.isEmpty, scope != .whole {
+            let splitURLs = Set(split.map(\.url))
+            plan.notApplicable.removeAll { splitURLs.contains($0.url) }
+        }
+        return plan
+    }
+
+    /// 选中的项里没有需要当场验的、也没有待做的文件夹同步，就同步返回计划；有就返回 nil（调用方改走 async 的 planUnits）
+    func planUnitsIfReady(for items: [MediaItem], action: OpAction, scope: OpScope = .whole) -> OpPlan? {
+        guard !syncPending, candidateGroups(items).isEmpty else { return nil }
         return expandUnits(items, action: action, scope: scope)
     }
 
-    /// 选中的项里没有需要当场验的，就同步返回计划；有就返回 nil（调用方改走 async 的 planUnits）
-    func planUnitsIfReady(for items: [MediaItem], action: OpAction, scope: OpScope = .whole) -> OpPlan? {
-        let needsCheck = items.contains { grouping.group(forFile: $0.url)?.state == .candidate }
-        return needsCheck ? nil : expandUnits(items, action: action, scope: scope)
+    /// 这些项里还没验明的一对（按一对去重，保持顺序）
+    private func candidateGroups(_ items: [MediaItem]) -> [ItemGroup] {
+        guard !grouping.isEmpty else { return [] }
+        var seen = Set<PairKey>()
+        return items.compactMap { item in
+            guard let group = grouping.group(forFile: item.url), group.state == .candidate,
+                  seen.insert(group.key).inserted else { return nil }
+            return group
+        }
+    }
+
+    /// 同步之后按新的列表重新认：同一个地址换成现在的条目（内容变了的 PairKey 跟着变）；已经不在的保留原样，
+    /// 由磁盘那一层的开始前检查报「已经不在」（PR-293）
+    private func currentVersions(of items: [MediaItem]) -> [MediaItem] {
+        let byURL = Dictionary(allFiles.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
+        return items.map { byURL[$0.url] ?? $0 }
     }
 
     private func expandUnits(_ items: [MediaItem], action: OpAction, scope: OpScope) -> OpPlan {
