@@ -4,7 +4,7 @@ import Testing
 @testable import Yilan
 
 // v0.7 C4：同名文件的后台验明、拆开、补验、合上时换选中（技术方案第四部分 3.3、3.4、3.5；spec PR-06 至 PR-18、PR-31、PR-45）。
-// 测试显式打开合成开关（默认值暂时为关，见 AppSettings.pairingDefaultOn）
+// 测试显式打开合成开关（默认是开，PR-36；但测试共用的 T5.suite() 把它们关着，技术方案第四部分 3.20）
 
 private let cam = CaptureRecord(wallClock: 1_000.4, make: "SONY", model: "ILCE-7M4", displayWidth: 6000, displayHeight: 4000)
 

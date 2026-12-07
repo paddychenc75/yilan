@@ -9,7 +9,7 @@ import Foundation
 extension BrowserModel {
     // MARK: - 合成开关
 
-    /// 设置里「同名文件」一组的三个开关（默认值见 AppSettings.pairingDefaultOn）
+    /// 设置里「同名文件」一组的三个开关（默认都开，PR-36；见 AppSettings.pairingDefaultOn）
     var pairingSettings: PairingSettings { settings.pairing }
 
     // MARK: - 生成列表

@@ -11,6 +11,7 @@ private func freshDefaults() -> UserDefaults {
     let name = "yilan-load-test-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: name)!
     defaults.removePersistentDomain(forName: name)
+    T5.pairingOff(defaults)   // 0.6 的行为：三个合成开关显式关（PR-36 默认开；技术方案第四部分 3.20）
     return defaults
 }
 

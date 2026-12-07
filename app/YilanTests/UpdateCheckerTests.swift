@@ -136,6 +136,7 @@ struct UpdatePolicyTests {
         let name = "yilan-update-test-\(UUID().uuidString)"
         let d = UserDefaults(suiteName: name)!
         d.removePersistentDomain(forName: name)
+        T5.pairingOff(d)   // 0.6 的行为：三个合成开关显式关（技术方案第四部分 3.20）
         let settings = AppSettings(defaults: d)
         settings.autoCheckUpdates = auto
         let t = FakeTransport(replies)

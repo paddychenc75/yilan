@@ -9,7 +9,7 @@ import Testing
 @MainActor
 struct VideoControlBarTests {
     private func bar(_ fill: FillButtonState = .off) -> VideoControlBar {
-        let settings = AppSettings(defaults: UserDefaults(suiteName: "VideoControlBarTests-\(UUID().uuidString)")!)
+        let settings = AppSettings(defaults: T5.suite().defaults)   // 合成开关显式关（技术方案第四部分 3.20）
         let video = VideoPlayerController(loopAtEnd: { false }, autoplay: { false })
         return VideoControlBar(video: video, settings: settings, fill: fill)
     }

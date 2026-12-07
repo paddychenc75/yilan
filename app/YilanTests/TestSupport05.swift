@@ -6,11 +6,27 @@ import Testing
 
 /// v0.5 测试的公共工具
 enum T5 {
+    /// 一份独立的偏好存储，三个合成开关显式关掉：0.6 的测试按 0.6 的行为跑（不合成）。
+    /// 合成开关默认是开（PR-36），v0.7 合成相关的测试自己把开关打开（pairSettings）。技术方案第四部分 3.20
     static func suite() -> (defaults: UserDefaults, name: String) {
+        let s = emptySuite()
+        pairingOff(s.defaults)
+        return s
+    }
+
+    /// 一份什么都没存过的偏好存储：看新用户默认值时用（合成开关按 register(defaults:) 的默认值，是开）
+    static func emptySuite() -> (defaults: UserDefaults, name: String) {
         let name = "yilan-v05-test-\(UUID().uuidString)"
         let d = UserDefaults(suiteName: name)!
         d.removePersistentDomain(forName: name)
         return (d, name)
+    }
+
+    /// 在偏好里把三个合成开关存成关（各测试文件自建的偏好存储也调它）
+    static func pairingOff(_ d: UserDefaults) {
+        d.set(false, forKey: AppSettings.Key.pairRawJPEG)
+        d.set(false, forKey: AppSettings.Key.pairLivePhoto)
+        d.set(false, forKey: AppSettings.Key.moveCompanions)
     }
 
     @MainActor

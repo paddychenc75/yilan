@@ -28,17 +28,32 @@ private func pairModel(_ names: [String], settings: AppSettings = pairSettings()
 @Suite("同名文件：开关（C6）", .serialized)
 @MainActor
 struct PairSettingsTests {
-    @Test("三个开关默认值暂时为关（AppSettings.pairingDefaultOn，C7–C12、C8 提示框做完后改回开）；改了会存下来")
+    @Test("PR-36：新用户三个开关默认都开；改了会存下来")
     func defaults() {
-        let (d, _) = T5.suite()
+        let (d, _) = T5.emptySuite()
         let s = AppSettings(defaults: d)
-        #expect(AppSettings.pairingDefaultOn == false)
-        #expect(!s.pairRawJPEG && !s.pairLivePhoto && !s.moveCompanions && s.pairing == .off)
-        s.pairRawJPEG = true
-        s.moveCompanions = true
+        #expect(AppSettings.pairingDefaultOn == true)
+        #expect(s.pairRawJPEG && s.pairLivePhoto && s.moveCompanions)
+        #expect(s.pairing == PairingSettings(rawPlusJPEG: true, livePhoto: true, companions: true))
+        s.pairLivePhoto = false
         let again = AppSettings(defaults: d)
         #expect(again.pairRawJPEG && !again.pairLivePhoto && again.moveCompanions)
         #expect(again.pairing == PairingSettings(rawPlusJPEG: true, livePhoto: false, companions: true))
+    }
+
+    @Test("PR-36：偏好里已经存过关的（v0.7 开发版用过、或之前关掉过），升级后仍是关；register(defaults:) 不覆盖已存的值")
+    func storedOffSurvivesUpgrade() {
+        let (d, name) = T5.emptySuite()
+        d.set(false, forKey: AppSettings.Key.pairRawJPEG)
+        d.set(false, forKey: AppSettings.Key.moveCompanions)
+        let s = AppSettings(defaults: d)
+        // 存过关的仍是关；没存过的那个按默认值开
+        #expect(!s.pairRawJPEG && s.pairLivePhoto && !s.moveCompanions)
+        #expect(s.pairing == PairingSettings(rawPlusJPEG: false, livePhoto: true, companions: false))
+        // 再建一份（下次启动）也一样，建设置时不把默认值写回偏好
+        #expect(AppSettings(defaults: d).pairing == s.pairing)
+        // 只看这份存储自己存了什么（object(forKey:) 会读到 register 的默认值）
+        #expect(d.persistentDomain(forName: name)?[AppSettings.Key.pairLivePhoto] == nil)
     }
 
     @Test("PR-37 至 PR-41、PR-45：开关互相独立、立即生效；关掉时当前项停在显示的文件上，重新打开时停在合成的一项上")
