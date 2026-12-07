@@ -509,11 +509,23 @@ extension BrowserModel {
 
     // MARK: - 后面几步补上
 
-    /// 在空白处点右键（spec M5-01）：选择不变
+    /// 在空白处点右键（spec M5-01）：选择不变。v0.7 MN-30：「全选」那一组下面加「排序方式 ▸」「幻灯片播放 ⇧⌘F」（ST-15、SL-08），
+    /// 其余 0.6 的各项一项不少、顺序不变
     func showGridBlankMenu() {
-        guard canShowGridMenu, hasOpenedFolder else { return }
+        ContextMenuPresenter.show(entries: gridBlankMenuEntries())
+    }
+
+    /// 空白处右键菜单的各项（测试也读它）；不能弹的时候是空的
+    func gridBlankMenuEntries() -> [ContextMenuPresenter.Entry] {
+        guard canShowGridMenu, hasOpenedFolder else { return [] }
+        let slideshow = slideshowMenuItem()
         var entries: [ContextMenuPresenter.Entry] = [
             .init(title: String(localized: "全选"), shortcut: MenuShortcut(key: "a", command: true), enabled: !items.isEmpty) { [weak self] in self?.selectAllInGrid() },
+            .separator,
+            // 子菜单和筛选面板底部「排序」、菜单栏「显示 › 排序方式」是同一份（ST-17）
+            .init(title: Self.sortMenuTitle, enabled: canChangeSort, submenu: sortMenuItems()) { [weak self] in self?.perform($0) },
+            // 空白处没有点在哪一项上：起点按 SL-12（选中的、有焦点的、第一项）
+            .init(title: slideshow.title, shortcut: slideshow.shortcut, enabled: slideshow.enabled) { [weak self] in self?.perform(.toggleSlideshow) },
             .separator,
             // 当前视图打勾，G 只标在另一项上
             .init(title: String(localized: "画廊视图"), shortcut: MenuShortcut(key: "g"), enabled: canSwitchView) { [weak self] in self?.setViewMode(.gallery) },
@@ -527,7 +539,7 @@ extension BrowserModel {
                 NSWorkspace.shared.activateFileViewerSelecting([folder])
             }]
         }
-        ContextMenuPresenter.show(entries: entries)
+        return entries
     }
 
     /// 把选中的文件拖出窗口（spec X8）：被拖的没选中时先改为只选中它；拖出去是拷贝，原文件不动，不带 .xmp

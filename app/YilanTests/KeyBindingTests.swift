@@ -136,19 +136,19 @@ struct KeyBindingTableTests {
         }
     }
 
-    @Test("F / ⇧F、⌘F / ⌥⌘F / ⇧⌘F / ⌃⌘F 分开：⇧F 是铺满（v0.7 A1），⇧⌘F 是幻灯片（B9），⌥⌘F 先吞掉，⌃⌘F 交回系统（KB-15 至 KB-17）")
+    @Test("F / ⇧F、⌘F / ⌥⌘F / ⇧⌘F / ⌃⌘F 分开：⇧F 是铺满（v0.7 A1），⇧⌘F 是幻灯片（B9），⌥⌘F 清除筛选（D3-1），⌃⌘F 交回系统（KB-15 至 KB-17）")
     @MainActor
     func fKeys() throws {
         #expect(try lookup(3, "f", [], .shared) == .fullScreen)
         #expect(try lookup(3, "F", .shift, .shared) == .fillWindow)
         #expect(try lookup(3, "f", .command, .shared) == .filterPanel)
-        #expect(try lookup(3, "ƒ", [.command, .option], .shared, ignoring: "f") == .swallow)
+        #expect(try lookup(3, "ƒ", [.command, .option], .shared, ignoring: "f") == .clearFilter)
         #expect(try lookup(3, "F", [.command, .shift], .shared) == .slideshow)
         #expect(try lookup(3, "\u{6}", [.command, .control], .shared, ignoring: "f") == nil)
         for scope in [KeyScope.gallery, .grid] {
             #expect(try lookup(3, "\u{6}", [.command, .control], scope, ignoring: "f") == nil)
         }
-        for binding in KeyBindings.all where [.swallow, .fillWindow, .slideshow].contains(binding.command) && binding.chord.key == .char("f") {
+        for binding in KeyBindings.all where [.clearFilter, .fillWindow, .slideshow].contains(binding.command) && binding.chord.key == .char("f") {
             #expect(!binding.allowsRepeat)
         }
     }
@@ -315,7 +315,7 @@ struct KeySymbolMatchTests {
 
 @Suite("按键分发：修饰键不严的组合（D0-2）")
 struct KeyDispatchStrictTests {
-    @Test("⌥⌘F 吞掉且什么都不做（⇧⌘F 是幻灯片，见 SlideshowModelTests）；⇧F 大图里开关铺满、图标视图里没有反应（v0.7 A1）；⌘F 开关筛选面板；⌃⌘F 交回系统")
+    @Test("⌥⌘F 没有筛选生效时认领、什么都不变（清除见 D3-1 的测试；⇧⌘F 是幻灯片，见 SlideshowModelTests）；⇧F 大图里开关铺满、图标视图里没有反应（v0.7 A1）；⌘F 开关筛选面板；⌃⌘F 交回系统")
     @MainActor
     func fFamily() throws {
         let m = try T5.model(try MetaFixtures.copy(samples))

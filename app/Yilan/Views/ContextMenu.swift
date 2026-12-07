@@ -18,6 +18,9 @@ enum ContextMenuPresenter {
         var checked = false
         var enabled = true
         var run: (@MainActor () -> Void)? = nil
+        /// 子菜单（v0.7「排序方式」，ST-15）：内容是 FileMenuItem 清单，选了交给 perform
+        var submenu: [FileMenuItem]? = nil
+        var perform: (@MainActor (FileAction) -> Void)? = nil
         static let separator = Entry()
     }
 
@@ -25,6 +28,13 @@ enum ContextMenuPresenter {
         let menu = NSMenu()
         menu.autoenablesItems = false
         for entry in entries {
+            if let children = entry.submenu, let perform = entry.perform {
+                let item = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
+                item.submenu = make(children, perform: perform)
+                item.isEnabled = entry.enabled
+                menu.addItem(item)
+                continue
+            }
             guard let run = entry.run else {
                 menu.addItem(.separator())
                 continue

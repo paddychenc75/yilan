@@ -10684,6 +10684,46 @@
           }
         }
       }
+    },
+    "shortcuts.clearFilter" : {
+      "comment" : "设置 › 快捷键 › 浏览、快捷键速查：⌥⌘F 清除筛选（KH-26、FL-84）；英文按快捷键表的写法句首大写",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear filters"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除筛选"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "幻灯片播放（再按一次退出）" : {
+      "comment" : "设置 › 快捷键 › 浏览、快捷键速查：⇧⌘F（KH-27、SL-11）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play slideshow (press again to exit)"
+          }
+        }
+      }
+    },
+    "铺满窗口（再按一次或按 Esc 退出）" : {
+      "comment" : "设置 › 快捷键 › 查看、快捷键速查：⇧F（KH-28、VX-51）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill window (press again or Esc to exit)"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

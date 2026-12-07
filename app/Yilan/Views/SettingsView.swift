@@ -266,7 +266,7 @@ struct SettingsView: View {
                              options: AppSettings.StartFilter.allCases.map { ($0, $0.title) })
             }
             // 默认排序方式（v0.7 ST-29、ST-30）：方式和方向两个弹出菜单，换方式时方向回到起始方向
-            SettingsRow("默认排序方式", note: "没有单独改过排序的文件夹用它；在某个文件夹里改了排序，只有那个文件夹记住。按名称时数字按大小排：img2 在 img10 前面") {
+            SettingsRow("默认排序方式", isNew: true, note: "没有单独改过排序的文件夹用它；在某个文件夹里改了排序，只有那个文件夹记住。按名称时数字按大小排：img2 在 img10 前面") {
                 HStack(spacing: 8) {
                     SettingsMenu(selection: defaultSortBinding(\.key), options: SortKey.allCases.map { ($0, $0.resource) })
                     SettingsMenu(selection: defaultSortBinding(\.ascending),
@@ -285,7 +285,7 @@ struct SettingsView: View {
                 SettingsMenu(selection: .constant(0), options: [(0, "在适应窗口和 100% 之间切换")])
             }
             // v0.7 ZM-21：切换照片时保持放大（文案 TZ-01、TZ-02）
-            SettingsRow("切换照片时保持放大", note: "放大着切到另一张照片时，沿用同样的比例和位置，方便在连拍的几张之间比较。按 Z 回到适应窗口") {
+            SettingsRow("切换照片时保持放大", isNew: true, note: "放大着切到另一张照片时，沿用同样的比例和位置，方便在连拍的几张之间比较。按 Z 回到适应窗口") {
                 SettingsSwitch(isOn: $settings.keepZoom)
             }
         }
@@ -669,11 +669,14 @@ struct SettingsGroup<Content: View>: View {
 /// 一行（设计稿 .row：最小高 40，左边说明 13pt，小字 11.5pt）
 struct SettingsRow<Control: View>: View {
     let title: LocalizedStringKey
+    /// 这一版新增的项：名字后面带「新」（v0.7 设计稿 460）
+    var isNew = false
     let note: LocalizedStringKey?
     @ViewBuilder let control: Control
 
-    init(_ title: LocalizedStringKey, note: LocalizedStringKey? = nil, @ViewBuilder control: () -> Control) {
+    init(_ title: LocalizedStringKey, isNew: Bool = false, note: LocalizedStringKey? = nil, @ViewBuilder control: () -> Control) {
         self.title = title
+        self.isNew = isNew
         self.note = note
         self.control = control()
     }
@@ -681,7 +684,10 @@ struct SettingsRow<Control: View>: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13)).foregroundStyle(.white)
+                HStack(spacing: 8) {
+                    Text(title).font(.system(size: 13)).foregroundStyle(.white)
+                    if isNew { SettingsNewTag() }
+                }
                 if let note {
                     Text(note).font(.system(size: 11.5)).foregroundStyle(Theme.text3)
                         .fixedSize(horizontal: false, vertical: true)

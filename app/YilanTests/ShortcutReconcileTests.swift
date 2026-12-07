@@ -1,0 +1,283 @@
+import AppKit
+import Foundation
+import Testing
+@testable import Yilan
+
+// v0.7 D3-1 按键接线和菜单总表（技术方案第五部分 3.2、3.3、3.8、第 7 节 KeyBindingTests ②；spec KB-25、KH-26 至 KH-28、MN-12 至 MN-19、MN-30）：
+// ② 快捷键表（设置 › 快捷键）和判定表逐项对账：表里每个键帽都有人接（判定表、视频那一层、逐帧、菜单栏快捷键），
+//   判定表里每个不是「吞掉」的组合都写在表里，或是写明理由的同义键；菜单栏显示的快捷键也都在表里。
+// 另有：⌥⌘F 清除筛选、图标视图空白处右键菜单、「帮助」菜单。
+
+private typealias Mods = KeyChord.Mods
+
+/// 数字键的键位（主键盘），快捷键表里写的「1」「⌘1」「⌃1」都按键位认（KeyChord 的规则）
+private let digitCodes: [Character: UInt16] = ["0": 29, "1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22, "7": 26, "8": 28, "9": 25]
+
+/// 键帽上的符号和文字 → 键位
+private let namedCodes: [String: UInt16] = [
+    "←": 123, "→": 124, "↓": 125, "↑": 126, "↩": 36, "⌫": 51, "Home": 115, "End": 119, "Esc": 53,
+    String(localized: "空格", comment: "快捷键列表里的空格键"): 49,
+]
+
+/// 快捷键表的一个键帽 → 按键。返回 nil：不是按键（「⌘ 点按」「⇧ 点按」这种鼠标操作）
+private func chord(_ text: String) -> KeyChord? {
+    var mods: Mods = []
+    var rest = Substring(text)
+    while let c = rest.first, "⌃⌥⇧⌘".contains(c), rest.count > 1 {
+        switch c {
+        case "⌃": mods.insert(.control)
+        case "⌥": mods.insert(.option)
+        case "⇧": mods.insert(.shift)
+        default: mods.insert(.command)
+        }
+        rest = rest.dropFirst()
+    }
+    let key = String(rest)
+    if let code = namedCodes[key] { return KeyChord(.code(code), mods) }
+    if key.count == 1, let c = key.first, let code = digitCodes[c] {
+        // 带 ⌘ 时只有 1、2、3、0、9 按键位认，其余数字按字符（KeyChord.commandDigitKeys）
+        return mods.contains(.command) && !KeyChord.commandDigitKeys.contains(code) ? KeyChord(.char(key), mods) : KeyChord(.code(code), mods)
+    }
+    if key == "," { return KeyChord(.code(43), mods, typed: ",") }
+    if key == "." { return KeyChord(.code(47), mods, typed: ".") }
+    if key == "?" { return KeyChord(.code(44), mods.union(.shift), typed: "?") }
+    if key == "点按" || key == String(localized: "点按", comment: "快捷键列表里的鼠标点按") || key == "⌘" || key == "⇧" { return nil }
+    return KeyChord(.char(key.lowercased()), mods)
+}
+
+private func keyText(_ key: ShortcutCatalog.Key) -> String {
+    switch key {
+    case .text(let s): s
+    case .symbol(_, let label): label
+    }
+}
+
+/// 快捷键表一行里的全部按键（「1–5」这种范围展开成每一个数字）
+private func chords(_ row: ShortcutCatalog.Shortcut) -> [KeyChord] {
+    let groups = row.keys.map { $0.map(keyText) }
+    if row.separator == "–", groups.count == 2, let a = groups[0].first, let b = groups[1].first,
+       let lo = a.last?.wholeNumberValue, let hi = b.last?.wholeNumberValue {
+        let prefix = String(a.dropLast())
+        return (lo...hi).compactMap { chord(prefix + String($0)) }
+    }
+    // 「⌘ 点按」这种一组里几个键帽合起来是一个操作：整组当一个按键认不出就跳过
+    return groups.flatMap { group -> [KeyChord] in
+        if group.contains(where: { chord($0) == nil }) { return [] }
+        return group.compactMap(chord)
+    }
+}
+
+/// 快捷键表里的全部按键，和它所在那一行的文字
+@MainActor
+private func catalogChords() -> [(chord: KeyChord, row: String)] {
+    ShortcutCatalog.sections.flatMap { section in section.rows.flatMap { row in chords(row).map { ($0, row.id) } } }
+}
+
+/// 菜单栏（「一览」「窗口」「帮助」之外）里全部带快捷键的项：标题 → 按键
+@MainActor
+private func menuBarShortcuts() -> [(title: String, chord: KeyChord)] {
+    var out: [(String, KeyChord)] = []
+    func walk(_ menu: NSMenu) {
+        menu.delegate?.menuNeedsUpdate?(menu)
+        menu.delegate?.menuWillOpen?(menu)
+        menu.update()
+        menu.delegate?.menuDidClose?(menu)
+        // 系统自己加进「编辑」菜单的两项（听写、表情与符号）不是一览的快捷键
+        let system: Set<Selector> = [NSSelectorFromString("startDictation:"), #selector(NSApplication.orderFrontCharacterPalette(_:))]
+        for item in menu.items where !item.isHidden && !item.isSeparatorItem && !(item.action.map(system.contains) ?? false) {
+            if let sub = item.submenu { walk(sub) }
+            let key = item.keyEquivalent
+            guard !key.isEmpty else { continue }
+            var mods: Mods = []
+            let m = item.keyEquivalentModifierMask
+            if m.contains(.command) { mods.insert(.command) }
+            if m.contains(.option) { mods.insert(.option) }
+            if m.contains(.control) { mods.insert(.control) }
+            if m.contains(.shift) { mods.insert(.shift) }
+            let scalar = key.unicodeScalars.first.map { Int($0.value) } ?? 0
+            let function: [Int: UInt16] = [NSUpArrowFunctionKey: 126, NSDownArrowFunctionKey: 125, NSLeftArrowFunctionKey: 123,
+                                           NSRightArrowFunctionKey: 124, NSHomeFunctionKey: 115, NSEndFunctionKey: 119]
+            let chord: KeyChord
+            if let code = function[scalar] {
+                chord = KeyChord(.code(code), mods)
+            } else if key == "\u{8}" || key == "\u{7F}" {
+                chord = KeyChord(.code(51), mods)
+            } else if key.count == 1, let c = key.first, let code = digitCodes[c],
+                      !mods.contains(.command) || KeyChord.commandDigitKeys.contains(code) {
+                chord = KeyChord(.code(code), mods)
+            } else if key == "-" {
+                chord = KeyChord(.char("−"), mods)        // 菜单里是连字符，快捷键表的键帽写的是减号
+            } else {
+                // 大写字母的快捷键等于带 ⇧
+                if key != key.lowercased() { mods.insert(.shift) }
+                chord = KeyChord(.char(key.lowercased()), mods)
+            }
+            out.append((item.title, chord))
+        }
+    }
+    let skipped: Set<NSMenu?> = [NSApp.windowsMenu, NSApp.helpMenu]
+    for top in (NSApp.mainMenu?.items ?? []).dropFirst() {
+        guard let sub = top.submenu, !skipped.contains(sub) else { continue }
+        walk(sub)
+    }
+    return out
+}
+
+@Suite("快捷键表和判定表对账（D3-1 ②）", .serialized)
+struct ShortcutReconcileTests {
+    @Test("快捷键表里每个键帽都有人接：判定表、视频那一层、逐帧，或菜单栏的快捷键（KH-33、KB-25）")
+    @MainActor
+    func catalogToBindings() async throws {
+        try? await Task.sleep(for: .milliseconds(300))
+        let menu = Set(menuBarShortcuts().map(\.chord))
+        let bound = Set(KeyBindings.all.filter { $0.command != .swallow }.map(\.chord))
+        for (chord, row) in catalogChords() {
+            let handled = bound.contains(chord) || KeyBindings.videoChords.contains(chord)
+                || BrowserModel.frameStepDirection(chord) != nil || menu.contains(chord)
+            #expect(handled, "表里的「\(row)」\(chord.key) \(chord.mods.rawValue) 没有人接")
+        }
+    }
+
+    @Test("判定表里每个不是「吞掉」的组合都写在快捷键表里，或是下面写明理由的同义键")
+    @MainActor
+    func bindingsToCatalog() {
+        let listed = Set(catalogChords().map(\.chord))
+        /// 不进表的同义键：小键盘的数字和回车、PageUp / PageDown、⌘=、⇧⌘+（都是表里那一行的另一种按法），⌘⌫（0.6 有意保留，访达的习惯）
+        func synonym(_ c: KeyChord) -> Bool {
+            switch c.key {
+            case .code(let code):
+                if [116, 121, 76].contains(code) { return true }                       // PageUp、PageDown、小键盘回车
+                if (82...92).contains(code) { return true }                             // 小键盘数字
+                if code == 51, c.mods == [.command] { return true }                     // ⌘⌫
+            case .char(let s):
+                if c.mods == [.command], ["=", "-", "+", "0", "1", "2", "3", "9"].contains(s) { return true }   // ⌘=、⌘-、小键盘 + 和数字
+                if c.mods == [.command, .shift], s == "+" { return true }               // ⇧⌘+（⇧⌘=）
+            }
+            return false
+        }
+        for binding in KeyBindings.all where binding.command != .swallow {
+            let c = binding.chord
+            var plain = c
+            plain.mods.remove(.shift)
+            // 带 ⇧ 的同义键：规格写明照 0.6 带 ⇧ 也认的单键（KB-27），法文键盘的 ⇧⌘ 加数字
+            let ok = listed.contains(c) || synonym(c) || (c.mods.contains(.shift) && listed.contains(plain))
+            #expect(ok, "判定表的 \(binding.command)（\(c.key) \(c.mods.rawValue)）不在快捷键表里")
+        }
+    }
+
+    @Test("这一版新增的三行（KH-26 至 KH-28）在表里的位置和键帽，判定表认成对应的功能")
+    @MainActor
+    func newRows() throws {
+        let browse = try #require(ShortcutCatalog.sections.first { $0.id == "浏览" })
+        let ids = browse.rows.map(\.id)
+        let filter = try #require(ids.firstIndex(of: "打开 / 关闭筛选面板"))
+        #expect(ids[filter + 1] == "shortcuts.clearFilter")
+        #expect(browse.rows[filter + 1].keys == [[.text("⌥⌘F")]])
+        #expect(ids.last == "幻灯片播放（再按一次退出）")
+        #expect(browse.rows.last?.keys == [[.text("⇧⌘F")]])
+        let view = try #require(ShortcutCatalog.sections.first { $0.id == "查看" })
+        let vids = view.rows.map(\.id)
+        let full = try #require(vids.firstIndex(of: "进入 / 退出全屏"))
+        #expect(vids[full + 1] == "铺满窗口（再按一次或按 Esc 退出）")
+        #expect(view.rows[full + 1].keys == [[.text("⇧F")]])
+        // 判定表
+        #expect(KeyBindings.command(for: try #require(chord("⌥⌘F")), in: .shared)?.command == .clearFilter)
+        #expect(KeyBindings.command(for: try #require(chord("⇧⌘F")), in: .shared)?.command == .slideshow)
+        #expect(KeyBindings.command(for: try #require(chord("⇧F")), in: .shared)?.command == .fillWindow)
+        // 没做的两行（速查表、常用文件夹）不在表里（KH-34、TF-39）
+        let all = ShortcutCatalog.sections.flatMap { $0.rows.flatMap { $0.keys.flatMap { $0.map(keyText) } } }
+        #expect(!all.contains("?") && !all.contains("⌥1"))
+    }
+
+    @Test("菜单栏显示的快捷键都在快捷键表里（三处一致），除了 0.6 起就不在表里的几项")
+    @MainActor
+    func menuBarToCatalog() async throws {
+        try? await Task.sleep(for: .milliseconds(300))
+        let listed = Set(catalogChords().map(\.chord))
+        // 0.6 起菜单里有、表里没有的：在访达中显示 ⇧⌘R、重做 ⇧⌘Z、关闭 ⌘W、全部关闭 ⌥⌘W、设置 ⌘,（在「一览」菜单，不在这里）
+        let notListed: Set<KeyChord> = [KeyChord(.char("r"), [.command, .shift]), KeyChord(.char("z"), [.command, .shift]),
+                                        KeyChord(.char("w"), [.command]), KeyChord(.char("w"), [.command, .option])]
+        let shortcuts = menuBarShortcuts()
+        #expect(!shortcuts.isEmpty)
+        for (title, c) in shortcuts where !notListed.contains(c) {
+            // 「放大」⌘+ 在表里写在一个键帽上；「⌘−」菜单里是连字符，已换成减号
+            #expect(listed.contains(c), "菜单「\(title)」的快捷键 \(c.key) \(c.mods.rawValue) 不在快捷键表里")
+        }
+    }
+}
+
+@Suite("⌥⌘F 清除筛选、空白处右键、「帮助」菜单（D3-1）", .serialized)
+struct D3KeyMenuTests {
+    @Test("⌥⌘F：有筛选生效时清除、出「已清除筛选 · 恢复」，面板开着关着都行；没有筛选时认领但不变；按住的重复不算（KB-05、FL-82、FL-85）")
+    @MainActor
+    func clearFilterKey() throws {
+        let m = try T5.model(try MetaFixtures.copy(["aurora.jpg", "harbor_night.png", "IMG_2034.jpg"]))
+        let altCmdF = { NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0, windowNumber: 0,
+                                         context: nil, characters: "ƒ", charactersIgnoringModifiers: "f", isARepeat: false, keyCode: 3) }
+        #expect(m.handleKey(try #require(altCmdF())))
+        #expect(!m.chosenFilter.isActive && m.toast == nil)
+        for panelOpen in [false, true] {
+            if m.filterPanelOpen != panelOpen { m.toggleFilterPanel() }
+            m.toggleFormat(.jpeg)
+            #expect(m.chosenFilter.isActive)
+            #expect(m.handleKey(try #require(altCmdF())))
+            #expect(!m.chosenFilter.isActive)
+            #expect(m.toast?.action == .restoreFilter)
+            #expect(m.filterPanelOpen == panelOpen)    // 不开关面板（KB-16）
+        }
+        // 按住不放的重复：吞掉、不清
+        m.toggleFormat(.jpeg)
+        let repeatEvent = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0, windowNumber: 0,
+                                                        context: nil, characters: "ƒ", charactersIgnoringModifiers: "f", isARepeat: true, keyCode: 3))
+        #expect(m.handleKey(repeatEvent))
+        #expect(m.chosenFilter.isActive)
+        // 图标视图里一样
+        m.setViewMode(.grid)
+        #expect(m.handleKey(try #require(altCmdF())))
+        #expect(!m.chosenFilter.isActive)
+    }
+
+    @Test("图标视图空白处右键（MN-30）：全选 ／ 排序方式 ▸ ／ 幻灯片播放 ⇧⌘F ／ 画廊视图 ／ 图标视图 ／ 放大 · 缩小缩略图 ／ 在访达中显示")
+    @MainActor
+    func gridBlankMenu() throws {
+        let m = try T5.model(try MetaFixtures.copy(["aurora.jpg", "harbor_night.png"]))
+        m.setViewMode(.grid)
+        let entries = m.gridBlankMenuEntries()
+        let titles = entries.map { $0.submenu != nil ? "▸" + $0.title : $0.run == nil ? "—" : $0.title }
+        let folder = try #require(m.folderURL).lastPathComponent
+        #expect(titles == [
+            String(localized: "全选"), "—",
+            "▸" + String(localized: "排序方式"), String(localized: "幻灯片播放"), "—",
+            String(localized: "画廊视图"), String(localized: "图标视图"), "—",
+            String(localized: "放大缩略图"), String(localized: "缩小缩略图"), "—",
+            String(localized: "在访达中显示“\(folder)”", comment: "空白处右键菜单；%@ 是文件夹名"),
+        ])
+        let sort = try #require(entries.first { $0.submenu != nil })
+        // 子菜单和筛选面板底部、菜单栏是同一份（ST-17）
+        #expect(sort.submenu == m.sortMenuItems() && sort.enabled)
+        let slideshow = try #require(entries.first { $0.title == String(localized: "幻灯片播放") })
+        #expect(slideshow.shortcut == MenuShortcut(key: "f", command: true, shift: true) && slideshow.enabled)
+        // 选一项排序：和别处一样改排序
+        let pick = try #require(sort.submenu?.first { $0.mark == nil && $0.action != nil }?.action)
+        sort.perform?(pick)
+        if case .sort(let order) = pick { #expect(m.sortOrder == order) }
+        // 幻灯片：从图标视图开始，进大图
+        slideshow.run?()
+        #expect(m.slideshow != nil && !m.isGrid)
+        m.stopSlideshow(.user)
+    }
+
+    @Test("「帮助」菜单只有系统的搜索，没有默认的「一览 帮助」；「快捷键」等速查表做了再加（MN-19、KH-34）")
+    @MainActor
+    func helpMenu() async throws {
+        try? await Task.sleep(for: .milliseconds(300))
+        // 「帮助」菜单还在（系统的搜索框挂在它上面），只是换掉了默认的一项
+        let help = try #require(NSApp.helpMenu)
+        #expect(NSApp.mainMenu?.items.last?.submenu === help)
+        help.delegate?.menuNeedsUpdate?(help)
+        help.update()
+        let visible = help.items.filter { !$0.isHidden && !$0.isSeparatorItem && $0.view == nil }
+        #expect(visible.allSatisfy { $0.action != #selector(NSApplication.showHelp(_:)) }, "\(visible.map(\.title))")
+    }
+}
+

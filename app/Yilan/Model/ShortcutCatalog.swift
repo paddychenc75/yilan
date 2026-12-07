@@ -54,15 +54,22 @@ enum ShortcutCatalog {
             Shortcut(action: "第一个 / 最后一个", keys: [[.text("Home")], [.text("End")]]),
             Shortcut(action: "全部 / 只看图片 / 只看视频", keys: [[.text("⌘1"), .text("⌘2"), .text("⌘3")]]),
             Shortcut(action: "打开 / 关闭筛选面板", keys: [[.text("⌘F")]]),
+            // v0.7 KH-26、FL-84：在「打开 / 关闭筛选面板」下面。和菜单项「清除筛选」（Clear Filters）中文同形、英文大小写不同，单独一个键
+            Shortcut(action: LocalizedStringResource("shortcuts.clearFilter", defaultValue: "清除筛选"), keys: [[.text("⌥⌘F")]]),
             Shortcut(action: "显示或隐藏缩略图栏", keys: [[.text("T")]]),
+            // v0.7 KH-27、SL-11：「浏览」最后一行
+            Shortcut(action: "幻灯片播放（再按一次退出）", keys: [[.text("⇧⌘F")]]),
         ]),
         Section(title: "查看", rows: [
             Shortcut(action: "适应窗口 / 实际大小", keys: [[.text("⌘9")], [.text("⌘0")]]),
             Shortcut(action: "适应窗口 ↔ 实际大小（切换）", keys: [[.text("Z")]]),
             Shortcut(action: "放大 / 缩小", keys: [[.text("⌘+"), .text("⌘−")]]),
             Shortcut(action: "进入 / 退出全屏", keys: [[.text("F")], [.text("Esc")]]),
+            // v0.7 KH-28、VX-51：在「进入 / 退出全屏」下面
+            Shortcut(action: "铺满窗口（再按一次或按 Esc 退出）", keys: [[.text("⇧F")]]),
             Shortcut(action: "显示或隐藏信息面板", keys: [[.text("I")]]),
             Shortcut(action: "向右 / 向左旋转", keys: [[.text("R")], [.text("⇧R")]]),
+            // 阶段 4（D4-2）：「快捷键速查 ?」排在这一组最后（KH-29）；没做时不加（KH-34）
         ]),
         Section(title: "选择", rows: [
             Shortcut(action: "加选或取消一张", keys: [[.text("⌘"), .text(String(localized: "点按", comment: "快捷键列表里的鼠标点按"))]]),
@@ -75,6 +82,7 @@ enum ShortcutCatalog {
             Shortcut(action: "拷贝文件路径", keys: [[.text("⌥⌘C")]]),
             Shortcut(action: "编辑", keys: [[.text("E")]]),
             Shortcut(action: "把 RAW 导出为 JPEG", keys: [[.text("⇧⌘E")]]),
+            // 阶段 4（D4-1）：「移动到第 1 / 2 / 3 个常用文件夹 ⌥1 ⌥2 ⌥3」排在「移到废纸篓」上面（KH-30）；没做时不加（TF-39）
             Shortcut(action: "移到废纸篓（一张或选中的全部）", keys: [[.symbol("delete.left", label: "⌫")]]),
             Shortcut(action: "撤销上一次评星 / 删除（批量删除一次全部撤销）", keys: [[.text("⌘Z")]]),
             Shortcut(action: "打开…", keys: [[.text("⌘O")]]),

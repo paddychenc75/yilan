@@ -112,6 +112,8 @@ enum KeyCommand: Hashable, Sendable {
     case trash, escape, rate(Int), tag(Int)
     case zoomIn, zoomOut, zoomActual, zoomFit, zoomToggle
     case filterPanel, type(MediaFilter), copy
+    /// ⌥⌘F：清除筛选（v0.7 FL-81、KB-05、KB-16），和菜单「显示 › 清除筛选」、小叉同一个入口
+    case clearFilter
     case previous, next, first, last
     case strip, rotate(Int), info, fullScreen, viewMode, edit, spaceBack
     /// ⇧F：铺满窗口（v0.7 VX-48）
@@ -119,7 +121,7 @@ enum KeyCommand: Hashable, Sendable {
     /// ⇧⌘F：开始 / 退出幻灯片（v0.7 SL-09）
     case slideshow
     case selectAll, deselectAll, gridMove(GridSelection.Direction, extend: Bool), gridEdge(first: Bool), gridPage(down: Bool), gridOpen
-    /// 认领但什么都不做（不交回系统、不发提示音）。⌥⌘F 先这样占住，阶段 3 接上清除筛选
+    /// 认领但什么都不做（不交回系统、不发提示音）：图标视图里的 Z、T、R、E、J、L、M、⌘0、⌘9
     case swallow
 }
 
@@ -184,9 +186,9 @@ enum KeyBindings {
             char("−", [.command], .shared, .zoomOut),
             char("0", [.command], .shared, .zoomActual),          // 小键盘的 0、9；数字行的见下面 commandDigits
             char("9", [.command], .shared, .zoomFit),
-            // ⌘F 筛选面板；⌥⌘F（清除筛选）先占住，阶段 3 接上；⇧⌘F 幻灯片（SL-09）。⌃⌘F 交回系统（KB-17）
+            // ⌘F 筛选面板；⌥⌘F 清除筛选（FL-81、KB-16）；⇧⌘F 幻灯片（SL-09）。⌃⌘F 交回系统（KB-17）
             char("f", [.command], .shared, .filterPanel),
-            char("f", [.command, .option], .shared, .swallow, repeats: false),
+            char("f", [.command, .option], .shared, .clearFilter, repeats: false),
             char("f", [.command, .shift], .shared, .slideshow, repeats: false),
             char("c", [.command], .shared, .copy),
             char("1", [.command], .shared, .type(.all)),          // 小键盘的 1–3
@@ -389,6 +391,7 @@ extension BrowserModel {
         case .zoomFit: zoom(.fit)             // ⌘9 适应窗口
         case .zoomToggle: zoom(.toggle)       // Z：适应窗口 ↔ 实际大小（spec K-03）
         case .filterPanel: toggleFilterPanel()   // ⌘F 筛选面板（spec K-06）；筛选关掉时没有反应
+        case .clearFilter: clearFilterWithToast()   // ⌥⌘F：没有筛选生效、编辑中没有反应（FL-82），面板开着关着都行（KB-05）
         case .type(let filter): setFilter(filter)
         case .copy: copyCurrentFile()         // ⌘C 拷贝当前文件（spec M3-05）。⌥⌘C 是拷贝路径，走菜单
         case .previous: previous()
