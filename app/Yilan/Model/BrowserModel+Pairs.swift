@@ -426,7 +426,8 @@ extension BrowserModel {
     }
 
     /// 「只删除 RAW」「只删除 JPEG / HEIF」「只删除视频部分」「只删除 RAW（N 个）」，排在「移到废纸篓」下面（PR-276）。
-    /// 受保护时前三个是灰的、带悬停说明（PR-188）；正在当场验明时一律是灰的
+    /// 受保护时前三个是灰的、带悬停说明（PR-188）；正在当场验明时一律是灰的。
+    /// 确认框、提示框开着，批量进行中，正在编辑，主窗口不在前时也是灰的，和「移到废纸篓」一致（MN-33）
     func trashOnlyMenuItems(_ context: FileMenuContext) -> [FileMenuItem] {
         let targets: [MediaItem]
         switch context {
@@ -435,7 +436,8 @@ extension BrowserModel {
         case .menuBarFile: targets = isGrid ? selectedItems : (current.map { [$0] } ?? [])
         case .menuBarView, .more: return []
         }
-        let busy = pairCheckRunning
+        let busy = pairCheckRunning || pendingDelete != nil || pendingBatchDelete != nil || trashBusy || batchRunning
+            || batchModalOpen || edit != nil || !mainWindowIsKey
         if targets.count > 1 {
             // 多选：选中里有 RAW + JPEG 的项才有，N 是这种项的个数，受保护的也算（PR-191、PR-192）
             let n = targets.count { grouping.group(for: $0)?.kind == .rawPlusJPEG }

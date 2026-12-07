@@ -241,7 +241,8 @@ extension BrowserModel {
                 // 阶段 4（D4-1）：常用文件夹一组 favoriteMenuItems(.single) 在这里（MN-20）
                 + markGroup
                 + [item(.trash, String(localized: "移到废纸篓"), .delete, canDelete)]
-                // 阶段 4（C16，PR11 只删一半）：做完后这里拼 trashOnlyMenuItems(.single)（MN-23、MN-24）
+                // 「移到废纸篓」下面紧接「只删除 …」，中间没有分隔线；不是合成的项时没有（MN-23、MN-24、MN-39，PR-276）
+                + trashOnlyMenuItems(.single)
         case .gridItem:
             var copy = item(.copy, copyTitle, copyKey, hasFile)
             copy.alternate = .init(action: .copyPath, title: pathTitle, shortcut: pathKey)
@@ -252,8 +253,10 @@ extension BrowserModel {
                 if rawTarget { items.append(exportItem) }
                 items += [item(.toggleInfo, infoTitle, MenuShortcut(key: "i"), hasFile), slideshowMenuItem(), .separator]
             }
-            // 阶段 4：transferGroup 后面是常用文件夹一组（D4-1），最后是「只删除 …」（C16）
+            // 阶段 4：transferGroup 后面是常用文件夹一组（D4-1）。
+            // 最后是「只删除 …」：单张同大图（MN-26），多选是「只删除 RAW（N 个）」（MN-27、MN-28）
             return items + transferGroup + markGroup + [item(.trash, trashTitle, .delete, canTrash)]
+                + trashOnlyMenuItems(.gridItem)
         case .more:
             // 这一版不变（spec CM-17）：「拷贝文件路径」仍单独一行，不显示快捷键；导出在「移到废纸篓」之前
             var items = [
@@ -326,9 +329,11 @@ extension BrowserModel {
             item(.exportJPEG, String(localized: "导出为 JPEG"), MenuShortcut(key: "e", command: true, shift: true), canExportCurrent && mainWindowIsKey),
             .separator,
         ] + transferGroup + [
-            // 阶段 4：transferGroup 后面是常用文件夹一组（D4-1，MN-01），「移到废纸篓」后面是「只删除 …」（C16，MN-07）
+            // 阶段 4：transferGroup 后面是常用文件夹一组（D4-1，MN-01）
             item(.trash, trashTitle, .delete, canTrash),
         ]
+            // 「移到废纸篓」下面紧接「只删除 …」，和右键菜单出自同一份（MN-07、MN-32，PR-276）
+            + trashOnlyMenuItems(.menuBarFile)
     }
 
     // MARK: - 「显示」菜单里从各家函数出的项（v0.7 MN-12 至 MN-18，技术方案第五部分 3.8）
@@ -375,7 +380,7 @@ extension BrowserModel {
         case .toggleSlideshow: toggleSlideshow(); return
         // 铺满窗口：不能用时没有反应（VX-49）
         case .toggleFill: toggleFillWindow(); return
-        // 合成的一项（v0.7 C15）：打开方式里某一段的应用；只删其中一个、临时查看 RAW 的执行在 C16、C17
+        // 合成的一项（v0.7 C15、C16）：打开方式里某一段的应用、只删其中一个；临时查看 RAW 的执行在 C17
         case .openWith(let app, let file): openFile(file, with: app); return
         case .trashOnly(let part): trashOnly(part); return
         case .trashOnlyRAWBatch: trashOnlyRAWBatch(); return

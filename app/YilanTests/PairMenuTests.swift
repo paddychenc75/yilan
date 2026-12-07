@@ -184,6 +184,94 @@ struct PairMenuTests {
         #expect(m.trashOnlyMenuItems(.gridItem).isEmpty)
     }
 
+    @Test("MN-07、MN-23、MN-24、MN-26 至 MN-28、MN-31、PR-276：「只删除 …」接在大图右键、图标视图单选 / 多选、菜单栏「文件」的「移到废纸篓」下面；「⋯」里没有；普通文件没有")
+    func trashOnlyWired() async throws {
+        let (m, _, folder) = try await menuModel()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let trashOnly: (FileMenuItem) -> Bool = {
+            switch $0.action {
+            case .trashOnly?, .trashOnlyRAWBatch?: return true
+            default: return false
+            }
+        }
+        /// 菜单最后几行：「移到废纸篓」之后接着 tail（中间没有分隔线）
+        func ends(_ menu: [FileMenuItem], with tail: [FileAction]) -> Bool {
+            let n = tail.count
+            guard menu.count > n else { return false }
+            return menu[menu.count - n - 1].action == .trash && menu.suffix(n).map(\.action) == tail
+        }
+        go(m, "A.JPG")
+        #expect(ends(m.fileMenu(.single), with: [.trashOnly(.raw), .trashOnly(.shownImage)]))
+        #expect(ends(m.fileMenu(.menuBarFile), with: [.trashOnly(.raw), .trashOnly(.shownImage)]))
+        #expect(!m.fileMenu(.more).contains(where: trashOnly))
+        // 两处文字、可用与否一致（MN-32）
+        #expect(m.fileMenu(.single).filter(trashOnly) == m.fileMenu(.menuBarFile).filter(trashOnly))
+        go(m, "B.HEIC")
+        #expect(ends(m.fileMenu(.single), with: [.trashOnly(.video)]))
+        go(m, "D.jpg")
+        #expect(ends(m.fileMenu(.single), with: []) && ends(m.fileMenu(.menuBarFile), with: []))
+        #expect(!m.fileMenu(.single).contains(where: trashOnly))
+        // 图标视图单选、多选
+        m.setViewMode(.grid)
+        click(m, "C.HEIC")
+        #expect(ends(m.fileMenu(.gridItem), with: [.trashOnly(.raw), .trashOnly(.shownImage)]))
+        #expect(ends(m.fileMenu(.menuBarFile), with: [.trashOnly(.raw), .trashOnly(.shownImage)]))
+        m.selectAllInGrid()
+        #expect(ends(m.fileMenu(.gridItem), with: [.trashOnlyRAWBatch]))
+        #expect(ends(m.fileMenu(.menuBarFile), with: [.trashOnlyRAWBatch]))
+        #expect(m.fileMenu(.gridItem).last?.title == String(localized: "只删除 RAW（2 个）"))
+        #expect(!m.fileMenu(.more).contains(where: trashOnly))
+        click(m, "B.HEIC")
+        click(m, "D.jpg", command: true)
+        #expect(ends(m.fileMenu(.gridItem), with: []))
+    }
+
+    @Test("MN-33：确认框开着、批量进行中、正在编辑、主窗口不在前时「只删除 …」是灰的，和「移到废纸篓」一致")
+    func trashOnlyDisabledWhenBusy() async throws {
+        let (m, _, folder) = try await menuModel()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        go(m, "A.JPG")
+        #expect(m.trashOnlyMenuItems(.single).allSatisfy { $0.enabled })
+        m.mainWindowIsKey = false
+        #expect(m.trashOnlyMenuItems(.menuBarFile).allSatisfy { !$0.enabled })
+        m.mainWindowIsKey = true
+        m.pendingDelete = m.current
+        #expect(m.trashOnlyMenuItems(.single).allSatisfy { !$0.enabled })
+        m.pendingDelete = nil
+        m.batchProgress = BatchProgress(kind: .copy, total: 2)
+        #expect(m.trashOnlyMenuItems(.single).allSatisfy { !$0.enabled })
+        m.batchProgress = nil
+        m.setViewMode(.grid)
+        m.selectAllInGrid()
+        #expect(m.trashOnlyMenuItems(.gridItem).first?.enabled == true)
+        m.mainWindowIsKey = false
+        #expect(m.trashOnlyMenuItems(.gridItem).first?.enabled == false)
+        m.mainWindowIsKey = true
+    }
+
+    @Test("PR-180、PR-193：菜单里点「只删除 …」转到 trashOnly / trashOnlyRAWBatch：单张按「删除前确认」弹单张确认框，名字是要删的那个；多选一定弹确认框")
+    func trashOnlyPerform() async throws {
+        let (m, _, folder) = try await menuModel()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        m.settings.confirmBeforeDelete = true
+        go(m, "A.JPG")
+        let raw = try #require(m.fileMenu(.single).first { $0.action == .trashOnly(.raw) }?.action)
+        m.perform(raw)
+        #expect(await T5.waitFor { m.pendingDelete != nil })
+        #expect(m.pendingDelete?.name == "A.ARW")
+        m.cancelDelete()
+        #expect(FileManager.default.fileExists(atPath: file(m, "A.ARW").path))
+        m.setViewMode(.grid)
+        m.selectAllInGrid()
+        let batch = try #require(m.fileMenu(.gridItem).last?.action)
+        #expect(batch == .trashOnlyRAWBatch)
+        m.perform(batch)
+        #expect(await T5.waitFor { m.pendingBatchDelete != nil })
+        m.cancelBatchDelete()
+        #expect(FileManager.default.fileExists(atPath: file(m, "A.ARW").path))
+        #expect(FileManager.default.fileExists(atPath: file(m, "C.ARW").path))
+    }
+
     @Test("PR-225、PR-226、PR-277：「临时查看 RAW」大图右键只对 RAW + JPEG 有；图标视图右键没有；「显示」菜单一直有、不能用时是灰的")
     func peekItem() async throws {
         let (m, _, folder) = try await menuModel()
