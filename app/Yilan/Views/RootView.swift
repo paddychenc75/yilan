@@ -544,8 +544,14 @@ struct RootView: View {
                     onToggleTag: { model.toggleTagFilter($0) },
                     onToggleProtection: { model.toggleProtectionFilter() },
                     onClear: { model.clearBrowseFilter() },
-                    // 面板从顶部 54 开始，离窗口底边至少留 16；头部和底部大约 100
-                    maxSectionsHeight: max(120, min(560, size.height - 54 - 16 - 100)))
+                    canClear: model.hasChosenFilter,
+                    // 面板从顶部 54 开始，离窗口底边至少留 16；头部、「排序」一行和底部大约 140；中间最高 420（FL-31）
+                    maxSectionsHeight: max(80, min(420, size.height - 54 - 16 - 140)),
+                    table: model.factsTable(),
+                    captureProgress: model.captureProgress,
+                    onCapture: { model.toggleCaptureValue($0) },
+                    onCaptureMonth: { model.toggleCaptureMonth($0) },
+                    sort: model.sortOrder)
             // 面板自己吃掉落在它身上的点击，不让下面“点面板外关闭”收到
             .onTapGesture {}
             .onHover { model.setHovering("filterPanel", $0) }

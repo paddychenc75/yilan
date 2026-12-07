@@ -8507,6 +8507,385 @@
           }
         }
       }
+    },
+    "拍摄信息" : {
+      "comment" : "筛选面板：一组的小标题（英文全大写显示）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capture Info"
+          }
+        }
+      }
+    },
+    "%lld 项生效" : {
+      "comment" : "筛选面板「拍摄信息」小标题右边：生效的分区数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld active"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld active"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "正在读取拍摄信息…" : {
+      "comment" : "筛选面板：拍摄信息还没读完",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading capture info…"
+          }
+        }
+      }
+    },
+    "拍摄日期" : {
+      "comment" : "筛选面板分区名、条件列表",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date Taken"
+          }
+        }
+      }
+    },
+    "方向" : {
+      "comment" : "筛选面板分区名、条件列表",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orientation"
+          }
+        }
+      }
+    },
+    "无记录" : {
+      "comment" : "筛选面板：每个分区末尾的选项",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No info"
+          }
+        }
+      }
+    },
+    "%lld 天" : {
+      "comment" : "筛选：拍摄日期选了几天（至少 2）",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 台相机" : {
+      "comment" : "筛选：选了几台相机（至少 2）",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld camera"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cameras"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 支镜头" : {
+      "comment" : "筛选：选了几支镜头（至少 2）",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld lens"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld lenses"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 个焦段" : {
+      "comment" : "筛选：选了几个焦段（至少 2）",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld range"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ranges"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 种方向" : {
+      "comment" : "筛选：选了几种方向（至少 2）",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld orientation"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld orientations"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "还有 %lld 项" : {
+      "comment" : "筛选面板：相机、镜头长列表没列出来的个数",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld More"
+          }
+        }
+      }
+    },
+    "收起" : {
+      "comment" : "筛选面板：相机、镜头长列表展开后",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Fewer"
+          }
+        }
+      }
+    },
+    "无拍摄日期" : {
+      "comment" : "按钮摘要：拍摄日期只选了「无记录」",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No date taken"
+          }
+        }
+      }
+    },
+    "无相机记录" : {
+      "comment" : "按钮摘要：相机只选了「无记录」",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No camera info"
+          }
+        }
+      }
+    },
+    "无镜头记录" : {
+      "comment" : "按钮摘要：镜头只选了「无记录」",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No lens info"
+          }
+        }
+      }
+    },
+    "无焦距记录" : {
+      "comment" : "按钮摘要：焦距只选了「无记录」",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No focal length info"
+          }
+        }
+      }
+    },
+    "y 年 M 月 d 日 EEE" : {
+      "comment" : "日期格式（DateFormatter）：拍摄日期的一天，跨年时带年份",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "EEE, MMM d, y"
+          }
+        }
+      }
+    },
+    "M 月 d 日 EEE" : {
+      "comment" : "日期格式（DateFormatter）：拍摄日期的一天，带星期",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "EEE, MMM d"
+          }
+        }
+      }
+    },
+    "M 月 d 日" : {
+      "comment" : "日期格式（DateFormatter）：收起的行、按钮摘要里的一天",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MMM d"
+          }
+        }
+      }
+    },
+    "d 日" : {
+      "comment" : "日期格式（DateFormatter）：条件列表里同一个月的第二天起只写日；英文写全",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MMM d"
+          }
+        }
+      }
+    },
+    "y 年 M 月" : {
+      "comment" : "日期格式（DateFormatter）：拍摄日期按月折叠时的月份",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MMMM y"
+          }
+        }
+      }
+    },
+    "排序" : {
+      "comment" : "筛选面板底部一行的名字（英文全大写显示）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sort By"
+          }
+        }
+      }
+    },
+    "sort.key.name" : {
+      "comment" : "排序方式",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名称"
+          }
+        }
+      }
+    },
+    "sort.key.captureTime" : {
+      "comment" : "排序方式（和信息面板的「拍摄时间 / Taken」分开）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date Taken"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拍摄时间"
+          }
+        }
+      }
+    },
+    "sort.key.modified" : {
+      "comment" : "排序方式（和信息面板的「修改时间 / Modified」分开）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date Modified"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "修改时间"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

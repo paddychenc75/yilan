@@ -89,26 +89,47 @@ struct FilterPanel: View {
     /// 保护分区（LK2）
     var onToggleProtection: () -> Void = {}
     let onClear: () -> Void
-    /// 中间各分区最多多高：窗口矮时头部和底部不动，中间在面板里滚动（spec TG4-16、设计稿 325）
+    /// 「清除筛选」能不能点：看用户选的原样（含暂时不起作用的，FL-126）；nil = 看 filter
+    var canClear: Bool? = nil
+    /// 中间各分区最多多高：窗口矮时头部、排序一行和底部不动，中间在面板里滚动（FL-31、设计稿 419）
     var maxSectionsHeight: CGFloat = 420
+    // 拍摄信息一组（v0.7 FL）
+    var table: FactsTable = .empty
+    var captureProgress: BrowserModel.CaptureProgress? = nil
+    var onCapture: (CaptureValue) -> Void = { _ in }
+    var onCaptureMonth: ([Int32]) -> Void = { _ in }
+    /// 底部「排序」一行显示的排序（ST-12；按钮弹出的菜单是 B8）
+    var sort: SortOrder? = nil
+    /// 格式分区第三行的插槽：C 的「实况」「RAW + JPEG」两个胶囊（技术方案第三部分 3.2.8）
+    var pairChips: AnyView? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 14) {
-                    // 分区顺序：星级 → 标签 → 格式（spec TG4-01；保护分区以后加在标签后面）
-                    ratingSection
-                    if !tagFacets.isEmpty { tagSection }
-                    // 文件夹里有受保护的文件才出现；条件生效时保留到取消（LK2-01）
-                    if facets.hasProtected || filter.protection.isActive { protectionSection }
-                    if !facets.presentFormats.isEmpty { formatSection }
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        // 分区顺序：星级 → 标签 → 保护 → 格式 →「拍摄信息」一组（FL-24）
+                        ratingSection
+                        if !tagFacets.isEmpty { tagSection }
+                        // 文件夹里有受保护的文件才出现；条件生效时保留到取消（LK2-01）
+                        if facets.hasProtected || filter.protection.isActive { protectionSection }
+                        if !formatGroups.isEmpty || pairChips != nil { formatSection }
+                        CaptureFilterGroup(table: table, type: type, filter: filter, facets: facets, progress: captureProgress,
+                                           onToggle: onCapture, onMonth: onCaptureMonth) { p in
+                            // 等展开的内容排好再滚（FL-32）：露得全就整个露出来，露不全就让这一行贴着顶
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(p, anchor: nil) }
+                            }
+                        }
+                    }
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollIndicators(.never)
+                .frame(maxHeight: maxSectionsHeight)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(.never)
-            .frame(maxHeight: maxSectionsHeight)
-            .fixedSize(horizontal: false, vertical: true)
+            if let sort { sortRow(sort) }
             footer
         }
         .padding(EdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 16))
@@ -224,15 +245,24 @@ struct FilterPanel: View {
 
     // MARK: 格式
 
+    /// 列哪些格式：当前类型下有的（FL-119），加上选中、但哪个类型下都没有文件了的（数量 0）；
+    /// 暂时不起作用的（别的类型才有）不列（FL-123、FL-129）
+    private var formatGroups: [FormatGroup] {
+        let here = table.available[type]?.formats ?? Set(facets.presentFormats)
+        let all = table.available[.all]?.formats ?? Set(facets.presentFormats)
+        return FormatGroup.allCases.filter { here.contains($0) || (filter.format.selected.contains($0) && !all.contains($0)) }
+    }
+
     private var formatSection: some View {
-        let images = facets.presentFormats.filter { $0.kind == .image }
-        let videos = facets.presentFormats.filter { $0.kind == .video }
+        let images = formatGroups.filter { $0.kind == .image }
+        let videos = formatGroups.filter { $0.kind == .video }
         return VStack(alignment: .leading, spacing: 8) {
             sectionTitle(Text("格式"), value: filter.format.isActive
                 ? Text("已选 \(filter.format.selected.count) 种", comment: "筛选面板格式分区的当前值") : Text("不限"))
             VStack(alignment: .leading, spacing: 6) {
                 if !images.isEmpty { chips(images) }
                 if !videos.isEmpty { chips(videos) }
+                if let pairChips { pairChips }
             }
         }
     }
@@ -240,12 +270,11 @@ struct FilterPanel: View {
     private func chips(_ groups: [FormatGroup]) -> some View {
         FlowLayout(spacing: 6) {
             ForEach(groups) { group in
-                // 类型切换排除了这一类：变灰、数量写“—”（spec R5b-06）
-                let excluded = (type == .images && group.kind == .video) || (type == .videos && group.kind == .image)
+                // 只列当前类型下的格式（FL-119），不再有 0.6 那种「类型排除了、写 —」的胶囊
                 let count = facets.formatCounts[group] ?? 0
                 let selected = filter.format.selected.contains(group)
-                FilterChip(title: Text(verbatim: group.title), count: excluded ? "—" : Formatting.count(count),
-                           selected: selected, enabled: !excluded && (count > 0 || selected)) { onToggleFormat(group) }
+                FilterChip(title: Text(verbatim: group.title), count: Formatting.count(count),
+                           selected: selected, enabled: count > 0 || selected) { onToggleFormat(group) }
             }
         }
     }
@@ -264,10 +293,11 @@ struct FilterPanel: View {
         VStack(spacing: 10) {
             Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
             HStack {
+                let clearable = canClear ?? filter.isActive
                 Button(action: onClear) { Text("清除筛选").font(.system(size: 12, weight: .medium)) }
                     .buttonStyle(.plain)
-                    .foregroundStyle(filter.isActive ? Theme.link : Theme.text3)
-                    .disabled(!filter.isActive)
+                    .foregroundStyle(clearable ? Theme.link : Theme.text3)
+                    .disabled(!clearable)
                 Spacer()
                 Text(type == .videos ? "⌘F 开关 · Esc 关闭" : "数字键选星级 · ⌘F 开关 · Esc 关闭").font(.system(size: 11)).foregroundStyle(Theme.text3)
             }
@@ -283,6 +313,8 @@ struct FilterChip: View {
     var countMinWidth: CGFloat? = nil
     let selected: Bool
     let enabled: Bool
+    /// 数量是 0：变淡但仍可以点（拍摄信息的胶囊，FL-35）；选中的不变淡
+    var dimmed = false
     let action: () -> Void
 
     var body: some View {
@@ -302,7 +334,7 @@ struct FilterChip: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.35)
+        .opacity(enabled && !(dimmed && !selected) ? 1 : 0.35)
         .fixedSize()
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
@@ -413,6 +445,49 @@ struct ComparisonSegments: View {
         case (.exactly, true): Text("仅 \(level) 星", comment: "筛选面板：只要 N 星")
         case (.atLeast, false): Text("及以上", comment: "筛选面板：没选星级时的比较方式")
         case (.exactly, false): Text("仅此星级", comment: "筛选面板：没选星级时的比较方式")
+        }
+    }
+}
+
+// MARK: - 底部「排序」一行（ST-12，设计稿 .fsort / .spop2）
+
+extension FilterPanel {
+    /// 左边小标题「排序」，右边写当前的方式和方向（箭头向上 = 升序 / 最早的在前）。点开的菜单在 B8 接上
+    func sortRow(_ sort: SortOrder) -> some View {
+        VStack(spacing: 10) {
+            Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
+            HStack {
+                Text("排序", comment: "筛选面板底部一行的名字（英文全大写显示）")
+                    .textCase(.uppercase)
+                    .font(.system(size: 10.5, weight: .semibold)).tracking(0.63).foregroundStyle(Theme.text3)
+                Spacer()
+                HStack(spacing: 6) {
+                    Text(verbatim: sort.key.title).font(.system(size: 12, weight: .medium))
+                    Image(systemName: sort.ascending ? "arrow.up" : "arrow.down").font(.system(size: 10, weight: .semibold))
+                        .padding(.leading, -2)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 8.5, weight: .semibold)).opacity(0.7)
+                }
+                .foregroundStyle(.white)
+                .padding(.leading, 10)
+                .padding(.trailing, 7)
+                .frame(height: 24)
+                .background(Capsule().fill(Color.white.opacity(0.09)))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(Text("排序", comment: "筛选面板底部一行的名字（英文全大写显示）"))
+            }
+            .padding(.bottom, -4)
+        }
+    }
+}
+
+extension SortKey {
+    /// 排序方式的名字（菜单、面板底部一行）
+    var title: String {
+        switch self {
+        case .name: String(localized: "sort.key.name", defaultValue: "名称", comment: "排序方式")
+        case .captureTime: String(localized: "sort.key.captureTime", defaultValue: "拍摄时间", comment: "排序方式（和信息面板的「拍摄时间 / Taken」分开）")
+        case .modified: String(localized: "sort.key.modified", defaultValue: "修改时间", comment: "排序方式（和信息面板的「修改时间 / Modified」分开）")
         }
     }
 }
