@@ -33,7 +33,7 @@ struct OpUnit: Sendable, Equatable {
     let kind: GroupKind?
     /// 执行顺序：显示的在前（PR-116）。非空
     let files: [OpFile]
-    /// 相机附带文件（.LRF / .LRV / .THM，C18 接上；现在恒为空）
+    /// 相机附带文件（.LRF / .LRV / .THM，C18）：只有删除、移动单独的一段视频时才有（planUnits 第 5 步）
     let companions: [URL]
 
     /// 只有 planUnits（经 FileOps.expand）造得出来
@@ -54,8 +54,8 @@ struct OpUnit: Sendable, Equatable {
 extension OpUnit {
     /// 只给测试用：造任意形状的单位（比如界面上还合不了的「两个文件一项」）。
     /// 源码扫描测试禁止 app/Yilan 里出现它的调用（U8）
-    static func forTesting(_ files: [OpFile], shown: MediaItem? = nil, kind: GroupKind? = nil) -> OpUnit {
-        OpUnit(shown: shown ?? files[0].item, kind: kind, files: files)
+    static func forTesting(_ files: [OpFile], shown: MediaItem? = nil, kind: GroupKind? = nil, companions: [URL] = []) -> OpUnit {
+        OpUnit(shown: shown ?? files[0].item, kind: kind, files: files, companions: companions)
     }
 }
 #endif
@@ -188,10 +188,12 @@ struct StrandedUnit: Equatable, Sendable {
     var firstAway: Location? { locations.first { $0.place != .inPlace } }
 }
 
-/// 附带文件没跟上（PR-253，C18 接上）
+/// 附带文件没跟上（PR-253，C18）：视频已经动成了，这个附带文件还在原处
 struct CompanionIssue: Equatable, Sendable {
     let file: URL
     let reason: String
+    /// 拼提示条用：已锁定、没有权限，其他照写 reason
+    var problem: FileProblem = .other
 }
 
 /// 一起改的另一个文件原来的星级（PR-151，C10 接上）
@@ -251,6 +253,7 @@ enum FileOps {
         let sidecarList = sidecarsToMove(drafts.flatMap(\.files), sidecars: sidecars)
         var next = 0
         var usedSidecars = Set<URL>()
+        var usedCompanions = Set<URL>()
         for draft in drafts {
             let files = draft.files.map { file -> OpFile in
                 defer { next += 1 }
@@ -258,8 +261,15 @@ enum FileOps {
                 let side = sidecarList[next].flatMap { usedSidecars.insert($0).inserted ? $0 : nil }
                 return OpFile(item: file, sidecars: side.map { [$0] } ?? [])
             }
+            // 第 5 步，相机附带文件（PR-244、PR-248、PR-250）：删除、移动时，列表里单独的一段视频才带；
+            // 认法和开关在 grouping 里（开关关着时它不认任何附带文件）；同一个附带文件只跟一项走（U7）
+            var companions: [URL] = []
+            if action == .trash || action == .move, scope == .whole, draft.kind == nil, draft.files.count == 1,
+               draft.files[0].url == draft.shown.url, draft.shown.kind == .video {
+                companions = grouping.companions(ofVideo: draft.shown.url).filter { usedCompanions.insert($0).inserted }
+            }
             // kind 只在真的两个文件一起动时才记（单独动的就是普通的一个文件）
-            plan.units.append(OpUnit(shown: draft.shown, kind: files.count > 1 ? draft.kind : nil, files: files))
+            plan.units.append(OpUnit(shown: draft.shown, kind: files.count > 1 ? draft.kind : nil, files: files, companions: companions))
         }
         return plan
     }

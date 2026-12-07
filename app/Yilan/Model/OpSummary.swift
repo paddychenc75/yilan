@@ -29,9 +29,11 @@ enum OpSummary {
 
     // MARK: - 成功的提示条（PR-126、PR-137、PR-138、PR-26）
 
-    /// 单项删除：「已移到废纸篓（2 个文件）」
-    static func trashedOne(_ plan: OpPlan) -> String {
-        String(localized: "已移到废纸篓") + parenthetical(plan)
+    /// 单项删除：「已移到废纸篓（2 个文件）」「已移到废纸篓（含 1 个附带文件）」。
+    /// companions：真的进了废纸篓的附带文件数（没跟上的不算，PR-253）；nil 时按计划
+    static func trashedOne(_ plan: OpPlan, companions: Int? = nil) -> String {
+        String(localized: "已移到废纸篓")
+            + parenthetical(units: plan.units.count, files: plan.mediaFileCount, companions: companions ?? plan.companionCount)
     }
 
     /// 批量删除：「已将 3 项移到废纸篓（5 个文件）」+ 受保护的半句
@@ -362,6 +364,53 @@ enum OpSummary {
         guard count > 0 else { return nil }
         return String(localized: "\(count) 项的两个文件不是同一张照片，已拆成两项，只处理显示的那个文件。",
                       comment: "批量确认框说明（PR-26）：验不过拆开的项数")
+    }
+
+    // MARK: - 相机附带文件（C18，PR-253、PR-256、PR-257）
+
+    /// 确认框里附带文件的一行：「另有 3 个相机附带文件（.LRF）会跟着视频一起移走。」。
+    /// extensions：这一次带的附带文件的扩展名（去重、按字母排，大写，前面加点）；batch：批量确认框（英文按视频的单复数不同）
+    static func companionNote(count: Int, extensions: [String], batch: Bool) -> String? {
+        guard count > 0 else { return nil }
+        let list = Set(extensions.map { "." + $0.uppercased() }).sorted().joined(separator: String(localized: "、"))
+        if batch {
+            return String(localized: "另有 \(count) 个相机附带文件（\(list)）会跟着视频一起移走。",
+                          comment: "批量删除确认框说明（PR-257）：附带文件个数、括号里是出现的扩展名")
+        }
+        return String(localized: "op.companionNote.single \(count) \(list)",
+                      comment: "单张删除确认框多出的一行（PR-256）：附带文件个数、括号里是扩展名。中文同批量那一行")
+    }
+
+    /// 一次的附带文件的扩展名
+    static func companionExtensions(_ units: [OpUnit]) -> [String] {
+        units.flatMap(\.companions).map(\.pathExtension)
+    }
+
+    /// 附带文件没跟上时，在提示条后面接一句（PR-253）：「已移到废纸篓。附带文件 DJI_0042.LRF 已锁定，留在原处」。
+    /// 没有问题时原样返回
+    static func withCompanionIssues(_ text: String, _ issues: [CompanionIssue]) -> String {
+        guard let first = issues.first else { return text }
+        let clause: String
+        if issues.count > 1 {
+            clause = String(localized: "有 \(issues.count) 个附带文件没能移走，留在原处", comment: "提示条后半句（PR-253）：不止一个附带文件没跟上；%lld 是个数")
+        } else {
+            let name = first.file.lastPathComponent
+            clause = switch first.problem {
+            case .locked: String(localized: "附带文件 \(name) 已锁定，留在原处", comment: "提示条后半句（PR-253）；%@ 是附带文件名")
+            case .noPermission: String(localized: "附带文件 \(name) 没有权限，留在原处", comment: "提示条后半句（PR-253）；%@ 是附带文件名")
+            default: String(localized: "附带文件 \(name) 没能移走（\(first.reason)），留在原处", comment: "提示条后半句（PR-253）：其他原因；文件名、系统给的原因")
+            }
+        }
+        return String(localized: "\(text)。\(clause)", comment: "提示条：前一句是做完了什么，后一句是附带文件没跟上（PR-253）")
+    }
+
+    /// 批量操作另有提示框要出时，附带文件没跟上的另列一个提示框（逐个写名字和原因），不在提示条里挤
+    static func companionIssueList(_ issues: [CompanionIssue]) -> ItemListReport {
+        ItemListReport.make(
+            title: String(localized: "有 \(issues.count) 个附带文件留在原处", comment: "提示框标题：批量操作有别的问题要报时，附带文件没跟上的另列一个提示框；%lld 是个数"),
+            message: String(localized: "视频已经处理好了。下面这些相机附带文件没能跟着走，还在原来的文件夹里。", comment: "附带文件没跟上的提示框正文"),
+            rows: issues.map { ItemListReport.Row(name: $0.file.lastPathComponent, detail: $0.reason) },
+            actionTitle: String(localized: "在访达中显示"), action: .reveal(issues.map(\.file)))
     }
 
     // MARK: - 只删一半（C16，PR-182 至 PR-189、PR-194 至 PR-202）

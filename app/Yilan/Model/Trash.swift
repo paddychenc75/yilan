@@ -67,15 +67,23 @@ enum TrashService {
 
     /// 从废纸篓放回原来的位置
     static func restore(_ entry: TrashEntry) throws {
-        let fm = FileManager.default
-        let name = entry.item.name
-        guard fm.fileExists(atPath: entry.trashedURL.path) else { throw Failure.missingInTrash(name) }
-        guard !fm.fileExists(atPath: entry.item.url.path) else { throw Failure.originalExists(name) }
-        try fm.moveItem(at: entry.trashedURL, to: entry.item.url)
+        try putBack(entry.trashedURL, to: entry.item.url)
         // 小文件放不回去（原位置又有了同名小文件、废纸篓里没了）不影响照片本身
-        if let side = entry.sidecar, fm.fileExists(atPath: side.trashed.path), !fm.fileExists(atPath: side.original.path) {
-            try? fm.moveItem(at: side.trashed, to: side.original)
-        }
+        if let side = entry.sidecar { try? putBack(side.trashed, to: side.original) }
+    }
+
+    /// 把一个相机附带文件从废纸篓放回原位（C18，PR-259）：和照片一样，不覆盖原位置的同名文件
+    static func restoreExtra(_ file: MovedFile) throws {
+        try putBack(file.current, to: file.original)
+    }
+
+    /// 放回去：废纸篓里要还在，原位置要空着（绝不覆盖）。全文件唯一一处把文件移出废纸篓
+    private static func putBack(_ trashed: URL, to original: URL) throws {
+        let fm = FileManager.default
+        let name = original.lastPathComponent
+        guard fm.fileExists(atPath: trashed.path) else { throw Failure.missingInTrash(name) }
+        guard !fm.fileExists(atPath: original.path) else { throw Failure.originalExists(name) }
+        try fm.moveItem(at: trashed, to: original)
     }
 }
 

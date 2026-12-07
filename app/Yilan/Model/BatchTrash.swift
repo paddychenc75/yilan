@@ -39,10 +39,13 @@ enum BatchTrash {
                 result.untouched = units[index...].map(\.shown)
                 break
             }
-            // 附带文件 C18 接上；在那之前 planUnits 不会给
-            assert(unit.companions.isEmpty, "附带文件还没有接上（C18）")
             switch trashUnit(unit, trash: trash, restore: restore) {
-            case .moved(let moved): result.moved.append(moved)
+            case .moved(var moved):
+                // 视频成功之后才动附带文件；视频没动成时附带文件不动（PR-248、PR-249）
+                let (extras, issues) = trashCompanions(unit.companions, trash: trash)
+                moved.extras = extras
+                result.companionIssues += issues
+                result.moved.append(moved)
             case .failed(let failure): result.failed.append(failure)
             case .stranded(let stranded): result.stranded.append(stranded)
             }
@@ -80,6 +83,27 @@ enum BatchTrash {
             }
         }
         return .moved(TrashedUnit(shown: unit.shown, files: done))
+    }
+
+    /// 相机附带文件逐个进废纸篓（C18，PR-253、PR-254）：已经不在的跳过；锁定的、移不走的留在原处，记成问题，不影响视频。
+    /// 进了废纸篓的记下原位置和现在的位置，撤销时放回
+    static func trashCompanions(_ companions: [URL], trash: (URL) throws -> URL) -> (extras: [MovedFile], issues: [CompanionIssue]) {
+        let fm = FileManager.default
+        var extras: [MovedFile] = []
+        var issues: [CompanionIssue] = []
+        for file in companions where fm.fileExists(atPath: file.path) {
+            if FileLock.isLocked(file) {
+                issues.append(CompanionIssue(file: file, reason: String(localized: "文件已锁定"), problem: .locked))
+                continue
+            }
+            do {
+                extras.append(MovedFile(original: file, current: try trash(file)))
+            } catch {
+                issues.append(CompanionIssue(file: file, reason: reason(for: error, url: file), problem: problem(for: error, url: file)))
+            }
+        }
+        if !issues.isEmpty { Log.app.error("有 \(issues.count) 个附带文件没能移到废纸篓") }
+        return (extras, issues)
     }
 
     /// 第 k 个文件（k ≥ 1）失败：把已经进废纸篓的按相反的顺序放回原处（连小文件）。
@@ -203,7 +227,8 @@ enum BatchTrash {
     /// 把一批项从废纸篓放回原位（spec X3-16、X3-17）：逐项、逐文件放回，放不回的跳过，其余照常。
     /// 原位置已有同名文件时不放（不覆盖）
     static func restore(_ units: [TrashedUnit],
-                        restore: (TrashEntry) throws -> Void = TrashService.restore) -> RestoreResult {
+                        restore: (TrashEntry) throws -> Void = TrashService.restore,
+                        restoreExtra: (MovedFile) throws -> Void = TrashService.restoreExtra) -> RestoreResult {
         var result = RestoreResult()
         let fm = FileManager.default
         for unit in units {
@@ -233,6 +258,27 @@ enum BatchTrash {
                     result.failed.append(Failure(item: entry.item, reason: reason))
                     result.underlying.append(error.localizedDescription)
                     rows.append(.init(name: entry.item.name, reason: reason, now: entry.trashedURL))
+                }
+            }
+            // 附带文件跟着视频回来（PR-259）：视频回来了才放；放不回去的报出来、留在废纸篓（算 0.6 没有的情况）
+            for extra in unit.extras {
+                let name = extra.original.lastPathComponent
+                guard !back.files.isEmpty else {
+                    rows.append(.init(name: name, reason: rows.first?.reason ?? String(localized: "没有权限"), now: extra.current))
+                    sidecarFailed = true
+                    continue
+                }
+                do {
+                    try restoreExtra(extra)
+                } catch {
+                    let reason: String
+                    switch error {
+                    case TrashService.Failure.originalExists: reason = String(localized: "原位置已经有同名文件")
+                    case TrashService.Failure.missingInTrash: reason = String(localized: "废纸篓里已经没有这个文件")
+                    default: reason = BatchTrash.reason(for: error, url: extra.current)
+                    }
+                    rows.append(.init(name: name, reason: reason, now: extra.current))
+                    sidecarFailed = true
                 }
             }
             if !back.files.isEmpty { result.restored.append(back) }

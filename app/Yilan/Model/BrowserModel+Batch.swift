@@ -53,7 +53,7 @@ struct BatchDeleteRequest: Equatable {
             : String(localized: "选中了 \(selected) 项，其中 \(protectedItems.count) 张是受保护的照片，不会删除。", comment: "批量删除确认框说明（TX-N05）")
     }
 
-    /// 说明块（PR-134）：受保护的 → 不是同一张照片所以拆开的 → 两个文件的（→ 附带文件的，C18）。图标、文字
+    /// 说明块（PR-134）：受保护的 → 不是同一张照片所以拆开的 → 两个文件的 → 附带文件的（C18，PR-257）。图标、文字
     var notes: [(symbol: String, text: String)] {
         if rawOnly {
             return OpSummary.rawOnlyNotes(protected: plan.protected.count, split: plan.splitNow.count, others: plan.notApplicable.count)
@@ -65,6 +65,9 @@ struct BatchDeleteRequest: Equatable {
         if let note = OpSummary.pairsNote(rawPlusJPEG: pairs.filter { $0.kind == .rawPlusJPEG }.count,
                                           live: pairs.filter { $0.kind == .livePhoto }.count) {
             notes.append(("doc", note))
+        }
+        if let note = OpSummary.companionNote(count: plan.companionCount, extensions: OpSummary.companionExtensions(plan.units), batch: true) {
+            notes.append(("video", note))
         }
         return notes
     }
@@ -337,11 +340,15 @@ extension BrowserModel {
         }
         // 动到一半又放不回去的：一项一个提示框，不止一项时整批只出一个（PR-119、PR-123）
         reports += strandedReports(.trash, result.stranded, plan: plan)
+        // 相机附带文件没跟上（PR-253）：有别的提示框时另列一个，否则接在提示条后面
+        let issues = result.companionIssues
+        if !reports.isEmpty, !issues.isEmpty { reports.append(.list(OpSummary.companionIssueList(issues))) }
+        let extras = moved.reduce(0) { $0 + $1.extras.count }
         if !reports.isEmpty {
             presentReports(reports)
         } else if !result.untouched.isEmpty {
             showToast(symbol: "stop.circle",
-                      text: String(localized: "已停止：\(moved.count) 项已移到废纸篓，\(result.untouched.count) 项没有移动", comment: "批量删除被停止后的提示条"),
+                      text: OpSummary.withCompanionIssues(String(localized: "已停止：\(moved.count) 项已移到废纸篓，\(result.untouched.count) 项没有移动", comment: "批量删除被停止后的提示条"), issues),
                       detail: moved.isEmpty ? nil : String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
                       action: moved.isEmpty ? nil : .undoDelete, duration: 4)
         } else if !moved.isEmpty, rawOnly {
@@ -352,8 +359,9 @@ extension BrowserModel {
                       detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete, duration: 4)
         } else if !moved.isEmpty {
             let files = moved.reduce(0) { $0 + $1.files.count }
-            showToast(symbol: "trash", text: OpSummary.trashed(units: moved.count, files: files, kept: kept),
-                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete, duration: 4)
+            showToast(symbol: "trash", text: OpSummary.withCompanionIssues(OpSummary.trashed(units: moved.count, files: files, companions: extras, kept: kept), issues),
+                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete,
+                      tone: issues.isEmpty ? .normal : .warning, solid: !issues.isEmpty, duration: 4)
         }
     }
 

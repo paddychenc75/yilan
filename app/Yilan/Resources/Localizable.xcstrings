@@ -11064,6 +11064,172 @@
           }
         }
       }
+    },
+    "另有 %lld 个相机附带文件（%@）会跟着视频一起移走。" : {
+      "comment" : "批量删除确认框说明（PR-257）：附带文件个数、括号里是出现的扩展名",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld camera sidecar file (%@) is moved along with its video."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld camera sidecar files (%@) are moved along with their videos."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "op.companionNote.single %lld %@" : {
+      "comment" : "单张删除确认框多出的一行（PR-256）：附带文件个数、括号里是扩展名。中文同批量那一行",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld camera sidecar file (%@) is moved along with the video."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld camera sidecar files (%@) are moved along with the video."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "另有 %lld 个相机附带文件（%@）会跟着视频一起移走。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "另有 %lld 个相机附带文件（%@）会跟着视频一起移走。"
+                }
+              }
+            }
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "有 %lld 个附带文件没能移走，留在原处" : {
+      "comment" : "提示条后半句（PR-253）：不止一个附带文件没跟上；%lld 是个数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sidecar file couldn’t be moved and was left in place"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sidecar files couldn’t be moved and were left in place"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "附带文件 %@ 已锁定，留在原处" : {
+      "comment" : "提示条后半句（PR-253）；%@ 是附带文件名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sidecar file %@ is locked and was left in place"
+          }
+        }
+      }
+    },
+    "附带文件 %@ 没有权限，留在原处" : {
+      "comment" : "提示条后半句（PR-253）；%@ 是附带文件名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No permission for the sidecar file %@. It was left in place"
+          }
+        }
+      }
+    },
+    "附带文件 %@ 没能移走（%@），留在原处" : {
+      "comment" : "提示条后半句（PR-253）：其他原因；文件名、系统给的原因",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sidecar file %1$@ couldn’t be moved (%2$@) and was left in place"
+          }
+        }
+      }
+    },
+    "%@。%@" : {
+      "comment" : "提示条：前一句是做完了什么，后一句是附带文件没跟上（PR-253）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@. %2$@."
+          }
+        }
+      }
+    },
+    "有 %lld 个附带文件留在原处" : {
+      "comment" : "提示框标题：批量操作有别的问题要报时，附带文件没跟上的另列一个提示框；%lld 是个数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sidecar file was left in place"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sidecar files were left in place"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "视频已经处理好了。下面这些相机附带文件没能跟着走，还在原来的文件夹里。" : {
+      "comment" : "附带文件没跟上的提示框正文",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The videos were handled. These camera sidecar files couldn’t go with them and are still in the original folder."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
