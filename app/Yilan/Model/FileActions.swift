@@ -45,6 +45,8 @@ enum FileAction: Hashable, Sendable {
     case peekOther
     /// 把当前画面存为图片、拷贝当前画面（v0.7 VT3：只在大图右键和「⋯」里，没有快捷键，VT-31 至 VT-33、VT-49）
     case saveFrame, copyFrame
+    /// 「帮助 › 快捷键」：开 / 关快捷键速查（v0.7 KH-01、KH-12）
+    case cheatSheet
 }
 
 /// 合成的一项里的哪一个文件（「只删除 …」用）
@@ -360,6 +362,9 @@ extension BrowserModel {
     }
 
     func perform(_ action: FileAction) {
+        // 速查表开着时选了菜单栏里的任何一项：先关表再执行（KH-40）。「帮助 › 快捷键」自己就是开关，只关表（KH-12）
+        if action == .cheatSheet { toggleCheatSheet(); return }
+        closeCheatSheet()
         switch action {
         // 菜单栏「文件 › 评星」：和 v0.5 一样只作用于当前这一张
         case .rate(let n): rateCurrent(n, fromKeyboard: false); return
@@ -403,7 +408,7 @@ extension BrowserModel {
             case .toggleInfo: toggleInfo()
             case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
             case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
-                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame: break
+                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet: break
             }
             return
         }
@@ -421,7 +426,7 @@ extension BrowserModel {
         case .moveTo: requestTransfer(.move)
         case .open: showOpenPanel()
         case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
-                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame: break
+                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet: break
         }
     }
 
@@ -491,10 +496,12 @@ extension BrowserModel {
     /// 图标视图里能不能弹右键菜单
     var canShowGridMenu: Bool {
         isGrid && edit == nil && pendingDelete == nil && !batchRunning && !batchModalOpen && UpdateChecker.shared.sheetRelease == nil
+            && !cheatSheetOpen   // 速查表开着时点表外只关表（KH-16）
     }
 
     /// 能不能弹右键菜单（spec M1-05、M1-08）：有当前文件，没有在编辑，没有确认框和更新说明
     var canShowContextMenu: Bool {
         !isGrid && current != nil && edit == nil && pendingDelete == nil && UpdateChecker.shared.sheetRelease == nil
+            && !cheatSheetOpen   // 速查表开着时点表外只关表（KH-16）
     }
 }

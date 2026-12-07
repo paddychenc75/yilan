@@ -505,6 +505,60 @@
         }
       }
     },
+    "cheatSheet.or" : {
+      "comment" : "速查表表头右边「按 ? 或 Esc 关闭」的中间一段，前后是 ? 和 Esc 的键帽（KH-T02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "or"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "或"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "cheatSheet.press" : {
+      "comment" : "速查表表头右边「按 ? 或 Esc 关闭」的第一段，后面是 ? 的键帽（KH-T02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "cheatSheet.toClose" : {
+      "comment" : "速查表表头右边「按 ? 或 Esc 关闭」的最后一段，前面是 Esc 的键帽（KH-T02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "to close"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
     "funnel.help %@ %lld" : {
       "comment" : "信息面板小漏斗的提示：前面是「只看…的」，后面是点了之后会剩下的数量（中文「18 张」，英文只写数字）",
       "localizations" : {
@@ -3460,6 +3514,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keyboard Shortcuts Have Changed"
+          }
+        }
+      }
+    },
+    "快捷键速查" : {
+      "comment" : "设置 › 快捷键 › 查看、快捷键速查：?（KH-29、KH-T08）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show keyboard shortcuts"
           }
         }
       }
@@ -6833,6 +6898,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This video can’t be played."
+          }
+        }
+      }
+    },
+    "这些按键是固定的。同一张表也在「设置 › 快捷键」里。" : {
+      "comment" : "快捷键速查最下面一行（KH-05、KH-T03）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These shortcuts are fixed. The same list is in Settings › Keyboard Shortcuts."
           }
         }
       }

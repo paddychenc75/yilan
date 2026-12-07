@@ -122,6 +122,8 @@ enum ShotRunner {
                 }
             }
             if ShotHooks.openInfo { model.setInfoVisible(true) }
+            // 截图时一览不在最前面，主窗口不是 key：直接摆出开着的样子
+            if ShotHooks.cheatSheet { model.cheatSheetOpen = true }
             // 实况播放中（v0.7 C13）：等后台验明出标记，播到约 1.2 秒停住，标记停在「1.2 / 总长」
             if ShotHooks.live == "play" {
                 for _ in 0..<100 where !model.showsLiveBadge { try? await Task.sleep(for: .milliseconds(100)) }

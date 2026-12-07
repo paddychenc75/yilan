@@ -1,0 +1,277 @@
+import AppKit
+import Foundation
+import Testing
+@testable import Yilan
+
+// v0.7 D4-2 快捷键速查（技术方案第五部分 3.7、第 7 节 CheatSheetTests；spec KH-01 至 KH-22、KH-29、KH-32、KH-40）：
+// 内容就是 ShortcutCatalog.sections；分栏；? 开关（键位或字符）；开着时第 2 层只认 Esc 和 ?、⌘Q 等放行；
+// Esc 的顺序；幻灯片暂停（.cheatSheet）；菜单栏选一项先关表；「帮助 › 快捷键」
+
+private let samples = ["aurora.jpg", "harbor_night.png", "IMG_2034.jpg", "IMG_2052.jpg"]
+
+/// ?：美式键盘 ⇧ 加 / 那个键
+private func question(_ chars: String = "?", repeat isRepeat: Bool = false, mods: NSEvent.ModifierFlags = .shift) throws -> NSEvent {
+    try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: 0,
+                                  context: nil, characters: chars, charactersIgnoringModifiers: chars,
+                                  isARepeat: isRepeat, keyCode: 44))
+}
+
+@Suite("快捷键速查：内容和分栏（D4-2）")
+struct CheatSheetLayoutTests {
+    @Test("表里画的就是「设置 › 快捷键」那一份（KH-06、KH-32）：分栏把七组各放一次、组的先后不变；「查看」最后一行是「快捷键速查 ?」（KH-29）")
+    @MainActor
+    func sameCatalog() throws {
+        let ids = ShortcutCatalog.sections.map(\.id)
+        #expect(ids == ["评星", "标签", "浏览", "查看", "选择", "文件", "视频"])
+        for width: CGFloat in [640, 1199, 1200, 1440] {
+            #expect(CheatSheetLayout.columns(width: width).flatMap { $0 } == ids, "\(width)")
+        }
+        let view = try #require(ShortcutCatalog.sections.first { $0.id == "查看" })
+        #expect(view.rows.last?.id == "快捷键速查")
+        #expect(view.rows.last?.keys == [[.text("?")]])
+        // 只在一处：设置页和速查表都读 ShortcutCatalog.sections，源码里没有第二份
+        let hits = try T5.sources().filter { file in
+            file.lines.contains { line in
+                !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") && line.contains("ShortcutCatalog.sections")
+            }
+        }.map(\.path)
+        #expect(Set(hits) == ["Views/ShortcutsPane.swift", "Views/CheatSheet.swift"], "\(hits)")
+    }
+
+    @Test("宽 ≥ 1200 三栏 336（KH-07），否则两栏 268（KH-08）；最窄 640 时四周仍至少留 16（KH-09、KH-36）")
+    func columns() {
+        #expect(CheatSheetLayout.columns(width: 1200) == [["评星", "标签", "浏览"], ["查看", "选择"], ["文件", "视频"]])
+        #expect(CheatSheetLayout.columnWidth(width: 1200) == 336)
+        #expect(CheatSheetLayout.columns(width: 1199) == [["评星", "标签", "浏览", "查看"], ["选择", "文件", "视频"]])
+        #expect(CheatSheetLayout.columnWidth(width: 1199) == 268)
+        #expect(!CheatSheetLayout.compact(width: 1200) && !CheatSheetLayout.compact(width: 1199))
+        // 最窄的窗口：改用紧凑的左右内边距 20，卡片 606 宽，离窗口边 17
+        #expect(CheatSheetLayout.compact(width: 640))
+        #expect(CheatSheetLayout.contentWidth(width: 640) + 40 + 32 <= 640)
+    }
+}
+
+@Suite("快捷键速查：开关和按键（D4-2）", .serialized)
+struct CheatSheetKeyTests {
+    @Test("? 开、再按 ? 关（KH-01、KH-12）；全角「？」、德文 ⇧ß 打出的 ? 也认（KH-02）；不带 ⇧ 的 /、⇧⌘/ 不认；按住不放只切换一次（KH-22）")
+    @MainActor
+    func toggle() throws {
+        let m = try T5.model(try MetaFixtures.copy(samples))
+        #expect(m.handleKey(try question()))
+        #expect(m.cheatSheetOpen)
+        #expect(m.handleKey(try question(repeat: true)))   // 按住的重复：不来回开关
+        #expect(m.cheatSheetOpen)
+        #expect(m.handleKey(try question()))
+        #expect(!m.cheatSheetOpen)
+        #expect(m.handleKey(try question("？")))           // 拼音输入法
+        #expect(m.cheatSheetOpen)
+        m.closeCheatSheet()
+        let german = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: 0,
+                                                   context: nil, characters: "?", charactersIgnoringModifiers: "?", isARepeat: false, keyCode: 27))
+        #expect(m.handleKey(german))
+        #expect(m.cheatSheetOpen)
+        m.closeCheatSheet()
+        _ = m.handleKey(try question("/", mods: []))
+        #expect(!m.cheatSheetOpen)
+        #expect(!m.handleKey(try question(mods: [.command, .shift])))   // 留给系统的帮助搜索
+        #expect(!m.cheatSheetOpen)
+        // 图标视图里一样（KH-19）
+        m.setViewMode(.grid)
+        #expect(m.handleKey(try question()))
+        #expect(m.cheatSheetOpen)
+    }
+
+    @Test("欢迎页（还没打开文件夹）也能叫出来（KH-19）")
+    @MainActor
+    func welcome() throws {
+        let m = BrowserModel(settings: T5.settings(), recents: RecentFolders(defaults: T5.suite().defaults))
+        #expect(m.handleKey(try question()))
+        #expect(m.cheatSheetOpen)
+        #expect(m.handleKey(try T5.key(53, "\u{1B}")))
+        #expect(!m.cheatSheetOpen)
+    }
+
+    @Test("叫不出来的时候（KH-20、KB-06）：确认框开着、主窗口不在前；? 吃掉、没有反应，「帮助 › 快捷键」不可用")
+    @MainActor
+    func blocked() throws {
+        let m = try T5.model(try MetaFixtures.copy(samples))
+        #expect(m.canToggleCheatSheet)
+        m.mainWindowIsKey = false
+        #expect(!m.canToggleCheatSheet)
+        m.toggleCheatSheet()
+        #expect(!m.cheatSheetOpen)
+        m.mainWindowIsKey = true
+        m.pendingDelete = m.current
+        #expect(!m.canToggleCheatSheet && m.cheatSheetBlocked)
+        _ = m.handleKey(try question())
+        #expect(!m.cheatSheetOpen)
+        m.pendingDelete = nil
+        #expect(m.canToggleCheatSheet && !m.cheatSheetBlocked)
+    }
+
+    @Test("开着时其他按键都吃掉、状态不变（KH-14）：方向键、数字键、⌫、⌥1、空格、⌘Z、⇧F、⌘F、I；⌘Q ⌘W ⌘H ⌘M ⌘, 交回系统（KH-15）")
+    @MainActor
+    func swallowsOthers() throws {
+        let m = try T5.model(try MetaFixtures.copy(samples))
+        m.toggleCheatSheet()
+        let before = (m.current?.url, m.ratings, m.infoVisible, m.filterPanelOpen, m.fillWindow, m.stripVisible)
+        let swallowed: [NSEvent] = [
+            try T5.key(124), try T5.key(123), try T5.key(125),
+            try T5.key(21, "4"), try T5.key(29, "0"),
+            try T5.key(51, "\u{7F}"),
+            try T5.key(18, "¡", .option),
+            try T5.key(49, " "),
+            try T5.key(6, "z", .command),
+            try T5.key(3, "F", .shift),
+            try T5.key(3, "f", .command),
+            try T5.key(34, "i"),
+            try T5.key(3, "f", [.command, .shift]),
+        ]
+        for event in swallowed {
+            #expect(m.handleKey(event), "\(event.keyCode)")
+        }
+        #expect(m.cheatSheetOpen)
+        #expect(m.pendingDelete == nil)
+        let after = (m.current?.url, m.ratings, m.infoVisible, m.filterPanelOpen, m.fillWindow, m.stripVisible)
+        #expect(before.0 == after.0 && before.1 == after.1 && before.2 == after.2 && before.3 == after.3 && before.4 == after.4 && before.5 == after.5)
+        for (code, ch) in [(UInt16(12), "q"), (13, "w"), (4, "h"), (46, "m"), (43, ",")] {
+            #expect(!m.handleKey(try T5.key(code, ch, .command)), "⌘\(ch)")
+        }
+        #expect(m.cheatSheetOpen)
+    }
+
+    @Test("Esc 的顺序（KH-13、VX-53）：标签面板、相机预览气泡先关，然后是速查表，再是幻灯片；一次只做一件")
+    @MainActor
+    func escapeGallery() async throws {
+        let m = try T5.model(try MetaFixtures.copy(samples))
+        m.slideshowRuntime.clock.manual = 0
+        m.slideshowRuntime.sleepBlocker = FakeSleepBlocker()
+        m.toggleSlideshow()
+        #expect(m.slideshow != nil)
+        let url = try #require(m.current?.url)
+        m.toggleCheatSheet()
+        m.tagsPanelTargets = [url]
+        m.cameraPreviewPopoverURL = url
+        #expect(m.handleKey(try T5.key(53, "\u{1B}")))
+        #expect(!m.tagsPanelOpen && m.cameraPreviewPopoverOpen && m.cheatSheetOpen)
+        #expect(m.handleKey(try T5.key(53, "\u{1B}")))
+        #expect(!m.cameraPreviewPopoverOpen && m.cheatSheetOpen)
+        #expect(m.handleKey(try T5.key(53, "\u{1B}")))
+        #expect(!m.cheatSheetOpen && m.slideshow != nil)    // 第一次只关表，幻灯片接着放（KH-12）
+        #expect(m.handleKey(try T5.key(53, "\u{1B}")))
+        #expect(m.slideshow == nil)
+    }
+
+    @Test("图标视图的 Esc：速查表在筛选面板之前关（KB-11）")
+    @MainActor
+    func escapeGrid() throws {
+        let m = try T5.model(try MetaFixtures.copy(samples))
+        m.setViewMode(.grid)
+        m.toggleFilterPanel()
+        m.toggleCheatSheet()
+        #expect(m.handleKey(try T5.key(53, "\u{1B}")))
+        #expect(!m.cheatSheetOpen && m.filterPanelOpen)
+        #expect(m.handleKey(try T5.key(53, "\u{1B}")))
+        #expect(!m.filterPanelOpen)
+    }
+
+    @Test("幻灯片：开着时暂停计时（.cheatSheet），关掉后接着剩下的时间，不从头计时（KH-18、SL-47）")
+    @MainActor
+    func slideshowHold() async throws {
+        let m = try T5.model(try MetaFixtures.copy(samples))
+        m.slideshowRuntime.clock.manual = 0
+        m.slideshowRuntime.sleepBlocker = FakeSleepBlocker()
+        m.toggleSlideshow()
+        #expect(await T5.waitFor { m.slideshow?.phase == .timing })
+        func advance(_ s: Double) {
+            m.slideshowRuntime.clock.manual = (m.slideshowRuntime.clock.manual ?? 0) + s
+            m.slideshowTick()
+        }
+        advance(1)
+        #expect(m.handleKey(try question()))
+        #expect(m.slideshow?.holds.contains(.cheatSheet) == true && m.slideshow?.isRunning == false)
+        advance(30)
+        #expect(m.currentIndex == 0)
+        #expect(m.handleKey(try question()))
+        #expect(m.slideshow?.holds.contains(.cheatSheet) == false && m.slideshow?.isRunning == true)
+        advance(1.9)                       // 间隔 3 秒，开表前已走 1 秒
+        #expect(m.currentIndex == 0)
+        advance(0.1)
+        #expect(m.currentIndex == 1)
+        m.stopSlideshow()
+    }
+}
+
+@Suite("快捷键速查：菜单栏和鼠标（D4-2）", .serialized)
+struct CheatSheetMenuTests {
+    @Test("表开着时选菜单栏的一项：先关表再执行（KH-40）；「帮助 › 快捷键」只开关表（KH-12）；右键菜单不弹（KH-16）")
+    @MainActor
+    func perform() async throws {
+        let m = try T5.model(try MetaFixtures.copy(samples))
+        _ = await T5.waitFor { m.displayedItem == m.current }
+        #expect(m.canShowContextMenu)
+        m.perform(.cheatSheet)
+        #expect(m.cheatSheetOpen)
+        #expect(!m.canShowContextMenu)
+        m.perform(.toggleFill)
+        #expect(!m.cheatSheetOpen && m.fillWindow)
+        m.perform(.toggleFill)
+        m.perform(.cheatSheet)
+        m.perform(.cheatSheet)
+        #expect(!m.cheatSheetOpen)
+        // 图标视图的右键菜单也不弹
+        m.setViewMode(.grid)
+        #expect(m.canShowGridMenu)
+        m.toggleCheatSheet()
+        #expect(!m.canShowGridMenu)
+        // 菜单栏里手写的项（不经过 perform）：选中前的通知先关表；「帮助」菜单里的那一项不关
+        let other = NSMenuItem(title: "x", action: nil, keyEquivalent: "")
+        let holder = NSMenu()
+        holder.addItem(other)
+        if let help = NSApp.helpMenu {
+            let helpItem = NSMenuItem(title: "y", action: nil, keyEquivalent: "")
+            help.addItem(helpItem)
+            m.menuItemWillSend(helpItem)
+            #expect(m.cheatSheetOpen)
+            help.removeItem(helpItem)
+        }
+        m.menuItemWillSend(other)
+        #expect(!m.cheatSheetOpen)
+    }
+
+    @Test("「帮助」菜单：系统的搜索之外只有「快捷键 ?」（MN-19、KH-T04）；表开着时菜单栏各项可用状态和表关着时逐项相同（KH-40）")
+    @MainActor
+    func menuBar() async throws {
+        try? await Task.sleep(for: .milliseconds(300))
+        let help = try #require(NSApp.helpMenu)
+        help.delegate?.menuNeedsUpdate?(help)
+        help.update()
+        let visible = help.items.filter { !$0.isHidden && !$0.isSeparatorItem && $0.view == nil }
+        #expect(visible.map(\.title) == [String(localized: "快捷键")])
+        let item = try #require(visible.first)
+        #expect(item.keyEquivalent == "?" && item.keyEquivalentModifierMask.intersection([.command, .option, .control]).isEmpty)
+
+        func states() -> [String] {
+            var out: [String] = []
+            func walk(_ menu: NSMenu, _ path: String) {
+                menu.delegate?.menuNeedsUpdate?(menu)
+                menu.update()
+                for i in menu.items where !i.isSeparatorItem && !i.isHidden {
+                    out.append("\(path)/\(i.title)=\(i.isEnabled)")
+                    if let sub = i.submenu, i.title != String(localized: "打开最近使用") { walk(sub, path + "/" + i.title) }
+                }
+            }
+            for top in (NSApp.mainMenu?.items ?? []).dropFirst() { if let sub = top.submenu { walk(sub, top.title) } }
+            return out
+        }
+        let model = BrowserModel.shared
+        let closed = states()
+        #expect(!closed.isEmpty)
+        model.cheatSheetOpen = true
+        try? await Task.sleep(for: .milliseconds(300))
+        let open = states()
+        model.cheatSheetOpen = false
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(open == closed)
+    }
+}
