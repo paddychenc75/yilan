@@ -280,7 +280,9 @@ struct FilterPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             // 标题右边：「不低于」|「等于」，只对选中的 N 星起作用；不限 / 未评星时置灰
             HStack {
-                Text("星级").font(.system(size: 10.5, weight: .semibold)).tracking(0.63).foregroundStyle(Theme.text3)
+                // 英文全大写显示，和「拍摄信息」「排序」同一种写法（负责人 2026-12-07 定照设计稿统一英文）
+                Text("星级").textCase(.uppercase)
+                    .font(.system(size: 10.5, weight: .semibold)).tracking(0.63).foregroundStyle(Theme.text3)
                 Spacer()
                 ComparisonSegments(level: ratingValue, selected: filter.rating.effectiveComparison, onSelect: onComparison)
             }
@@ -387,7 +389,9 @@ struct FilterPanel: View {
 
     private func sectionTitle(_ title: Text, value: Text) -> some View {
         HStack {
-            title.font(.system(size: 10.5, weight: .semibold)).tracking(0.63).foregroundStyle(Theme.text3)
+            // 分区小标题英文全大写显示（同上）
+            title.textCase(.uppercase)
+                .font(.system(size: 10.5, weight: .semibold)).tracking(0.63).foregroundStyle(Theme.text3)
             Spacer()
             value.font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.text2)
         }

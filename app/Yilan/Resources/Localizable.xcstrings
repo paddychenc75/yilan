@@ -781,7 +781,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Previous / next; move in Icon View"
+            "value" : "Previous / next; move around in Icon view"
           }
         }
       }
@@ -2227,7 +2227,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In Icon View: open the photo (Space again to go back)"
+            "value" : "In Icon view: open the photo (Space again to go back)"
           }
         }
       }
@@ -3534,7 +3534,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Back / Forward 5 Seconds"
+            "value" : "Back / forward 5 seconds"
           }
         }
       }
@@ -3811,7 +3811,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open / close the Filter panel"
+            "value" : "Open / close the filter panel"
           }
         }
       }
@@ -4116,7 +4116,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy files (one, or everything selected)"
+            "value" : "Copy files (one or the whole selection)"
           }
         }
       }
@@ -4309,7 +4309,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Undo the last rating / delete (a batch delete is undone all at once)"
+            "value" : "Undo the last rating / deletion (a batch is undone at once)"
           }
         }
       }
@@ -4349,7 +4349,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Play / Pause"
+            "value" : "Play / pause"
           }
         }
       }
@@ -5027,7 +5027,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show or Hide Info Panel"
+            "value" : "Show or hide the info panel"
           }
         }
       }
@@ -5399,7 +5399,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "View"
+            "value" : "Viewing"
           }
         }
       }
@@ -5915,7 +5915,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gallery View ↔ Icon View"
+            "value" : "Gallery view ↔ Icon view"
           }
         }
       }
@@ -6036,7 +6036,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Move to Trash (one, or everything selected)"
+            "value" : "Move to Trash (one or the whole selection)"
           }
         }
       }
@@ -6683,7 +6683,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set rating"
+            "value" : "Set a rating"
           }
         }
       }
@@ -6958,7 +6958,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter / Exit Full Screen"
+            "value" : "Enter / exit full screen"
           }
         }
       }
@@ -6998,7 +6998,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zoom to fit / actual size"
+            "value" : "Fit window / actual size"
           }
         }
       }
@@ -7008,7 +7008,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Toggle zoom to fit / actual size"
+            "value" : "Toggle fit window ↔ actual size"
           }
         }
       }
@@ -7028,7 +7028,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Selection"
+            "value" : "Selecting"
           }
         }
       }
@@ -8351,6 +8351,114 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "清除全部标签"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "shortcuts.clearRating" : {
+      "comment" : "快捷键页「评星」组（菜单项「清除星级」英文是 Title Case，这里是句子写法，设计稿 467）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear the rating"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除星级"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "shortcuts.selectAll" : {
+      "comment" : "快捷键页「选择」组（菜单项「全选」英文是 Title Case，这里是句子写法，设计稿 467）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select all"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全选"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "shortcuts.deselectAll" : {
+      "comment" : "快捷键页「选择」组（菜单项「取消全选」英文是 Title Case，这里是句子写法，设计稿 467）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deselect all"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消全选"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "shortcuts.copyPath" : {
+      "comment" : "快捷键页「文件」组（菜单项「拷贝文件路径」英文是 Title Case，这里是句子写法，设计稿 467）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy the file path"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝文件路径"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "shortcuts.section.files" : {
+      "comment" : "快捷键页的组名（菜单栏「文件」英文是 File，设计稿 467、468 是 Files）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "shortcuts.section.video" : {
+      "comment" : "快捷键页的组名（别处「视频」英文是 Videos，设计稿 467、468 是 Video）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频"
           }
         }
       },
