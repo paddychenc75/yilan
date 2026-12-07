@@ -54,6 +54,8 @@ final class ImageStageView: NSView {
 
     /// 铺满、全屏时画面四边贴着窗口：不要圆角和阴影（设计稿 .photo.flat）。只记下来，跟着下一次布局一起变
     var flat = false
+    /// 用户能不能缩放：幻灯片里为假，双击、捏合、⌃ 滚轮都不缩放（SL-28）；模型发来的「适应窗口」照常
+    var allowsZoom = true
 
     /// 减弱动态效果时布局变化的淡入淡出时长（VX-86）
     static let reducedMotionFade: CFTimeInterval = 0.2
@@ -220,7 +222,8 @@ final class ImageStageView: NSView {
 
     /// fade 为 false 时直接换上，不交叉淡入（换图的同时方向也变了：淡出的旧图会按新方向画出来，看上去转了一下）
     /// carry：换了文件时按它定比例和位置（保持放大，ZM-02、ZM-04、ZM-12 至 ZM-14）；nil 时回到适应窗口
-    func setContent(_ new: Content?, fade allowsFade: Bool = true, carry: ZoomCarry? = nil) {
+    /// fadeDuration：换了文件时淡入淡出多久；nil 照平时 0.18 秒（幻灯片自动换张给 0.3，SL-24）
+    func setContent(_ new: Content?, fade allowsFade: Bool = true, carry: ZoomCarry? = nil, fadeDuration: CFTimeInterval? = nil) {
         let old = content
         guard old?.identity != new?.identity || old?.url != new?.url else { return }
         content = new
@@ -243,7 +246,7 @@ final class ImageStageView: NSView {
         if allowsFade, old != nil, new != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             let fade = CATransition()
             fade.type = .fade
-            fade.duration = sameFile ? 0.3 : 0.18
+            fade.duration = sameFile ? 0.3 : fadeDuration ?? 0.18
             fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
             imageLayer.add(fade, forKey: "fade")
         }
@@ -506,6 +509,11 @@ final class ImageStageView: NSView {
         // ⌃ 是主修饰键；⌘ 也保留，兼容老习惯
         let modifier = !event.modifierFlags.intersection([.control, .command]).isEmpty
         if AppSettings.shared.scrollShouldZoom(modifierPressed: modifier) {
+            // 幻灯片里不缩放（SL-28）：按着 ⌃ 时什么都不做，没按（设置成滚轮缩放）时照常换张（SL-63）
+            guard allowsZoom else {
+                if !modifier, !isEditing { navigate(with: event) }
+                return
+            }
             // 缩放（默认是 ⌃ + 滚轮；设置里选了“缩放”时不按 ⌃ 也缩放）
             let dy = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY * 0.01 : event.scrollingDeltaY * 0.1
             zoom(to: currentScale * exp(dy), around: point, animated: false)
@@ -566,11 +574,13 @@ final class ImageStageView: NSView {
     }
 
     override func magnify(with event: NSEvent) {
+        guard allowsZoom else { return }
         let point = convert(event.locationInWindow, from: nil)
         zoom(to: currentScale * (1 + event.magnification), around: point, animated: false)
     }
 
     override func smartMagnify(with event: NSEvent) {
+        guard allowsZoom else { return }
         toggleZoom(at: convert(event.locationInWindow, from: nil))
     }
 
@@ -616,7 +626,7 @@ final class ImageStageView: NSView {
             return
         }
         if event.clickCount == 2 {
-            toggleZoom(at: convert(event.locationInWindow, from: nil))
+            if allowsZoom { toggleZoom(at: convert(event.locationInWindow, from: nil)) }
             return
         }
         // 适应窗口时拖动大图 = 拖动窗口（编辑中不拖窗口）
@@ -658,6 +668,10 @@ struct ImageStage: NSViewRepresentable {
     var contentHidden = false
     /// 铺满、全屏：画面不要圆角和阴影（设计稿 .photo.flat）
     var flat = false
+    /// 换了文件时淡入淡出多久（幻灯片自动换张 0.3 秒，SL-24）；nil 照平时
+    var fadeDuration: CFTimeInterval? = nil
+    /// 幻灯片里为假：双击、捏合、⌃ 滚轮不缩放（SL-28）
+    var allowsZoom = true
     /// 建好时把视图交出去（切换动画要在它被移除前直接藏起画面）
     var onMake: (ImageStageView) -> Void = { _ in }
 
@@ -691,7 +705,8 @@ struct ImageStage: NSViewRepresentable {
             view.rotation = rotation
             view.animatesRotation = true
         }
-        view.setContent(content, fade: !swapsWithTurn, carry: carry)
+        view.allowsZoom = allowsZoom
+        view.setContent(content, fade: !swapsWithTurn, carry: carry, fadeDuration: fadeDuration)
         view.setVideoLayer(videoLayer)
         view.cropOverlay.onCropChanged = onCropChanged
         view.rotation = rotation

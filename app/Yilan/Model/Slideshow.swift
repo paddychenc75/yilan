@@ -264,6 +264,10 @@ final class SlideshowRuntime {
     var sleepReleaseAt: Double?
     /// 正在自动换张（淡入淡出、和点缩略图区分开）
     var autoStep = false
+    /// 自动换到的那一张：它的画面换上来时淡入淡出 0.3 秒（SL-24）；手动换张时清掉（SL-25）
+    var fadeURL: URL?
+    /// 幻灯片控制条此刻的宽（控制条报上来；滚轮分流按它算控制条那一块，TW-25）
+    var barWidth: CGFloat?
     /// 视频播完的回调晚一拍执行（播放器在回调之后还要改自己的状态）
     var endTask: Task<Void, Never>?
 }

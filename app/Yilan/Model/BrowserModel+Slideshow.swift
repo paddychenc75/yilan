@@ -111,7 +111,9 @@ extension BrowserModel {
         rt.observers.removeAll()
         rt.observeGeneration &+= 1
         rt.sleepReleaseAt = nil
+        rt.fadeURL = nil
         setSlideshowSleepBlocked(false)
+        setFloatingBarHold(.slideshowPaused, false)
         video.onPlayedToEnd = nil
         video.slideshowMode = false
         video.slideshowAutoplay = true
@@ -133,6 +135,8 @@ extension BrowserModel {
         let advance = body(&s, slideshowRuntime.clock.now)
         if s != slideshow { slideshow = s }
         video.slideshowAutoplay = s.videoShouldPlay
+        // 暂停着（含确认框）控制条一直显示（SL-91）
+        if floatingBarHolds.contains(.slideshowPaused) != s.looksPaused { setFloatingBarHold(.slideshowPaused, s.looksPaused) }
         syncSlideshowSleep()
         if advance {
             slideshowAdvance()
@@ -177,6 +181,8 @@ extension BrowserModel {
             return
         }
         guard item.url != s.showing else { return }
+        // 手动换张、点缩略图不淡入淡出（SL-25）
+        if !slideshowRuntime.autoStep { slideshowRuntime.fadeURL = nil }
         updateSlideshow { s, now in
             s.load(item.url, isVideo: item.kind == .video, now: now)
             return false
@@ -201,6 +207,13 @@ extension BrowserModel {
             s.failed(now: now)
             return false
         }
+    }
+
+    /// 换上这一张的画面时淡入淡出多久：自动换到的 0.3 秒（SL-24）；其余 nil，照平时（SL-25）。
+    /// 「减弱动态效果」时大图区自己不淡（SL-26）
+    func slideshowFade(for url: URL?) -> CFTimeInterval? {
+        guard slideshow != nil, let url, url == slideshowRuntime.fadeURL else { return nil }
+        return 0.3
     }
 
     /// 动图一遍的长度（SL-56）；不是动图为 0
@@ -228,6 +241,7 @@ extension BrowserModel {
         }
         let rt = slideshowRuntime
         rt.autoStep = true
+        rt.fadeURL = items[target].url
         defer { rt.autoStep = false }
         if target == currentIndex, items[target] == displayedItem {
             // 只有一项又勾了循环：原地再放一遍（select 对同一张什么都不做）
