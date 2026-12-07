@@ -78,7 +78,10 @@ struct OpPlan: Sendable, Equatable {
     /// 这份计划按哪种范围展开的（C16）：确认框开着期间文件被换了、要重新计划时照原样的范围重算，
     /// 不会把「只删 RAW」的计划重算成整项删除
     var scope: OpScope = .whole
-    /// 确认后重新计划时不再是原来那一对的项（另一半不在了；C16 审查修正）。它们也在 notApplicable 里；
+    /// 只删一半要求的合成种类（C16 审查修正）：点下时核对过的那一种。同步、重新计划后分组换了种类
+    /// （比如 JPG + CR3 变成 JPG + MOV），这一项归 notApplicable，不会把「只删 RAW」删成实况的视频。nil = 不核对
+    var requiredKind: GroupKind?
+    /// 确认后重新计划时不再是原来那一对的项（另一半不在了、种类变了；C16 审查修正）。它们也在 notApplicable 里；
     /// 批量只删 RAW 的结束提示条把它们算进跳过数
     var droppedOnRefresh: [MediaItem] = []
 
@@ -214,9 +217,9 @@ struct FileRating: Equatable, Sendable {
 enum FileOps {
     /// 把列表里的项展开成 OpUnit。不读磁盘、不读时钟（这些检查在磁盘那一层的「开始前检查」里做）。
     /// items 按调用方给的顺序（列表顺序）；同一个文件只出现一次（U7）
-    static func expand(_ items: [MediaItem], action: OpAction, scope: OpScope = .whole,
+    static func expand(_ items: [MediaItem], action: OpAction, scope: OpScope = .whole, requiredKind: GroupKind? = nil,
                        grouping: FileGrouping, sidecars: SidecarIndex, protected: Set<URL>) -> OpPlan {
-        var plan = OpPlan(scope: scope)
+        var plan = OpPlan(scope: scope, requiredKind: requiredKind)
         var seen = Set<URL>()
         // (显示文件, 种类, 文件, 留下的文件)；小文件最后统一算（两个 RAW 共用小文件的规则要看整批）
         var drafts: [(shown: MediaItem, kind: GroupKind?, files: [MediaItem], kept: [MediaItem])] = []
@@ -228,6 +231,11 @@ enum FileOps {
             guard seen.insert(shown.url).inserted else { continue }
             var files: [MediaItem]
             if let group {
+                // 只删一半：分组的种类和点下时核对的不一样（同步后换成了别的一对）：不适用，什么都不删（C16 审查修正）
+                if scope != .whole, let requiredKind, group.kind != requiredKind {
+                    plan.notApplicable.append(item)
+                    continue
+                }
                 switch scope {
                 case .whole:
                     // 实况照片打星只写照片（U4、PR-147）
@@ -309,7 +317,8 @@ extension BrowserModel {
     /// 1–2. 其中还没验明的一对当场验（4 路并发；超过 0.5 秒顶部显示「正在核对…」，Esc 取消 → cancelled，什么都不动）；
     ///      验不过的先拆开、记进 splitNow，这一次只处理显示的那个文件（PR-21、PR-25）；
     /// 3–6. 展开成文件、带上小文件、排除受保护的（FileOps.expand）
-    func planUnits(for items: [MediaItem], action: OpAction, scope: OpScope = .whole) async -> OpPlan {
+    /// requiredKind：只删一半时点下时核对过的合成种类（C16 审查修正），对不上的归 notApplicable
+    func planUnits(for items: [MediaItem], action: OpAction, scope: OpScope = .whole, requiredKind: GroupKind? = nil) async -> OpPlan {
         let cancels = pairCheckCancels
         if syncPending { await syncPendingChanges() }
         // 别的操作正在当场验（比如连按两次星级，前一次还在核对）：等它完再验自己的，不当成按了 Esc（C7–C12 审查第 2 条）。
@@ -324,7 +333,7 @@ extension BrowserModel {
             if checked.cancelled { return OpPlan(cancelled: true) }
             split = checked.split
         }
-        var plan = expandUnits(items, action: action, scope: scope)
+        var plan = expandUnits(items, action: action, scope: scope, requiredKind: requiredKind)
         plan.splitNow = split
         // 只删一半时验不过的：什么都不删，算在 splitNow 里，不算「不适用」（PR-189、PR-197）
         if !split.isEmpty, scope != .whole {
@@ -337,7 +346,7 @@ extension BrowserModel {
     /// 计划里有文件在磁盘上已经不是计划时的样子（大小或修改时间变了，比如确认框开着时被别的程序用同名文件覆盖）。
     /// 已经不在的不算：那由磁盘那一层的开始前检查报「已经不在」（PR-293）。
     /// 只删一半时（C16 审查修正）还要看留下的那个：它不在了、变了，或者现在的分组已经不是计划时的那一对
-    /// （拆开了、回到候选），都算过时——不能删了 RAW 却说「留下 X.JPG」
+    /// （拆开了、回到候选、换了种类），都算过时——不能删了 RAW 却说「留下 X.JPG」
     func planIsStale(_ plan: OpPlan) -> Bool {
         func changed(_ item: MediaItem) -> Bool {
             let now = FileStamp(url: item.url)
@@ -352,7 +361,8 @@ extension BrowserModel {
                 return (try? item.url.resourceValues(forKeys: [.fileIdentifierKey]).fileIdentifier) != id
             }
             if unit.kept.contains(where: { !FileStamp(url: $0.url).exists || changed($0) || replaced($0) }) { return true }
-            guard let group = grouping.group(forFile: unit.files[0].item.url), group.state == .verified else { return true }
+            guard let group = grouping.group(forFile: unit.files[0].item.url), group.state == .verified,
+                  plan.requiredKind == nil || group.kind == plan.requiredKind else { return true }
             return Set([group.shown.url, group.other.url]) != Set(unit.files.map(\.item.url) + unit.kept.map(\.url))
         }
     }
@@ -364,9 +374,9 @@ extension BrowserModel {
         guard planIsStale(plan) else { return plan }
         syncPending = true
         await syncPendingChanges()
-        var fresh = await planUnits(for: plan.units.map(\.shown), action: action, scope: plan.scope)
+        var fresh = await planUnits(for: plan.units.map(\.shown), action: action, scope: plan.scope, requiredKind: plan.requiredKind)
         guard !fresh.cancelled else { return fresh }
-        // 原来要动、现在不适用的（只删一半时另一半不在了）：记下来，结束提示条算进跳过数
+        // 原来要动、现在不适用的（只删一半时另一半不在了、种类变了）：记下来，结束提示条算进跳过数
         let dropped = fresh.notApplicable.filter { n in plan.units.contains { $0.shown.url == n.url } }
         func merged(_ old: [MediaItem], _ new: [MediaItem]) -> [MediaItem] {
             old + new.filter { n in !old.contains { $0.url == n.url } }
@@ -379,9 +389,9 @@ extension BrowserModel {
     }
 
     /// 选中的项里没有需要当场验的、也没有待做的文件夹同步，就同步返回计划；有就返回 nil（调用方改走 async 的 planUnits）
-    func planUnitsIfReady(for items: [MediaItem], action: OpAction, scope: OpScope = .whole) -> OpPlan? {
+    func planUnitsIfReady(for items: [MediaItem], action: OpAction, scope: OpScope = .whole, requiredKind: GroupKind? = nil) -> OpPlan? {
         guard !syncPending, candidateGroups(items).isEmpty else { return nil }
-        return expandUnits(items, action: action, scope: scope)
+        return expandUnits(items, action: action, scope: scope, requiredKind: requiredKind)
     }
 
     /// 打星用（C10）：和 planUnitsIfReady 一样，只是不在任何分组里的项不等待处理的文件夹同步——
@@ -411,7 +421,8 @@ extension BrowserModel {
         return items.map { byURL[$0.url] ?? $0 }
     }
 
-    private func expandUnits(_ items: [MediaItem], action: OpAction, scope: OpScope) -> OpPlan {
-        FileOps.expand(items, action: action, scope: scope, grouping: grouping, sidecars: sidecars, protected: protectedURLs)
+    private func expandUnits(_ items: [MediaItem], action: OpAction, scope: OpScope, requiredKind: GroupKind? = nil) -> OpPlan {
+        FileOps.expand(items, action: action, scope: scope, requiredKind: requiredKind,
+                       grouping: grouping, sidecars: sidecars, protected: protectedURLs)
     }
 }

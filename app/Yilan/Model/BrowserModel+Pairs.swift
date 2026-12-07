@@ -515,13 +515,15 @@ extension BrowserModel {
         if video.isPlaying { video.pause() }
         stopLivePhoto()
         let scope: OpScope = part == .shownImage ? .shownOnly : .otherOnly
-        if let plan = planUnitsIfReady(for: [item], action: .trash, scope: scope) {
+        // 种类记进计划：同步、重新计划后分组换了种类就不删（C16 审查修正）
+        let kind = group.kind
+        if let plan = planUnitsIfReady(for: [item], action: .trash, scope: scope, requiredKind: kind) {
             proceedTrashOnly(plan)
             return
         }
         trashBusy = true
         Task {
-            let plan = await planUnits(for: [item], action: .trash, scope: scope)
+            let plan = await planUnits(for: [item], action: .trash, scope: scope, requiredKind: kind)
             trashBusy = false
             guard !plan.cancelled else { return }
             proceedTrashOnly(plan)
@@ -544,7 +546,7 @@ extension BrowserModel {
     }
 
     /// 「只删除 …」一个文件都没删：验不过拆开了（PR-189），或者受保护（PR-188），
-    /// 或者已经不是原来那一对（另一半不在了，C16 审查修正）
+    /// 或者已经不是原来那一对（另一半不在了、种类变了，C16 审查修正）
     func reportTrashOnlyNothing(_ plan: OpPlan) {
         if !plan.splitNow.isEmpty {
             showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitNothingDeleted, tone: .warning, solid: true, duration: 4)
@@ -585,13 +587,13 @@ extension BrowserModel {
         let pairs = all.filter { grouping.group(for: $0)?.kind == .rawPlusJPEG }
         guard all.count > 1, !pairs.isEmpty else { return }
         let others = all.filter { grouping.group(for: $0)?.kind != .rawPlusJPEG }
-        if let plan = planUnitsIfReady(for: pairs, action: .trash, scope: .otherOnly) {
+        if let plan = planUnitsIfReady(for: pairs, action: .trash, scope: .otherOnly, requiredKind: .rawPlusJPEG) {
             showRawOnlyConfirm(plan, others: others)
             return
         }
         trashBusy = true
         Task {
-            let plan = await planUnits(for: pairs, action: .trash, scope: .otherOnly)
+            let plan = await planUnits(for: pairs, action: .trash, scope: .otherOnly, requiredKind: .rawPlusJPEG)
             trashBusy = false
             // 核对中途按了 Esc：不弹确认框、不动文件、选中不变（PR-24）
             guard !plan.cancelled else { return }

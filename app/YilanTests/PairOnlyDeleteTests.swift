@@ -446,9 +446,9 @@ struct PairRawOnlyBatchTests {
     }
 }
 
-// MARK: - C16 审查修正：留下的那个
+// MARK: - C16 审查修正：留下的那个、合成种类
 
-@Suite("只删一半：确认前核对留下的那个文件（C16 审查修正）", .serialized)
+@Suite("只删一半：确认前核对留下的那个文件和合成种类（C16 审查修正）", .serialized)
 @MainActor
 struct PairOnlyDeleteRecheckTests {
     /// 确认框开着时对留下的那个文件做的事
@@ -519,6 +519,50 @@ struct PairOnlyDeleteRecheckTests {
         #expect(await T5.waitFor { !m2.batchRunning && !m2.trashBusy && m2.toast != nil })
         #expect(try names(dir2) == ["A.ARW", "B.ARW"])
         #expect(m2.toast?.text == OpSummary.rawOnlyNone && !m2.canUndo)
+    }
+
+    @Test("「只删除 RAW」点下后同步，分组从 JPG + RAW 变成 JPG + MOV（实况）：不删视频，「已经不是原来的两个文件」")
+    func kindChangedBySync() async throws {
+        let dir = try pairTmpFolder("only-kind", ["A.ARW", "A.JPG"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let reader = PairTestReader(["A.JPG": cam, "A.ARW": cam])
+        let m = try pairModel(dir, reader: reader, settings: direct())
+        let a = try #require(m.current)
+        _ = await m.planUnits(for: [a], action: .trash)
+        #expect(m.grouping.group(for: a)?.kind == .rawPlusJPEG && m.grouping.group(for: a)?.state == .verified)
+        // 别的程序删了 RAW、放进同名的实况视频；文件夹监听还没合并，用户就点了「只删除 RAW」
+        try FileManager.default.removeItem(at: dir.appendingPathComponent("A.ARW"))
+        try Data("live video".utf8).write(to: dir.appendingPathComponent("A.MOV"))
+        reader.set("A.JPG", live)
+        reader.set("A.MOV", live)
+        m.folderDidChange()
+        #expect(m.syncPending)
+        let before = try identity(dir)
+        m.trashOnly(.raw)
+        #expect(await T5.waitFor { m.toast != nil && !m.trashBusy })
+        #expect(try identity(dir) == before)
+        #expect(m.toast?.text == OpSummary.pairChangedNothingDeleted)
+        #expect(!m.canUndo)
+    }
+
+    @Test("FileOps.expand：只删一半要求的种类和分组对不上，归不适用；对得上照常，并记下留下的那个")
+    func expandChecksKind() {
+        let dir = URL(fileURLWithPath: "/tmp/yilan-expand-kind", isDirectory: true)
+        func file(_ name: String, _ format: MediaFormat) -> MediaItem {
+            MediaItem(url: dir.appendingPathComponent(name), format: format, fileSize: 10, modificationDate: Date(timeIntervalSince1970: 1))
+        }
+        let jpg = file("A.JPG", .standard), mov = file("A.MOV", .video)
+        let key = PairKey(shown: jpg, other: mov)
+        let grouping = FileGrouping.make(files: [jpg, mov], companionNames: [], settings: PairingSettings(rawPlusJPEG: true, livePhoto: true, companions: false),
+                                         verified: [key], rejected: [])
+        #expect(grouping.group(for: jpg)?.kind == .livePhoto)
+        let wrong = FileOps.expand([jpg], action: .trash, scope: .otherOnly, requiredKind: .rawPlusJPEG,
+                                   grouping: grouping, sidecars: .empty, protected: [])
+        #expect(wrong.units.isEmpty && wrong.notApplicable.map(\.name) == ["A.JPG"])
+        let right = FileOps.expand([jpg], action: .trash, scope: .otherOnly, requiredKind: .livePhoto,
+                                   grouping: grouping, sidecars: .empty, protected: [])
+        #expect(right.units.map { $0.files.map(\.item.name) } == [["A.MOV"]])
+        #expect(right.units.first?.kept.map(\.name) == ["A.JPG"])
     }
 }
 
