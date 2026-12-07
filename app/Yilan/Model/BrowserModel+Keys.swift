@@ -116,8 +116,10 @@ enum KeyCommand: Hashable, Sendable {
     case strip, rotate(Int), info, fullScreen, viewMode, edit, spaceBack
     /// ⇧F：铺满窗口（v0.7 VX-48）
     case fillWindow
+    /// ⇧⌘F：开始 / 退出幻灯片（v0.7 SL-09）
+    case slideshow
     case selectAll, deselectAll, gridMove(GridSelection.Direction, extend: Bool), gridEdge(first: Bool), gridPage(down: Bool), gridOpen
-    /// 认领但什么都不做（不交回系统、不发提示音）。⌥⌘F、⇧⌘F 先这样占住，阶段 3 接上清除筛选、幻灯片
+    /// 认领但什么都不做（不交回系统、不发提示音）。⌥⌘F 先这样占住，阶段 3 接上清除筛选
     case swallow
 }
 
@@ -182,10 +184,10 @@ enum KeyBindings {
             char("−", [.command], .shared, .zoomOut),
             char("0", [.command], .shared, .zoomActual),          // 小键盘的 0、9；数字行的见下面 commandDigits
             char("9", [.command], .shared, .zoomFit),
-            // ⌘F 筛选面板；⌥⌘F（清除筛选）、⇧⌘F（幻灯片）先占住，阶段 3 接上。⌃⌘F 交回系统（KB-17）
+            // ⌘F 筛选面板；⌥⌘F（清除筛选）先占住，阶段 3 接上；⇧⌘F 幻灯片（SL-09）。⌃⌘F 交回系统（KB-17）
             char("f", [.command], .shared, .filterPanel),
             char("f", [.command, .option], .shared, .swallow, repeats: false),
-            char("f", [.command, .shift], .shared, .swallow, repeats: false),
+            char("f", [.command, .shift], .shared, .slideshow, repeats: false),
             char("c", [.command], .shared, .copy),
             char("1", [.command], .shared, .type(.all)),          // 小键盘的 1–3
             char("2", [.command], .shared, .type(.images)),
@@ -335,7 +337,8 @@ extension BrowserModel {
             return true
         }
 
-        // —— 第 4 层：幻灯片进行中（阶段 3，B 的 handleSlideshowKey 接上） ——
+        // —— 第 4 层：幻灯片进行中（B9）：空格暂停 / 继续，逐帧、缩放、⇧F 吃掉；其余交给下面 ——
+        if let handled = handleSlideshowKey(chord, isRepeat: isRepeat) { return handled }
 
         // —— 第 5 层：图标视图（spec 第 9 节）；返回 nil 的按键和大图视图共用下面的处理 ——
         if viewMode == .grid, let handled = handleGridKey(chord, isRepeat: isRepeat) { return handled }
@@ -397,6 +400,7 @@ extension BrowserModel {
         case .info: toggleInfo()
         case .fullScreen: toggleFullScreen()
         case .fillWindow: toggleFillWindow()  // 图标视图、编辑、全屏、幻灯片中没有反应（VX-49、VX-59）
+        case .slideshow: toggleSlideshow()    // ⇧⌘F：灰的时候没有反应（SL-14、SL-15）
         case .viewMode: toggleViewMode()      // G：画廊视图 ↔ 图标视图（spec K-01）
         case .edit: enterEdit()               // 不能编辑的文件上无反应（spec ED-02）
         case .spaceBack:
@@ -452,7 +456,8 @@ extension BrowserModel {
         if tagsPanelOpen { closeTagsPanel(); return true }
         if cameraPreviewPopoverOpen { closeCameraPreviewPopover(); return true }
         // 阶段 4（D）：关快捷键速查 —— if cheatSheetOpen { closeCheatSheet(); return true }
-        // 阶段 3（B）：退出幻灯片 —— if slideshow != nil { stopSlideshow(); return true }
+        // 退出幻灯片（SL-67、SL-68）：排在速查表之后、筛选面板之前
+        if slideshow != nil { stopSlideshow(); return true }
         if filterPanelOpen { closeFilterPanel(); return true }
         if infoVisible { setInfoVisible(false); return true }
         // 退出铺满（全屏时没有这一步，VX-53、VX-55）

@@ -48,6 +48,10 @@ final class AppSettings {
         static let keepZoom = "keepZoom"
         /// 默认排序方式（v0.7 ST-29）：ItemSortOrder 的 JSON 字符串
         static let defaultSort = "defaultSort"
+        /// 幻灯片每张停多久（v0.7 SL-39、SL-40）：2、3、5、10 秒
+        static let slideshowInterval = "slideshowInterval"
+        /// 幻灯片循环播放（v0.7 SL-98）
+        static let slideshowLoop = "slideshowLoop"
     }
 
     /// 三个同名文件开关的默认值。规格 PR-36 是默认开；**暂时为关**：删除 / 移动 / 复制 / 打星 / 标签在合成一项上的
@@ -144,6 +148,15 @@ final class AppSettings {
         }
     }
 
+    /// 幻灯片每张停多久（秒，SL-39）：全应用记一个（SL-40）；读到的不是 2、3、5、10 之一就当 3（技术方案第三部分第 4 节）
+    var slideshowInterval: Int { didSet { defaults.set(slideshowInterval, forKey: Key.slideshowInterval) } }
+    /// 幻灯片循环播放（SL-96、SL-98），默认不勾
+    var slideshowLoop: Bool { didSet { defaults.set(slideshowLoop, forKey: Key.slideshowLoop) } }
+
+    nonisolated static func validInterval(_ value: Int) -> Int {
+        SlideshowSession.intervals.contains(value) ? value : SlideshowSession.defaultInterval
+    }
+
     /// 读不出来（没存过、不是 JSON、方式不认识）当成名称升序（技术方案第三部分第 4 节）
     nonisolated static func decodeSort(_ text: String?) -> ItemSortOrder {
         guard let text, let value = try? JSONDecoder().decode(ItemSortOrder.self, from: Data(text.utf8)) else { return .nameAscending }
@@ -234,6 +247,8 @@ final class AppSettings {
         moveCompanions = defaults.bool(forKey: Key.moveCompanions)
         keepZoom = defaults.bool(forKey: Key.keepZoom)
         defaultSort = Self.decodeSort(defaults.string(forKey: Key.defaultSort))
+        slideshowInterval = Self.validInterval(defaults.integer(forKey: Key.slideshowInterval))
+        slideshowLoop = defaults.bool(forKey: Key.slideshowLoop)
     }
 
     /// 上次运行的版本号；nil = 没记过（全新安装，或 v0.2 及更早）

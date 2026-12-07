@@ -186,6 +186,7 @@
 		D6D1FFAE6A57294D6DBF1757 /* RawExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EA279ED90FFA3BF3CF28E53 /* RawExport.swift */; };
 		DB6DE346A963A97A9A8D4BCA /* CaptureFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEDCA33973DB24E1F39D4BE5 /* CaptureFilterTests.swift */; };
 		DB953A9A2EAFACB2ABA6BE07 /* FileActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B3B194DAEF8C6723FB10060 /* FileActions.swift */; };
+		DD1EF0FC66A35EA48BEFE941 /* SlideshowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BA9DF52FB57AEA509629952 /* SlideshowTests.swift */; };
 		DECDDFA40CF6C0B1125F26DB /* MediaItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF95ABA60E1113B72680F85E /* MediaItem.swift */; };
 		DEF648BF10E826B55FE2F067 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCF0019D8F6DB4A8F5643663 /* AppLanguage.swift */; };
 		DEFEF87181690E90F1499789 /* RecentFolders.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFDD40D71B92E1D928592021 /* RecentFolders.swift */; };
@@ -312,6 +313,7 @@
 		57F5A95FE500C0CC7F104155 /* FormatsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormatsPane.swift; sourceTree = "<group>"; };
 		598886CDC59B1A9E019C37B7 /* BrowserModel+CameraPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BrowserModel+CameraPreview.swift"; sourceTree = "<group>"; };
 		59ECF894F75CB253F1EBD800 /* TitleBarDoubleClickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleBarDoubleClickTests.swift; sourceTree = "<group>"; };
+		5BA9DF52FB57AEA509629952 /* SlideshowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideshowTests.swift; sourceTree = "<group>"; };
 		5D9202FCA7B45D19A0B3348D /* Slideshow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Slideshow.swift; sourceTree = "<group>"; };
 		5E293AB096D1FE619138636D /* CapturePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapturePanel.swift; sourceTree = "<group>"; };
 		60EB7544422BA426B433DC1A /* snapshot-menubar-full.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "snapshot-menubar-full.txt"; sourceTree = "<group>"; };
@@ -743,6 +745,7 @@
 				EAE7838B2AD379FB6001B5E7 /* RawExportTests.swift */,
 				BAC36D23A269436949F2A363 /* RawFullDecodeTests.swift */,
 				159A531BF4C0518C1E68F2D8 /* ShareOpenWithTests.swift */,
+				5BA9DF52FB57AEA509629952 /* SlideshowTests.swift */,
 				244E735B261F59F896023DD2 /* SortOrderTests.swift */,
 				8AB915E1E33FE17094826E34 /* SortTests.swift */,
 				D54AD7662B18A8AB1D5DE789 /* StageLayoutTests.swift */,
@@ -1084,6 +1087,7 @@
 				1E42107158CACDEEF886DFF1 /* RawExportTests.swift in Sources */,
 				1399C5A14C6F7B99931C319F /* RawFullDecodeTests.swift in Sources */,
 				7880916DEEA726467801D7EF /* ShareOpenWithTests.swift in Sources */,
+				DD1EF0FC66A35EA48BEFE941 /* SlideshowTests.swift in Sources */,
 				BDC20561C989ECB63CB6373B /* SortOrderTests.swift in Sources */,
 				EE631501435578EAF61DD1D9 /* SortTests.swift in Sources */,
 				62333CB533A2E8CEB5E9C4F4 /* StageLayoutTests.swift in Sources */,

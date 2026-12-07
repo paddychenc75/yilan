@@ -10175,6 +10175,73 @@
           }
         }
       }
+    },
+    "幻灯片播放" : {
+      "comment" : "菜单栏「显示」、右键菜单、图标视图空白处右键（SL-03 至 SL-08）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play Slideshow"
+          }
+        }
+      }
+    },
+    "退出幻灯片" : {
+      "comment" : "幻灯片进行中菜单栏「显示」、右键菜单里的那一项（SL-04、SL-81）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Slideshow"
+          }
+        }
+      }
+    },
+    "这个文件夹里没有可以放的内容" : {
+      "comment" : "当前列表是空的时开始幻灯片的警告提示条（SL-16）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing here to play"
+          }
+        }
+      }
+    },
+    "幻灯片放完了" : {
+      "comment" : "幻灯片自动放完最后一张的提示条前半句（SL-93）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slideshow finished"
+          }
+        }
+      }
+    },
+    "共 %lld 张" : {
+      "comment" : "幻灯片放完的提示条后半句；数字是结束时当前列表的项数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

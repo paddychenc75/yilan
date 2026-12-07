@@ -31,6 +31,8 @@ enum FileAction: Hashable, Sendable {
     case sort(ItemSortOrder)
     /// 改回默认排序方式（v0.7 ST-42）
     case resetSort
+    /// 幻灯片播放 / 退出幻灯片（v0.7 SL-03 至 SL-08）
+    case toggleSlideshow
 }
 
 /// 色点一排里的一个点（TG2）：颜色号 1–7、作用对象有没有这个标签
@@ -309,6 +311,8 @@ extension BrowserModel {
         // 排序：不针对文件，多选时也一样（v0.7 B8）
         case .sort(let order): applySort(order); return
         case .resetSort: resetSortToDefault(); return
+        // 幻灯片：从当前这一张（图标视图里按 SL-12 定起点）开始，或退出
+        case .toggleSlideshow: toggleSlideshow(); return
         default: break
         }
         // 多选：作用于全部选中的文件（spec X4）
@@ -323,7 +327,7 @@ extension BrowserModel {
             case .open: showOpenPanel()
             case .toggleInfo: toggleInfo()
             case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
-            case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort: break
+            case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort, .toggleSlideshow: break
             }
             return
         }
@@ -340,7 +344,7 @@ extension BrowserModel {
         case .copyTo: requestTransfer(.copy)
         case .moveTo: requestTransfer(.move)
         case .open: showOpenPanel()
-        case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort: break
+        case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort, .toggleSlideshow: break
         }
     }
 

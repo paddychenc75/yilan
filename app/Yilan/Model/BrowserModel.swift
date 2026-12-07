@@ -466,9 +466,9 @@ final class BrowserModel {
 
     // MARK: 幻灯片（BrowserModel+Slideshow）
 
-    /// 进行中的幻灯片；nil = 没在放。幻灯片是叠在铺满 / 全屏上的一段会话，置空布局就回到原样（技术方案第三部分 3.4.1）。
-    /// 阶段 0（B0）只是空壳，恒为 nil，让读 `slideshow != nil` 的代码先能编译
+    /// 进行中的幻灯片；nil = 没在放。幻灯片是叠在铺满 / 全屏上的一段会话，置空布局就回到原样（技术方案第三部分 3.4.1）
     var slideshow: SlideshowSession?
+    @ObservationIgnored let slideshowRuntime = SlideshowRuntime()
 
     // MARK: 记住位置（BrowserModel+FolderMemory）
 
@@ -522,6 +522,7 @@ final class BrowserModel {
     func open(_ url: URL, asFolder: Bool = false) {
         // 批量操作进行中不能切换文件夹（spec X3-08）
         guard !batchRunning else { return }
+        stopSlideshow(.auto)   // 打开别的文件夹：先退出幻灯片（SL-103）
         openRequested = true
         scanTask?.cancel()
         openError = nil
@@ -696,7 +697,8 @@ final class BrowserModel {
     }
     func step(_ delta: Int) {
         guard edit == nil, let i = currentIndex,
-              let target = Navigation.target(from: i, delta: delta > 0 ? 1 : -1, count: items.count, wrap: settings.wrapAround)
+              let target = slideshow != nil ? slideshowStepTarget(delta) // 幻灯片里按「循环播放」，不看到头循环（SL-65、SL-66）
+                : Navigation.target(from: i, delta: delta > 0 ? 1 : -1, count: items.count, wrap: settings.wrapAround)
         else { return }
         browseDirection = delta > 0 ? 1 : -1
         select(target)
@@ -748,6 +750,7 @@ final class BrowserModel {
     }
 
     private func loadCurrent(carriedTurns: Int = 0) {
+        slideshowCurrentDidLoad()   // 幻灯片：换了一张就重新计时（技术方案第三部分 3.4.3）
         // 切到别的文件：相机预览图气泡关掉；不是相机预览图状态时说明卡收起（spec PV2-04、PV3-01）
         if cameraPreviewPopoverURL != current?.url { closeCameraPreviewPopover() }
         // 切换图片：「标签…」面板关掉（TG9-05）
@@ -866,6 +869,7 @@ final class BrowserModel {
                 showingStaleDisplay = false
                 heldTurns = 0
                 failure = shownFailure
+                slideshowDidFail()
             } catch {
                 return   // 切到了别的文件
             }
@@ -897,6 +901,7 @@ final class BrowserModel {
         heldTurns = 0
         // 显示的是相机预览图（新解出来的，或缓存里的）：记下来，还没看过说明卡就出卡片（spec C1-13、PV3-02）
         if image.isCameraPreview { noteCameraPreviewShown(item) }
+        slideshowDidShow(image, for: item)
     }
 
     /// 预加载前后各 2 张；离开这个范围的进行中解码会被取消。
@@ -1005,6 +1010,7 @@ final class BrowserModel {
             reason: String(localized: "这个视频无法播放。"),
             detail: String(localized: "播放失败 · \(Formatting.fileSize(item.fileSize))", comment: "%@ 是文件大小"),
             kind: .unplayable)
+        slideshowDidFail()
     }
 
     func revealCurrentInFinder() {
@@ -1061,7 +1067,7 @@ final class BrowserModel {
     // MARK: - 缩放
 
     func zoom(_ action: ZoomCommand.Action) {
-        guard current != nil else { return }
+        guard current != nil, slideshow == nil else { return }   // 幻灯片里一律适应窗口（SL-28）
         dismissHint(.shortcutsChanged)
         serial += 1
         zoomCommand = ZoomCommand(action: action, serial: serial)

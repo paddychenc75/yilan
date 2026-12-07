@@ -1,6 +1,269 @@
+import AppKit
 import Foundation
 
 /// 一段幻灯片会话（技术方案第三部分 3.4.1）：不碰界面、不碰时钟的纯状态机。
-/// 阶段 0（B0）只是空壳：`BrowserModel.slideshow` 恒为 nil，A 的 `stageMode` 等读 `slideshow != nil` 的代码先能编译。
-/// 名字和签名之后不变；状态（showing、phase、计时、各种暂停）在 B9 加
-struct SlideshowSession: Equatable {}
+/// 时刻都由调用方传进来（秒，单调递增），测试里用假的时间。`BrowserModel+Slideshow` 是外面那层薄薄的驱动：
+/// 睡到点、换张、接各种暂停的来源
+struct SlideshowSession: Equatable {
+    enum Phase: Equatable {
+        /// 等清晰的画面（SL-41）；最多 8 秒（SL-43）
+        case waitingForImage
+        /// 照片、动图、SVG、实况照片：在计时
+        case timing
+        /// 等视频播完（SL-48）
+        case video
+        /// 视频播完了，但有菜单 / 面板开着，等它关（SL-46、SL-47）
+        case videoEnded
+        /// 出错卡片：停 1 秒（SL-123、SL-124）
+        case failed
+    }
+
+    /// 关掉后接着剩下的时间（SL-44、SL-46、SL-47）
+    enum Hold: Hashable { case menu, intervalMenu, filterPanel, cheatSheet }
+
+    /// 一张照片最多等多久清晰画面（SL-43、SL-127）
+    static let imageWaitLimit: Double = 8
+    /// 出错卡片停多久（SL-123、SL-124）
+    static let failureDwell: Double = 1
+    /// 可选的间隔（SL-39）
+    static let intervals = [2, 3, 5, 10]
+    static let defaultInterval = 3
+
+    /// 现在放的这一张；nil 只在测试里直接建空会话时出现
+    var showing: URL?
+    var phase: Phase = .waitingForImage
+    /// 空格、控制条按钮、最小化、隐藏、睡眠（SL-60、SL-132、SL-133）
+    var userPaused = false
+    /// 确认框开着（SL-74）
+    var confirmPaused = false
+    var holds: Set<Hold> = []
+    /// 剩多少、从哪一刻开始在走
+    var timer = SlideshowTimer()
+    /// 这一张照片要停多久：间隔，动图是 max(间隔, 一遍的长度)（SL-56）
+    private(set) var dwell: Double = 0
+    /// 动图一遍的长度；不是动图为 0
+    private(set) var animationLength: Double = 0
+
+    init(showing: URL? = nil, phase: Phase = .waitingForImage) {
+        self.showing = showing
+        self.phase = phase
+    }
+
+    /// 计时在走：没暂停、没确认框、没有菜单 / 面板开着
+    var isRunning: Bool { !userPaused && !confirmPaused && holds.isEmpty }
+    /// 控制条画成暂停的样子（SL-74、SL-91）
+    var looksPaused: Bool { userPaused || confirmPaused }
+    /// 轮到的视频该不该在播：菜单、面板开着时视频照常播（SL-46），暂停、确认框时停
+    var videoShouldPlay: Bool { !userPaused && !confirmPaused }
+
+    // MARK: - 换张、显示、出错
+
+    /// 轮到了新的一张（或从这一张开始）：视频等播完，照片等清晰画面（8 秒兜底）
+    mutating func load(_ url: URL, isVideo: Bool, now: Double) {
+        showing = url
+        animationLength = 0
+        if isVideo {
+            phase = .video
+            timer.clear()
+        } else {
+            phase = .waitingForImage
+            startTimer(Self.imageWaitLimit, now: now)
+        }
+    }
+
+    /// 画面显示出来了。RAW 先到的内嵌预览不算；相机预览图算（SL-41、SL-42）。
+    /// animation：动图一遍的长度（SL-56）
+    mutating func shown(isPreview: Bool, isCameraPreview: Bool, animation: Double, interval: Double, now: Double) {
+        guard phase == .waitingForImage, !isPreview || isCameraPreview else { return }
+        phase = .timing
+        animationLength = animation
+        dwell = max(interval, animation)
+        startTimer(dwell, now: now)
+    }
+
+    /// 出错卡片：停 1 秒后换下一张（不管间隔是多少）
+    mutating func failed(now: Double) {
+        phase = .failed
+        startTimer(Self.failureDwell, now: now)
+    }
+
+    /// 视频播完了。返回 true：现在就换下一张；false：等菜单、面板关掉（SL-46）
+    mutating func videoEnded() -> Bool {
+        guard phase == .video else { return false }
+        if isRunning { return true }
+        phase = .videoEnded
+        return false
+    }
+
+    /// 到点了。返回 true：换下一张。等清晰画面的 8 秒到了：按已经显示的画面开始计时（SL-43）
+    mutating func fire(now: Double, interval: Double) -> Bool {
+        guard let deadline = timer.deadline(), now >= deadline - 0.000_1 else { return false }
+        switch phase {
+        case .waitingForImage:
+            phase = .timing
+            dwell = interval
+            startTimer(interval, now: now)
+            return false
+        case .timing, .failed:
+            timer.clear()
+            return true
+        case .video, .videoEnded:
+            return false
+        }
+    }
+
+    /// 改了间隔：在计时的照片按新间隔从头计时（SL-45）
+    mutating func intervalChanged(_ interval: Double, now: Double) {
+        guard phase == .timing else { return }
+        dwell = max(interval, animationLength)
+        startTimer(dwell, now: now)
+    }
+
+    // MARK: - 暂停的各种来源
+
+    /// 空格、控制条按钮、最小化等。继续时照片从头计时（SL-61）。返回 true：要换下一张（暂停期间视频播完了）
+    mutating func setUserPaused(_ on: Bool, now: Double) -> Bool {
+        change(now: now, restart: true) { $0.userPaused = on }
+    }
+
+    /// 确认框开着 / 关了。关了以后这一张从头计时（SL-75）
+    mutating func setConfirmPaused(_ on: Bool, now: Double) -> Bool {
+        change(now: now, restart: true) { $0.confirmPaused = on }
+    }
+
+    /// 菜单、面板、速查表：关掉后接着剩下的时间（SL-44、SL-46、SL-47）
+    mutating func setHold(_ hold: Hold, _ on: Bool, now: Double) -> Bool {
+        change(now: now, restart: false) { s in
+            if on { s.holds.insert(hold) } else { s.holds.remove(hold) }
+        }
+    }
+
+    /// 计时停住或接着走。restart：恢复时在计时的照片从头计时，而不是接着剩下的
+    private mutating func change(now: Double, restart: Bool, _ body: (inout SlideshowSession) -> Void) -> Bool {
+        let was = isRunning
+        body(&self)
+        guard was != isRunning else { return false }
+        if !isRunning {
+            timer.freeze(at: now)
+            return false
+        }
+        if restart, phase == .timing {
+            timer.start(dwell, at: now)
+        } else {
+            timer.resume(at: now)
+        }
+        return phase == .videoEnded
+    }
+
+    private mutating func startTimer(_ seconds: Double, now: Double) {
+        timer.start(seconds, at: now, running: isRunning)
+    }
+}
+
+/// 计时器（技术方案 3.4.1）：时刻都由调用方传进来，测试里用假的时间
+struct SlideshowTimer: Equatable {
+    /// 还剩多少秒（在走的时候是「从 startedAt 起还剩多少」）；nil = 没在计
+    private(set) var remaining: Double?
+    /// 从哪一刻开始在走；nil = 停住了
+    private(set) var startedAt: Double?
+
+    /// 从头计；running 为 false 时只记下长度，等 resume
+    mutating func start(_ seconds: Double, at now: Double, running: Bool = true) {
+        remaining = seconds
+        startedAt = running ? now : nil
+    }
+
+    /// 停住，记下剩多少
+    mutating func freeze(at now: Double) {
+        guard let s = startedAt, let r = remaining else { return }
+        remaining = max(0, r - (now - s))
+        startedAt = nil
+    }
+
+    /// 接着剩下的走
+    mutating func resume(at now: Double) {
+        guard remaining != nil, startedAt == nil else { return }
+        startedAt = now
+    }
+
+    mutating func clear() {
+        remaining = nil
+        startedAt = nil
+    }
+
+    /// 在走的话，什么时候到点
+    func deadline() -> Double? {
+        guard let s = startedAt, let r = remaining else { return nil }
+        return s + r
+    }
+
+    /// 停住时还剩多少（测试用）
+    func left(at now: Double) -> Double? {
+        guard let r = remaining else { return nil }
+        guard let s = startedAt else { return r }
+        return max(0, r - (now - s))
+    }
+}
+
+/// 不熄屏（技术方案 3.4.10）。真的用 ProcessInfo 的活动；测试里换成只记次数的
+@MainActor
+protocol SleepBlocker: AnyObject {
+    func begin()
+    func end()
+}
+
+/// 幻灯片进行中不熄屏、不启动屏幕保护（SL-100 至 SL-102）。带「用户发起」：窗口被挡住、一览不在最前面时计时不被系统降速（SL-106）
+@MainActor
+final class SystemSleepBlocker: SleepBlocker {
+    private var activity: NSObjectProtocol?
+
+    func begin() {
+        guard activity == nil else { return }
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: [.idleDisplaySleepDisabled, .userInitiatedAllowingIdleSystemSleep],
+            reason: "Slideshow")
+    }
+
+    func end() {
+        guard let activity else { return }
+        ProcessInfo.processInfo.endActivity(activity)
+        self.activity = nil
+    }
+}
+
+/// 幻灯片的时钟：秒，单调递增。测试里设 manual，手动往前推（驱动任务不起，由测试调 slideshowTick）
+@MainActor
+final class SlideshowClock {
+    private let origin = ContinuousClock.now
+    /// 不为 nil：测试用的假时间
+    var manual: Double?
+
+    var now: Double {
+        if let manual { return manual }
+        let d = ContinuousClock.now - origin
+        return Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
+    }
+}
+
+/// 幻灯片驱动的杂项（不被观察）：计时任务、各种监听、不熄屏。整个放在 BrowserModel 的一个属性里
+@MainActor
+final class SlideshowRuntime {
+    var clock = SlideshowClock()
+    var sleepBlocker: SleepBlocker = SystemSleepBlocker()
+    /// 睡到下一个时间点的任务
+    var task: Task<Void, Never>?
+    /// 菜单、最小化、隐藏、睡眠的通知
+    var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
+    /// 正在跟踪的系统菜单（开始 / 结束跟踪的通知配对）
+    var trackingMenus: Set<ObjectIdentifier> = []
+    /// 盯筛选面板、确认框的观察是第几轮（开始、退出各加 1）：旧的一轮回调时对不上就不再登记
+    var observeGeneration = 0
+    /// 不熄屏的活动现在开着
+    var blocking = false
+    /// 暂停后到这一刻放开不熄屏（SL-101）
+    var sleepReleaseAt: Double?
+    /// 正在自动换张（淡入淡出、和点缩略图区分开）
+    var autoStep = false
+    /// 视频播完的回调晚一拍执行（播放器在回调之后还要改自己的状态）
+    var endTask: Task<Void, Never>?
+}

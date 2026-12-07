@@ -79,6 +79,8 @@ final class VideoPlayerController: VideoStageController {
     var slideshowMode = false { didSet { if slideshowMode != oldValue { applyRate() } } }
     /// 播到结尾时叫一次（幻灯片用来换下一张）；在处理循环之前调
     @ObservationIgnored var onPlayedToEnd: (@MainActor () -> Void)?
+    /// 幻灯片里换到视频时播不播：不看「自动播放」，由幻灯片按暂停与否决定（SL-49、SL-64）
+    @ObservationIgnored var slideshowAutoplay = true
     /// 此刻真正生效的倍速
     var effectiveSpeed: Float { slideshowMode ? 1 : speed }
 
@@ -166,7 +168,7 @@ final class VideoPlayerController: VideoStageController {
             guard let self, !Task.isCancelled, self.item == item else { return }
             if let seconds, seconds.isFinite { self.duration = seconds }
         }
-        if autoplay() { play() }
+        if slideshowMode ? slideshowAutoplay : autoplay() { play() }
     }
 
     func play() {
