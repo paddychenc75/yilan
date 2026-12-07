@@ -492,23 +492,81 @@ struct FrameSaveModelTests {
     func menuEntries() async throws {
         let (m, dir, _) = try await setUp()
         defer { m.video.stop(); try? FileManager.default.removeItem(at: dir) }
-        #expect(m.frameMenuEntries(.single).map(\.action) == [.save, .copy])
-        #expect(m.frameMenuEntries(.more).map(\.action) == [.save, .copy])
-        let enabled = m.frameMenuEntries(.single).map(\.enabled)
+        let frameActions: [FileAction] = [.saveFrame, .copyFrame]
+        #expect(m.frameMenuItems(.single).compactMap(\.action) == frameActions)
+        #expect(m.frameMenuItems(.more).compactMap(\.action) == frameActions)
+        let enabled = m.frameMenuItems(.single).map(\.enabled)
         #expect(enabled == [true, true])
-        #expect(m.frameMenuEntries(.single).map(\.title) == [String(localized: "把当前画面存为图片"), String(localized: "拷贝当前画面")])
-        #expect(m.frameMenuEntries(.menuBarFile).isEmpty)
-        #expect(m.frameMenuEntries(.menuBarView).isEmpty)
-        #expect(m.frameMenuEntries(.gridItem).isEmpty)
+        #expect(m.frameMenuItems(.single).map(\.title) == [String(localized: "把当前画面存为图片"), String(localized: "拷贝当前画面")])
+        // 没有快捷键（VT-49）
+        #expect(m.frameMenuItems(.single).allSatisfy { $0.shortcut == nil })
+        #expect(m.frameMenuItems(.menuBarFile).isEmpty)
+        #expect(m.frameMenuItems(.menuBarView).isEmpty)
+        #expect(m.frameMenuItems(.gridItem).isEmpty)
         m.frameSave.menuOnCurrent = false
-        #expect(m.frameMenuEntries(.single).isEmpty)
+        #expect(m.frameMenuItems(.single).isEmpty)
         m.frameSave.menuOnCurrent = true
         m.saveCurrentFrame()
-        #expect(m.frameMenuEntries(.single).allSatisfy { !$0.enabled })
+        #expect(m.frameMenuItems(.single).allSatisfy { !$0.enabled })
         _ = await T5.waitFor { !m.frameSave.busy }
         // 照片上没有
         m.select(try #require(m.items.firstIndex { $0.name == "aurora.jpg" }))
-        #expect(m.frameMenuEntries(.single).isEmpty)
-        #expect(m.frameMenuEntries(.more).isEmpty)
+        #expect(m.frameMenuItems(.single).isEmpty)
+        #expect(m.frameMenuItems(.more).isEmpty)
+    }
+
+    @Test("VT-31、VT-32、MN-22：大图右键里在「幻灯片播放」那组下面单独一组；「⋯」里单独一组排在「移到废纸篓」上面；都没有快捷键")
+    func menuPlacement() async throws {
+        let (m, dir, _) = try await setUp()
+        defer { m.video.stop(); try? FileManager.default.removeItem(at: dir) }
+        let single = m.fileMenu(.single)
+        let save = try #require(single.firstIndex { $0.action == .saveFrame })
+        #expect(single[save - 2].action == .toggleSlideshow)
+        #expect(single[save - 1].isSeparator)
+        #expect(single[save + 1].action == .copyFrame)
+        #expect(single[save + 2].isSeparator)
+        #expect(single[save + 3].action == .copyTo)
+        #expect(single[save].shortcut == nil && single[save + 1].shortcut == nil)
+        let more = m.fileMenu(.more)
+        let moreSave = try #require(more.firstIndex { $0.action == .saveFrame })
+        #expect(more[moreSave - 1].isSeparator)
+        #expect(more[moreSave + 1].action == .copyFrame)
+        #expect(more[moreSave + 2].isSeparator)
+        #expect(more[moreSave + 3].action == .trash)
+        // 「⋯」其余各项和照片时相同（0.6 不变）
+        let videoRest = more.compactMap(\.action).filter { $0 != .saveFrame && $0 != .copyFrame }
+        // 图标视图、菜单栏没有（VT-33）
+        for context in [FileMenuContext.menuBarFile, .gridItem] {
+            #expect(!Self.flatten(m.fileMenu(context)).contains { $0.action == .saveFrame || $0.action == .copyFrame })
+        }
+        #expect(!m.viewMenuStageItems().contains { $0.action == .saveFrame || $0.action == .copyFrame })
+        // 菜单项转到存当前画面（perform）
+        m.perform(.saveFrame)
+        #expect(m.frameSave.busy)
+        _ = await T5.waitFor { !m.frameSave.busy }
+        m.select(try #require(m.items.firstIndex { $0.name == "aurora.jpg" }))
+        #expect(m.fileMenu(.more).compactMap(\.action) == videoRest)
+    }
+
+    @Test("VT-33：缩略图栏里右键别的视频没有这两项；右键当前这一段视频有；菜单拼好后恢复，大图右键照常有")
+    func stripContextMenu() async throws {
+        let (m, dir, _) = try await setUp([("river.mp4", "other.mp4")])
+        defer { m.video.stop(); try? FileManager.default.removeItem(at: dir) }
+        let here = try #require(m.currentIndex)
+        let onCurrent = m.stripContextMenu(at: here)
+        #expect(onCurrent.contains { $0.action == .saveFrame })
+        #expect(m.frameSave.menuOnCurrent)
+        let other = try #require(m.items.firstIndex { $0.name == "other.mp4" })
+        let onOther = m.stripContextMenu(at: other)
+        #expect(m.currentIndex == other)   // 先切过去（spec M2-01）
+        #expect(!onOther.contains { $0.action == .saveFrame || $0.action == .copyFrame })
+        #expect(m.frameSave.menuOnCurrent)
+        // 切过去之后，大图上右键这一段有（准备好前是灰的）
+        #expect(m.fileMenu(.single).contains { $0.action == .saveFrame })
+    }
+
+    private static func flatten(_ items: [FileMenuItem]) -> [FileMenuItem] {
+        items.flatMap { [$0] + flatten($0.submenu ?? []) }
     }
 }
+

@@ -840,8 +840,8 @@ struct RootView: View {
                     // 缩略图上点右键：先切到那一张，再弹菜单（spec M2-01）
                     onContext: { index in
                         guard model.canShowContextMenu else { return }
-                        model.select(index)
-                        ContextMenuPresenter.show(model.fileMenu(.single), upward: true, openWith: { model.openWithItems() }) { model.perform($0) }
+                        // 点的是别的视频时菜单里没有「存当前画面」两项（VT-33），见 stripContextMenu
+                        ContextMenuPresenter.show(model.stripContextMenu(at: index), upward: true, openWith: { model.openWithItems() }) { model.perform($0) }
                     },
                     previewSeen: model.cameraPreviewSeen,
                     tags: model.displayTags,

@@ -318,10 +318,13 @@ struct MenuTotalTableTests {
         for name in ["aurora.jpg", "river.mp4"] {
             let m = try await model(name)
             let items = m.fileMenu(.single)
+            // v0.7 VT-31 视频多存当前画面一组，负责人 2026-12-07 同意：视频那份在幻灯片播放那组下面多一组
+            let frameGroup = name == "river.mp4" ? ["saveFrame", "copyFrame", "—"] : []
             #expect(menuTokens(items) == [
                 "reveal", "copy/⌥copyPath", "—",
                 "setWallpaper", "share", "▸" + String(localized: "打开方式"), "—",
                 "rotateLeft", "rotateRight", "edit", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
+            ] + frameGroup + [
                 "copyTo", "moveTo", "—",
                 "色点", "tagsPanel", "—",
                 "trash",

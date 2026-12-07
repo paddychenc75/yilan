@@ -87,7 +87,16 @@ struct MenuStructureTests {
     func galleryVideo() async throws {
         let m = try await galleryModel("river.mp4")
         let items = designed(m, .single)
-        #expect(tokens(items) == tokens(designed(try await galleryModel("aurora.jpg"), .single)))
+        // v0.7 VT-31 视频多存当前画面一组，负责人 2026-12-07 同意：视频单独写一份，其余条目同图片
+        #expect(tokens(items) == [
+            "reveal", "copy/⌥copyPath", "—",
+            "setWallpaper", "share", openWith, "—",
+            "rotateLeft", "rotateRight", "edit", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
+            "saveFrame", "copyFrame", "—",
+            "copyTo", "moveTo", "—",
+            "色点", "tagsPanel", "—",
+            "trash",
+        ])
         #expect(items.first { $0.action == .setWallpaper }?.enabled == false)
         #expect(items.first { $0.action == .edit }?.enabled == false)
         #expect(items.first { $0.action == .share }?.enabled == true)

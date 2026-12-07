@@ -18,18 +18,6 @@ struct FrameSaveState {
     var menuOnCurrent = true
 }
 
-/// 菜单里的两项（VT-31、VT-32）。菜单接线是 D3-1：FileAction 的 saveFrame / copyFrame 由 D 加，
-/// 那时把这两项换成 FileMenuItem(kind: .action(.saveFrame / .copyFrame), title:, enabled:)，perform 转调 performFrameAction
-enum FrameMenuAction: Hashable, Sendable {
-    case save, copy
-}
-
-struct FrameMenuEntry: Equatable, Sendable {
-    var action: FrameMenuAction
-    var title: String
-    var enabled: Bool
-}
-
 /// 存一帧的结果（后台算好交回主线程）
 private enum FrameSaveOutcome: @unchecked Sendable {
     case saved(url: URL, item: MediaItem?, stamp: FileStamp)
@@ -37,9 +25,9 @@ private enum FrameSaveOutcome: @unchecked Sendable {
 }
 
 extension BrowserModel {
-    /// 菜单里有没有这两项：大图视图里、当前是能播放的视频、不是合成的一项；只在大图右键和「⋯」里（VT-31 至 VT-33）。
+    /// 菜单里的两项（VT-31、VT-32）：大图视图里、当前是能播放的视频、不是合成的一项；只在大图右键和「⋯」里（VT-31 至 VT-33）。
     /// 缩略图栏里别的视频的缩略图上没有（menuOnCurrent）。没有快捷键（VT-49）
-    func frameMenuEntries(_ context: FileMenuContext) -> [FrameMenuEntry] {
+    func frameMenuItems(_ context: FileMenuContext) -> [FileMenuItem] {
         switch context {
         case .single: guard frameSave.menuOnCurrent else { return [] }
         case .more: break
@@ -48,16 +36,18 @@ extension BrowserModel {
         guard !isGrid, let item = current, item.kind == .video, grouping.group(for: item) == nil else { return [] }
         let enabled = canGrabFrame
         return [
-            FrameMenuEntry(action: .save, title: String(localized: "把当前画面存为图片", comment: "视频右键、⋯ 菜单（VT-31）"), enabled: enabled),
-            FrameMenuEntry(action: .copy, title: String(localized: "拷贝当前画面", comment: "视频右键、⋯ 菜单（VT-31）"), enabled: enabled),
+            FileMenuItem(kind: .action(.saveFrame), title: String(localized: "把当前画面存为图片", comment: "视频右键、⋯ 菜单（VT-31）"), enabled: enabled),
+            FileMenuItem(kind: .action(.copyFrame), title: String(localized: "拷贝当前画面", comment: "视频右键、⋯ 菜单（VT-31）"), enabled: enabled),
         ]
     }
 
-    func performFrameAction(_ action: FrameMenuAction) {
-        switch action {
-        case .save: saveCurrentFrame()
-        case .copy: copyCurrentFrame()
-        }
+    /// 缩略图栏里点右键：先切到那一张，再拼菜单（spec M2-01）。点的不是当前这一张时没有存当前画面这两项（VT-33）：
+    /// 切过去之前记下来，菜单拼好就恢复，免得影响大图上的右键
+    func stripContextMenu(at index: Int) -> [FileMenuItem] {
+        frameSave.menuOnCurrent = index == currentIndex
+        defer { frameSave.menuOnCurrent = true }
+        select(index)
+        return fileMenu(.single)
     }
 
     /// 两项可不可以用：不是出错卡片、第一帧出来了（播放项准备好）、上一张没在存（VT-34）

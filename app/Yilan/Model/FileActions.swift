@@ -43,6 +43,8 @@ enum FileAction: Hashable, Sendable {
     case trashOnlyRAWBatch
     /// 「临时查看 RAW ／ 回到 JPEG」（v0.7 PR-225；执行在 C17）
     case peekOther
+    /// 把当前画面存为图片、拷贝当前画面（v0.7 VT3：只在大图右键和「⋯」里，没有快捷键，VT-31 至 VT-33、VT-49）
+    case saveFrame, copyFrame
 }
 
 /// 合成的一项里的哪一个文件（「只删除 …」用）
@@ -233,7 +235,8 @@ extension BrowserModel {
                 ]
                 // v0.7 MN-20、VX-47、SL-05：「显示信息」下面是「铺满窗口 ⇧F」「幻灯片播放 ⇧⌘F」，和旋转、编辑同一组
                 + fillMenuItems(.single) + [slideshowMenuItem(), .separator]
-                // 另一个工作区（A11，VT3）：「把当前画面存为图片」「拷贝当前画面」单独一组在这里（MN-22），frameMenuItems(.single) 合并时接上
+                // v0.7 VT-31、MN-22：视频时「把当前画面存为图片」「拷贝当前画面」单独一组（缩略图栏里别的视频上没有，VT-33）
+                + frameMenuItems(.single) + [.separator]
                 + transferGroup
                 // 阶段 4（D4-1）：常用文件夹一组 favoriteMenuItems(.single) 在这里（MN-20）
                 + markGroup
@@ -260,6 +263,9 @@ extension BrowserModel {
                 .separator,
             ]
             if rawTarget { items.append(item(.exportJPEG, String(localized: "导出为 JPEG"), nil, canExportCurrent)) }
+            // v0.7 VT-32：视频时这两项单独一组，排在「移到废纸篓」上面；其余各项和 0.6 相同
+            let frame = frameMenuItems(.more)
+            if !frame.isEmpty { items += [.separator] + frame + [.separator] }
             return items + [
                 item(.trash, trashTitle, nil, canTrash),
                 .separator,
@@ -374,6 +380,9 @@ extension BrowserModel {
         case .trashOnly(let part): trashOnly(part); return
         case .trashOnlyRAWBatch: trashOnlyRAWBatch(); return
         case .peekOther: togglePeekOther(); return
+        // 存当前画面（v0.7 VT3）：作用于当前这一段视频，不能用时没有反应（VT-34）
+        case .saveFrame: saveCurrentFrame(); return
+        case .copyFrame: copyCurrentFrame(); return
         default: break
         }
         // 多选：作用于全部选中的文件（spec X4）
@@ -389,7 +398,7 @@ extension BrowserModel {
             case .toggleInfo: toggleInfo()
             case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
             case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
-                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill: break
+                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame: break
             }
             return
         }
@@ -407,7 +416,7 @@ extension BrowserModel {
         case .moveTo: requestTransfer(.move)
         case .open: showOpenPanel()
         case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
-                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill: break
+                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame: break
         }
     }
 
