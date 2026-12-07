@@ -35,6 +35,15 @@ extension BrowserModel {
         fillWindow ? String(localized: "退出铺满窗口") : String(localized: "铺满窗口")
     }
 
+    /// 「铺满窗口 ⇧F」那一项（VX-46、VX-47）：大图右键（.single）和菜单栏「显示」（.menuBarView）有，
+    /// 图标视图右键、「⋯」、「文件」菜单里没有（VX-47、MN-31）。灰的情况同 VX-49；文字按开关写，全屏时也一样（VX-50）。
+    /// 批量操作进行中也是灰的（MN-33）；菜单栏里主窗口不在前时灰（和「进入全屏幕」一样）
+    func fillMenuItems(_ context: FileMenuContext) -> [FileMenuItem] {
+        guard context == .single || context == .menuBarView else { return [] }
+        let enabled = canToggleFillWindow && !batchRunning && (context != .menuBarView || mainWindowIsKey)
+        return [FileMenuItem(kind: .action(.toggleFill), title: fillMenuTitle, shortcut: MenuShortcut(key: "f", shift: true), enabled: enabled)]
+    }
+
     /// ⇧F、菜单、右键、控制条按钮：开关铺满窗口（VX-42 至 VX-52）
     func toggleFillWindow() {
         guard canToggleFillWindow else { return }

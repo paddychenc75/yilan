@@ -33,6 +33,8 @@ enum FileAction: Hashable, Sendable {
     case resetSort
     /// 幻灯片播放 / 退出幻灯片（v0.7 SL-03 至 SL-08）
     case toggleSlideshow
+    /// 铺满窗口 / 退出铺满窗口（v0.7 VX-46、VX-47）
+    case toggleFill
     /// 「打开方式」分两段时某一段里的应用（v0.7 PR-171 至 PR-173）：用 app 打开 file；app 为 nil 是这一段的「其他…」
     case openWith(app: URL?, file: URL)
     /// 「只删除 RAW ／ JPEG ／ HEIF ／ 视频部分」（v0.7 PR-177、PR-178；执行在 C16）
@@ -226,20 +228,28 @@ extension BrowserModel {
                     item(.rotateLeft, String(localized: "向左旋转"), MenuShortcut(key: "r", shift: true), canRotate),
                     item(.rotateRight, String(localized: "向右旋转"), MenuShortcut(key: "r"), canRotate),
                     rawTarget ? exportItem : editItem,
+                    // 阶段 4（C17，PR12 临时查看 RAW）：做完后这里拼 peekMenuItem(.single)，排在「显示信息」上面（MN-23）；没做时不出现（MN-39）
                     item(.toggleInfo, infoTitle, MenuShortcut(key: "i"), hasFile),
-                    .separator,
                 ]
-                + transferGroup + markGroup
+                // v0.7 MN-20、VX-47、SL-05：「显示信息」下面是「铺满窗口 ⇧F」「幻灯片播放 ⇧⌘F」，和旋转、编辑同一组
+                + fillMenuItems(.single) + [slideshowMenuItem(), .separator]
+                // 另一个工作区（A11，VT3）：「把当前画面存为图片」「拷贝当前画面」单独一组在这里（MN-22），frameMenuItems(.single) 合并时接上
+                + transferGroup
+                // 阶段 4（D4-1）：常用文件夹一组 favoriteMenuItems(.single) 在这里（MN-20）
+                + markGroup
                 + [item(.trash, String(localized: "移到废纸篓"), .delete, canDelete)]
+                // 阶段 4（C16，PR11 只删一半）：做完后这里拼 trashOnlyMenuItems(.single)（MN-23、MN-24）
         case .gridItem:
             var copy = item(.copy, copyTitle, copyKey, hasFile)
             copy.alternate = .init(action: .copyPath, title: pathTitle, shortcut: pathKey)
             var items = [item(.reveal, String(localized: "在访达中显示"), revealKey, hasFile), copy, .separator] + useGroup
             // 没有旋转和编辑（spec V4a）；多选菜单也没有「显示信息」。RAW 时「导出为 JPEG」在「显示信息」之前（spec CM-08、CM-09）
+            // v0.7 MN-26、SL-06：单张时「显示信息」下面是「幻灯片播放 ⇧⌘F」（没有铺满窗口）；多选没有（SL-07、MN-27）
             if !multi {
                 if rawTarget { items.append(exportItem) }
-                items += [item(.toggleInfo, infoTitle, MenuShortcut(key: "i"), hasFile), .separator]
+                items += [item(.toggleInfo, infoTitle, MenuShortcut(key: "i"), hasFile), slideshowMenuItem(), .separator]
             }
+            // 阶段 4：transferGroup 后面是常用文件夹一组（D4-1），最后是「只删除 …」（C16）
             return items + transferGroup + markGroup + [item(.trash, trashTitle, .delete, canTrash)]
         case .more:
             // 这一版不变（spec CM-17）：「拷贝文件路径」仍单独一行，不显示快捷键；导出在「移到废纸篓」之前
@@ -256,7 +266,7 @@ extension BrowserModel {
                 item(.open, String(localized: "打开…"), nil, true),
             ]
         case .menuBarView:
-            // 「显示」菜单由菜单总表（D3-1）拼，文件操作这份清单里没有它的项
+            // 「显示」菜单是 YilanApp 里手写的；从各家函数出的项分两处插进去，见 viewMenuSortItems()、viewMenuStageItems()
             return []
         case .menuBarFile:
             return menuBarFileItems(hasFile: hasFile, pathTitle: pathTitle, trashTitle: trashTitle, canTrash: canTrash,
@@ -310,8 +320,27 @@ extension BrowserModel {
             item(.exportJPEG, String(localized: "导出为 JPEG"), MenuShortcut(key: "e", command: true, shift: true), canExportCurrent && mainWindowIsKey),
             .separator,
         ] + transferGroup + [
+            // 阶段 4：transferGroup 后面是常用文件夹一组（D4-1，MN-01），「移到废纸篓」后面是「只删除 …」（C16，MN-07）
             item(.trash, trashTitle, .delete, canTrash),
         ]
+    }
+
+    // MARK: - 「显示」菜单里从各家函数出的项（v0.7 MN-12 至 MN-18，技术方案第五部分 3.8）
+
+    /// 「清除筛选」下面的「排序方式 ▸」（MN-14、ST-14）：子菜单和筛选面板底部、空白处右键是同一份（ST-17）。
+    /// 没打开文件夹、编辑中是灰的（ST-18）；确认框、提示框开着或批量进行中也是灰的（MN-33）
+    func viewMenuSortItems() -> [FileMenuItem] {
+        [FileMenuItem(kind: .submenu(sortMenuItems()), title: Self.sortMenuTitle,
+                      enabled: canChangeSort && pendingDelete == nil && !batchModalOpen && !batchRunning)]
+        // 阶段 4（C17）：「缩小」下面的「临时查看 RAW」是 peekMenuItem(.menuBarView)（MN-15），做完后在 YilanApp 里接上
+    }
+
+    /// 最后一组里「进入全屏幕」上面的「铺满窗口 ⇧F」「幻灯片播放 ⇧⌘F」（MN-16 至 MN-18、VX-46、SL-03）。
+    /// 菜单栏的快捷键是真的：主窗口不在前（设置窗口在前）时置灰，和「进入全屏幕」一样，免得在设置里按 ⇧F 动了主窗口
+    func viewMenuStageItems() -> [FileMenuItem] {
+        var slideshow = slideshowMenuItem()
+        slideshow.enabled = slideshow.enabled && mainWindowIsKey
+        return fillMenuItems(.menuBarView) + [slideshow]
     }
 
     /// 菜单栏里同名项目的文字（多选时带数量，spec MB-05）
@@ -338,6 +367,8 @@ extension BrowserModel {
         case .resetSort: resetSortToDefault(); return
         // 幻灯片：从当前这一张（图标视图里按 SL-12 定起点）开始，或退出
         case .toggleSlideshow: toggleSlideshow(); return
+        // 铺满窗口：不能用时没有反应（VX-49）
+        case .toggleFill: toggleFillWindow(); return
         // 合成的一项（v0.7 C15）：打开方式里某一段的应用；只删其中一个、临时查看 RAW 的执行在 C16、C17
         case .openWith(let app, let file): openFile(file, with: app); return
         case .trashOnly(let part): trashOnly(part); return
@@ -358,7 +389,7 @@ extension BrowserModel {
             case .toggleInfo: toggleInfo()
             case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
             case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
-                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow: break
+                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill: break
             }
             return
         }
@@ -376,7 +407,7 @@ extension BrowserModel {
         case .moveTo: requestTransfer(.move)
         case .open: showOpenPanel()
         case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
-                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow: break
+                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill: break
         }
     }
 

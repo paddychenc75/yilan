@@ -198,9 +198,13 @@ struct AppCommands: Commands {
             Button("筛选…") { model.toggleFilterPanel() }
                 .keyboardShortcut("f")
                 .disabled(!model.hasOpenedFolder || model.allItems.isEmpty || model.isEditing)
-            // 连暂时不起作用的一起清，出「已清除筛选 · 恢复」（FL-85、FL-126）；⌥⌘F 由按键表接（D3-1）
+            // 连暂时不起作用的一起清，出「已清除筛选 · 恢复」（FL-85、FL-126）。⌥⌘F（MN-13）：主窗口里按键分发先认领，
+            // 设置窗口在前时由这里执行
             Button("清除筛选") { model.clearFilterWithToast() }
+                .keyboardShortcut("f", modifiers: [.command, .option])
                 .disabled(!model.canClearFilter)
+            // 排序方式 ▸（MN-14、ST-14）
+            FileMenuCommandItems(items: model.viewMenuSortItems()) { model.perform($0) }
             Divider()
             // 数字键让给评星：⌘9 适应窗口、⌘0 实际大小、Z 切换（spec 4.2）
             // 图标视图里没有缩放图片这回事（spec MB-04）：这几项置灰，放大 / 缩小改成调缩略图大小
@@ -213,6 +217,7 @@ struct AppCommands: Commands {
             Button(model.isGrid ? "缩小缩略图" : "缩小") { if model.isGrid { model.stepGridSize(larger: false) } else { model.zoom(.zoomOut) } }
                 .keyboardShortcut("-")
                 .disabled(model.isGrid && model.gridSize == GridSize.allCases.first)
+            // 阶段 4（C17）：「临时查看 RAW」排在这里（MN-15），FileMenuCommandItems(items: model.peekMenuItem(.menuBarView).map { [$0] } ?? [])
             Divider()
             Toggle("缩略图栏", isOn: Binding(
                 get: { model.stripVisible },
@@ -227,6 +232,8 @@ struct AppCommands: Commands {
             .keyboardShortcut("i", modifiers: [])
             .disabled((model.current == nil && !(model.isGrid && model.hasOpenedFolder)) || !model.mainWindowIsKey || model.isEditing)
             Divider()
+            // 铺满窗口 ⇧F、幻灯片播放 ⇧⌘F，和「进入全屏幕」同一组（MN-16、VX-46、SL-03）
+            FileMenuCommandItems(items: model.viewMenuStageItems()) { model.perform($0) }
             Button(model.isFullScreen ? "退出全屏幕" : "进入全屏幕") { model.toggleFullScreen() }
                 .keyboardShortcut("f", modifiers: [])
                 .disabled(!model.mainWindowIsKey || model.pendingDelete != nil)

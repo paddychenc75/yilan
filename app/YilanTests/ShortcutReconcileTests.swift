@@ -203,6 +203,11 @@ struct ShortcutReconcileTests {
             // 「放大」⌘+ 在表里写在一个键帽上；「⌘−」菜单里是连字符，已换成减号
             #expect(listed.contains(c), "菜单「\(title)」的快捷键 \(c.key) \(c.mods.rawValue) 不在快捷键表里")
         }
+        // 这一版的三项：菜单栏上的快捷键和快捷键表、判定表是同一个按键（MN-12、MN-13、VX-46、SL-03）
+        let byChord = Dictionary(shortcuts.map { ($0.chord, $0.title) }, uniquingKeysWith: { a, _ in a })
+        #expect(byChord[KeyChord(.char("f"), [.command, .option])] == String(localized: "清除筛选"))
+        #expect([String(localized: "幻灯片播放"), String(localized: "退出幻灯片")].contains(byChord[KeyChord(.char("f"), [.command, .shift])] ?? ""))
+        #expect([String(localized: "铺满窗口"), String(localized: "退出铺满窗口")].contains(byChord[KeyChord(.char("f"), [.shift])] ?? ""))
     }
 }
 
@@ -281,3 +286,139 @@ struct D3KeyMenuTests {
     }
 }
 
+// MARK: - 菜单总表（D3-1，spec MN-12 至 MN-18、MN-20、MN-25 至 MN-27；技术方案第五部分 3.8）
+
+/// 一项的简写：分隔线「—」，操作写操作名，子菜单写「▸标题」，色点一排写「色点」
+@MainActor
+private func menuTokens(_ items: [FileMenuItem]) -> [String] {
+    items.map { item in
+        switch item.kind {
+        case .separator: "—"
+        case .action(let a): item.alternate.map { "\(a)/⌥\($0.action)" } ?? "\(a)"
+        case .submenu, .openWithMenu: "▸" + item.title
+        case .tagRow: "色点"
+        case .header: "小标题:" + item.title
+        }
+    }
+}
+
+@Suite("菜单总表（D3-1）", .serialized)
+struct MenuTotalTableTests {
+    @MainActor
+    private func model(_ pick: String) async throws -> BrowserModel {
+        let m = try T5.model(try MetaFixtures.copy(["aurora.jpg", "river.mp4", "IMG_2034.jpg"]))
+        m.select(m.items.firstIndex { $0.name == pick })
+        _ = await T5.waitFor { m.displayedItem == m.current }
+        return m
+    }
+
+    @Test("大图右键（MN-20、VX-47、SL-05）：「显示信息」下面是「铺满窗口 ⇧F」「幻灯片播放 ⇧⌘F」，同一组；照片、视频一样")
+    @MainActor
+    func single() async throws {
+        for name in ["aurora.jpg", "river.mp4"] {
+            let m = try await model(name)
+            let items = m.fileMenu(.single)
+            #expect(menuTokens(items) == [
+                "reveal", "copy/⌥copyPath", "—",
+                "setWallpaper", "share", "▸" + String(localized: "打开方式"), "—",
+                "rotateLeft", "rotateRight", "edit", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
+                "copyTo", "moveTo", "—",
+                "色点", "tagsPanel", "—",
+                "trash",
+            ], "\(name)")
+            let fill = try #require(items.first { $0.action == .toggleFill })
+            #expect(fill.title == String(localized: "铺满窗口") && fill.shortcut == MenuShortcut(key: "f", shift: true) && fill.enabled)
+            let show = try #require(items.first { $0.action == .toggleSlideshow })
+            #expect(show.title == String(localized: "幻灯片播放") && show.shortcut == MenuShortcut(key: "f", command: true, shift: true) && show.enabled)
+            // 「⋯」和「文件」菜单里没有这两项（MN-31、MN-02）
+            for context in [FileMenuContext.more, .menuBarFile] {
+                #expect(!m.fileMenu(context).contains { $0.action == .toggleFill || $0.action == .toggleSlideshow })
+            }
+        }
+    }
+
+    @Test("右键里的两项跟着状态变（MN-25）：铺满后写「退出铺满窗口」；幻灯片进行中「退出幻灯片」可用、铺满是灰的；选它们走同一个函数")
+    @MainActor
+    func singleStates() async throws {
+        let m = try await model("aurora.jpg")
+        m.perform(.toggleFill)
+        #expect(m.fillWindow)
+        #expect(m.fileMenu(.single).first { $0.action == .toggleFill }?.title == String(localized: "退出铺满窗口"))
+        m.perform(.toggleFill)
+        #expect(!m.fillWindow)
+        m.perform(.toggleSlideshow)
+        #expect(m.slideshow != nil)
+        let items = m.fileMenu(.single)
+        #expect(items.first { $0.action == .toggleFill }?.enabled == false)
+        let show = try #require(items.first { $0.action == .toggleSlideshow })
+        #expect(show.title == String(localized: "退出幻灯片") && show.enabled)
+        m.perform(.toggleSlideshow)
+        #expect(m.slideshow == nil)
+    }
+
+    @Test("图标视图右键（MN-26、MN-27）：单张「显示信息」下面是「幻灯片播放」，没有铺满；多选两样都没有")
+    @MainActor
+    func grid() async throws {
+        let m = try await model("aurora.jpg")
+        m.setViewMode(.grid)
+        m.gridClick(try #require(m.items.first { $0.name == "aurora.jpg" }).url, command: false, shift: false)
+        #expect(menuTokens(m.fileMenu(.gridItem)) == [
+            "reveal", "copy/⌥copyPath", "—",
+            "setWallpaper", "share", "▸" + String(localized: "打开方式"), "—",
+            "toggleInfo", "toggleSlideshow", "—",
+            "copyTo", "moveTo", "—",
+            "色点", "tagsPanel", "—",
+            "trash",
+        ])
+        m.selectAllInGrid()
+        let multi = m.fileMenu(.gridItem)
+        #expect(!multi.contains { $0.action == .toggleFill || $0.action == .toggleSlideshow })
+    }
+
+    @Test("菜单栏「显示」（MN-12）：清除筛选 ⌥⌘F 下面是「排序方式 ▸」，最后一组是铺满窗口 ⇧F ／ 幻灯片播放 ⇧⌘F ／ 进入全屏幕 F")
+    @MainActor
+    func viewMenu() async throws {
+        try? await Task.sleep(for: .milliseconds(300))
+        let menu = try #require(NSApp.mainMenu?.items.first { $0.title == String(localized: "显示") }?.submenu)
+        menu.delegate?.menuNeedsUpdate?(menu)
+        menu.delegate?.menuWillOpen?(menu)
+        menu.update()
+        menu.delegate?.menuDidClose?(menu)
+        let visible = menu.items.filter { !$0.isHidden }
+        let titles = visible.map { $0.isSeparatorItem ? "—" : $0.title }
+        let model = BrowserModel.shared
+        let expected = [
+            "画廊视图", "图标视图", "—", "全部", "只看图片", "只看视频", "—", "筛选…", "清除筛选", "排序方式", "—",
+            "适应窗口", "实际大小", "切换适应窗口 / 实际大小", model.isGrid ? "放大缩略图" : "放大", model.isGrid ? "缩小缩略图" : "缩小", "—",
+            "缩略图栏", "信息面板", "—",
+            model.fillWindow ? "退出铺满窗口" : "铺满窗口", model.slideshow != nil ? "退出幻灯片" : "幻灯片播放",
+            model.isFullScreen ? "退出全屏幕" : "进入全屏幕",
+        ].map { $0 == "—" ? $0 : String(localized: String.LocalizationValue($0)) }
+        #expect(Array(titles.prefix(expected.count)) == expected)
+        func item(_ title: String) throws -> NSMenuItem { try #require(visible.first { $0.title == String(localized: String.LocalizationValue(title)) }) }
+        let clear = try item("清除筛选")
+        #expect(clear.keyEquivalent == "f" && clear.keyEquivalentModifierMask == [.command, .option])
+        let sort = try item("排序方式")
+        #expect(sort.submenu?.items.filter { !$0.isSeparatorItem }.count == 5)
+        let fill = try #require(visible.first { $0.title == String(localized: "铺满窗口") || $0.title == String(localized: "退出铺满窗口") })
+        #expect(fill.keyEquivalent == "f" && fill.keyEquivalentModifierMask == [.shift])
+        let show = try #require(visible.first { $0.title == String(localized: "幻灯片播放") || $0.title == String(localized: "退出幻灯片") })
+        #expect(show.keyEquivalent == "f" && show.keyEquivalentModifierMask == [.command, .shift])
+    }
+
+    @Test("菜单栏的两项和排序：没有文件夹时灰（VX-49、SL-14、ST-18）；状态和右键是同一个函数给的")
+    @MainActor
+    func viewMenuItems() async throws {
+        let empty = BrowserModel(settings: T5.settings(), recents: RecentFolders(defaults: T5.suite().defaults))
+        #expect(empty.viewMenuSortItems().first?.enabled == false)
+        #expect(empty.viewMenuStageItems().allSatisfy { !$0.enabled })
+        #expect(menuTokens(empty.viewMenuStageItems()) == ["toggleFill", "toggleSlideshow"])
+        let m = try await model("aurora.jpg")
+        let sort = try #require(m.viewMenuSortItems().first)
+        #expect(sort.title == String(localized: "排序方式") && sort.submenu == m.sortMenuItems() && sort.enabled)
+        // 选一项排序：和面板、空白处右键一样
+        m.perform(.sort(ItemSortOrder(key: .name, ascending: false)))
+        #expect(m.sortOrder == ItemSortOrder(key: .name, ascending: false))
+        #expect(m.viewMenuSortItems().first?.submenu == m.sortMenuItems())
+    }
+}
