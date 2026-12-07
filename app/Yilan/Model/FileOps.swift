@@ -33,7 +33,7 @@ struct OpUnit: Sendable, Equatable {
     let kind: GroupKind?
     /// 执行顺序：显示的在前（PR-116）。非空
     let files: [OpFile]
-    /// 相机附带文件（.LRF / .LRV / .THM，C18 接上；现在恒为空）
+    /// 相机附带文件（.LRF / .LRV / .THM，C18）：只有删除、移动单独的一段视频时才有（planUnits 第 5 步）
     let companions: [URL]
 
     /// 只有 planUnits（经 FileOps.expand）造得出来
@@ -54,8 +54,8 @@ struct OpUnit: Sendable, Equatable {
 extension OpUnit {
     /// 只给测试用：造任意形状的单位（比如界面上还合不了的「两个文件一项」）。
     /// 源码扫描测试禁止 app/Yilan 里出现它的调用（U8）
-    static func forTesting(_ files: [OpFile], shown: MediaItem? = nil, kind: GroupKind? = nil) -> OpUnit {
-        OpUnit(shown: shown ?? files[0].item, kind: kind, files: files)
+    static func forTesting(_ files: [OpFile], shown: MediaItem? = nil, kind: GroupKind? = nil, companions: [URL] = []) -> OpUnit {
+        OpUnit(shown: shown ?? files[0].item, kind: kind, files: files, companions: companions)
     }
 }
 #endif
@@ -71,6 +71,9 @@ struct OpPlan: Sendable, Equatable {
     var notApplicable: [MediaItem] = []
     /// 核对中途按了 Esc：调用方什么都不做
     var cancelled = false
+    /// 这份计划按哪种范围展开的（C16）：确认框开着期间文件被换了、要重新计划时照原样的范围重算，
+    /// 不会把「只删 RAW」的计划重算成整项删除
+    var scope: OpScope = .whole
 
     /// 全部 units 的照片和视频文件数（PR-140）
     var mediaFileCount: Int { units.reduce(0) { $0 + $1.files.count } }
@@ -185,10 +188,12 @@ struct StrandedUnit: Equatable, Sendable {
     var firstAway: Location? { locations.first { $0.place != .inPlace } }
 }
 
-/// 附带文件没跟上（PR-253，C18 接上）
+/// 附带文件没跟上（PR-253，C18）：视频已经动成了，这个附带文件还在原处
 struct CompanionIssue: Equatable, Sendable {
     let file: URL
     let reason: String
+    /// 拼提示条用：已锁定、没有权限，其他照写 reason
+    var problem: FileProblem = .other
 }
 
 /// 一起改的另一个文件原来的星级（PR-151，C10 接上）
@@ -204,7 +209,7 @@ enum FileOps {
     /// items 按调用方给的顺序（列表顺序）；同一个文件只出现一次（U7）
     static func expand(_ items: [MediaItem], action: OpAction, scope: OpScope = .whole,
                        grouping: FileGrouping, sidecars: SidecarIndex, protected: Set<URL>) -> OpPlan {
-        var plan = OpPlan()
+        var plan = OpPlan(scope: scope)
         var seen = Set<URL>()
         // (显示文件, 种类, 文件)；小文件最后统一算（两个 RAW 共用小文件的规则要看整批）
         var drafts: [(shown: MediaItem, kind: GroupKind?, files: [MediaItem])] = []
@@ -237,7 +242,9 @@ enum FileOps {
             guard !files.isEmpty else { continue }
             // 受保护的：任何一个文件锁定，这一项不动（复制、打星照常，PR-115、PR-214）
             let guarded = action == .trash || action == .move || action == .tag || scope != .whole
-            if guarded, files.contains(where: { protected.contains($0.url) }) {
+            // 只删一半：留下的那个文件锁定也算这一项受保护（PR-197、PR-216），所以看这一项的两个文件
+            let checked = scope != .whole ? (group.map { [$0.shown, $0.other] } ?? files) : files
+            if guarded, checked.contains(where: { protected.contains($0.url) }) {
                 plan.protected.append(shown)
                 continue
             }
@@ -246,6 +253,7 @@ enum FileOps {
         let sidecarList = sidecarsToMove(drafts.flatMap(\.files), sidecars: sidecars)
         var next = 0
         var usedSidecars = Set<URL>()
+        var usedCompanions = Set<URL>()
         for draft in drafts {
             let files = draft.files.map { file -> OpFile in
                 defer { next += 1 }
@@ -253,8 +261,15 @@ enum FileOps {
                 let side = sidecarList[next].flatMap { usedSidecars.insert($0).inserted ? $0 : nil }
                 return OpFile(item: file, sidecars: side.map { [$0] } ?? [])
             }
+            // 第 5 步，相机附带文件（PR-244、PR-248、PR-250）：删除、移动时，列表里单独的一段视频才带；
+            // 认法和开关在 grouping 里（开关关着时它不认任何附带文件）；同一个附带文件只跟一项走（U7）
+            var companions: [URL] = []
+            if action == .trash || action == .move, scope == .whole, draft.kind == nil, draft.files.count == 1,
+               draft.files[0].url == draft.shown.url, draft.shown.kind == .video {
+                companions = grouping.companions(ofVideo: draft.shown.url).filter { usedCompanions.insert($0).inserted }
+            }
             // kind 只在真的两个文件一起动时才记（单独动的就是普通的一个文件）
-            plan.units.append(OpUnit(shown: draft.shown, kind: files.count > 1 ? draft.kind : nil, files: files))
+            plan.units.append(OpUnit(shown: draft.shown, kind: files.count > 1 ? draft.kind : nil, files: files, companions: companions))
         }
         return plan
     }
@@ -321,12 +336,13 @@ extension BrowserModel {
     }
 
     /// 确认框确认后、真正动手之前（C7–C12 审查第 4 条）：计划过时了就先把文件夹的变化同步进来、按现在的文件重新计划
-    /// （被换掉的文件内容变了，那一对回到候选、重新当场验）；没过时原样返回。上一份里已排除的、已拆开的照样算上
-    func refreshedPlan(_ plan: OpPlan, action: OpAction, scope: OpScope = .whole) async -> OpPlan {
+    /// （被换掉的文件内容变了，那一对回到候选、重新当场验）；没过时原样返回。上一份里已排除的、已拆开的照样算上。
+    /// 范围照上一份的（只删一半的计划重算后仍是只删一半，C16）
+    func refreshedPlan(_ plan: OpPlan, action: OpAction) async -> OpPlan {
         guard planIsStale(plan) else { return plan }
         syncPending = true
         await syncPendingChanges()
-        var fresh = await planUnits(for: plan.units.map(\.shown), action: action, scope: scope)
+        var fresh = await planUnits(for: plan.units.map(\.shown), action: action, scope: plan.scope)
         guard !fresh.cancelled else { return fresh }
         func merged(_ old: [MediaItem], _ new: [MediaItem]) -> [MediaItem] {
             old + new.filter { n in !old.contains { $0.url == n.url } }

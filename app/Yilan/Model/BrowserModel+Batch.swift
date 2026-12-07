@@ -26,10 +26,23 @@ struct BatchDeleteRequest: Equatable {
     /// 叠放的前三张（按列表顺序）
     var preview: [MediaItem] { Array(items.prefix(3)) }
 
-    /// 「将 3 项（5 个文件）移到废纸篓？」；没有合成的项时没有括号（PR-129、PR-131、PR-132）
+    /// 批量只删除 RAW（C16，PR-193 至 PR-198）：计划按「只动另一个文件」展开，每一项只有 RAW 一个文件
+    var rawOnly: Bool { plan.scope != .whole }
+
+    /// 「将 3 项（5 个文件）移到废纸篓？」；没有合成的项时没有括号（PR-129、PR-131、PR-132）。
+    /// 批量只删除 RAW：「将 5 个 RAW 文件移到废纸篓？」（PR-194）
     var title: String {
-        OpSummary.batchTitle(scope: scope, units: count, files: plan.mediaFileCount, companions: plan.companionCount)
+        if rawOnly { return OpSummary.rawOnlyTitle(count) }
+        return OpSummary.batchTitle(scope: scope, units: count, files: plan.mediaFileCount, companions: plan.companionCount)
     }
+
+    /// 红色的确认按钮：「移到废纸篓」，批量只删除 RAW 时「只删除 RAW」（PR-198）
+    var confirmTitle: String {
+        rawOnly ? String(localized: "只删除 RAW", comment: "菜单项（PR-177）") : String(localized: "移到废纸篓")
+    }
+
+    /// 确认框宽度：批量只删除 RAW 宽 320（PR-194），其余同 0.6
+    var width: CGFloat { rawOnly ? 320 : 300 }
 
     /// 有受保护的被留下时，正文下面的说明（TX-N05；受保护的里面有视频时 TX-N10）
     var protectedNote: String? {
@@ -40,8 +53,11 @@ struct BatchDeleteRequest: Equatable {
             : String(localized: "选中了 \(selected) 项，其中 \(protectedItems.count) 张是受保护的照片，不会删除。", comment: "批量删除确认框说明（TX-N05）")
     }
 
-    /// 说明块（PR-134）：受保护的 → 不是同一张照片所以拆开的 → 两个文件的（→ 附带文件的，C18）。图标、文字
+    /// 说明块（PR-134）：受保护的 → 不是同一张照片所以拆开的 → 两个文件的 → 附带文件的（C18，PR-257）。图标、文字
     var notes: [(symbol: String, text: String)] {
+        if rawOnly {
+            return OpSummary.rawOnlyNotes(protected: plan.protected.count, split: plan.splitNow.count, others: plan.notApplicable.count)
+        }
         var notes: [(String, String)] = []
         if let note = protectedNote { notes.append(("lock", note)) }
         if let note = OpSummary.splitNote(plan.splitNow.count) { notes.append(("rectangle.split.2x1", note)) }
@@ -50,10 +66,14 @@ struct BatchDeleteRequest: Equatable {
                                           live: pairs.filter { $0.kind == .livePhoto }.count) {
             notes.append(("doc", note))
         }
+        if let note = OpSummary.companionNote(count: plan.companionCount, extensions: OpSummary.companionExtensions(plan.units), batch: true) {
+            notes.append(("video", note))
+        }
         return notes
     }
 
     var message: String {
+        if rawOnly { return OpSummary.rawOnlyMessage(kept: count, heif: items.contains(where: PairSummary.isHEIF)) }
         let body = String(localized: "可以在废纸篓里恢复，\n删除后按 ⌘Z 可以一次全部撤销。", comment: "批量删除确认框正文；「恢复，」后固定换行，同单张确认框")
         guard videos > 0 else { return body }
         return String(localized: "其中有 \(videos) 个视频。", comment: "批量删除确认框正文的前缀；%lld 是数量") + body
@@ -243,13 +263,18 @@ extension BrowserModel {
         guard !batchRunning, !trashBusy else { return }
         // 确认框开着期间文件可能被换了：过时就重新计划（C7–C12 审查第 4 条）
         trashBusy = true
-        let plan = await refreshedPlan(given, action: .trash)
+        var plan = await refreshedPlan(given, action: .trash)
         trashBusy = false
         guard !plan.cancelled else { return }
+        // 批量只删除 RAW：JPEG 锁定也算受保护，动手前重新看一眼（C16，PR-197）
+        plan = excludingLockedPairs(plan)
         let kept = plan.protected
         let units = plan.units
         guard !units.isEmpty else {
-            if !kept.isEmpty {
+            // 批量只删除 RAW 重新计划后一个可删的都没有（PR-199、PR-200）
+            if plan.scope != .whole {
+                reportRawOnlyNothing(plan)
+            } else if !kept.isEmpty {
                 showToast(symbol: "lock", text: String(localized: "这 \(kept.count) 项都受保护，没有删除。先在访达的“显示简介”里取消“已锁定”",
                                                        comment: "批量删除时选中的全是受保护的"),
                           tone: .warning, solid: true, duration: 4)
@@ -288,12 +313,14 @@ extension BrowserModel {
     private func finishBatchDelete(_ result: BatchTrash.Result, plan: OpPlan) {
         let moved = result.moved
         let kept = plan.protected
+        // 批量只删除 RAW：JPEG 都留着，这些项变成单独的 JPEG、仍然选中，焦点不动（PR-201）
+        let rawOnly = plan.scope != .whole
         if !moved.isEmpty {
             undoHistory.push(.trashBatch(moved))
             for side in moved.flatMap(\.files).compactMap(\.sidecar) { sidecars.noteRemoved(side.original) }
             let gone = Set(moved.flatMap(\.files).map(\.item.url))
             // 焦点落在第一张被删文件原来的位置上现在的那一张（spec X3-10）
-            if isGrid, let first = items.first(where: { gone.contains($0.url) || $0.url == moved.first?.shown.url }) { grid.focus = first.url }
+            if isGrid, !rawOnly, let first = items.first(where: { gone.contains($0.url) || $0.url == moved.first?.shown.url }) { grid.focus = first.url }
             forgetMetadata(for: gone)
             // 列表一次性更新：被移走的格子同时消失（spec X3-09）；选中集合里移走的自动去掉，移不走和没动的保持选中
             replaceFiles(allFiles.filter { !gone.contains($0.url) }, showing: isGrid ? nil : current)
@@ -313,17 +340,28 @@ extension BrowserModel {
         }
         // 动到一半又放不回去的：一项一个提示框，不止一项时整批只出一个（PR-119、PR-123）
         reports += strandedReports(.trash, result.stranded, plan: plan)
+        // 相机附带文件没跟上（PR-253）：有别的提示框时另列一个，否则接在提示条后面
+        let issues = result.companionIssues
+        if !reports.isEmpty, !issues.isEmpty { reports.append(.list(OpSummary.companionIssueList(issues))) }
+        let extras = moved.reduce(0) { $0 + $1.extras.count }
         if !reports.isEmpty {
             presentReports(reports)
         } else if !result.untouched.isEmpty {
             showToast(symbol: "stop.circle",
-                      text: String(localized: "已停止：\(moved.count) 项已移到废纸篓，\(result.untouched.count) 项没有移动", comment: "批量删除被停止后的提示条"),
+                      text: OpSummary.withCompanionIssues(String(localized: "已停止：\(moved.count) 项已移到废纸篓，\(result.untouched.count) 项没有移动", comment: "批量删除被停止后的提示条"), issues),
                       detail: moved.isEmpty ? nil : String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
                       action: moved.isEmpty ? nil : .undoDelete, duration: 4)
+        } else if !moved.isEmpty, rawOnly {
+            // 「已将 6 个 RAW 移到废纸篓，留下 6 个 JPEG」，有跳过接「，跳过 1 项」（PR-202）
+            let text = OpSummary.rawOnlyDone(raws: moved.count, kept: moved.count, heif: moved.contains { PairSummary.isHEIF($0.shown) },
+                                             skipped: plan.protected.count + plan.splitNow.count)
+            showToast(symbol: "trash", text: text,
+                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete, duration: 4)
         } else if !moved.isEmpty {
             let files = moved.reduce(0) { $0 + $1.files.count }
-            showToast(symbol: "trash", text: OpSummary.trashed(units: moved.count, files: files, kept: kept),
-                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete, duration: 4)
+            showToast(symbol: "trash", text: OpSummary.withCompanionIssues(OpSummary.trashed(units: moved.count, files: files, companions: extras, kept: kept), issues),
+                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete,
+                      tone: issues.isEmpty ? .normal : .warning, solid: !issues.isEmpty, duration: 4)
         }
     }
 
@@ -451,8 +489,8 @@ extension BrowserModel {
             let newAll = filesInserting(here, removing: urls)
             if isGrid {
                 replaceFiles(newAll, showing: nil)
-                // 放回的文件全部选中，第一张滚到可见
-                let visible = Set(itemURLs).intersection(urls)
+                // 放回的文件全部选中，第一张滚到可见。放回来的 RAW 又合进了一项（批量只删 RAW 的撤销，PR-204）：选中显示的那个
+                let visible = Set(itemURLs).intersection(Set(urls.map { grouping.shownURL(forFile: $0) }))
                 setGridSelection(GridSelection.replace(with: visible, state: grid, items: itemURLs))
                 if let first = items.first(where: { visible.contains($0.url) }) { requestGridScroll(to: first.url) }
             } else {

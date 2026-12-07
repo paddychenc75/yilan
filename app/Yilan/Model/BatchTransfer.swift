@@ -69,10 +69,10 @@ enum BatchTransfer {
                 result.untouched = units[index...].map(\.shown)
                 break
             }
-            // 附带文件 C18 接上；在那之前 planUnits 不会给
-            assert(unit.companions.isEmpty, "附带文件还没有接上（C18）")
             switch transferUnit(unit, to: folder, mode: mode, disk: disk) {
-            case .placed(let placed): result.placed.append(placed)
+            case .placed(let placed, let issues):
+                result.placed.append(placed)
+                result.companionIssues += issues
             case .failed(let failure): result.failed.append(failure)
             case .stranded(let stranded): result.stranded.append(stranded)
             }
@@ -82,7 +82,8 @@ enum BatchTransfer {
     }
 
     private enum UnitOutcome {
-        case placed(PlacedUnit)
+        /// 放好了；附带文件没跟上的另列（视频已经到了，C18）
+        case placed(PlacedUnit, [CompanionIssue])
         case failed(UnitFailure)
         case stranded(StrandedUnit)
     }
@@ -113,13 +114,18 @@ enum BatchTransfer {
         if let failure = BatchTrash.preflight(unit, mode: mode) { return .failed(failure) }
         let sidecars = unit.files.map { $0.sidecar.flatMap { fm.fileExists(atPath: $0.path) ? $0 : nil } }
         let sameDisk = mode == .move && disk.sameVolume(unit.files[0].item.url, folder)
+        // 相机附带文件只在移动时跟着走（复制不带，PR-250）；已经不在的不管
+        let companions = mode == .move ? unit.companions.filter { fm.fileExists(atPath: $0.path) } : []
         var n = 1
         while n < 10_000 {
             let steps = makeSteps(unit, sidecars: sidecars, folder: folder, n: n)
+            // 附带文件和视频用同一个序号（PR-252）：定序号时它们的名字也要空着
+            let companionDests = companions.map { folder.appendingPathComponent(Self.numbered($0.lastPathComponent, n)) }
             let numbered = n > 1
             n += 1
             // 这一项所有要放过去的名字都要空着
-            if steps.contains(where: { fm.fileExists(atPath: $0.dest.path) }) { continue }
+            if steps.contains(where: { fm.fileExists(atPath: $0.dest.path) })
+                || companionDests.contains(where: { fm.fileExists(atPath: $0.path) }) { continue }
             let outcome: Attempt
             if sameDisk {
                 outcome = renameAll(steps, disk: disk)
@@ -136,7 +142,9 @@ enum BatchTransfer {
                     }
                     return placed
                 }
-                return .placed(PlacedUnit(shown: unit.shown, files: files, renamed: numbered))
+                // 视频成功之后才动附带文件（PR-248）；动不了的留在原处，不影响视频（PR-253）
+                let (extras, issues) = moveCompanions(Array(zip(companions, companionDests)), disk: disk)
+                return .placed(PlacedUnit(shown: unit.shown, files: files, extras: extras, renamed: numbered), issues)
             case .conflict:
                 continue   // 检查之后刚好有人放了同名文件：已经全部退回，换下一个序号重来（仍是同一个序号）
             case .failed(let failure):
@@ -157,6 +165,31 @@ enum BatchTransfer {
         let file = unit.files[0].item
         let error = CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: file.url.path])
         return .failed(UnitFailure(shown: unit.shown, file: file, reason: BatchTrash.reason(for: error, url: file.url), kind: .failed))
+    }
+
+    /// 相机附带文件逐个移到定好的名字（C18）：锁定的、移不动的留在原处，记成问题；
+    /// 同盘改名、跨盘复制核对后再删原件（place），失败时 place 自己把目标里的副本收拾掉、原件不动
+    private static func moveCompanions(_ moves: [(source: URL, dest: URL)], disk: Disk) -> (extras: [MovedFile], issues: [CompanionIssue]) {
+        var extras: [MovedFile] = []
+        var issues: [CompanionIssue] = []
+        for (source, dest) in moves {
+            if FileLock.isLocked(source) {
+                issues.append(CompanionIssue(file: source, reason: String(localized: "文件已锁定"), problem: .locked))
+                continue
+            }
+            do {
+                try place(source, at: dest, mode: .move, disk: disk)
+                extras.append(MovedFile(original: source, current: dest))
+            } catch let gone as OriginalGone {
+                // 删原件时原件已经不在：目标里核对过的那份是唯一的一份，算移过去了
+                extras.append(MovedFile(original: source, current: gone.kept))
+            } catch {
+                issues.append(CompanionIssue(file: source, reason: BatchTrash.reason(for: error, url: source),
+                                             problem: BatchTrash.problem(for: error, url: source)))
+            }
+        }
+        if !issues.isEmpty { Log.app.error("有 \(issues.count) 个附带文件没能移动") }
+        return (extras, issues)
     }
 
     /// 这一项在序号 n 下的全部步骤：文件 → 它的小文件 → 下一个文件 → 它的小文件（PR-116）
@@ -461,6 +494,29 @@ enum BatchTransfer {
                     }
                 }
                 back.files.append(entry)
+            }
+            // 附带文件跟着视频回来（PR-259）：视频回来了才移；移不回去的报出来、留在目标文件夹（算 0.6 没有的情况）
+            for extra in unit.extras {
+                let name = extra.original.lastPathComponent
+                var reason: String?
+                if back.files.isEmpty {
+                    reason = rows.first?.reason ?? String(localized: "没有权限")
+                } else if !fm.fileExists(atPath: extra.current.path) {
+                    reason = String(localized: "文件已经不在原处")
+                } else if fm.fileExists(atPath: extra.original.path) {
+                    reason = String(localized: "原位置已经有同名文件")
+                } else {
+                    do {
+                        try place(extra.current, at: extra.original, mode: .move, disk: disk)
+                    } catch is OriginalGone {
+                    } catch {
+                        reason = BatchTrash.reason(for: error, url: extra.current)
+                    }
+                }
+                if let reason {
+                    rows.append(.init(name: name, reason: reason, now: extra.current))
+                    sidecarFailed = true
+                }
             }
             if !back.files.isEmpty { result.restored.append(back) }
             if !rows.isEmpty {

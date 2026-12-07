@@ -183,6 +183,10 @@ extension BrowserModel {
             Log.app.error("回退时没能删掉 \(unlisted.count) 个副本")
             reports.append(.list(OpSummary.leftoverList(unlisted)))
         }
+        // 相机附带文件没跟上（PR-253）：已经要出别的提示时另列一个提示框
+        if toast != nil || !reports.isEmpty, !result.companionIssues.isEmpty {
+            reports.append(.list(OpSummary.companionIssueList(result.companionIssues)))
+        }
         if let toast {
             showToast(symbol: toast.locked ? "lock" : "exclamationmark.triangle", text: toast.text, tone: .warning, solid: true, duration: 4)
         }
@@ -241,7 +245,7 @@ extension BrowserModel {
         if reportTransferProblems(.move, result, to: folder, plan: plan) { return }
         if !result.untouched.isEmpty {
             showToast(symbol: "stop.circle",
-                      text: String(localized: "已停止：\(moved.count) 项已移动，\(result.untouched.count) 项没有移动", comment: "移动到文件夹被停止后的提示条"),
+                      text: OpSummary.withCompanionIssues(String(localized: "已停止：\(moved.count) 项已移动，\(result.untouched.count) 项没有移动", comment: "移动到文件夹被停止后的提示条"), result.companionIssues),
                       detail: moved.isEmpty ? nil : String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
                       action: moved.isEmpty ? nil : .undo, duration: 4)
         } else if !moved.isEmpty {
@@ -252,11 +256,15 @@ extension BrowserModel {
                           tone: .warning, solid: true, duration: 4)
                 return
             }
-            let text = OpSummary.moved(units: moved.count, files: moved.reduce(0) { $0 + $1.files.count }, folder: name,
+            // 括号里的附带文件数按真的移过去的算；没跟上的接在后面说明（PR-253、PR-255、TF-46）
+            let issues = result.companionIssues
+            let text = OpSummary.moved(units: moved.count, files: moved.reduce(0) { $0 + $1.files.count },
+                                       companions: moved.reduce(0) { $0 + $1.extras.count }, folder: name,
                                        renamed: moved.filter(\.renamed).count, origin: origin, skipped: plan.protected,
                                        split: plan.units.count > 1 ? plan.splitNow.count : 0)
-            showToast(symbol: "folder", text: text,
-                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undo, duration: 4)
+            showToast(symbol: "folder", text: OpSummary.withCompanionIssues(text, issues),
+                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undo,
+                      tone: issues.isEmpty ? .normal : .warning, solid: !issues.isEmpty, duration: 4)
         }
     }
 

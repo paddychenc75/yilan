@@ -51,7 +51,12 @@ extension BrowserModel {
     }
 
     /// 单项删除确认框多出的一行（PR-127）：「这一项是 RAW + JPEG，DSC_0812.ARW 会一起移走（共 2 个文件）。」；没有时 nil
-    var pendingDeleteNote: String? { OpSummary.singleConfirmNote(pendingDeletePlan?.units.first) }
+    /// 带相机附带文件的视频：「另有 1 个相机附带文件（.LRF）会跟着视频一起移走。」（PR-256）
+    var pendingDeleteNote: String? {
+        let unit = pendingDeletePlan?.units.first
+        return OpSummary.singleConfirmNote(unit)
+            ?? OpSummary.companionNote(count: unit?.companions.count ?? 0, extensions: OpSummary.companionExtensions(unit.map { [$0] } ?? []), batch: false)
+    }
 
     /// 确认框：移到废纸篓（Return）
     func confirmDelete() {
@@ -88,15 +93,22 @@ extension BrowserModel {
         } else {
             planned = await planUnits(for: [item], action: .trash)
         }
-        guard let plan = planned, !plan.cancelled else { return }
+        guard var plan = planned, !plan.cancelled else { return }
+        // 只删一半：另一个文件锁定也算受保护，动手前重新看一眼（C16，PR-197）
+        plan = excludingLockedPairs(plan)
         guard let unit = plan.units.first else {
-            // 受保护的不删（requestDelete 已经先挡住了；这里是兜底）
-            if !plan.protected.isEmpty {
+            if plan.scope != .whole {
+                // 「只删除 …」重新计划后什么都删不了：验不过、受保护（C16，PR-189）
+                reportTrashOnlyNothing(plan)
+            } else if !plan.protected.isEmpty {
+                // 受保护的不删（requestDelete 已经先挡住了；这里是兜底）
                 showToast(symbol: "lock", text: protectedNotDeletedText(item),
                           tone: .warning, solid: true, duration: 4)
             }
             return
         }
+        // 「只删除 …」（C16）：删之前记下这一项的另一个文件，删完停在它上面
+        let partOnly = plan.scope != .whole ? grouping.group(forFile: unit.files[0].item.url) : nil
         let result = await Task.detached(priority: .userInitiated) {
             BatchTrash.run([unit], stop: .init(), trash: trash, restore: restore)
         }.value
@@ -104,6 +116,10 @@ extension BrowserModel {
             undoHistory.push(.trash(moved))
             // 照片进了废纸篓，它的 .xmp 小文件也一起进（spec S-23）
             for side in moved.files.compactMap(\.sidecar) { sidecars.noteRemoved(side.original) }
+            if plan.scope != .whole {
+                finishTrashOnly(moved, group: partOnly)
+                return
+            }
             removeAfterDelete(moved)
             if plan.splitNow.contains(where: { $0.url == unit.shown.url }) {
                 // 当场验不过：只删了显示的那个，带撤销（PR-21、PR-22）
@@ -111,9 +127,11 @@ extension BrowserModel {
                           detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
                           action: .undoDelete, tone: .warning, solid: true, duration: 4)
             } else {
-                showToast(symbol: "trash", text: OpSummary.trashedOne(plan),
+                // 括号里的附带文件数按真的进了废纸篓的算；没跟上的接在后面说明（PR-253、PR-255）
+                let issues = result.companionIssues
+                showToast(symbol: "trash", text: OpSummary.withCompanionIssues(OpSummary.trashedOne(plan, companions: moved.extras.count), issues),
                           detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
-                          action: .undoDelete, duration: 4)
+                          action: .undoDelete, tone: issues.isEmpty ? .normal : .warning, solid: !issues.isEmpty, duration: 4)
             }
             return
         }

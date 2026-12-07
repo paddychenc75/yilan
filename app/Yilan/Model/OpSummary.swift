@@ -29,9 +29,11 @@ enum OpSummary {
 
     // MARK: - 成功的提示条（PR-126、PR-137、PR-138、PR-26）
 
-    /// 单项删除：「已移到废纸篓（2 个文件）」
-    static func trashedOne(_ plan: OpPlan) -> String {
-        String(localized: "已移到废纸篓") + parenthetical(plan)
+    /// 单项删除：「已移到废纸篓（2 个文件）」「已移到废纸篓（含 1 个附带文件）」。
+    /// companions：真的进了废纸篓的附带文件数（没跟上的不算，PR-253）；nil 时按计划
+    static func trashedOne(_ plan: OpPlan, companions: Int? = nil) -> String {
+        String(localized: "已移到废纸篓")
+            + parenthetical(units: plan.units.count, files: plan.mediaFileCount, companions: companions ?? plan.companionCount)
     }
 
     /// 批量删除：「已将 3 项移到废纸篓（5 个文件）」+ 受保护的半句
@@ -362,6 +364,128 @@ enum OpSummary {
         guard count > 0 else { return nil }
         return String(localized: "\(count) 项的两个文件不是同一张照片，已拆成两项，只处理显示的那个文件。",
                       comment: "批量确认框说明（PR-26）：验不过拆开的项数")
+    }
+
+    // MARK: - 相机附带文件（C18，PR-253、PR-256、PR-257）
+
+    /// 确认框里附带文件的一行：「另有 3 个相机附带文件（.LRF）会跟着视频一起移走。」。
+    /// extensions：这一次带的附带文件的扩展名（去重、按字母排，大写，前面加点）；batch：批量确认框（英文按视频的单复数不同）
+    static func companionNote(count: Int, extensions: [String], batch: Bool) -> String? {
+        guard count > 0 else { return nil }
+        let list = Set(extensions.map { "." + $0.uppercased() }).sorted().joined(separator: String(localized: "、"))
+        if batch {
+            return String(localized: "另有 \(count) 个相机附带文件（\(list)）会跟着视频一起移走。",
+                          comment: "批量删除确认框说明（PR-257）：附带文件个数、括号里是出现的扩展名")
+        }
+        return String(localized: "op.companionNote.single \(count) \(list)",
+                      comment: "单张删除确认框多出的一行（PR-256）：附带文件个数、括号里是扩展名。中文同批量那一行")
+    }
+
+    /// 一次的附带文件的扩展名
+    static func companionExtensions(_ units: [OpUnit]) -> [String] {
+        units.flatMap(\.companions).map(\.pathExtension)
+    }
+
+    /// 附带文件没跟上时，在提示条后面接一句（PR-253）：「已移到废纸篓。附带文件 DJI_0042.LRF 已锁定，留在原处」。
+    /// 没有问题时原样返回
+    static func withCompanionIssues(_ text: String, _ issues: [CompanionIssue]) -> String {
+        guard let first = issues.first else { return text }
+        let clause: String
+        if issues.count > 1 {
+            clause = String(localized: "有 \(issues.count) 个附带文件没能移走，留在原处", comment: "提示条后半句（PR-253）：不止一个附带文件没跟上；%lld 是个数")
+        } else {
+            let name = first.file.lastPathComponent
+            clause = switch first.problem {
+            case .locked: String(localized: "附带文件 \(name) 已锁定，留在原处", comment: "提示条后半句（PR-253）；%@ 是附带文件名")
+            case .noPermission: String(localized: "附带文件 \(name) 没有权限，留在原处", comment: "提示条后半句（PR-253）；%@ 是附带文件名")
+            default: String(localized: "附带文件 \(name) 没能移走（\(first.reason)），留在原处", comment: "提示条后半句（PR-253）：其他原因；文件名、系统给的原因")
+            }
+        }
+        return String(localized: "\(text)。\(clause)", comment: "提示条：前一句是做完了什么，后一句是附带文件没跟上（PR-253）")
+    }
+
+    /// 批量操作另有提示框要出时，附带文件没跟上的另列一个提示框（逐个写名字和原因），不在提示条里挤
+    static func companionIssueList(_ issues: [CompanionIssue]) -> ItemListReport {
+        ItemListReport.make(
+            title: String(localized: "有 \(issues.count) 个附带文件留在原处", comment: "提示框标题：批量操作有别的问题要报时，附带文件没跟上的另列一个提示框；%lld 是个数"),
+            message: String(localized: "视频已经处理好了。下面这些相机附带文件没能跟着走，还在原来的文件夹里。", comment: "附带文件没跟上的提示框正文"),
+            rows: issues.map { ItemListReport.Row(name: $0.file.lastPathComponent, detail: $0.reason) },
+            actionTitle: String(localized: "在访达中显示"), action: .reveal(issues.map(\.file)))
+    }
+
+    // MARK: - 只删一半（C16，PR-182 至 PR-189、PR-194 至 PR-202）
+
+    /// 单项「只删除 …」成功的提示条：「已把 RAW 移到废纸篓，留下 DSC_0812.JPG」（PR-182 至 PR-184）。
+    /// removed：删掉的那个文件；kept：留下的那个；kind：删之前这一项合成的种类
+    static func trashedOnly(removed: MediaItem, kept: MediaItem, kind: GroupKind) -> String {
+        if kind == .livePhoto {
+            return String(localized: "已把视频部分移到废纸篓，留下照片 \(kept.name)", comment: "「只删除视频部分」成功的提示条（PR-184）；%@ 是留下的照片文件名")
+        }
+        if removed.format == .raw {
+            return String(localized: "已把 RAW 移到废纸篓，留下 \(kept.name)", comment: "「只删除 RAW」成功的提示条（PR-182）；%@ 是留下的文件名")
+        }
+        return PairSummary.isHEIF(removed)
+            ? String(localized: "已把 HEIF 移到废纸篓，留下 \(kept.name)", comment: "「只删除 HEIF」成功的提示条（PR-183）；%@ 是留下的 RAW 文件名")
+            : String(localized: "已把 JPEG 移到废纸篓，留下 \(kept.name)", comment: "「只删除 JPEG」成功的提示条（PR-183）；%@ 是留下的 RAW 文件名")
+    }
+
+    /// 「只删除 …」时当场验不过：什么都不删（PR-189）
+    static var splitNothingDeleted: String {
+        String(localized: "这两个文件不是同一张照片，已拆成两项。没有删除任何文件", comment: "「只删除 …」时当场验不过的警告条（PR-189）")
+    }
+
+    /// 批量只删除 RAW 确认框标题：「将 5 个 RAW 文件移到废纸篓？」（PR-194）
+    static func rawOnlyTitle(_ count: Int) -> String {
+        String(localized: "将 \(count) 个 RAW 文件移到废纸篓？", comment: "批量只删除 RAW 的确认框标题（PR-194）；%lld 是真正会删的 RAW 文件数")
+    }
+
+    /// 批量只删除 RAW 确认框正文（PR-195）：第一句留下几个，换行，第二句同批量删除
+    static func rawOnlyMessage(kept: Int, heif: Bool) -> String {
+        let first = heif
+            ? String(localized: "对应的 \(kept) 个 JPEG / HEIF 留下。", comment: "批量只删除 RAW 确认框正文第一句（PR-195），留下的里面有 HEIF；%lld 是留下的个数")
+            : String(localized: "对应的 \(kept) 个 JPEG 留下。", comment: "批量只删除 RAW 确认框正文第一句（PR-195）；%lld 是留下的个数")
+        return first + "\n" + String(localized: "可以在废纸篓里恢复，删除后按 ⌘Z 可以一次全部撤销。",
+                                     comment: "批量只删除 RAW 确认框正文第二句（PR-195）")
+    }
+
+    /// 批量只删除 RAW 确认框的说明块（PR-196）：跳过受保护的 → 跳过验不过的 → 不是 RAW + JPEG 的。图标、文字
+    static func rawOnlyNotes(protected: Int, split: Int, others: Int) -> [(symbol: String, text: String)] {
+        var notes: [(String, String)] = []
+        if protected == 1 {
+            notes.append(("lock", String(localized: "跳过 1 项：它受保护（有文件已锁定）。", comment: "批量只删除 RAW 确认框说明（PR-196）：跳过 1 项受保护的")))
+        } else if protected > 1 {
+            notes.append(("lock", String(localized: "跳过 \(protected) 项：它们受保护（有文件已锁定）。", comment: "批量只删除 RAW 确认框说明（PR-196）：跳过几项受保护的；%lld 是项数")))
+        }
+        if split > 0 {
+            notes.append(("rectangle.split.2x1", String(localized: "跳过 \(split) 项：两个文件不是同一张照片。", comment: "批量只删除 RAW 确认框说明（PR-196）：跳过验不过的项数")))
+        }
+        if others > 0 {
+            notes.append(("photo", String(localized: "选中的另外 \(others) 项不是 RAW + JPEG，不会动。", comment: "批量只删除 RAW 确认框说明（PR-196）：选中的其他项数")))
+        }
+        return notes
+    }
+
+    /// 批量只删除 RAW 的结束提示条（PR-202）：「已将 6 个 RAW 移到废纸篓，留下 6 个 JPEG」，有跳过接「，跳过 1 项」。
+    /// 一句里几个数量各自单复数：拆成几段拼（技术方案第四部分第 9 节）
+    static func rawOnlyDone(raws: Int, kept: Int, heif: Bool, skipped: Int) -> String {
+        var text = String(localized: "已将 \(raws) 个 RAW 移到废纸篓", comment: "批量只删除 RAW 的结束提示条第一段（PR-202）；%lld 是删掉的 RAW 个数")
+        text += heif
+            ? String(localized: "，留下 \(kept) 个 JPEG / HEIF", comment: "批量只删除 RAW 的结束提示条第二段（PR-202），留下的里面有 HEIF；%lld 是留下的个数")
+            : String(localized: "，留下 \(kept) 个 JPEG", comment: "批量只删除 RAW 的结束提示条第二段（PR-202）；%lld 是留下的个数")
+        if skipped > 0 {
+            text += String(localized: "，跳过 \(skipped) 项", comment: "批量只删除 RAW 的结束提示条第三段（PR-202）：跳过的项数（受保护的和验不过的合在一起）")
+        }
+        return text + String(localized: "op.rawOnly.end", defaultValue: "", comment: "批量只删除 RAW 结束提示条的句末：中文没有，英文是句号")
+    }
+
+    /// 要删的全都受保护（PR-199）
+    static var rawOnlyAllProtected: String {
+        String(localized: "没有删除：选中的 RAW + JPEG 项都受保护。先在访达的“显示简介”里取消“已锁定”", comment: "批量只删除 RAW 时要删的全都受保护的警告条（PR-199）")
+    }
+
+    /// 一个可删的都没有、又不是全都受保护（PR-200）
+    static var rawOnlyNone: String {
+        String(localized: "没有删除：选中的项里没有可以只删 RAW 的", comment: "批量只删除 RAW 时一个可删的都没有的警告条（PR-200）")
     }
 }
 
