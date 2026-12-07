@@ -280,7 +280,9 @@ extension BrowserModel {
                 replaceFiles(newAll, showing: Self.firstByName(here))
             }
         }
-        if restore.failed.isEmpty {
+        if reportUndoProblems(restore.problems, trash: false) {
+            // 有两个文件的项、或者小文件移不回去：按 PR-142 / PR-308（C9）
+        } else if restore.failed.isEmpty {
             if !restore.restored.isEmpty {
                 showToast(symbol: "arrow.uturn.backward", text: String(localized: "已放回 \(restore.restored.count) 项", comment: "撤销批量删除后的提示条；%lld 是数量"), duration: 2.5)
             }

@@ -9919,6 +9919,16 @@
           }
         }
       }
+    },
+    "其余的已经放回原位。下面这些留在现在的位置，没有丢失。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything else was put back. These stay where they are now. Nothing was lost."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -608,3 +608,77 @@ struct PairFaultSweepTests {
         }
     }
 }
+
+// MARK: - C9 撤销
+
+@Suite("撤销合成的一项（C9）", .serialized)
+@MainActor
+struct PairUndoTests {
+    @Test("撤销一批时只有一项里有一个文件放不回去：其余照常放回，警告条「无法撤销：原因」，放不回的留在废纸篓（PR-142）")
+    func onePairBlocked() async throws {
+        let dir = try pairTmpFolder("undo1", ["A.ARW", "A.JPG", "B.jpg"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let m = try pairModel(dir, reader: PairTestReader(pairBoth), grid: true)
+        m.selectAllInGrid()
+        await m.performBatchDelete(m.selectedItems)
+        #expect(try listing(dir).isEmpty)
+        // 别的程序在原位置放了一个同名的 A.ARW
+        try Data("someone else".utf8).write(to: dir.appendingPathComponent("A.ARW"))
+        await m.undoLast()
+        #expect(try listing(dir) == ["A.ARW", "A.JPG", "B.jpg"])
+        #expect(content(dir.appendingPathComponent("A.ARW")) == Data("someone else".utf8))
+        #expect(m.toast?.text == String(localized: "无法撤销：\(String(localized: "原位置已经有同名文件"))"))
+        #expect(m.batchReport == nil && m.itemListReport == nil && !m.canUndo)
+    }
+
+    @Test("撤销时不止一项放不回去：只出一个多项提示框，每个放不回去的文件一行（PR-308）")
+    func manyBlocked() async throws {
+        let dir = try pairTmpFolder("undo2", ["A.ARW", "A.JPG", "C.ARW", "C.JPG", "B.jpg"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let m = try pairModel(dir, reader: PairTestReader(["A.JPG": pcCam, "A.ARW": pcCam, "C.JPG": pcCam, "C.ARW": pcCam]), grid: true)
+        m.selectAllInGrid()
+        await m.performBatchDelete(m.selectedItems)
+        for name in ["A.ARW", "C.ARW"] { try Data("theirs".utf8).write(to: dir.appendingPathComponent(name)) }
+        await m.undoLast()
+        let report = try #require(m.itemListReport)
+        #expect(report.title == String(localized: "有 \(2) 个项目无法放回原位"))
+        #expect(report.rows.map(\.name) == ["A.ARW", "C.ARW"])
+        #expect(report.action == .openTrash)
+        #expect(try listing(dir) == ["A.ARW", "A.JPG", "B.jpg", "C.ARW", "C.JPG"])
+    }
+
+    @Test("撤销移动时小文件移不回去：照片照常回来，不再悄悄跳过，说明原因；小文件留在目标文件夹（PR-259）")
+    func sidecarBlocked() async throws {
+        let dir = try pairTmpFolder("undo3", ["A.ARW", "A.xmp", "B.jpg"])
+        let dest = try pairTmpFolder("undo3-dest", [])
+        defer {
+            try? FileManager.default.removeItem(at: dir)
+            try? FileManager.default.removeItem(at: dest)
+        }
+        let m = try pairModel(dir, reader: PairTestReader([:]))
+        let raw = try #require(m.items.first { $0.name == "A.ARW" })
+        await m.performTransfer(.move, [raw], to: dest)
+        #expect(try listing(dest) == ["A.ARW", "A.xmp"])
+        try Data("new xmp".utf8).write(to: dir.appendingPathComponent("A.xmp"))
+        await m.undoLast()
+        #expect(try listing(dir) == ["A.ARW", "A.xmp", "B.jpg"])
+        #expect(try listing(dest) == ["A.xmp"])
+        #expect(m.toast?.text == String(localized: "无法撤销：\(String(localized: "原位置已经有同名文件"))"))
+    }
+
+    @Test("撤销放回时小文件留在废纸篓：结果里报出来，算 0.6 没有的情况")
+    func trashSidecarReported() throws {
+        let dir = try pairTmpFolder("undo4", ["A.ARW", "A.xmp"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let items = try FolderScanner.scan(folder: dir)
+        let raw = try #require(items.first)
+        let unit = OpUnit.forTesting([OpFile(item: raw, sidecars: [dir.appendingPathComponent("A.xmp")])])
+        let moved = try #require(BatchTrash.run([unit], stop: .init()).moved.first)
+        try Data("new xmp".utf8).write(to: dir.appendingPathComponent("A.xmp"))
+        let result = BatchTrash.restore([moved])
+        #expect(result.failed.isEmpty && result.restored.count == 1)
+        let problem = try #require(result.problems.first)
+        #expect(problem.beyond06 && problem.rows.map(\.name) == ["A.xmp"])
+        #expect(exists(problem.rows[0].now))
+    }
+}

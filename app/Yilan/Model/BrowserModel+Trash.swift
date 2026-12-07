@@ -177,8 +177,8 @@ extension BrowserModel {
                 replaceFiles(filesInserting(here, removing: Set(here.map(\.url))), showing: shown)
             }
         }
-        // 有文件放不回去（C9 按 PR-142 细分）
-        if let message = restore.underlying.first {
+        // 有文件放不回去（PR-142）；只是小文件放不回去也说明（C9，PR-259：不再悄悄跳过）
+        if let message = restore.underlying.first ?? restore.problems.first?.rows.first?.reason {
             Log.app.error("撤销删除失败 \(unit.shown.name, privacy: .public)：\(message, privacy: .public)")
             showToast(symbol: "exclamationmark.triangle",
                       text: String(localized: "无法撤销：\(message)", comment: "%@ 是原因"),

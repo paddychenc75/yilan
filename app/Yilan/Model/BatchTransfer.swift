@@ -407,6 +407,8 @@ enum BatchTransfer {
         /// 移回了的项（files 只留真的移回了的文件）
         var restored: [PlacedUnit] = []
         var failed: [BatchTrash.Failure] = []
+        /// 有文件（含小文件）移不回去的项，每项一条（C9）
+        var problems: [UndoProblem] = []
     }
 
     /// ⌘Z：把移走的文件全部移回原位（spec R9-08）。逐项、逐文件：原位置已有同名文件、文件已经不在目标里的跳过，其余照常
@@ -416,13 +418,19 @@ enum BatchTransfer {
         for unit in units {
             var back = unit
             back.files = []
+            var rows: [UndoProblem.Row] = []
+            var sidecarFailed = false
+            func fail(_ entry: Placed, _ reason: String) {
+                result.failed.append(.init(item: entry.item, reason: reason))
+                rows.append(.init(name: entry.item.name, reason: reason, now: entry.destination))
+            }
             for entry in unit.files {
                 guard fm.fileExists(atPath: entry.destination.path) else {
-                    result.failed.append(.init(item: entry.item, reason: String(localized: "文件已经不在原处")))
+                    fail(entry, String(localized: "文件已经不在原处"))
                     continue
                 }
                 guard !fm.fileExists(atPath: entry.item.url.path) else {
-                    result.failed.append(.init(item: entry.item, reason: String(localized: "原位置已经有同名文件")))
+                    fail(entry, String(localized: "原位置已经有同名文件"))
                     continue
                 }
                 do {
@@ -430,16 +438,33 @@ enum BatchTransfer {
                 } catch is OriginalGone {
                     // 目标里的那份在删除前被别的程序删了：复制回原位置的那份保留着，文件已经在原处，算移回了
                 } catch {
-                    result.failed.append(.init(item: entry.item, reason: BatchTrash.reason(for: error, url: entry.destination)))
+                    fail(entry, BatchTrash.reason(for: error, url: entry.destination))
                     continue
                 }
-                // 小文件移不回去（原位置又有了同名小文件）不影响照片本身
-                if let side = entry.sidecar, fm.fileExists(atPath: side.destination.path), !fm.fileExists(atPath: side.source.path) {
-                    try? place(side.destination, at: side.source, mode: .move, disk: disk)
+                // 小文件移不回去不影响照片本身，但不再悄悄跳过：照样报出来（C9，PR-259）
+                if let side = entry.sidecar, fm.fileExists(atPath: side.destination.path) {
+                    var reason: String?
+                    if fm.fileExists(atPath: side.source.path) {
+                        reason = String(localized: "原位置已经有同名文件")
+                    } else {
+                        do {
+                            try place(side.destination, at: side.source, mode: .move, disk: disk)
+                        } catch is OriginalGone {
+                        } catch {
+                            reason = BatchTrash.reason(for: error, url: side.destination)
+                        }
+                    }
+                    if let reason {
+                        rows.append(.init(name: side.source.lastPathComponent, reason: reason, now: side.destination))
+                        sidecarFailed = true
+                    }
                 }
                 back.files.append(entry)
             }
             if !back.files.isEmpty { result.restored.append(back) }
+            if !rows.isEmpty {
+                result.problems.append(UndoProblem(shown: unit.shown, beyond06: unit.files.count > 1 || sidecarFailed, rows: rows))
+            }
         }
         return result
     }

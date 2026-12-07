@@ -196,6 +196,8 @@ enum BatchTrash {
         var failed: [Failure] = []
         /// 和 failed 一一对应：系统给的原因原文（单项撤销的提示条照 0.6 用它）
         var underlying: [String] = []
+        /// 有文件（含小文件）放不回去的项，每项一条（C9）
+        var problems: [UndoProblem] = []
     }
 
     /// 把一批项从废纸篓放回原位（spec X3-16、X3-17）：逐项、逐文件放回，放不回的跳过，其余照常。
@@ -203,13 +205,24 @@ enum BatchTrash {
     static func restore(_ units: [TrashedUnit],
                         restore: (TrashEntry) throws -> Void = TrashService.restore) -> RestoreResult {
         var result = RestoreResult()
+        let fm = FileManager.default
         for unit in units {
             var back = unit
             back.files = []
+            var rows: [UndoProblem.Row] = []
+            var sidecarFailed = false
             for entry in unit.files {
                 do {
                     try restore(entry)
                     back.files.append(entry)
+                    // 小文件放不回去不影响照片本身，但不再悄悄跳过：照样报出来（C9，PR-259）
+                    if let side = entry.sidecar, fm.fileExists(atPath: side.trashed.path) || !fm.fileExists(atPath: side.original.path) {
+                        let reason = fm.fileExists(atPath: side.trashed.path)
+                            ? (fm.fileExists(atPath: side.original.path) ? String(localized: "原位置已经有同名文件") : String(localized: "没有权限"))
+                            : String(localized: "废纸篓里已经没有这个文件")
+                        rows.append(.init(name: side.original.lastPathComponent, reason: reason, now: side.trashed))
+                        sidecarFailed = true
+                    }
                 } catch {
                     let reason: String
                     switch error {
@@ -219,9 +232,13 @@ enum BatchTrash {
                     }
                     result.failed.append(Failure(item: entry.item, reason: reason))
                     result.underlying.append(error.localizedDescription)
+                    rows.append(.init(name: entry.item.name, reason: reason, now: entry.trashedURL))
                 }
             }
             if !back.files.isEmpty { result.restored.append(back) }
+            if !rows.isEmpty {
+                result.problems.append(UndoProblem(shown: unit.shown, beyond06: unit.files.count > 1 || sidecarFailed, rows: rows))
+            }
         }
         return result
     }

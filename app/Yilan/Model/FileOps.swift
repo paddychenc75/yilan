@@ -115,6 +115,22 @@ enum FileProblem: Equatable, Sendable {
     case other
 }
 
+/// 撤销时一项里有文件放不回去（C9，PR-142、PR-308、PR-259）
+struct UndoProblem: Equatable, Sendable {
+    struct Row: Equatable, Sendable {
+        /// 放不回去的文件名（照片、视频，或者它的小文件）
+        let name: String
+        /// 原因（写法同 0.6「无法撤销：原因」里的原因）
+        let reason: String
+        /// 它现在在哪（废纸篓里，或者目标文件夹里）
+        let now: URL
+    }
+    let shown: MediaItem
+    /// 0.6 没有的情况：这一项有两个以上文件，或者放不回去的是小文件（0.6 悄悄跳过）。全是 false 时照 0.6 提示
+    var beyond06: Bool
+    var rows: [Row]
+}
+
 /// 一项没有动成（全部文件都在原处：没动过，或者动了一半已经放回）
 struct UnitFailure: Equatable, Sendable {
     enum Kind: Equatable, Sendable {

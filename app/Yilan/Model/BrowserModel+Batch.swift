@@ -454,7 +454,9 @@ extension BrowserModel {
                 replaceFiles(newAll, showing: Self.firstByName(here))
             }
         }
-        if restore.failed.isEmpty {
+        if reportUndoProblems(restore.problems, trash: true) {
+            // 有两个文件的项、或者小文件放不回去：按 PR-142 / PR-308（C9）
+        } else if restore.failed.isEmpty {
             if !restore.restored.isEmpty {
                 showToast(symbol: "arrow.uturn.backward", text: String(localized: "已放回 \(restore.restored.count) 项", comment: "撤销批量删除后的提示条；%lld 是数量"), duration: 2.5)
             }
@@ -467,6 +469,29 @@ extension BrowserModel {
                                     failures: restore.failed, actionTitle: String(localized: "打开废纸篓"), action: .openTrash)
             }
         }
+    }
+
+    /// 撤销时有文件放不回去（C9）。放不回去的全是一个文件的项、又没有小文件放不回去：返回 false，照 0.6 的提示框（PR-39、PR-40）。
+    /// 否则：只有一项 → 警告条「无法撤销：原因」（PR-142、PR-259）；不止一项 → 一个多项提示框，每个放不回去的文件一行（PR-308、TF-94）
+    func reportUndoProblems(_ problems: [UndoProblem], trash: Bool) -> Bool {
+        guard problems.contains(where: \.beyond06) else { return false }
+        for p in problems {
+            for row in p.rows { Log.app.error("撤销时放不回去 \(row.name, privacy: .public)：\(row.reason, privacy: .public)") }
+        }
+        if problems.count == 1, let reason = problems.first?.rows.first?.reason {
+            showToast(symbol: "exclamationmark.triangle", text: String(localized: "无法撤销：\(reason)", comment: "%@ 是原因"),
+                      tone: .warning, solid: true, duration: 4)
+            return true
+        }
+        let rows = problems.flatMap(\.rows)
+        let first = problems.first?.rows.first?.now
+        presentReports([.list(ItemListReport.make(
+            title: String(localized: "有 \(problems.count) 个项目无法放回原位", comment: "撤销批量删除部分失败的提示框标题；%lld 是数量"),
+            message: String(localized: "其余的已经放回原位。下面这些留在现在的位置，没有丢失。", comment: "撤销时不止一项放不回去的提示框正文（PR-308）"),
+            rows: rows.map { ItemListReport.Row(name: $0.name, detail: $0.reason) },
+            actionTitle: trash ? String(localized: "打开废纸篓") : String(localized: "在访达中显示"),
+            action: trash ? .openTrash : .reveal(first.map { [$0] } ?? [])))])
+        return true
     }
 
     /// 一批做完：如果用户在这期间要求退出，现在放行（spec X3-08）
