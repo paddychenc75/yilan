@@ -276,6 +276,9 @@ private struct FileMenuCommandItems: View {
             switch entry.kind {
             case .separator:
                 Divider()
+            case .header:
+                // 「打开方式」分两段时的小标题：不能点（PR-172）
+                Text(verbatim: entry.title)
             case .action(let action):
                 if entry.mark == .all {
                     // 「文件 › 标签」里作用对象都有的打勾（MB-02）

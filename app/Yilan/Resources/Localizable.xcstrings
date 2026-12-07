@@ -10349,6 +10349,116 @@
           }
         }
       }
+    },
+    "临时查看 RAW" : {
+      "comment" : "菜单项（PR-225）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peek at RAW"
+          }
+        }
+      }
+    },
+    "回到 HEIF" : {
+      "comment" : "菜单项：临时查看 RAW 时回到显示的那个（PR-230）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to HEIF"
+          }
+        }
+      }
+    },
+    "回到 JPEG" : {
+      "comment" : "菜单项：临时查看 RAW 时回到显示的那个（PR-230）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to JPEG"
+          }
+        }
+      }
+    },
+    "只删除 RAW（%lld 个）" : {
+      "comment" : "多选菜单项（PR-191）；%lld 是 RAW + JPEG 的项数",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete RAW Only (%lld)"
+          }
+        }
+      }
+    },
+    "只删除 RAW" : {
+      "comment" : "菜单项（PR-177）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete RAW Only"
+          }
+        }
+      }
+    },
+    "只删除 HEIF" : {
+      "comment" : "菜单项（PR-177）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete HEIF Only"
+          }
+        }
+      }
+    },
+    "只删除 JPEG" : {
+      "comment" : "菜单项（PR-177）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete JPEG Only"
+          }
+        }
+      }
+    },
+    "只删除视频部分" : {
+      "comment" : "菜单项（PR-178）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Video Only"
+          }
+        }
+      }
+    },
+    "这一项受保护（%@ 已锁定），先在访达的“显示简介”里取消“已锁定”" : {
+      "comment" : "「只删除 …」置灰时的悬停说明（PR-188）；%@ 是锁定的文件名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This item is protected (%@ is locked). Turn off “Locked” in Get Info in Finder first."
+          }
+        }
+      }
+    },
+    "这一项受保护（两个文件都已锁定），先在访达的“显示简介”里取消“已锁定”" : {
+      "comment" : "「只删除 …」置灰时的悬停说明（PR-188）：两个文件都锁定",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This item is protected (both files are locked). Turn off “Locked” in Get Info in Finder first."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

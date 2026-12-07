@@ -1016,11 +1016,6 @@ final class BrowserModel {
             kind: .unplayable)
     }
 
-    func revealCurrentInFinder() {
-        guard let url = current?.url else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([url])
-    }
-
     func copyCurrentPath() {
         guard let path = current?.url.path else { return }
         NSPasteboard.general.clearContents()

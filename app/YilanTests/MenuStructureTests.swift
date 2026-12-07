@@ -15,6 +15,7 @@ private func tokens(_ items: [FileMenuItem]) -> [String] {
         case .action(let a): item.alternate.map { "\(a)/⌥\($0.action)" } ?? "\(a)"
         case .submenu, .openWithMenu: "▸" + item.title
         case .tagRow: "色点"
+        case .header: "小标题:" + item.title   // v0.7「打开方式」分两段时的小标题（只在子菜单里）
         }
     }
 }
@@ -209,6 +210,9 @@ private func snapshotLines(_ items: [FileMenuItem], indent: String = "") -> [Str
         case .submenu(let children):
             out.append(indent + item.title + "  ▸" + gray)
             out += snapshotLines(children, indent: indent + "    ")
+        case .header:
+            // v0.7「打开方式」分两段时的小标题（只在子菜单里，快照不会走到）
+            out.append(indent + item.title + gray)
         case .openWithMenu:
             // 内容打开时才查（依赖本机装了什么应用），快照里只记这一行
             out.append(indent + item.title + "  ▸" + gray)
