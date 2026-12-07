@@ -171,6 +171,14 @@ final class BrowserModel {
     private(set) var isDecodingRaw = false
     private(set) var ambient: CGImage?
     private(set) var ambientItemURL: URL?
+    /// 正在临时查看 RAW（v0.7 C17，PR12）：大图换去解这一项的 RAW，current 不变
+    internal(set) var peekingOther = false
+    /// 切过「临时查看 RAW / 回到 JPEG」之后，这一项里 JPEG ↔ RAW 换画面时带的比例和位置（PR-233）；
+    /// peekToggled 为假时不用它，换图照常用 zoomCarry
+    internal(set) var peekCarry: ZoomCarry?
+    internal(set) var peekToggled = false
+    /// 开始临时看 RAW 时大图上的 JPEG 画面：回到 JPEG 时直接换回，不再解一遍（进编辑也能当场拿到 JPEG 的画面）
+    @ObservationIgnored private var peekBase: (item: MediaItem, image: DecodedImage)?
 
     // MARK: 界面
 
@@ -688,16 +696,23 @@ final class BrowserModel {
             // 结果变空（例如筛选结果为 0）：记住刚才在看的那张，清除筛选后回到它（spec F1-03）
             if let current { emptyResultAnchor = current }
             stopLivePhoto()
+            endPeek()
             currentIndex = nil
             loadCurrent()
             return
         }
         emptyResultAnchor = nil
+        // 还是临时看着 RAW 的这一项（列表重排、筛选变了它还在）：原地不动，接着看 RAW
+        if peekingOther, items[index] == current, stageItem != current {
+            currentIndex = index
+            return
+        }
         guard index != currentIndex || displayedItem != items[index] else { return }
         Perf.beginSwitch(to: items[index].url)
         captureScheduler.noteUserActivity()   // 翻图时读拍摄信息让位（B4）
         captureZoomCarry()   // 放大着离开这一张：记下比例和位置，下一张照着摆（ZM）
         stopLivePhoto()      // 切到别的文件：正在播的实况立即停下（PR-65）
+        endPeek()            // 切到别的文件：临时看的 RAW 恢复成 JPEG，下一张显示它自己的文件（PR-232、ZM-20）
         // 同一个文件换了版本（原地改写）：旧画面先按刚才的显示方向留着，新内容解码好再换上
         let carriedTurns = items[index].url == displayedItem?.url ? rotation : 0
         currentIndex = index
@@ -752,14 +767,14 @@ final class BrowserModel {
         let pipeline = self.pipeline
         Task { await pipeline.displayChanged(maxPixel: maxPixel) }
         guard maxPixel > previous, fullResTask == nil, !isDecodingRaw, failure == nil, !showingStaleDisplay,
-              let item = current, item == displayedItem, item.kind == .image,
+              let item = stageItem, item == displayedItem, item.kind == .image,
               let shown = displayed, !shown.isPreview, !shown.isCameraPreview, shown.isDownsampled || item.format == .svg,
               max(shown.image.width, shown.image.height) < maxPixel else { return }
         let variant = displayVariant(for: item)
         fullResTask = Task {
             defer { fullResTask = nil }
             // 期间已经换成了原始分辨率等更清晰的版本就不替换
-            guard let image = try? await pipeline.image(item, variant), !Task.isCancelled, item == current,
+            guard let image = try? await pipeline.image(item, variant), !Task.isCancelled, item == stageItem,
                   image !== displayed, (displayed?.image.width ?? 0) < image.image.width else { return }
             show(image, for: item)
         }
@@ -789,7 +804,8 @@ final class BrowserModel {
             video.prepare(item)
             noteFloatingBarActivity()   // 刚切到视频时控制条是显示的，从这一刻起计时（VX-09）
         } else { video.stop() }
-        guard let item = current else {
+        // 临时查看 RAW 时解的是这一项的 RAW（stageItem），current 不变（PR12）
+        guard let item = stageItem else {
             // 没有当前文件（空文件夹、筛选结果为空）：正在算的环境光也作废，不然会晚到并盖住空状态
             ambientTask?.cancel()
             displayed = nil
@@ -810,7 +826,9 @@ final class BrowserModel {
             showingStaleDisplay = false
             heldTurns = 0
         }
-        updateAmbient(for: item)
+        // 临时看 RAW：RAW 没解出来前画面保持 JPEG，不放占位图、不先换成 RAW 的内嵌预览（PR-228）；环境光不变
+        let peeking = item != current
+        updateAmbient(for: current ?? item)
         let variant = displayVariant(for: item)
         loadGeneration += 1
         let generation = loadGeneration
@@ -838,9 +856,9 @@ final class BrowserModel {
             // 还没解码好：先用缩略图占位（模糊一点也比黑屏好）
             failure = nil
             // 放大着换图：占位图按原图尺寸摆；拿不到尺寸就不放占位图，旧画面留着等清晰的（ZM-08）
-            let carriedSize = await carriedPixelSize(for: item)
+            let carriedSize = peeking ? nil : await carriedPixelSize(for: item)
             guard !isStale() else { return }
-            if displayedItem != item, carriedSize != nil || !carriesZoom(to: item) {
+            if !peeking, displayedItem != item, carriedSize != nil || !carriesZoom(to: item) {
                 displayed = nil
                 displayedItem = item
                 placeholder = ThumbnailStore.shared.cached(item)?.image
@@ -851,7 +869,7 @@ final class BrowserModel {
             // RAW：先取内嵌预览（不排队，立即开始）；显示出来以后，高清解码排队进行，
             // 和前后几张的预加载共用有限的名额，不会同时堆起很多个完整解码抢走 CPU
             var queuedOrder: Int?
-            if item.format == .raw {
+            if item.format == .raw, !peeking {
                 let preview = try? await pipeline.image(item, .rawPreview)
                 guard !isStale() else { return }
                 if let preview {
@@ -885,6 +903,11 @@ final class BrowserModel {
                         return   // 切到了别的文件
                     }
                 }
+                // 临时看的 RAW 读不出来：画面保持 JPEG，回到 JPEG 并出警告条（PR-238）
+                if peeking {
+                    peekDidFail(item)
+                    return
+                }
                 displayed = nil
                 placeholder = nil
                 showingStaleDisplay = false
@@ -904,14 +927,14 @@ final class BrowserModel {
     private func decodeCurrent(_ item: MediaItem, _ variant: ImageDecoder.Variant, order: Int? = nil) async throws -> DecodedImage {
         do {
             return try await pipeline.image(item, variant, order: order)
-        } catch is CancellationError where !Task.isCancelled && item == current {
+        } catch is CancellationError where !Task.isCancelled && item == stageItem {
             return try await pipeline.image(item, variant, order: order)
         }
     }
 
     private func show(_ image: DecodedImage, for item: MediaItem) {
-        // 已经切走（或筛选结果变空）的文件晚到的解码结果不显示
-        guard item != unplayable, item == current else { return }
+        // 已经切走（或筛选结果变空）的文件晚到的解码结果不显示；临时看 RAW 时要的是 RAW（stageItem）
+        guard item != unplayable, item == stageItem else { return }
         Perf.shown(item.url, isPreview: image.isPreview)
         // 和旧画面的方向一起换掉（同一次界面更新），不会先转一下再换图
         displayed = image
@@ -953,6 +976,7 @@ final class BrowserModel {
         var keep = Set((i - 2...i + 2).filter { items.indices.contains($0) }.map { items[$0].url })
         if let current { keep.insert(current.url) }
         if let displayedItem { keep.insert(displayedItem.url) }
+        if let stageItem { keep.insert(stageItem.url) }   // 临时看着的 RAW 正在解，别被预加载的取消误杀
         keep.formUnion(slideshowPreloadExtra.map(\.url))   // 随机时往后那一张（SL11）
         return keep
     }
@@ -960,17 +984,74 @@ final class BrowserModel {
     /// 放大超过屏幕解码尺寸时，换成原始分辨率
     func requestFullResolution() {
         // RAW 还在完整解码（现在显示的是内嵌预览）时不要再同时解一份原始分辨率
-        guard !showingStaleDisplay, let item = displayedItem, item == current, let shown = displayed, shown.isDownsampled,
+        guard !showingStaleDisplay, let item = displayedItem, item == stageItem, let shown = displayed, shown.isDownsampled,
               !shown.isPreview, !isDecodingRaw,
               fullResTask == nil || fullResTask?.isCancelled == true else { return }
         // 相机预览图的「原始分辨率」是内嵌 JPEG 的原始大小
         let variant = shown.isCameraPreview ? ImageDecoder.Variant.cameraPreview(maxPixel: nil) : fullVariant(for: item)
         fullResTask = Task {
             defer { fullResTask = nil }
-            guard let image = try? await pipeline.image(item, variant), !Task.isCancelled, item == current,
+            guard let image = try? await pipeline.image(item, variant), !Task.isCancelled, item == stageItem,
                   image !== displayed else { return }
             show(image, for: item)
         }
+    }
+
+    // MARK: - 临时查看 RAW（v0.7 C17，PR12；技术方案第四部分 3.17）
+
+    /// 大图上要解码、显示的文件：临时看 RAW 时是这一项的 RAW，否则是 current。
+    /// 一项的身份（打星、删除、拷贝……拿的 current）不变，只有大图换了文件
+    var stageItem: MediaItem? {
+        guard peekingOther, let current, let group = grouping.group(for: current), group.kind == .rawPlusJPEG else { return current }
+        return group.other
+    }
+
+    /// 开始临时看 RAW：记下大图上现在的 JPEG 画面，然后去解 RAW（解出来前画面不动）
+    func loadPeekedRAW() {
+        if let current, displayedItem == current, let displayed { peekBase = (current, displayed) } else { peekBase = nil }
+        loadCurrent()
+    }
+
+    /// 回到 JPEG：记着的 JPEG 画面当场换回去；没有记着的就重新加载
+    func showPeekBase() {
+        loadTask?.cancel()
+        fullResTask?.cancel()
+        fullResTask = nil
+        isDecodingRaw = false
+        guard let base = peekBase, base.item == current else {
+            peekBase = nil
+            loadCurrent()
+            return
+        }
+        peekBase = nil
+        if displayedItem != base.item {
+            displayed = base.image
+            displayedItem = base.item
+            placeholder = nil
+            failure = nil
+            showingStaleDisplay = false
+            heldTurns = 0
+        }
+        refreshInfo()
+        preloadNeighbors()
+    }
+
+    /// 不再临时看 RAW，只清状态不重新加载：切到别的文件、进图标视图时调，由它们自己加载或清空大图
+    func endPeek() {
+        guard peekingOther || peekToggled || peekBase != nil else { return }
+        peekingOther = false
+        peekToggled = false
+        peekCarry = nil
+        peekBase = nil
+    }
+
+    /// 临时看的 RAW 读不出来（PR-238）：画面一直是 JPEG，回到 JPEG 的状态，顶部深色警告条 4 秒
+    private func peekDidFail(_ raw: MediaItem) {
+        peekingOther = false
+        showPeekBase()
+        showToast(symbol: "exclamationmark.triangle",
+                  text: String(localized: "无法显示 RAW：\(raw.name) 读不出来", comment: "警告条：临时查看 RAW 时 RAW 读不出来（PR-238）；%@ 是 RAW 文件名"),
+                  tone: .warning, solid: true, duration: 4)
     }
 
     /// 进入图标视图：停掉大图的加载和视频，放开大图占的内存（spec SEL-05、F2-06）
@@ -983,6 +1064,7 @@ final class BrowserModel {
         unplayable = nil
         video.stop()
         stopLivePhoto()   // 切到图标视图：实况停下（PR-65）
+        endPeek()         // 切到图标视图：临时看的 RAW 恢复（PR-232）
         displayed = nil
         displayedItem = nil
         placeholder = nil
@@ -1008,7 +1090,7 @@ final class BrowserModel {
 
     /// 当前显示的是相机预览图（系统解不了这张 RAW，spec C1-02）
     var showingCameraPreview: Bool {
-        displayedItem != nil && displayedItem == current && failure == nil && displayed?.isCameraPreview == true
+        displayedItem != nil && displayedItem == stageItem && failure == nil && displayed?.isCameraPreview == true
     }
 
     /// 显示了相机预览图：出一张说明卡（spec C1-13）。只有用户点了「知道了」或关闭叉才算看过（PV3-03，见 dismissHintByUser）；

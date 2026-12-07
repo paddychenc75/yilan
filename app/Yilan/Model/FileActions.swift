@@ -230,9 +230,10 @@ extension BrowserModel {
                     item(.rotateLeft, String(localized: "向左旋转"), MenuShortcut(key: "r", shift: true), canRotate),
                     item(.rotateRight, String(localized: "向右旋转"), MenuShortcut(key: "r"), canRotate),
                     rawTarget ? exportItem : editItem,
-                    // 阶段 4（C17，PR12 临时查看 RAW）：做完后这里拼 peekMenuItem(.single)，排在「显示信息」上面（MN-23）；没做时不出现（MN-39）
-                    item(.toggleInfo, infoTitle, MenuShortcut(key: "i"), hasFile),
                 ]
+                // v0.7 C17：RAW + JPEG 的一项在「显示信息」上面多「临时查看 RAW / 回到 JPEG」（MN-23、PR-225）；别的项没有（MN-39）
+                + (peekMenuItem(.single).map { [$0] } ?? [])
+                + [item(.toggleInfo, infoTitle, MenuShortcut(key: "i"), hasFile)]
                 // v0.7 MN-20、VX-47、SL-05：「显示信息」下面是「铺满窗口 ⇧F」「幻灯片播放 ⇧⌘F」，和旋转、编辑同一组
                 + fillMenuItems(.single) + [slideshowMenuItem(), .separator]
                 // v0.7 VT-31、MN-22：视频时「把当前画面存为图片」「拷贝当前画面」单独一组（缩略图栏里别的视频上没有，VT-33）
@@ -343,7 +344,6 @@ extension BrowserModel {
     func viewMenuSortItems() -> [FileMenuItem] {
         [FileMenuItem(kind: .submenu(sortMenuItems()), title: Self.sortMenuTitle,
                       enabled: canChangeSort && pendingDelete == nil && !batchModalOpen && !batchRunning)]
-        // 阶段 4（C17）：「缩小」下面的「临时查看 RAW」是 peekMenuItem(.menuBarView)（MN-15），做完后在 YilanApp 里接上
     }
 
     /// 最后一组里「进入全屏幕」上面的「铺满窗口 ⇧F」「幻灯片播放 ⇧⌘F」（MN-16 至 MN-18、VX-46、SL-03）。

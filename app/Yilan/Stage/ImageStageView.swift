@@ -706,6 +706,8 @@ struct ImageStage: NSViewRepresentable {
     var fadeDuration: CFTimeInterval? = nil
     /// 幻灯片里为假：双击、捏合、⌃ 滚轮不缩放（SL-28）
     var allowsZoom = true
+    /// 换了文件也直接换上、不淡入淡出（临时查看 RAW 的 JPEG ↔ RAW 原地替换，v0.7 PR-228）
+    var swapsInstantly = false
     /// 建好时把视图交出去（切换动画要在它被移除前直接藏起画面）
     var onMake: (ImageStageView) -> Void = { _ in }
 
@@ -740,7 +742,7 @@ struct ImageStage: NSViewRepresentable {
             view.animatesRotation = true
         }
         view.allowsZoom = allowsZoom
-        view.setContent(content, fade: !swapsWithTurn, carry: carry, fadeDuration: fadeDuration)
+        view.setContent(content, fade: !swapsWithTurn && !swapsInstantly, carry: carry, fadeDuration: fadeDuration)
         view.setVideoLayer(videoLayer)
         view.cropOverlay.onCropChanged = onCropChanged
         view.rotation = rotation

@@ -129,6 +129,15 @@ enum ShotRunner {
                 for _ in 0..<100 where model.livePlayer.elapsed < 1.15 { try? await Task.sleep(for: .milliseconds(20)) }
                 model.livePlayer.player?.pause()
             }
+            // 临时查看 RAW（v0.7 C17）：等后台验明出「RAW + JPEG」，再切到 RAW
+            if let peek = ShotHooks.peek, peek != "hover" {
+                for _ in 0..<100 where !model.canPeekOther || model.displayed == nil { try? await Task.sleep(for: .milliseconds(100)) }
+                if peek == "zoom" {
+                    model.zoom(.actualSize)
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+                model.togglePeekOther()
+            }
             // 评星截图：只对 /tmp 下的测试副本写盘
             if let n = ShotHooks.rating, let item = model.current, isTemporary(item.url) {
                 for _ in 0..<50 where !model.ratingsLoaded { try? await Task.sleep(for: .milliseconds(100)) }

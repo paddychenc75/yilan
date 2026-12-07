@@ -23,7 +23,8 @@ extension BrowserModel {
     /// 编辑按钮是不是置灰（文件类型不支持或出错）；大图还在加载时不置灰
     var editUnsupported: Bool {
         guard let item = current else { return true }
-        return !Self.isEditable(item) || failure != nil || showingCameraPreview
+        // 临时看着 RAW 的相机预览图时不算：编辑的是 JPEG（PR-236），进编辑前先回到 JPEG
+        return !Self.isEditable(item) || failure != nil || (showingCameraPreview && !peekingOther)
     }
 
     /// 编辑按钮置灰的原因是 RAW：悬停提示先导出（spec C6-01）。相机预览图状态仍用它自己的提示（TX-09），由界面先判断
@@ -33,6 +34,8 @@ extension BrowserModel {
 
     /// E、编辑按钮、菜单（spec ED-03）
     func enterEdit() {
+        // 临时看着 RAW：先回到 JPEG，编辑的是 JPEG（PR-232、PR-236）
+        if edit == nil, peekingOther, pendingDelete == nil { endPeekShowingJPEG() }
         guard edit == nil, canEditCurrent, let item = current, let shown = displayed, pendingDelete == nil else { return }
         stopSlideshow(.auto)   // 幻灯片进行中进入编辑：自动退出（SL-103）
         if filterPanelOpen { closeFilterPanel() }

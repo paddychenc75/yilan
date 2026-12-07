@@ -41,6 +41,7 @@ extension BrowserModel {
         case .grid:
             // 画廊视图全屏时：先退出全屏，再切（spec V1-19）
             // 过渡图要在退出全屏、清掉大图之前拍下（spec V2-03）
+            endPeekShowingJPEG()   // 临时看着 RAW：先换回 JPEG 的画面，过渡图按 JPEG 拍（PR-232）
             let transition = makeViewSwitch(to: .grid, target: current?.url)
             // 幻灯片进行中切到图标视图：自动退出（SL-103），过渡图已经按铺满的位置拍下
             stopSlideshow(.auto)

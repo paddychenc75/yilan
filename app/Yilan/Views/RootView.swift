@@ -224,7 +224,8 @@ struct RootView: View {
             zoomCommand: model.zoomCommand,
             rotation: model.edit?.turns ?? model.stageRotation,
             videoLayer: showsVideoLayer ? model.video.layer : nil,
-            carry: model.slideshow == nil ? model.zoomCarry : nil,   // 换图保持放大（D，ZM）
+            // 换图保持放大（D，ZM）；临时查看 RAW 的 JPEG ↔ RAW 按切换那一下的比例和位置（C17，PR-233）
+            carry: model.slideshow != nil ? nil : model.peekToggled ? model.peekCarry : model.zoomCarry,
             onNavigate: { model.step($0) },
             onWheel: { model.routeWheel($0) },
             onZoomChanged: { model.zoomState = $0 },
@@ -236,6 +237,7 @@ struct RootView: View {
             flat: layout.edgeless,
             fadeDuration: model.slideshowFade(for: model.displayedItem?.url),   // 幻灯片自动换张 0.3 秒（SL-24）
             allowsZoom: model.slideshow == nil,                                 // 幻灯片里不缩放（SL-28）
+            swapsInstantly: model.peekToggled,   // JPEG ↔ RAW 原地替换，不淡入淡出（PR-228）
             onMake: { model.stageView = $0; model.attachLiveStage($0) }
         )
     }
@@ -527,7 +529,8 @@ struct RootView: View {
 
     /// 缩放控件只在有可显示的图片时出现（spec E1-07）
     private var showsZoomControl: Bool {
-        !model.isGrid && model.current != nil && model.failure == nil && model.displayedItem == model.current
+        // 临时查看 RAW 时对着 RAW 的画面（v0.7 PR12，设计稿 456）
+        !model.isGrid && model.current != nil && model.failure == nil && model.displayedItem == model.stageItem
     }
 
     private func toolGroup(zoomInMenu: Bool, grid: Bool? = nil) -> ToolGroup {
@@ -851,7 +854,8 @@ struct RootView: View {
                     pairBadges: model.displayPairBadges,
                     previewPopover: previewPopoverHook,
                     tagsPanel: tagsPanelHook,
-                    onStripScrollView: { model.stripScrollView = $0 }
+                    onStripScrollView: { model.stripScrollView = $0 },
+                    onPeek: { model.togglePeekOther() }
                 )
                 .onHover {
                     model.setHovering("dock", $0)
@@ -1054,7 +1058,8 @@ struct RootView: View {
     /// 标题：画廊视图是当前文件名；图标视图是文件夹名（spec V1-15）
     private var titleText: Text {
         if model.isGrid, let folder = model.folderURL { return Text(verbatim: folder.lastPathComponent) }
-        return model.current.map { Text(verbatim: $0.name) } ?? Text("一览")
+        // 临时查看 RAW 时是 RAW 的名字（PR-229）
+        return model.stageItem.map { Text(verbatim: $0.name) } ?? Text("一览")
     }
 
     private var subtitle: String {
@@ -1071,7 +1076,9 @@ struct RootView: View {
                             tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags),
                             locked: model.currentShowsProtected, lockHelp: model.currentProtectionText)
         }
-        let decoded = model.displayedItem == item ? model.displayed : nil
+        // 临时查看 RAW：文件名、尺寸写 RAW 的；RAW 还没解出来时尺寸先用 JPEG 画面的（PR-228、PR-229）
+        let shownFile = model.stageItem ?? item
+        let decoded = model.displayedItem == shownFile || model.displayedItem == item ? model.displayed : nil
         var dims: String?
         // 像素尺寸按惯例不加千位分隔符（4032 × 3024）；原地改写后旧画面暂留时按新方向
         if decoded != nil, let s = model.displayedPixelSize, s.width > 0 { dims = "\(Int(s.width)) × \(Int(s.height))" }
@@ -1081,19 +1088,27 @@ struct RootView: View {
         parts.append(Formatting.fileSize(model.entryBytes(item)))
         let pair = model.currentPairFormat
         var liveFormat: String?
+        var peek: DockMeta.PeekMeta?
         if let pair {
-            if pair.live { liveFormat = pair.text } else { parts.append(pair.text) }
+            if pair.live {
+                liveFormat = pair.text
+            } else {
+                // RAW + JPEG：格式段可以点，临时查看 RAW（PR-225、PR-227）；看着 RAW 时文件名后面有小标（PR-228、PR-229）
+                let back = model.peekBackTitle
+                peek = .init(format: pair.text, formatHelp: model.peekingOther ? back : String(localized: "临时查看 RAW", comment: "菜单项（PR-225）"),
+                             chip: !model.peekingOther ? nil : model.peekLoading ? .loading : .viewing, chipHelp: back)
+            }
         } else {
             var format = item.formatName
             if let detail = decoded?.formatDetail { format += " · \(detail)" }
             parts.append(format)
         }
         let tags = model.currentTags
-        return DockMeta(name: item.name, dimensions: dims, trailing: parts.joined(separator: " · "), failed: false,
+        return DockMeta(name: shownFile.name, dimensions: dims, trailing: parts.joined(separator: " · "), failed: false,
                         tag: model.showingCameraPreview ? Self.previewTagText : nil,
                         tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags),
                         locked: model.currentShowsProtected, lockHelp: model.currentProtectionText, liveFormat: liveFormat,
-                        keepsTrailing: pair != nil)
+                        keepsTrailing: pair != nil, peek: peek)
     }
 
     /// 「相机预览图」标签的文字（spec TX-01）

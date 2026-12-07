@@ -10515,7 +10515,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Peek at RAW"
+            "value" : "View RAW"
           }
         }
       }
@@ -10538,6 +10538,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Back to JPEG"
+          }
+        }
+      }
+    },
+    "正在载入 RAW…" : {
+      "comment" : "信息行文件名后的小标：临时查看 RAW、RAW 还没解出来（PR-228）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading RAW…"
+          }
+        }
+      }
+    },
+    "正在看 RAW" : {
+      "comment" : "信息行文件名后的小标：正在临时查看 RAW（PR-229）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viewing RAW"
+          }
+        }
+      }
+    },
+    "无法显示 RAW：%@ 读不出来" : {
+      "comment" : "警告条：临时查看 RAW 时 RAW 读不出来（PR-238）；%@ 是 RAW 文件名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t show the RAW: %@ couldn’t be read."
+          }
+        }
+      }
+    },
+    "现在临时显示的是 RAW，切到别的文件后回到 JPEG。" : {
+      "comment" : "信息面板「这一项的两个文件」下面的说明：正在临时查看 RAW（PR-234）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temporarily showing the RAW. Returns to the JPEG when you switch files."
+          }
+        }
+      }
+    },
+    "现在临时显示的是 RAW，切到别的文件后回到 HEIF。" : {
+      "comment" : "信息面板「这一项的两个文件」下面的说明：正在临时查看 RAW、配的是 HEIF（PR-234）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temporarily showing the RAW. Returns to the HEIF when you switch files."
           }
         }
       }

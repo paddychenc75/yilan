@@ -217,7 +217,8 @@ struct AppCommands: Commands {
             Button(model.isGrid ? "缩小缩略图" : "缩小") { if model.isGrid { model.stepGridSize(larger: false) } else { model.zoom(.zoomOut) } }
                 .keyboardShortcut("-")
                 .disabled(model.isGrid && model.gridSize == GridSize.allCases.first)
-            // 阶段 4（C17）：「临时查看 RAW」排在这里（MN-15），FileMenuCommandItems(items: model.peekMenuItem(.menuBarView).map { [$0] } ?? [])
+            // 临时查看 RAW / 回到 JPEG（v0.7 C17，MN-15、PR-226）：缩放一组的最后，不能用时是灰的
+            FileMenuCommandItems(items: model.peekMenuItem(.menuBarView).map { [$0] } ?? []) { model.perform($0) }
             Divider()
             Toggle("缩略图栏", isOn: Binding(
                 get: { model.stripVisible },

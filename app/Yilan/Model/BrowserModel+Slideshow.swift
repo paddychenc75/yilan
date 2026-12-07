@@ -66,6 +66,7 @@ extension BrowserModel {
             select(0)
         }
         guard let first = current else { return }
+        endPeekShowingJPEG()   // 临时看着 RAW：先回到 JPEG（PR-232）
         // 一律适应窗口，记着的放大比例也清掉（SL-27；ZM 的保持放大在幻灯片里不生效）
         zoom(.fit)
         clearZoomCarry()

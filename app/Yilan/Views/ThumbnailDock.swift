@@ -33,12 +33,14 @@ struct ThumbnailDock: View {
     var tagsPanel: TagsPanelHook? = nil
     /// 缩略图条背后的滚动视图交给模型（滚轮横滚，v0.7 TW1）
     var onStripScrollView: (NSScrollView) -> Void = { _ in }
+    /// 点信息行的「RAW + JPEG」或「正在看 RAW ×」小标：临时查看 RAW / 回到 JPEG（v0.7 PR-225、PR-231）
+    var onPeek: (() -> Void)? = nil
     @State private var hovered = ShotHooks.stripHover
 
     var body: some View {
         VStack(spacing: 6) {
             MetaLine(meta: meta, rating: rating, canRate: canRate, onRate: onRate, stripHovered: hovered, reservesStars: reservesStars,
-                     previewPopover: previewPopover, tagsPanel: tagsPanel)
+                     previewPopover: previewPopover, tagsPanel: tagsPanel, onPeek: onPeek)
             ThumbnailStrip(items: items, current: current, fresh: fresh, ratings: ratings, previewSeen: previewSeen,
                            tags: tags, protectedURLs: protectedURLs, pairBadges: pairBadges, onSelect: onSelect, onContext: onContext,
                            onScrollView: onStripScrollView)
@@ -70,13 +72,67 @@ struct DockMeta: Equatable {
     var liveFormat: String? = nil
     /// 合成的一项：窗口窄时尺寸先让位，「大小 · RAW + JPEG」留着（PR-56）
     var keepsTrailing = false
+    /// RAW + JPEG 的一项（v0.7 PR12）：格式段可以点（临时查看 RAW），看着 RAW 时文件名后面有小标
+    var peek: PeekMeta? = nil
 
-    /// 右边一段：实况照片在格式段前面插一个图标，所以分成图标前、图标后两段
-    var trailingHead: String { liveFormat == nil ? trailing : trailing + " · " }
-    var trailingFormat: String { liveFormat ?? "" }
+    struct PeekMeta: Equatable {
+        /// 可以点的格式段：「RAW + JPEG」「RAW + HEIF」
+        var format: String
+        /// 格式段的悬停提示：「临时查看 RAW」，看着 RAW 时「回到 JPEG / HEIF」（PR-227）
+        var formatHelp: String
+        /// 文件名后面的小标（PR-228、PR-229）；没在看 RAW 时 nil
+        var chip: Chip?
+        /// 小标的悬停提示：「回到 JPEG」「回到 HEIF」（PR-231）
+        var chipHelp: String
 
-    /// 文件名后面跟着的东西（小锁、色点、黄标）：算文件名的一部分，始终完整显示（TG1-07）
-    var hasMarks: Bool { tag != nil || !tagColors.isEmpty || locked }
+        enum Chip: Equatable { case loading, viewing }
+    }
+
+    /// 右边一段：实况照片在格式段前面插一个图标、RAW + JPEG 的格式段可以点，所以分成格式段前、格式段两段
+    var trailingHead: String { liveFormat == nil && peek == nil ? trailing : trailing + " · " }
+    var trailingFormat: String { liveFormat ?? peek?.format ?? "" }
+
+    /// 文件名后面跟着的东西（小锁、色点、黄标、「正在看 RAW」）：算文件名的一部分，始终完整显示（TG1-07）
+    var hasMarks: Bool { tag != nil || !tagColors.isEmpty || locked || peek?.chip != nil }
+}
+
+/// 信息行文件名后面的「正在看 RAW ×」「正在载入 RAW…」小标（设计稿 456、457 .pr-now）：
+/// 高 16、圆角 5、白字 10.5 半粗、白 22% 底，悬停 38%；载入中白 10% 底、灰字、没有叉。点了回到 JPEG（PR-231）
+struct PeekChip: View {
+    let state: DockMeta.PeekMeta.Chip
+    var help = ""
+    var action: (() -> Void)? = nil
+    @State private var hovered = ShotHooks.peek == "chip"
+
+    var body: some View {
+        if state == .viewing, let action {
+            Button(action: action) { label }
+                .buttonStyle(.plain)
+                .onHover { hovered = $0 }
+                .help(help)
+        } else {
+            label
+        }
+    }
+
+    var label: some View {
+        HStack(spacing: 5) {
+            Text(state == .loading ? String(localized: "正在载入 RAW…", comment: "信息行文件名后的小标：临时查看 RAW、RAW 还没解出来（PR-228）")
+                                   : String(localized: "正在看 RAW", comment: "信息行文件名后的小标：正在临时查看 RAW（PR-229）"))
+            if state == .viewing {
+                Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).opacity(0.8)
+            }
+        }
+        .font(.system(size: 10.5, weight: .semibold))
+        .foregroundStyle(state == .loading ? Theme.text2 : .white)
+        .lineLimit(1)
+        .padding(.horizontal, 6)
+        .frame(height: 16)
+        .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .fill(.white.opacity(state == .loading ? 0.1 : hovered ? 0.38 : 0.22)))
+        .contentShape(Rectangle())
+        .fixedSize()
+    }
 }
 
 /// 信息行、信息条文件名后面的小锁（设计稿 316）：线条图标 12，白 72%；悬停提示「已保护（文件已锁定）」
@@ -203,12 +259,17 @@ struct MetaLine: View {
     /// 黄色标签可以点（PV2）
     var previewPopover: PreviewPopoverHook? = nil
     var tagsPanel: TagsPanelHook? = nil
+    /// 临时查看 RAW / 回到 JPEG（v0.7 PR12）
+    var onPeek: (() -> Void)? = nil
 
     /// 各段文字的实际宽度（隐藏测量），决定让位
     @State private var nameWidth: CGFloat = 0
     @State private var dimsWidth: CGFloat = 0
     @State private var trailingWidth: CGFloat = 0
     @State private var tagWidth: CGFloat = 0
+    @State private var peekChipWidth: CGFloat = 0
+    /// 鼠标停在可以点的格式段上（PR-227：这一段变亮）
+    @State private var peekFormatHovered = ShotHooks.peek == "hover"
 
     var body: some View {
         GeometryReader { geo in
@@ -226,7 +287,8 @@ struct MetaLine: View {
                             .modifier(TagsPanelAnchor(hook: tagsPanel))
                         if layout.showTag {
                             HStack(spacing: 6) {
-                                // 顺序：小锁 → 色点 → 黄标（TG1-07）
+                                // 「正在看 RAW」紧跟文件名（PR-229）；顺序：小锁 → 色点 → 黄标（TG1-07）
+                                if let chip = meta.peek?.chip { PeekChip(state: chip, help: meta.peek?.chipHelp ?? "", action: onPeek) }
                                 if meta.locked { InfoRowLock(help: meta.lockHelp) }
                                 if !meta.tagColors.isEmpty { InfoRowTagDots(colors: meta.tagColors, names: meta.tagNames) }
                                 if let tag = meta.tag {
@@ -258,6 +320,7 @@ struct MetaLine: View {
                     dimsView.fixedSize().measure { dimsWidth = $0 }
                     trailing.fixedSize().measure { trailingWidth = $0 }
                     if let tag = meta.tag { PreviewTag(text: tag).measure { tagWidth = $0 } }
+                    if let chip = meta.peek?.chip { PeekChip(state: chip).measure { peekChipWidth = $0 } }
                 }
                 .opacity(0)
                 .frame(width: 0, height: 0)
@@ -272,8 +335,8 @@ struct MetaLine: View {
 
     /// 色点、黄标一起的宽度（之间距 6）
     private var marksWidth: CGFloat {
-        let parts = [meta.locked ? InfoRowLock.width : 0, TagDotStyle.infoRow.width(meta.tagColors.count),
-                     meta.tag == nil ? 0 : tagWidth].filter { $0 > 0 }
+        let parts = [meta.peek?.chip == nil ? 0 : peekChipWidth, meta.locked ? InfoRowLock.width : 0,
+                     TagDotStyle.infoRow.width(meta.tagColors.count), meta.tag == nil ? 0 : tagWidth].filter { $0 > 0 }
         return parts.reduce(0, +) + CGFloat(max(0, parts.count - 1)) * 6
     }
 
@@ -300,6 +363,25 @@ struct MetaLine: View {
                 Image(systemName: "livephoto").font(.system(size: 10.5, weight: .medium)).padding(.trailing, 3)
             }
             if meta.liveFormat != nil { Text(meta.trailingFormat) }
+            // RAW + JPEG 的一项：格式段可以点，悬停变亮、提示「临时查看 RAW」（PR-225、PR-227；设计稿 457 .pr-fx）
+            if let peek = meta.peek {
+                if let onPeek {
+                    Button(action: onPeek) {
+                        Text(peek.format)
+                            .foregroundStyle(peekFormatHovered ? Color.white : Theme.text2)
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(.white.opacity(peekFormatHovered ? 0.22 : 0)))
+                            .padding(.horizontal, -5).padding(.vertical, -2)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { peekFormatHovered = $0 }
+                    .help(peek.formatHelp)
+                } else {
+                    Text(peek.format)
+                }
+            }
         }
         .font(Theme.mono(11, .regular))
         .foregroundStyle(Theme.text2)

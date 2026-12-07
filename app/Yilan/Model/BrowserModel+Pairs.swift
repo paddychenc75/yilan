@@ -175,6 +175,8 @@ struct PairSummary: Equatable, Sendable {
     var heif: Bool
     var files: [File]
     var totalBytes: Int64
+    /// 正在临时查看 RAW（PR-234）：下面那句话换成临时显示 RAW 的说明
+    var peeking = false
 
     init(group: ItemGroup, protected: Set<URL>) {
         kind = group.kind
@@ -221,7 +223,11 @@ struct PairSummary: Equatable, Sendable {
 
     /// 这一组下面的一句说明（PR-78）
     var note: String {
-        switch kind {
+        if peeking, kind == .rawPlusJPEG {
+            return heif ? String(localized: "现在临时显示的是 RAW，切到别的文件后回到 HEIF。", comment: "信息面板「这一项的两个文件」下面的说明：正在临时查看 RAW、配的是 HEIF（PR-234）")
+                        : String(localized: "现在临时显示的是 RAW，切到别的文件后回到 JPEG。", comment: "信息面板「这一项的两个文件」下面的说明：正在临时查看 RAW（PR-234）")
+        }
+        return switch kind {
         case .rawPlusJPEG:
             heif ? String(localized: "显示的是 HEIF。删除、移动、复制到文件夹时两个文件一起走。", comment: "信息面板「这一项的两个文件」下面的说明")
                  : String(localized: "显示的是 JPEG。删除、移动、复制到文件夹时两个文件一起走。", comment: "信息面板「这一项的两个文件」下面的说明")
@@ -257,7 +263,9 @@ extension BrowserModel {
     /// 当前项合成着时的信息面板一组；不是合成的项时 nil（验不过拆开后面板自然变回普通的，PR-82）
     var currentPair: PairSummary? {
         guard let current, let group = grouping.group(for: current) else { return nil }
-        return PairSummary(group: group, protected: protectedURLs)
+        var summary = PairSummary(group: group, protected: protectedURLs)
+        summary.peeking = peekingOther
+        return summary
     }
 
     /// 当前项的格式段（不是合成的项时 nil，用 0.6 的格式名）
@@ -292,6 +300,7 @@ extension BrowserModel {
     /// 不出「已清除筛选」提示条、别的条件不动（PR-43）；然后重新分组。当前项、图标视图的选中停在显示的那个文件上（PR-41、PR-45）
     func pairingSettingsChanged() {
         stopLivePhoto()   // 先停实况播放（技术方案第四部分 3.20）
+        endPeekShowingJPEG()   // 正在临时看 RAW：先回到 JPEG（PR-42）
         let s = pairingSettings
         var f = chosenFilter
         if !s.rawPlusJPEG { f.format.pairKinds.remove(.rawPlusJPEG) }
@@ -411,7 +420,7 @@ extension BrowserModel {
         case .menuBarView:
             return FileMenuItem(kind: .action(.peekOther),
                                 title: pair.map(peekTitle) ?? String(localized: "临时查看 RAW", comment: "菜单项（PR-225）"),
-                                enabled: pair != nil && !pairCheckRunning)
+                                enabled: pair != nil && !pairCheckRunning && edit == nil && slideshow == nil)
         case .gridItem, .menuBarFile, .more:
             return nil
         }
@@ -420,7 +429,16 @@ extension BrowserModel {
     /// 「临时查看 RAW」，看着 RAW 时是「回到 JPEG / HEIF」（PR-230）
     private func peekTitle(_ pair: ItemGroup) -> String {
         guard peekingOther else { return String(localized: "临时查看 RAW", comment: "菜单项（PR-225）") }
-        return PairSummary.isHEIF(pair.shown)
+        return Self.peekBackTitle(pair)
+    }
+
+    /// 「回到 JPEG」「回到 HEIF」：菜单项，也是信息行小标的悬停提示（PR-230、PR-231）
+    var peekBackTitle: String {
+        current.flatMap { grouping.group(for: $0) }.map(Self.peekBackTitle) ?? Self.peekBackTitle(nil)
+    }
+
+    private static func peekBackTitle(_ pair: ItemGroup?) -> String {
+        pair.map { PairSummary.isHEIF($0.shown) } == true
             ? String(localized: "回到 HEIF", comment: "菜单项：临时查看 RAW 时回到显示的那个（PR-230）")
             : String(localized: "回到 JPEG", comment: "菜单项：临时查看 RAW 时回到显示的那个（PR-230）")
     }
@@ -475,14 +493,53 @@ extension BrowserModel {
         return String(localized: "这一项受保护（两个文件都已锁定），先在访达的“显示简介”里取消“已锁定”",
                       comment: "「只删除 …」置灰时的悬停说明（PR-188）：两个文件都锁定")
     }
+}
 
-    // 下面两个由 C17 实现；C15 先把菜单和动作接通
+// MARK: - 临时查看 RAW（C17，PR12；spec PR-224 至 PR-241；技术方案第四部分 3.17）
+//
+// 只是让大图去解另一个文件（stageItem），current 不变，所以打星、标签、删除、移动、复制仍作用于整项，
+// 拷贝、共享、壁纸、编辑仍只对 JPEG（PR-235、PR-236）。不动用户文件、不进撤销（PR-241）
 
-    /// 正在临时查看 RAW（C17 换成真状态）
-    var peekingOther: Bool { false }
+extension BrowserModel {
+    /// 当前这一项能临时查看 RAW：大图视图里 RAW + JPEG（或 RAW + HEIF）的一项，不在编辑和幻灯片里（PR-224）
+    var canPeekOther: Bool {
+        guard !isGrid, edit == nil, slideshow == nil, let current, let group = grouping.group(for: current) else { return false }
+        return group.kind == .rawPlusJPEG
+    }
 
-    /// 「临时查看 RAW / 回到 JPEG」（C17 实现，PR-224 至 PR-241）
-    func togglePeekOther() {}
+    /// 已经点了、RAW 的画面还没换上来（PR-228：信息行小标写「正在载入 RAW…」）
+    var peekLoading: Bool { peekingOther && displayedItem != stageItem }
+
+    /// 「临时查看 RAW / 回到 JPEG」：信息行的「RAW + JPEG」、「正在看 RAW ×」小标、右键菜单、「显示」菜单都走这里（PR-225、PR-231）
+    func togglePeekOther() {
+        if peekingOther {
+            capturePeekCarry()
+            peekingOther = false
+            showPeekBase()
+            return
+        }
+        guard canPeekOther, !pairCheckRunning else { return }
+        stopLivePhoto()
+        capturePeekCarry()
+        peekingOther = true
+        loadPeekedRAW()
+    }
+
+    /// 进编辑、进图标视图、开始幻灯片、改开关之前调：当场换回 JPEG 的画面（PR-232、PR-42）
+    func endPeekShowingJPEG() {
+        guard peekingOther else { return }
+        peekingOther = false
+        peekToggled = false
+        peekCarry = nil
+        showPeekBase()
+    }
+
+    /// JPEG ↔ RAW 换画面时带过去的比例和位置（PR-233）：按正要换走的那个画面记。
+    /// 不看「保持放大」开关：这是同一项里两个文件对比，换过去一律保持
+    private func capturePeekCarry() {
+        peekToggled = true
+        if case .zoomed(let carry)? = stageView?.zoomSnapshot { peekCarry = carry } else { peekCarry = nil }
+    }
 }
 
 // MARK: - 只删一半（C16，PR11、PR15；spec PR-179 至 PR-189、PR-191 至 PR-204、PR-307；技术方案第四部分 3.11）

@@ -392,8 +392,10 @@ struct MenuTotalTableTests {
         let model = BrowserModel.shared
         let expected = [
             "画廊视图", "图标视图", "—", "全部", "只看图片", "只看视频", "—", "筛选…", "清除筛选", "排序方式", "—",
-            "适应窗口", "实际大小", "切换适应窗口 / 实际大小", model.isGrid ? "放大缩略图" : "放大", model.isGrid ? "缩小缩略图" : "缩小", "—",
-            "缩略图栏", "信息面板", "—",
+            "适应窗口", "实际大小", "切换适应窗口 / 实际大小", model.isGrid ? "放大缩略图" : "放大", model.isGrid ? "缩小缩略图" : "缩小",
+            // v0.7 C17：「临时查看 RAW」在缩放一组的最后（MN-12、MN-15），负责人 2026-12-07 同意
+            "临时查看 RAW",
+            "—", "缩略图栏", "信息面板", "—",
             model.fillWindow ? "退出铺满窗口" : "铺满窗口", model.slideshow != nil ? "退出幻灯片" : "幻灯片播放",
             model.isFullScreen ? "退出全屏幕" : "进入全屏幕",
         ].map { $0 == "—" ? $0 : String(localized: String.LocalizationValue($0)) }

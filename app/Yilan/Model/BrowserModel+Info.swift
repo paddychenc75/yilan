@@ -20,7 +20,8 @@ extension BrowserModel {
     func refreshInfo() {
         infoTask?.cancel()
         // 图标视图里面板没开也要读：信息条右边显示尺寸（spec V1-10）
-        guard infoVisible || viewMode == .grid, let item = current else {
+        // 临时查看 RAW 时读 RAW 的（「文件」一组的像素尺寸和格式写 RAW 的，PR-234）
+        guard infoVisible || viewMode == .grid, let item = stageItem else {
             if current == nil { info = nil; gridMeta = nil }
             return
         }
@@ -35,12 +36,12 @@ extension BrowserModel {
             let reader = Task.detached(priority: .userInitiated) { await MetadataReader.read(item) }
             let fallback = Task {
                 try? await Task.sleep(for: .milliseconds(120))
-                guard !Task.isCancelled, item == current, info?.title != item.name else { return }
+                guard !Task.isCancelled, item == stageItem, info?.title != item.name else { return }
                 info = InfoContent.make(MetadataReader.basic(item))
             }
             let meta = await withTaskCancellationHandler { await reader.value } onCancel: { reader.cancel() }
             fallback.cancel()
-            guard !Task.isCancelled, item == current else { return }
+            guard !Task.isCancelled, item == stageItem else { return }
             if metadataCache.count > 300 { metadataCache.removeAll() }
             metadataCache[key] = meta
             info = InfoContent.make(meta)

@@ -59,6 +59,8 @@ enum ShotHooks {
     static let filterClear = CommandLine.arguments.contains("--shot-filter-clear")
     /// 实况标记（v0.7 C13）：`--shot-live=hover` 摆成鼠标停在标记上；`--shot-live=play` 播放到约 1.2 秒时停住
     static let live: String? = value("shot-live")
+    /// 临时查看 RAW（v0.7 C17）：`view` 切到 RAW；`zoom` 先 100% 再切；`hover` 鼠标停在「RAW + JPEG」上；`chip` 切到 RAW、鼠标停在小标上
+    static let peek: String? = value("shot-peek")
     static let edit: String? = value("shot-edit")
     /// `--shot-angle=20`：拉直到这个角度，刻度尺开着；加 `--shot-angle-drag` 是正在拖刻度尺的样子
     static let editAngle: Double? = value("shot-angle").flatMap(Double.init)
@@ -104,6 +106,7 @@ enum ShotHooks {
     static let filterHover = false
     static let filterClear = false
     static let live: String? = nil
+    static let peek: String? = nil
     static let edit: String? = nil
     static let editAngle: Double? = nil
     static let editAngleDragging = false
@@ -121,10 +124,10 @@ enum ShotHooks {
     }
 
     /// 截图时不让控件自动隐藏
-    static var keepsChrome: Bool { hoverFraction != nil || openInfo || deleteState != nil || showStars || edit != nil }
+    static var keepsChrome: Bool { hoverFraction != nil || openInfo || deleteState != nil || showStars || edit != nil || peek != nil }
     static var anyRatingShot: Bool {
         rating != nil || showStars || hint != nil || stripHidden || seedRatings || filterSpec != nil || filterPanel || update != nil
-            || edit != nil || live != nil
+            || edit != nil || live != nil || peek != nil
     }
 }
 
