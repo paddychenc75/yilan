@@ -56,16 +56,17 @@ private func diskRating(_ folder: URL, _ name: String) throws -> Int {
 
 @Suite("批量评星")
 struct BatchRatingTests {
-    @Test("多选按数字键：图片全部设成这个星级，视频跳过；闪现写张数，提示条说明跳过的视频（spec X7-01、X7-02）")
+    // // v0.7 VR 视频评星改变了 0.6 的表现，负责人 2026-12-07 同意：视频一起打，提示条写「项」（VR-21）
+    @Test("多选按数字键：选中的图片和视频全部设成这个星级；闪现写项数（spec X7-01、X7-02，v0.7 VR-21）")
     @MainActor
     func ratesSelection() async throws {
         let (model, folder) = try await makeGrid(["aurora.jpg", "IMG_2034.jpg", "IMG_2052.jpg", "river.mp4"])
         model.selectAllInGrid()
         try press(model, 4)
         for name in ["aurora.jpg", "IMG_2034.jpg", "IMG_2052.jpg"] { #expect(rating(model, name) == 4) }
-        #expect(rating(model, "river.mp4") == nil)
-        #expect(model.ratingFlash?.value == 4 && model.ratingFlash?.count == 3)
-        #expect(model.toast?.text == String(localized: "已给 \(3) 张图片评 \(4) 星，\(1) 个视频已跳过"))
+        #expect(rating(model, "river.mp4") == 4)
+        #expect(model.ratingFlash?.value == 4 && model.ratingFlash?.count == 4)
+        #expect(model.toast?.text == String(localized: "已给 \(4) 项评 \(4) 星"))
         #expect(model.toast?.action == .undo)
         #expect(model.grid.selection.count == 4)            // 选择不变
         await idle(model)
@@ -83,7 +84,7 @@ struct BatchRatingTests {
         try press(model, 5)
         // IMG_2034 已经是 5 星：不算在改动里
         #expect(model.ratingFlash?.count == 2)
-        #expect(model.toast?.text == String(localized: "已给 \(2) 张图片评 \(5) 星"))
+        #expect(model.toast?.text == String(localized: "已给 \(2) 项评 \(5) 星"))   // v0.7 VR 视频评星改变了 0.6 的表现，负责人 2026-12-07 同意（VR-21）
         #expect(model.undoHistory.entries.count == before + 1)
         #expect(model.undoMenuTitle == String(localized: "撤销“评星”"))
         await idle(model)
@@ -122,7 +123,7 @@ struct BatchRatingTests {
         await idle(model)
         #expect(rating(model, "IMG_2034.jpg") == 0)
         #expect(rating(model, "aurora.jpg") == 5 && rating(model, "IMG_2052.jpg") == 5)
-        #expect(model.toast?.text == String(localized: "有 \(1) 张的星级无法保存：此位置不可写"))
+        #expect(model.toast?.text == String(localized: "有 \(1) 项的星级无法保存：此位置不可写"))   // v0.7 VR 视频评星改变了 0.6 的表现，负责人 2026-12-07 同意（失败提示改成「项」）
         #expect(model.toast?.tone == .warning)
         guard case .ratingBatch(let batch)? = model.undoHistory.last else {
             Issue.record("撤销记录里应该有这次批量评星")
@@ -146,7 +147,7 @@ struct BatchRatingTests {
         model.selectAllInGrid()
         try press(model, 3)
         #expect(rating(model, "aurora.jpg") ?? 0 == 0 && rating(model, "IMG_2034.jpg") ?? 0 == 0)
-        #expect(model.toast?.text == String(localized: "有 \(2) 张的星级无法保存：此位置不可写"))
+        #expect(model.toast?.text == String(localized: "有 \(2) 项的星级无法保存：此位置不可写"))   // v0.7 VR 视频评星改变了 0.6 的表现，负责人 2026-12-07 同意（失败提示改成「项」）
         #expect(!model.canUndo)
     }
 
@@ -170,16 +171,20 @@ struct BatchRatingTests {
         #expect(model.items.map(\.name) == ["IMG_2052.jpg"])
     }
 
-    @Test("选中的全是视频：1–5 提示不支持，什么都不写（spec X7-01）")
+    // // v0.7 VR 视频评星改变了 0.6 的表现，负责人 2026-12-07 同意：只选了视频也照常打星，视频文件本身不动
+    @Test("选中的全是视频：照常打星，只写旁边的「完整文件名.xmp」（spec X7-01，v0.7 VR-21）")
     @MainActor
     func onlyVideos() async throws {
         let (model, folder) = try await makeGrid(["river.mp4", "IMG_2036.mov", "aurora.jpg"])
         let before = try T5.snapshot(folder)
         pick(model, ["river.mp4", "IMG_2036.mov"])
         try press(model, 2)
-        #expect(model.toast?.text == String(localized: "视频暂不支持评星"))
-        #expect(!model.canUndo)
-        #expect(try T5.snapshot(folder) == before)
+        #expect(model.toast?.text == String(localized: "已给 \(2) 项评 \(2) 星"))
+        #expect(model.canUndo)
+        await idle(model)
+        let after = try T5.snapshot(folder)
+        #expect(after.filter { before.keys.contains($0.key) } == before)
+        #expect(Set(after.keys).subtracting(before.keys) == ["IMG_2036.mov.xmp", "river.mp4.xmp"])
     }
 
 }

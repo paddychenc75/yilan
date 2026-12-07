@@ -277,19 +277,21 @@ struct RatingModelTests {
         await idle(model)
     }
 
-    @Test("视频：按 1–5 提示不支持，按 0 什么都不做；不写、不进撤销记录")
+    // v0.7 VR 视频评星改变了 0.6 的表现，负责人 2026-12-07 同意：视频照常评星，星级写进 river.mp4.xmp
+    @Test("视频：按 0 不动、按 4 照常打星；写进 river.mp4.xmp，进撤销记录（v0.7 VR-02）")
     func videoNotRatable() async throws {
         let dir = try MetaFixtures.copy(["river.mp4"])
         defer { try? FileManager.default.removeItem(at: dir) }
         let model = try makeModel(dir)
-        #expect(!model.currentIsRatable && !model.canRateCurrent)
+        await waitFor { model.ratingsLoaded }
+        #expect(model.currentIsRatable && model.canRateCurrent)
         model.rateCurrent(0, fromKeyboard: true)
         #expect(model.toast == nil)
         model.rateCurrent(4, fromKeyboard: true)
-        #expect(model.toast?.text == String(localized: "视频暂不支持评星"))
-        #expect(!model.canUndo && model.ratingFlash == nil && model.currentRating == nil)
+        #expect(model.toast == nil)
+        #expect(model.canUndo && model.ratingFlash?.value == 4 && model.currentRating == 4)
         await idle(model)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["river.mp4"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() == ["river.mp4", "river.mp4.xmp"])
     }
 
     @Test("星级 -1 的文件：按 0 不动它，按 3 改写")

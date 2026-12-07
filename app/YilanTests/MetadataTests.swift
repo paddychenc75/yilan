@@ -549,7 +549,9 @@ struct InteropTests {
         #expect(RatingCriterion(mode: .unrated).matches(ItemFacts(item: item, rating: info.value)))
     }
 
-    @Test("视频不评星：不读、不写它的小文件")
+    // v0.7 VR 视频评星改变了 0.6 的表现，负责人 2026-12-07 同意：视频照常写星级，只写 river.mp4.xmp；
+    // 别的软件放的 river.xmp 仍然不读、不改
+    @Test("视频：不读、不改 river.xmp；星级写进 river.mp4.xmp（v0.7 VR-07、VR-09）")
     func video() throws {
         let dir = try MetaFixtures.copy(["river.mp4"])
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -557,9 +559,8 @@ struct InteropTests {
         try Data(lightroomStyleXMP.utf8).write(to: side)
         let item = try MetaFixtures.item(dir.appendingPathComponent("river.mp4"))
         #expect(RatingFileIO.read(item, sidecars: try MetaFixtures.index(dir)).value == 0)
-        #expect(throws: RatingWriteError.self) {
-            try RatingFileIO.write(3, for: item, mode: .embedded, sidecars: try MetaFixtures.index(dir))
-        }
+        let result = try RatingFileIO.write(3, for: item, mode: .embedded, sidecars: try MetaFixtures.index(dir))
+        #expect(result.location == .sidecar(dir.appendingPathComponent("river.mp4.xmp")))
         #expect(try String(contentsOf: side, encoding: .utf8) == lightroomStyleXMP)
     }
 }

@@ -185,8 +185,9 @@ struct EnglishPluralTests {
                 == "Copied 2 items to “dest”. 1 was renamed to avoid duplicates.")
         #expect(try en("已停止：%lld 项已移动，%lld 项没有移动", 1, 3) == "Stopped: 1 item moved, 3 not moved")
         #expect(try en("已拷贝 %1$lld 项，另有 %2$lld 项已经不在原处", 1, 1) == "Copied 1 item. 1 more is no longer there.")
-        #expect(try en("已给 %lld 张图片评 %lld 星", 1, 1) == "Rated 1 photo 1 star")
-        #expect(try en("已给 %lld 张图片评 %lld 星，%lld 个视频已跳过", 2, 5, 1) == "Rated 2 photos 5 stars. Skipped 1 video.")
+        // v0.7 VR 视频评星改变了 0.6 的表现，负责人 2026-12-07 同意：批量打星写「项」，不再有「视频已跳过」（VR-21）
+        #expect(try en("已给 %lld 项评 %lld 星", 1, 1) == "Rated 1 item 1 star")
+        #expect(try en("已给 %lld 项评 %lld 星", 2, 5) == "Rated 2 items 5 stars")
         #expect(try en("%lld 项里有 %lld 项所在的位置不能保存标签", 3, 1) == "1 of 3 items are in a location that can’t save tags")
         #expect(try en("%@ · %lld 项", "Red", 1) == "Red · 1 item")
         #expect(try en("显示 %lld / 共 %lld 个项目", 1, 1) == "Showing 1 of 1 item")

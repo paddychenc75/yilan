@@ -65,8 +65,8 @@ struct BrowseFilterModelTests {
         #expect(facets.unratedCount == 6)                // 图片里未评星的（8 张图片，2 张有星）
         #expect(facets.total == 10)
         let types = FilterFacets.typeCounts(items: items, ratings: ratings, filter: f)
-        // 有星级条件时视频都不算（视频没有星级）
-        #expect(types[.all] == 2 && types[.images] == 2 && types[.videos] == 0)
+        // v0.7 VR 视频评星改变了 0.6 的表现，负责人 2026-12-07 同意：4 星的 h.mov 也算（VR-18）
+        #expect(types[.all] == 3 && types[.images] == 2 && types[.videos] == 1)
     }
 
     @Test("改条件后当前文件不在结果里：后面第一个，否则前面最近的")
@@ -202,7 +202,7 @@ struct BrowseFilterBrowserTests {
     func typeSwitchAndEmpty() {
         let m = model(["a.jpg", "b.mov", "c.mp4", "d.jpg"], ratings: [5, 0, 0, 0])
         m.setRatingCriterion(.unrated)
-        #expect(m.items.map(\.name) == ["d.jpg"])                     // 未评星也不含视频
+        #expect(m.items.map(\.name) == ["b.mov", "c.mp4", "d.jpg"])   // v0.7 VR 视频评星改变了 0.6 的表现，负责人 2026-12-07 同意：没打星的视频算未评星（VR-18）
         var f = BrowseFilter()
         f.format.selected = [.jpeg, .mov]
         f.rating.mode = .stars(1)
@@ -239,15 +239,16 @@ struct BrowseFilterBrowserTests {
     @Test("「及以上」和「仅」：保留 N，立即生效；数量跟着变；视频不在结果里")
     func comparisonModes() {
         let m = model(["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.mov"], ratings: [3, 4, 3, 0, 3])
+        // v0.7 VR 视频评星改变了 0.6 的表现，负责人 2026-12-07 同意：3 星的 e.mov 也在结果里、也算进数量（VR-18、VR-20）
         m.setRatingCriterion(.stars(3))
-        #expect(m.items.map(\.name) == ["a.jpg", "b.jpg", "c.jpg"])
+        #expect(m.items.map(\.name) == ["a.jpg", "b.jpg", "c.jpg", "e.mov"])
         #expect(m.browseFilter.summaryParts == [String(localized: "≥\(3) 星")])
         m.setRatingComparison(.exactly)
         #expect(m.browseFilter.rating.mode == .stars(3))
-        #expect(m.items.map(\.name) == ["a.jpg", "c.jpg"])
-        #expect(m.filterFacets.resultCount == 2)
+        #expect(m.items.map(\.name) == ["a.jpg", "c.jpg", "e.mov"])
+        #expect(m.filterFacets.resultCount == 3)
         #expect(m.browseFilter.summaryParts == [String(localized: "仅 \(3) 星")])
-        #expect(m.filterFacets.exactCounts[3] == 2 && m.filterFacets.atLeastCount(3) == 3)
+        #expect(m.filterFacets.exactCounts[3] == 3 && m.filterFacets.atLeastCount(3) == 4)
     }
 
     @Test("5 星：两种方式是一回事，按及以上；摘要是 ≥5 星")
@@ -308,7 +309,8 @@ struct BrowseFilterBrowserTests {
         #expect(!m.browseFilter.rating.isActive)
     }
 
-    @Test("类型是「视频」时不会出现星级条件：切换时清掉，点星和数字键都不起作用")
+    // v0.7 VR 视频评星改变了 0.6 的表现，负责人 2026-12-07 同意：「只看视频」时点星和数字键照常选星级（VR-19）
+    @Test("有星级条件时没有符合的视频就切不过去；「只看视频」时点星和数字键照常选星级（v0.7 VR-19）")
     func noRatingWithVideos() {
         let m = model(["a.jpg", "b.mov"], ratings: [3, 0])
         // 有星级条件时「视频」的数量是 0，切不过去（按钮置灰）
@@ -321,8 +323,8 @@ struct BrowseFilterBrowserTests {
         m.setRatingCriterion(.stars(4))
         m.filterPanelOpen = true
         m.filterDigit(2)
-        #expect(!m.browseFilter.rating.isActive)
-        #expect(m.items.map(\.name) == ["b.mov"])
+        #expect(m.browseFilter.rating.mode == .stars(2))
+        #expect(m.items.isEmpty)                                       // b.mov 没打星
     }
 
     @Test("5 星的摘要写「5 星」，不写 ≥5")

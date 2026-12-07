@@ -102,7 +102,8 @@ private enum LegacyFacets {
             if filter.matches(facts) { facets.resultCount += 1 }
             if unratedOnly.matches(facts) { facets.unratedCount += 1 }
             if let group, noFormat.matches(facts) { facets.formatCounts[group, default: 0] += 1 }
-            if item.kind != .video, noRating.matches(facts), let r = facts.rating, (1...5).contains(r) { facets.exactCounts[r] += 1 }
+            // v0.7 VR 视频评星改变了 0.6 的表现，负责人 2026-12-07 同意：各档数量把视频算进去
+            if noRating.matches(facts), let r = facts.rating, (1...5).contains(r) { facets.exactCounts[r] += 1 }
         }
         facets.presentFormats = FormatGroup.allCases.filter(present.contains)
         let colorTags = tagColors.keys.compactMap { key -> TagColor? in if case .color(let c) = key { c } else { nil } }.sorted()
