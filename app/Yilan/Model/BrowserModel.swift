@@ -166,7 +166,12 @@ final class BrowserModel {
     private(set) var showingStaleDisplay = false
     /// 旧画面要额外转几下才和改写后的样子一致（保存旋转前浏览时转的方向）
     private(set) var heldTurns = 0
-    private(set) var failure: DecodeFailure?
+    private(set) var failure: DecodeFailure? {
+        didSet { failureItem = failure == nil ? nil : stageItem }
+    }
+    /// failure 是哪一项的：每次赋值时记下当时的 stageItem。换到别的一项后，新一轮加载要等到异步任务里才清掉 failure，
+    /// 这之间 failure 还是上一项的；同步接着判断「当前这一张有没有出错」的地方（开始幻灯片）要用它分辨
+    @ObservationIgnored private(set) var failureItem: MediaItem?
     /// RAW：内嵌预览已显示，正在后台完整解码
     private(set) var isDecodingRaw = false
     private(set) var ambient: CGImage?

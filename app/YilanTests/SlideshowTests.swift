@@ -747,6 +747,29 @@ struct SlideshowModelTests {
         #expect(await T5.waitFor { m.current?.url == moved.url })
     }
 
+    @Test("SL-123：上一张显示着出错卡片，换到能打开的一张后马上开始幻灯片：这一张不算出错，不会 1 秒就跳过")
+    func staleFailureDoesNotSkipFirst() async throws {
+        // 坏文件：解不出来，大图显示出错卡片
+        let dir = try MetaFixtures.copy(photos)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data("not an image".utf8).write(to: dir.appendingPathComponent("broken.jpg"))
+        let m = try T5.model(dir)
+        m.slideshowRuntime.clock.manual = 0
+        m.slideshowRuntime.sleepBlocker = FakeSleepBlocker()
+        m.select(try index(m, "broken.jpg"))
+        #expect(await T5.waitFor { m.failure != nil })
+        // select 之后同步开始：这时 failure 还是坏文件的（新一轮加载在异步任务里才清掉）
+        let good = try index(m, "IMG_2052.jpg")
+        m.select(good)
+        m.toggleSlideshow()
+        #expect(m.slideshow != nil && m.slideshow?.phase != .failed)
+        #expect(await waitTiming(m))
+        #expect(m.slideshow?.phase == .timing)
+        advance(m, by: 1)
+        #expect(m.current?.name == "IMG_2052.jpg")
+        m.stopSlideshow()
+    }
+
     @Test("SL-77：幻灯片进行中 ⌘Z 撤销打标签，标签照常撤回，当前放的这一张不变")
     func undoTagsKeepsShowing() async throws {
         let (m, dir) = try tmpModel(photos)

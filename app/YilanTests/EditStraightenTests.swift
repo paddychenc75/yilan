@@ -269,8 +269,10 @@ struct StraightenWriterTests {
             let zero = EditPlan(source: base.source, imageSize: base.imageSize, quarterTurns: base.quarterTurns,
                                 crop: base.crop, output: base.output, angle: 0)
             #expect(zero == base && zero.isRotationOnly == base.isRotationOnly && zero.isUnchanged == base.isUnchanged)
-            let a = try EditWriter.saveCopy(base, target: try target(url))
-            let b = try EditWriter.saveCopy(zero, target: try target(url))
+            // 两次渲染用 CPU：GPU 在机器忙时偶尔有几十个字节差 1，两份就不逐像素相同了（和角度无关）
+            let (a, b) = try EditWriter.$softwareRendering.withValue(true) {
+                (try EditWriter.saveCopy(base, target: try target(url)), try EditWriter.saveCopy(zero, target: try target(url)))
+            }
             #expect(try EditWriter.pixelDigest(a) == EditWriter.pixelDigest(b))
         }
         // 没改动：仍是原样复制

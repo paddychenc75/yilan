@@ -318,6 +318,12 @@ enum EditWriter {
     }
 
     private static let ciContext = CIContext(options: [.cacheIntermediates: false])
+    /// 用 CPU 渲染的 Core Image 上下文。GPU 渲染在机器忙时偶尔走另一条路，同一份计划画两次会有几十个字节差 1
+    /// （肉眼看不出），比较两次渲染是否逐像素相同的测试要用它，结果才每次一样
+    private static let softwareCIContext = CIContext(options: [.cacheIntermediates: false, .useSoftwareRenderer: true])
+    /// 只给测试用：在 `$softwareRendering.withValue(true) { … }` 里调用的渲染改用 CPU。
+    /// 用任务局部值而不是静态变量，不影响同时在跑的其他测试；程序里从不设置，始终用 GPU
+    @TaskLocal static var softwareRendering = false
 
     /// 按计划画出结果：转正 → 旋转 → 拉直 → 裁切 → 缩小（技术方案 13.2）
     static func render(_ plan: EditPlan) throws -> CGImage {
@@ -360,7 +366,8 @@ enum EditWriter {
         let space = raw.colorSpace?.model == .rgb ? raw.colorSpace! : CGColorSpace(name: CGColorSpace.sRGB)!
         let deep = raw.bitsPerComponent > 8
         let out = CGRect(x: 0, y: 0, width: plan.output.width, height: plan.output.height)
-        guard let image = ciContext.createCGImage(ci, from: out, format: deep ? .RGBA16 : .RGBA8, colorSpace: space) else {
+        let context = softwareRendering ? softwareCIContext : ciContext
+        guard let image = context.createCGImage(ci, from: out, format: deep ? .RGBA16 : .RGBA8, colorSpace: space) else {
             throw EditSaveError.other(String(localized: "无法生成图片。"))
         }
         return image
