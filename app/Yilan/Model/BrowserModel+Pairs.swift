@@ -569,7 +569,12 @@ extension BrowserModel {
             for url in gone where grid.selection.contains(url) || grid.focus == url { gridPendingRenames[url] = survivor.url }
         }
         forgetMetadata(for: gone)
+        // 幻灯片中只删 JPEG：当前换成留下的 RAW 算同一项，只更新正在放的地址、不重新计时（和撤销那一步一致，SL-77）
+        if slideshow != nil, let cur = current, gone.contains(cur.url), let survivor {
+            slideshowRuntime.keptHalf = (cur.url, survivor.url)
+        }
         replaceFiles(allFiles.filter { !gone.contains($0.url) }, showing: isGrid ? nil : target)
+        slideshowRuntime.keptHalf = nil
         if let removed, let survivor, let group {
             showToast(symbol: "trash", text: OpSummary.trashedOnly(removed: removed, kept: survivor, kind: group.kind),
                       detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete, duration: 4)

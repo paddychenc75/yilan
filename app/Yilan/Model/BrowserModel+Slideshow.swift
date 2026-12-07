@@ -201,7 +201,9 @@ extension BrowserModel {
         guard item.url != s.showing else { return }
         // 还是同一项、只是显示的文件换了（幻灯片中「只删除 JPEG」当前换成 RAW，⌘Z 后一对重新合上、换回 JPEG）：
         // 原来放的那个文件现在藏在这一项里，不算换了一张，不重新计时（SL-77）
-        if let old = s.showing, grouping.shownURL(forFile: old) == item.url {
+        // 「只删除 JPEG」把当前换成留下的 RAW 也一样：还是这一项，不重新计时
+        if let old = s.showing, grouping.shownURL(forFile: old) == item.url
+            || (slideshowRuntime.keptHalf.map { $0.from == old && $0.to == item.url } ?? false) {
             updateSlideshow { s, _ in
                 s.showing = item.url
                 // 随机时列表变化已经把原来的文件从这一轮去掉（cursor 退了一格）：显示的文件接回原来的位置

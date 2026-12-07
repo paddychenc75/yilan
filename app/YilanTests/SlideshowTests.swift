@@ -804,6 +804,40 @@ struct SlideshowModelTests {
         if shuffle { #expect(m.slideshow?.deck?.current == m.current?.url && m.slideshow?.deck?.upcoming?.lastPathComponent == "B.jpg") }
     }
 
+    @Test("幻灯片中「只删除 JPEG」，当前换成留下的 RAW：算同一项，只更新正在放的地址、不重新计时；随机顺序时位置和第几张不变",
+          arguments: [false, true])
+    func trashOnlyJPEGSameItem(_ shuffle: Bool) async throws {
+        let dir = try pairTmpFolder("sl-trashonly", ["A.ARW", "A.JPG", "B.jpg"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for (name, from) in [("A.JPG", "aurora.jpg"), ("A.ARW", "aurora.jpg"), ("B.jpg", "IMG_2034.jpg")] {
+            try FileManager.default.removeItem(at: dir.appendingPathComponent(name))
+            try FileManager.default.copyItem(at: MetaFixtures.sample.appendingPathComponent(from), to: dir.appendingPathComponent(name))
+        }
+        let settings = pairSettings()
+        settings.confirmBeforeDelete = false
+        settings.slideshowShuffle = shuffle
+        let m = try pairModel(dir, reader: PairTestReader(["A.JPG": pcCam, "A.ARW": pcCam]), settings: settings)
+        m.slideshowRuntime.random = SlideshowRandom(seed: 42)
+        m.slideshowRuntime.clock.manual = 0
+        m.slideshowRuntime.sleepBlocker = FakeSleepBlocker()
+        #expect(m.items.map(\.name) == ["A.JPG", "B.jpg"])
+        m.toggleSlideshow()
+        await waitTiming(m)
+        advance(m, by: 0.5)
+        let phase = m.slideshow?.phase
+        let deadline = m.slideshow?.timer.deadline()
+        let upcoming = m.slideshow?.deck?.upcoming
+        m.trashOnly(.shownImage)
+        #expect(await T5.waitFor { m.current?.name == "A.ARW" && !m.trashBusy })
+        #expect(m.items.map(\.name) == ["A.ARW", "B.jpg"])
+        #expect(m.slideshow?.showing == m.current?.url)
+        try await Task.sleep(for: .milliseconds(300))   // RAW 的画面出来了也不重新计时
+        #expect(m.slideshow?.phase == phase)
+        #expect(m.slideshow?.timer.deadline() == deadline)
+        #expect(m.slideshowPosition == 1)
+        if shuffle { #expect(m.slideshow?.deck?.current == m.current?.url && m.slideshow?.deck?.upcoming == upcoming) }
+    }
+
     @Test("SL-123：出错卡片停 1 秒跳过")
     func failureSkips() async throws {
         let (m, _) = try model(["broken.jpg", "aurora.jpg"])

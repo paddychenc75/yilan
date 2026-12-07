@@ -400,4 +400,7 @@ final class SlideshowRuntime {
     var endTask: Task<Void, Never>?
     /// 随机顺序用的随机数（测试里给种子）
     var random = SlideshowRandom()
+    /// 「只删除 JPEG」正把当前换成留下的 RAW（from：删掉的 JPEG，to：RAW）：只在换列表的那一下有值，
+    /// slideshowCurrentDidLoad 据此把它算作同一项、不重新计时
+    var keptHalf: (from: URL, to: URL)?
 }
