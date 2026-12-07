@@ -5,7 +5,7 @@ import Observation
 struct RecentFolder: Codable, Hashable, Sendable, Identifiable {
     /// 文件夹路径
     var path: String
-    /// 用来显示缩略图的文件（上次停留的那个）
+    /// 欢迎页上当封面的文件（上次停留的那个）。v0.7 起只当封面；「上次看到哪一张」记在 FolderMemory（RM1）
     var coverPath: String?
     var itemCount: Int
     var openedAt: Date

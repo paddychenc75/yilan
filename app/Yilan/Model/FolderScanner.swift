@@ -11,6 +11,9 @@ enum FolderScanner {
         var folderUnreadable = false
         /// 文件夹里的 .xmp 小文件（评星用）
         var sidecars: SidecarIndex = .empty
+        /// 打开的是文件夹本身（不是其中某个文件）：停在哪一张按记住的位置（v0.7 RM1）。
+        /// 这时 initialIndex 仍是 0（0.6 的约定），apply 不把它当成「打开了第一个文件」
+        var openedFolder = false
     }
 
     /// 打开文件或文件夹。传入文件时扫描它所在的文件夹并选中它；传入文件夹时从第一个开始
@@ -20,7 +23,7 @@ enum FolderScanner {
             let items = try scan(folder: url)
             SafeReplace.cleanStaleTemps(in: url)
             return Result(folder: url, items: items, initialIndex: items.isEmpty ? nil : 0,
-                          sidecars: SidecarIndex.scan(folder: url, media: items))
+                          sidecars: SidecarIndex.scan(folder: url, media: items), openedFolder: true)
         }
         let folder = url.deletingLastPathComponent()
         let items: [MediaItem]

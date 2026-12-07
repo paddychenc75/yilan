@@ -46,9 +46,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         BrowserModel.shared.saveRecentCover()
+        // 退出（关窗口也走这里）：记下停在哪一张并写盘（RM-01）
+        BrowserModel.shared.saveFolderMemory()
         UpdateChecker.shared.stopPeriodicChecks()
         // 保存旋转留着撤销用的原文件副本：退出后用不上了（F2-03）
         RotationBackupStore.removeAll()
+    }
+
+    /// 失去激活：记一次位置并写盘，一览被强制退出或崩溃时最多丢掉切走之后的那一段（技术方案第五部分 3.5）
+    func applicationDidResignActive(_ notification: Notification) {
+        BrowserModel.shared.saveFolderMemory()
     }
 
     /// 还有没写完的星级时先等一等（最多 3 秒，spec S-20）
@@ -68,6 +75,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Perf.mark("didFinishLaunching")
+        // 第一次运行（还没有位置记录的文件）：用 0.6 的最近打开垫底，升级后第一次启动仍回到上次那一张
+        FolderMemory.shared.seedIfEmpty(from: RecentFolders.shared.folders)
         MemoryPressureMonitor.start()
         // 缩略图磁盘缓存：后台清理太旧的、超出上限的
         Task.detached(priority: .background) {
@@ -140,7 +149,7 @@ struct AppCommands: Commands {
                     Button(folder.name) { model.open(folder.url) }
                 }
                 if !recents.isEmpty { Divider() }
-                Button("清除菜单") { model.recents.clear() }
+                Button("清除菜单") { model.clearRecents() }
                     .disabled(recents.isEmpty)
             }
         }

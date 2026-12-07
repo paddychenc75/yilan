@@ -260,6 +260,20 @@ enum AppDefaults {
               let suite = UserDefaults(suiteName: name) else { return .standard }
         return suite
     }()
+
+    /// 一览自己的数据文件（folder-memory.json）放哪：~/Library/Application Support/<程序标识>/。
+    /// 带 --defaults-suite=名字 时放临时目录下以套件名命名的文件夹，不碰真实数据；
+    /// 跑单元测试（一览是宿主程序）时返回 nil，FolderMemory 只在内存里
+    static let dataDirectory: URL? = {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return nil }
+        if let arg = CommandLine.arguments.first(where: { $0.hasPrefix("--defaults-suite=") }),
+           let name = arg.split(separator: "=", maxSplits: 1).last.map(String.init), !name.isEmpty {
+            return FileManager.default.temporaryDirectory.appendingPathComponent(name, isDirectory: true)
+        }
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return support.appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.yilan.viewer", isDirectory: true)
+    }()
 }
 
 /// 上下切换的目标位置（到头停住，或者循环）
