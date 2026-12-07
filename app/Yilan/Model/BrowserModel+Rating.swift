@@ -567,7 +567,8 @@ extension BrowserModel {
     }
 
     /// 撤销评星（spec R7-03、R7-04）：恢复旧值，文件还在就切过去。
-    /// 合成一项的两个文件各自恢复成改动前的值（PR-151）；藏在一项里的文件也在 allFiles 里，切到它所在的那一项
+    /// 合成一项的两个文件各自恢复成改动前的值（PR-151）；藏在一项里的文件也在 allFiles 里，切到它所在的那一项。
+    /// 幻灯片进行中不切，当前放的这一张不变（SL-77）
     func undoRating(_ change: RatingChange) {
         let byURL = Dictionary(allFiles.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
         guard let item = byURL[change.item.url] else {
@@ -575,7 +576,7 @@ extension BrowserModel {
                       tone: .warning, duration: 4)
             return
         }
-        if let i = items.firstIndex(of: shownItem(for: item)), currentIndex != i { select(i) }
+        if slideshow == nil, let i = items.firstIndex(of: shownItem(for: item)), currentIndex != i { select(i) }
         writeRating(change.old, file: item)
         for other in change.others {
             // 另一个文件现在和它是「还没验明」的一对（比如被别的程序换了内容）：不写，防线 D1（审查第 1 条）

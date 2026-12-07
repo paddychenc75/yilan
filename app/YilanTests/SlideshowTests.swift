@@ -666,6 +666,144 @@ struct SlideshowModelTests {
         m.stopSlideshow()
     }
 
+    /// 写文件的测试放在 /tmp 下新建的文件夹里（SL-77 补的几条）
+    private func tmpModel(_ names: [String]) throws -> (BrowserModel, URL) {
+        let dir = URL(fileURLWithPath: "/tmp/yilan-sl77-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for n in names { try FileManager.default.copyItem(at: MetaFixtures.sample.appendingPathComponent(n), to: dir.appendingPathComponent(n)) }
+        let m = try T5.model(dir)
+        m.slideshowRuntime.clock.manual = 0
+        m.slideshowRuntime.sleepBlocker = FakeSleepBlocker()
+        return (m, dir)
+    }
+
+    /// 当前这一张还剩 left 秒：推 left - 0.1 秒还在，再推 0.1 秒换走（不重新计时）
+    private func expectRemaining(_ m: BrowserModel, _ showing: MediaItem, _ left: Double) {
+        advance(m, by: left - 0.1)
+        #expect(m.current?.url == showing.url)
+        advance(m, by: 0.1)
+        #expect(m.current?.url != showing.url)
+    }
+
+    @Test("SL-77：幻灯片进行中 ⌘Z 撤销评星，星级照常恢复，当前放的这一张不变、不重新计时；退出后照 0.6 切到那一张")
+    func undoRatingKeepsShowing() async throws {
+        let (m, dir) = try tmpModel(photos)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(await T5.waitFor { m.ratingsLoaded })
+        let rated = try #require(m.current)
+        m.rateCurrent(4, fromKeyboard: true)
+        #expect(await T5.waitFor { m.ratings[rated.url] == 4 })
+        await m.flushRatingWrites()
+        m.select(2)
+        m.toggleSlideshow()
+        await waitTiming(m)
+        let showing = try #require(m.current)
+        advance(m, by: 1)
+        await m.undoLast()
+        #expect(await T5.waitFor { (m.ratings[rated.url] ?? 0) == 0 })
+        #expect(m.current == showing && m.slideshow?.showing == showing.url)
+        expectRemaining(m, showing, 2)
+        m.stopSlideshow()
+        // 平时：撤销评星照 0.6 切到那一张
+        m.select(0)
+        m.rateCurrent(3, fromKeyboard: true)
+        await m.flushRatingWrites()
+        m.select(2)
+        await m.undoLast()
+        #expect(m.current?.url == rated.url)
+    }
+
+    @Test("SL-77：幻灯片进行中 ⌘Z 撤销移动到文件夹，移回来的按排序回到列表里，当前放的这一张不变、不重新计时；退出后照 0.6 显示移回来的")
+    func undoMoveKeepsShowing() async throws {
+        let (m, dir) = try tmpModel(photos)
+        let dest = URL(fileURLWithPath: "/tmp/yilan-sl77-dest-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: dir)
+            try? FileManager.default.removeItem(at: dest)
+        }
+        let order = m.items.map(\.url)
+        let moved = m.items[0]
+        await m.performTransfer(.move, [moved], to: dest)
+        #expect(await T5.waitFor { !m.items.contains { $0.url == moved.url } })
+        m.select(2)
+        // 移动做完的收尾（提示条、批量状态）都结束了才能开始幻灯片
+        #expect(await T5.waitFor { m.canToggleSlideshow })
+        m.toggleSlideshow()
+        try #require(m.slideshow != nil, "batchRunning=\(m.batchRunning) modal=\(m.batchModalOpen) trashBusy=\(m.trashBusy)")
+        await waitTiming(m)
+        let showing = try #require(m.current)
+        advance(m, by: 1)
+        await m.undoLast()
+        #expect(await T5.waitFor { m.items.contains { $0.url == moved.url } })
+        #expect(m.items.map(\.url) == order)
+        #expect(m.current == showing && m.slideshow?.showing == showing.url)
+        expectRemaining(m, showing, 2)
+        m.stopSlideshow()
+        // 平时：照 0.6 显示移回来的那一张
+        await m.performTransfer(.move, [try #require(m.items.first { $0.url == moved.url })], to: dest)
+        #expect(await T5.waitFor { !m.items.contains { $0.url == moved.url } })
+        await m.undoLast()
+        #expect(await T5.waitFor { m.current?.url == moved.url })
+    }
+
+    @Test("SL-77：幻灯片进行中 ⌘Z 撤销打标签，标签照常撤回，当前放的这一张不变")
+    func undoTagsKeepsShowing() async throws {
+        let (m, dir) = try tmpModel(photos)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(await T5.waitFor { m.tagsLoaded })
+        let tagged = try #require(m.current)
+        m.toggleTag(.color(.red), source: .menu)
+        #expect(await T5.waitFor { !m.tagWriteBusy && FinderTags.read(tagged.url)?.map(\.color) == [.red] })
+        m.select(2)
+        m.toggleSlideshow()
+        await waitTiming(m)
+        let showing = try #require(m.current)
+        advance(m, by: 1)
+        await m.undoLast()
+        #expect(await T5.waitFor { !m.tagWriteBusy })
+        #expect(FinderTags.attribute(tagged.url) == nil)
+        #expect(m.current == showing && m.slideshow?.showing == showing.url)
+        expectRemaining(m, showing, 2)
+        m.stopSlideshow()
+    }
+
+    @Test("SL-77：幻灯片中先「只删除 JPEG」（当前换成 RAW）再 ⌘Z，一对重新合上、当前换回 JPEG 那一项：算同一项，不重新计时；随机顺序时第几张也不变",
+          arguments: [false, true])
+    func undoTrashOnlyJPEGSameItem(_ shuffle: Bool) async throws {
+        let dir = try pairTmpFolder("sl77-pair", ["A.ARW", "A.JPG", "B.jpg"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for (name, from) in [("A.JPG", "aurora.jpg"), ("A.ARW", "aurora.jpg"), ("B.jpg", "IMG_2034.jpg")] {
+            try FileManager.default.removeItem(at: dir.appendingPathComponent(name))
+            try FileManager.default.copyItem(at: MetaFixtures.sample.appendingPathComponent(from), to: dir.appendingPathComponent(name))
+        }
+        let settings = pairSettings()
+        settings.confirmBeforeDelete = false
+        settings.slideshowShuffle = shuffle
+        let m = try pairModel(dir, reader: PairTestReader(["A.JPG": pcCam, "A.ARW": pcCam]), settings: settings)
+        m.slideshowRuntime.random = SlideshowRandom(seed: 42)
+        m.slideshowRuntime.clock.manual = 0
+        m.slideshowRuntime.sleepBlocker = FakeSleepBlocker()
+        #expect(m.items.map(\.name) == ["A.JPG", "B.jpg"])
+        m.toggleSlideshow()
+        await waitTiming(m)
+        m.trashOnly(.shownImage)
+        #expect(await T5.waitFor { m.current?.name == "A.ARW" && !m.trashBusy })
+        await waitTiming(m)
+        let phase = m.slideshow?.phase
+        advance(m, by: 0.5)
+        let deadline = m.slideshow?.timer.deadline()
+        await m.undoLast()
+        #expect(await T5.waitFor { m.current?.name == "A.JPG" })
+        #expect(m.items.map(\.name) == ["A.JPG", "B.jpg"])
+        #expect(m.slideshow?.showing == m.current?.url)
+        try await Task.sleep(for: .milliseconds(300))   // JPEG 的画面出来了也不重新计时
+        #expect(m.slideshow?.phase == phase)
+        #expect(m.slideshow?.timer.deadline() == deadline)
+        #expect(m.slideshowPosition == 1)
+        if shuffle { #expect(m.slideshow?.deck?.current == m.current?.url && m.slideshow?.deck?.upcoming?.lastPathComponent == "B.jpg") }
+    }
+
     @Test("SL-123：出错卡片停 1 秒跳过")
     func failureSkips() async throws {
         let (m, _) = try model(["broken.jpg", "aurora.jpg"])

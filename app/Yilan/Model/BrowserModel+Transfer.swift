@@ -268,7 +268,8 @@ extension BrowserModel {
         }
     }
 
-    /// ⌘Z：把移走的文件全部移回原位并选中；移不回的列出来（spec R9-08，样子同 X3-16、X3-17）。这条记录用完
+    /// ⌘Z：把移走的文件全部移回原位并选中；移不回的列出来（spec R9-08，样子同 X3-16、X3-17）。这条记录用完。
+    /// 幻灯片进行中：移回来的按排序回到列表里，当前放的这一张不变（SL-77）
     func undoMoveBatch(_ placed: [PlacedUnit], disk: BatchTransfer.Disk = .live) async {
         guard !trashBusy, !batchRunning, pendingDelete == nil else { return }
         trashBusy = true
@@ -293,7 +294,9 @@ extension BrowserModel {
         if !here.isEmpty {
             let urls = Set(here.map(\.url))
             let newAll = filesInserting(here, removing: urls)
-            if isGrid {
+            if let keep = slideshowUndoTarget {
+                replaceFiles(newAll, showing: keep)
+            } else if isGrid {
                 replaceFiles(newAll, showing: nil)
                 // 移回来的文件全部选中，第一张滚到可见
                 let visible = Set(itemURLs).intersection(urls)

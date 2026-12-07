@@ -411,10 +411,13 @@ extension BrowserModel {
         }
         tags = updated
         tagsDidChange()
-        // 单张：切到那个文件；多选：图标视图里选中这些文件（UD-05）。合成一项的两个文件算它的显示文件
+        // 单张：切到那个文件；多选：图标视图里选中这些文件（UD-05）。合成一项的两个文件算它的显示文件。
+        // 幻灯片进行中不切，当前放的这一张不变（SL-77）
         var urls: [URL] = []
         for url in undo.results.map({ grouping.shownURL(forFile: $0.url) }) where !urls.contains(url) { urls.append(url) }
-        if urls.count == 1, let i = items.firstIndex(where: { $0.url == urls[0] }) {
+        if slideshow != nil {
+            // 不切
+        } else if urls.count == 1, let i = items.firstIndex(where: { $0.url == urls[0] }) {
             if isGrid { setGridSelection(GridSelection.click(urls[0]), scrollToFocus: true) } else if currentIndex != i { select(i) }
         } else if isGrid, urls.count > 1 {
             var state = GridSelectionState()

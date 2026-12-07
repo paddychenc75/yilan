@@ -210,10 +210,17 @@ extension BrowserModel {
         }
     }
 
-    /// 幻灯片进行中撤销删除时留在眼前的那一张：当前放的这一张（SL-77）。不跳到放回来的那张，
+    /// 幻灯片进行中撤销（删除、移动、评星、标签、编辑）时留在眼前的那一张：当前放的这一张（SL-77）。不跳到放回来的那张，
     /// 随机顺序时放回来的也就不算放过，由 slideshowItemsDidChange 排进还没放的部分（SL-116）。平时是 nil，照 0.6 显示放回来的
     var slideshowUndoTarget: MediaItem? {
         slideshow != nil ? current : nil
+    }
+
+    /// 撤销后要显示的那一张（SL-77）：平时是 normal（照 0.6）；幻灯片进行中是当前这一张，它本身被撤销改写了就换成新读到的样子
+    func undoShowing(_ normal: MediaItem?, rewritten fresh: MediaItem? = nil) -> MediaItem? {
+        guard let keep = slideshowUndoTarget else { return normal }
+        if let fresh, fresh.url == keep.url { return fresh }
+        return keep
     }
 
     /// 菜单“编辑 › 撤销”：主窗口在前时撤销删除；设置窗口在前时交给输入框自己的撤销

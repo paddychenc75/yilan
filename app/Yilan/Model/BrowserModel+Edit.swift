@@ -300,6 +300,7 @@ extension BrowserModel {
 
     // MARK: - 撤销（spec ED-39、ED-42）
 
+    /// 幻灯片进行中：当前放的这一张不变（SL-77）；它本身被撤销改写了照常重新显示，算同一张
     func undoEdit(_ entry: EditUndo) async {
         guard !trashBusy else { return }
         trashBusy = true
@@ -324,7 +325,9 @@ extension BrowserModel {
             if let sidecar { sidecars.noteRemoved(sidecar) }
             forgetCaches(for: [created])
             let all = allFiles.filter { $0.url != created }
-            replaceFiles(all, showing: all.first { $0.url == original.url } ?? current)
+            let normal = all.first { $0.url == original.url } ?? current
+            // 幻灯片正放着的就是那个副本：它没了，照平时显示原图
+            replaceFiles(all, showing: slideshowUndoTarget?.url == created ? normal : undoShowing(normal))
         case .replace(let trashEntry):
             let url = trashEntry.item.url
             let result = await Task.detached(priority: .userInitiated) { () -> Result<MediaItem?, Error> in
@@ -343,7 +346,7 @@ extension BrowserModel {
             case .success(let restored):
                 forgetCaches(for: [url])
                 guard let restored else { return }
-                replaceFiles(allFiles.map { $0.url == url ? restored : $0 }, showing: restored)
+                replaceFiles(allFiles.map { $0.url == url ? restored : $0 }, showing: undoShowing(restored, rewritten: restored))
                 rereadRatings([restored])
             }
         case .rotation(let url, let old, let new, let backup):
@@ -362,7 +365,7 @@ extension BrowserModel {
             backupInUse = nil
             switch result {
             case .failure(let error): return showUndoFailure(error)
-            case .success(let fresh): refreshAfterRewrite(url, fresh: fresh)
+            case .success(let fresh): refreshAfterRewrite(url, fresh: fresh, showing: undoShowing(fresh, rewritten: fresh))
             }
         }
     }
@@ -382,12 +385,12 @@ extension BrowserModel {
                   tone: .warning, solid: true, duration: 4)
     }
 
-    /// 文件内容在原地被改了（保存旋转、撤销保存旋转）：清缓存，重新显示
-    private func refreshAfterRewrite(_ url: URL, fresh: MediaItem?) {
+    /// 文件内容在原地被改了（保存旋转、撤销保存旋转）：清缓存，重新显示。showing：要显示的（默认是它；撤销时幻灯片进行中是当前这一张）
+    private func refreshAfterRewrite(_ url: URL, fresh: MediaItem?, showing: MediaItem? = nil) {
         forgetCaches(for: [url])
         guard let fresh else { return }
         holdAfterOwnRewrite(url)   // 不再符合筛选也先留着，切走才消失（FL-117）
-        replaceFiles(allFiles.map { $0.url == url ? fresh : $0 }, showing: fresh)
+        replaceFiles(allFiles.map { $0.url == url ? fresh : $0 }, showing: showing ?? fresh)
     }
 
     // MARK: - 浏览时的「保存旋转」（spec ED-41 ~ ED-44）
