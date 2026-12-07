@@ -10175,6 +10175,88 @@
           }
         }
       }
+    },
+    "%@ 的星级没写上：%@。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t save the rating to %1$@: %2$@. "
+          }
+        }
+      }
+    },
+    "%@ 的星级已清除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@’s rating was cleared."
+          }
+        }
+      }
+    },
+    "%@ 已记为 %lld 星" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is now %#@stars@."
+          },
+          "substitutions" : {
+            "stars" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg star"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg stars"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "rating.reason.notWritable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no write permission"
+          }
+        }
+      }
+    },
+    "这两个文件不是同一张照片，已拆成两项。星级只记在 %@ 上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These two files aren’t the same photo and are now two items. Only %@ was rated."
+          }
+        }
+      }
+    },
+    "这两个文件不是同一张照片，已拆成两项。标签只打在 %@ 上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These two files aren’t the same photo and are now two items. Only %@ was tagged."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

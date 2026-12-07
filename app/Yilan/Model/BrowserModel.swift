@@ -137,6 +137,8 @@ final class BrowserModel {
     @ObservationIgnored var refreshAfterReports = false
     /// 单项删除确认框对应的那一份计划（确认后执行的就是它；确认框多出的一行按它写，PR-127）
     internal(set) var pendingDeletePlan: OpPlan?
+    /// 合成一项的打星（C10）：一次一个编号，两个文件的写入结果都回来后汇总成一次反馈（PR-152、PR-153）
+    @ObservationIgnored var pairRatingOps: [Int: PairRatingOp] = [:]
 
     // MARK: 大图
 

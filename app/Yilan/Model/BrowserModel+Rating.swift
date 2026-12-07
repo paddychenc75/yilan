@@ -60,10 +60,12 @@ extension BrowserModel {
             reportWriteFailure(.notWritable)
             return
         }
-        let old = ratings[item.url] ?? 0
+        // 旧值按这一项显示的星级（RAW + JPEG 取较高的，PR-148）
+        let old = displayRating(for: item) ?? 0
         // 只有按键才闪现；鼠标点信息行里的星不闪（spec R3a）
         if fromKeyboard { flash(value) }
-        if value != old {
+        // 两个文件星级不一样时，新值等于显示值也要写（把较低的那个写成一样，PR-150）
+        if value != old || pairFilesDiffer(from: value, item) {
             setRating(value, for: item, old: old, recordUndo: true)
             if value == 0 {
                 showToast(symbol: "star", text: String(localized: "已清除星级"), solid: true, duration: 1.5)
@@ -76,33 +78,143 @@ extension BrowserModel {
         }
     }
 
-    /// 改星级：界面立即变化，写盘在后台（spec R1-02、S-05）
-    /// batch：属于哪一次批量评星（写盘结果回来时汇总，spec X7-04）；refresh 为 false 时由调用方最后统一刷新结果列表
-    func setRating(_ value: Int, for item: MediaItem, old: Int, recordUndo: Bool, batch: Int? = nil, refresh: Bool = true) {
-        ratings[item.url] = value
-        if refresh { ratingsDidChange() }
-        if recordUndo {
-            undoHistory.push(.rating(RatingChange(item: item, old: old, new: value)))
-            unconfirmedRatingEntries[item.url, default: 0] += 1
+    /// RAW + JPEG 的一项里有文件的星级不是 value（实况照片只看照片，PR-305）
+    private func pairFilesDiffer(from value: Int, _ item: MediaItem) -> Bool {
+        ratedFiles(of: item).count > 1 && ratedFiles(of: item).contains { (ratings[$0.url] ?? 0) != value }
+    }
+
+    /// 给这一项打星会写哪些文件（不管验没验明，只用来判断「要不要写」）：RAW + JPEG 两个，实况照片只有照片（PR-147）
+    func ratedFiles(of item: MediaItem) -> [MediaItem] {
+        guard let group = grouping.group(for: item), group.kind == .rawPlusJPEG else { return [item] }
+        return [group.shown, group.other]
+    }
+
+    /// 改一项的星级：界面立即变化，写盘在后台（spec R1-02、S-05）。item 是列表里的项（显示文件）。
+    /// 经 planUnits 展开成文件（v0.7 C10，技术方案第四部分 3.12）：RAW + JPEG 两个文件各排一个写入，实况照片只写照片；
+    /// 还没验明的一对界面先变，验明放在写盘之前（PR-309）。refresh 为 false 时由调用方最后统一刷新结果列表
+    func setRating(_ value: Int, for item: MediaItem, old: Int, recordUndo: Bool, refresh: Bool = true) {
+        if let plan = planRatingIfReady(for: [item]) {
+            let files = plan.units.first?.files.map(\.item) ?? [item]
+            writeItemRating(value, shown: item, files: files, recordUndo: recordUndo, refresh: refresh)
+            return
         }
+        rateUnverified(value, item: item, recordUndo: recordUndo, refresh: refresh)
+    }
+
+    /// 已经知道这一项要写哪几个文件：一个文件照 0.6；两个文件一个编号，结果回来后汇总（PR-152、PR-153）
+    /// op：已经进了撤销记录的那一条的编号（还没验明时先进的记录）；nil 时按 recordUndo 新记一条
+    private func writeItemRating(_ value: Int, shown item: MediaItem, files: [MediaItem], recordUndo: Bool, refresh: Bool,
+                                 op existing: Int? = nil) {
+        guard files.count > 1 else {
+            let file = files.first ?? item
+            if recordUndo {
+                if let existing {
+                    // 先记下的那一条只留显示的这个文件
+                    undoHistory.updateRating(op: existing) { $0.others = []; return true }
+                } else {
+                    undoHistory.push(.rating(RatingChange(item: file, old: ratings[file.url] ?? 0, new: value)))
+                }
+                unconfirmedRatingEntries[file.url, default: 0] += 1
+            }
+            writeRating(value, file: file)
+            if refresh { ratingsDidChange() }
+            return
+        }
+        let op: Int
+        if let existing {
+            op = existing
+        } else {
+            serial += 1
+            op = serial
+            if recordUndo {
+                // 撤销时各回各的（PR-151）：显示文件和另一个文件各自原来的星级
+                let olds = files.map { FileRating(item: $0, old: ratings[$0.url] ?? 0) }
+                undoHistory.push(.rating(RatingChange(item: olds[0].item, old: olds[0].old, new: value,
+                                                      others: Array(olds.dropFirst()), op: op)))
+            }
+        }
+        pairRatingOps[op] = PairRatingOp(shown: item, value: value, files: files, recorded: recordUndo)
+        for file in files { writeRating(value, file: file, pairOp: op) }
+        if refresh { ratingsDidChange() }
+    }
+
+    /// 还没验明的一对单项打星（PR-309）：界面先显示新的星级，验完再排写入。
+    /// 验不过：拆成两项，只写显示的那个，另一个的显示撤回成它磁盘上的星级，出警告条（带撤销）。
+    /// 验明之前另一个文件一个字节都不写（防线 D1）
+    private func rateUnverified(_ value: Int, item: MediaItem, recordUndo: Bool, refresh: Bool) {
+        let group = grouping.group(forFile: item.url)
+        // 实况照片只写照片，界面上也只改照片（PR-147）
+        let other = group?.kind == .rawPlusJPEG ? group.map { $0.shown.url == item.url ? $0.other : $0.shown } : nil
+        let before = (shown: ratings[item.url], other: other.flatMap { ratings[$0.url] })
+        serial += 1
+        let op = serial
+        if recordUndo {
+            let others = other.map { [FileRating(item: $0, old: before.other ?? 0)] } ?? []
+            undoHistory.push(.rating(RatingChange(item: item, old: before.shown ?? 0, new: value, others: others, op: op)))
+        }
+        ratings[item.url] = value
+        if let other { ratings[other.url] = value }
+        if refresh { ratingsDidChange() }
+        // 等写完的测试、退出前的等待都算上这一次（验完排上写入后才减）
         pendingRatingWrites += 1
-        inFlightRatingWrites[item.url, default: 0] += 1
-        let job = RatingWriter.Job(item: item, value: value, mode: settings.ratingStorage, sidecars: sidecars)
+        let folder = folderURL
+        Task {
+            // 前一次当场验还在跑（连按两次）：等它完，不叠第二组
+            while pairCheckRunning { try? await Task.sleep(for: .milliseconds(10)) }
+            let plan = await planUnits(for: [item], action: .rate)
+            pendingRatingWrites = max(0, pendingRatingWrites - 1)
+            guard folderURL == folder else { return }
+            // 撤回界面上先变的另一个文件（写入还没排上，显示它磁盘上的星级）
+            @MainActor func restoreOther() {
+                guard let other, (inFlightRatingWrites[other.url] ?? 0) == 0 else { return }
+                ratings[other.url] = persistedRatings[other.url] ?? before.other
+            }
+            if plan.cancelled {
+                // 按了 Esc：什么都不写，界面回到原样，不进撤销记录
+                if (inFlightRatingWrites[item.url] ?? 0) == 0 { ratings[item.url] = persistedRatings[item.url] ?? before.shown }
+                restoreOther()
+                if recordUndo { undoHistory.updateRating(op: op) { _ in false } }
+                ratingsDidChange()
+                return
+            }
+            if plan.splitNow.contains(where: { $0.url == item.url }) {
+                restoreOther()
+                writeItemRating(value, shown: item, files: [item], recordUndo: recordUndo, refresh: true, op: recordUndo ? op : nil)
+                showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitRated(name: item.name),
+                          detail: recordUndo ? String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接") : nil,
+                          action: recordUndo ? .undo : nil, tone: .warning, solid: true, duration: 4)
+                return
+            }
+            let files = plan.units.first { $0.shown.url == item.url }?.files.map(\.item) ?? [item]
+            if !files.contains(where: { $0.url == other?.url }) { restoreOther() }
+            writeItemRating(value, shown: item, files: files, recordUndo: recordUndo, refresh: true, op: recordUndo ? op : nil)
+        }
+    }
+
+    /// 写一个文件的星级（排进后台队列）。撤销、批量评星直接按文件调它
+    func writeRating(_ value: Int, file: MediaItem, batch: Int? = nil, pairOp: Int? = nil) {
+        ratings[file.url] = value
+        pendingRatingWrites += 1
+        inFlightRatingWrites[file.url, default: 0] += 1
+        let job = RatingWriter.Job(item: file, value: value, mode: settings.ratingStorage, sidecars: sidecars)
         let writer = ratingWriter
         Task {
             await writer.enqueue(job) { [weak self] outcome in
-                await MainActor.run { self?.writeFinished(outcome, for: item, value: value, batch: batch) }
+                await MainActor.run { self?.writeFinished(outcome, for: file, value: value, batch: batch, pairOp: pairOp) }
             }
         }
     }
 
-    func writeFinished(_ outcome: RatingWriter.Outcome, for item: MediaItem, value: Int, batch: Int? = nil) {
+    func writeFinished(_ outcome: RatingWriter.Outcome, for item: MediaItem, value: Int, batch: Int? = nil, pairOp: Int? = nil) {
         pendingRatingWrites = max(0, pendingRatingWrites - 1)
         inFlightRatingWrites[item.url] = max(0, (inFlightRatingWrites[item.url] ?? 1) - 1)
         if case .written(_, let stamps) = outcome { ownWrites.record(stamps) }
         let owned = ratingWriterOwns(item)
         if let batch { batchRatingWriteFinished(batch, item: item, outcome: outcome, owned: owned) }
-        guard owned else { return }
+        guard owned else {
+            if let pairOp { pairRatingWriteFinished(pairOp, file: item, outcome: outcome, owned: false) }
+            return
+        }
         localChangeSerial += 1
         switch outcome {
         case .written(let result, _):
@@ -110,7 +222,7 @@ extension BrowserModel {
                 if FileManager.default.fileExists(atPath: url.path) { sidecars.noteWritten(url) } else { sidecars.noteRemoved(url) }
             }
             persistedRatings[item.url] = value
-            unconfirmedRatingEntries[item.url] = 0
+            if pairOp == nil { unconfirmedRatingEntries[item.url] = 0 }
             var info = ratingInfo[item.url] ?? .unrated
             info.value = value
             if case .sidecar(let url) = result.location {
@@ -138,10 +250,73 @@ extension BrowserModel {
             // 界面恢复成磁盘上的值；这些没写成的操作不进撤销记录（spec S-14）
             ratings[item.url] = persistedRatings[item.url] ?? 0
             ratingsDidChange()
-            for _ in 0..<(unconfirmedRatingEntries[item.url] ?? 0) { undoHistory.removeLastRating(for: item.url) }
-            unconfirmedRatingEntries[item.url] = 0
-            // 批量评星的失败最后汇总成一句（spec X7-04）
-            if batch == nil { reportWriteFailure(error) }
+            if pairOp == nil {
+                for _ in 0..<(unconfirmedRatingEntries[item.url] ?? 0) { undoHistory.removeLastRating(for: item.url) }
+                unconfirmedRatingEntries[item.url] = 0
+            }
+            // 批量评星的失败最后汇总成一句（spec X7-04）；合成一项的两个结果回来后汇总（PR-152、PR-153）
+            if batch == nil, pairOp == nil { reportWriteFailure(error) }
+        }
+        if let pairOp { pairRatingWriteFinished(pairOp, file: item, outcome: outcome, owned: true) }
+    }
+
+    /// 合成一项的一个文件写完了。两个都回来后（技术方案第四部分 3.12）：
+    /// 都成功无事；一个没写上 → 警告条写明哪个、另一个记成几星，撤销记录里拿掉没写上的那个（PR-152）；
+    /// 都没写上 → 0.6 的「无法保存星级」，撤销记录拿掉（PR-153）。被紧接着的又一次打星取代的那一半不算，交给后一次
+    private func pairRatingWriteFinished(_ op: Int, file: MediaItem, outcome: RatingWriter.Outcome, owned: Bool) {
+        guard var pending = pairRatingOps[op] else { return }
+        pending.pending.remove(file.url)
+        switch outcome {
+        case .written: pending.written.append(file)
+        case .superseded: break
+        case .failed(let error): pending.failed.append((file, error))
+        }
+        guard pending.pending.isEmpty else {
+            pairRatingOps[op] = pending
+            return
+        }
+        pairRatingOps[op] = nil
+        guard !pending.failed.isEmpty else { return }
+        let failedURLs = Set(pending.failed.map(\.0.url))
+        if pending.recorded {
+            undoHistory.updateRating(op: op) { change in
+                // 撤销只恢复写上的那个（PR-152）
+                change.others.removeAll { failedURLs.contains($0.item.url) }
+                if failedURLs.contains(change.item.url) {
+                    guard let next = change.others.first else { return false }
+                    change = RatingChange(item: next.item, old: next.old, new: change.new,
+                                          others: Array(change.others.dropFirst()), op: change.op)
+                }
+                return true
+            }
+        }
+        guard owned else { return }
+        let (failedFile, error) = pending.failed[0]
+        if let ok = pending.written.first {
+            if error == .vanished { return }
+            showRatingProblem(Self.pairRatingPartialText(failed: failedFile.name, reason: Self.ratingReason(error),
+                                                         written: ok.name, value: pending.value))
+        } else {
+            reportWriteFailure(error)
+        }
+    }
+
+    /// 「DSC_0812.ARW 的星级没写上：没有写入权限。DSC_0812.JPG 已记为 4 星」；清除时后半句「DSC_0812.JPG 的星级已清除」（PR-152）
+    nonisolated static func pairRatingPartialText(failed: String, reason: String, written: String, value: Int) -> String {
+        let head = String(localized: "\(failed) 的星级没写上：\(reason)。", comment: "合成一项打星一个没写上的警告条前半句（PR-152）；文件名、原因")
+        let tail = value == 0
+            ? String(localized: "\(written) 的星级已清除", comment: "合成一项打星一个没写上的警告条后半句：清除星级时（PR-152）；%@ 是写上的文件名")
+            : String(localized: "\(written) 已记为 \(value) 星", comment: "合成一项打星一个没写上的警告条后半句（PR-152）；文件名、星级")
+        return head + tail
+    }
+
+    /// 警告条里星级没写上的原因（句中，英文小写开头）
+    nonisolated static func ratingReason(_ error: RatingWriteError) -> String {
+        switch error {
+        case .notWritable: String(localized: "rating.reason.notWritable", defaultValue: "没有写入权限", comment: "警告条里星级没写上的原因（PR-152）")
+        case .diskFull: String(localized: "op.problem.diskFull", defaultValue: "磁盘已满", comment: "警告条、提示框句子里的原因")
+        case .vanished: WallpaperError.vanished.reason
+        case .other(let reason), .unsupported(let reason): reason
         }
     }
 
@@ -339,15 +514,22 @@ extension BrowserModel {
         }
     }
 
-    /// 撤销评星（spec R7-03、R7-04）：恢复旧值，文件还在就切过去
+    /// 撤销评星（spec R7-03、R7-04）：恢复旧值，文件还在就切过去。
+    /// 合成一项的两个文件各自恢复成改动前的值（PR-151）；藏在一项里的文件也在 allFiles 里，切到它所在的那一项
     func undoRating(_ change: RatingChange) {
-        guard let item = allItems.first(where: { $0.url == change.item.url }) else {
+        let byURL = Dictionary(allFiles.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
+        guard let item = byURL[change.item.url] else {
             showToast(symbol: "exclamationmark.triangle", text: String(localized: "无法撤销：文件已不在这个文件夹"),
                       tone: .warning, duration: 4)
             return
         }
-        if let i = items.firstIndex(of: item), currentIndex != i { select(i) }
-        setRating(change.old, for: item, old: ratings[item.url] ?? change.new, recordUndo: false)
+        if let i = items.firstIndex(of: shownItem(for: item)), currentIndex != i { select(i) }
+        writeRating(change.old, file: item)
+        for other in change.others {
+            guard let file = byURL[other.item.url] else { continue }
+            writeRating(other.old, file: file)
+        }
+        ratingsDidChange()
     }
 
     // MARK: - 提示卡片
@@ -390,6 +572,25 @@ extension BrowserModel {
             Task { await writer.waitUntilIdle(); if once.claim() { done.resume() } }
             Task { try? await Task.sleep(for: .seconds(3)); if once.claim() { done.resume() } }
         }
+    }
+}
+
+/// 合成一项的一次打星（C10）：等两个文件的写入结果
+struct PairRatingOp {
+    let shown: MediaItem
+    let value: Int
+    /// 还没回来的文件
+    var pending: Set<URL>
+    var written: [MediaItem] = []
+    var failed: [(MediaItem, RatingWriteError)] = []
+    /// 进了撤销记录（撤销本身的写入不进）
+    let recorded: Bool
+
+    init(shown: MediaItem, value: Int, files: [MediaItem], recorded: Bool) {
+        self.shown = shown
+        self.value = value
+        pending = Set(files.map(\.url))
+        self.recorded = recorded
     }
 }
 

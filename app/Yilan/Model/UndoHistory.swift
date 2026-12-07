@@ -5,8 +5,10 @@ struct RatingChange: Equatable, Sendable {
     let item: MediaItem
     let old: Int
     let new: Int
-    /// 一起改的另一个文件原来的星级（RAW + JPEG，PR-151；C10 接上，现在恒为空）
+    /// 一起改的另一个文件原来的星级（RAW + JPEG，PR-151）。撤销时各回各的
     var others: [FileRating] = []
+    /// 合成一项的打星编号（C10）：写入结果回来后按它找到这条记录，拿掉没写上的文件
+    var op: Int? = nil
 }
 
 /// 一次编辑保存（spec ED-39、ED-42）：撤销时怎么恢复
@@ -77,6 +79,13 @@ struct UndoHistory: Equatable {
     mutating func removeLastRating(for url: URL) {
         guard let i = entries.lastIndex(where: { if case .rating(let c) = $0 { c.item.url == url } else { false } }) else { return }
         entries.remove(at: i)
+    }
+
+    /// 合成一项的打星（C10）：按编号改这条记录；body 返回 false 时整条拿掉（两个都没写上，PR-153）
+    mutating func updateRating(op: Int, _ body: (inout RatingChange) -> Bool) {
+        guard let i = entries.lastIndex(where: { if case .rating(let c) = $0 { c.op == op } else { false } }),
+              case .rating(var change) = entries[i] else { return }
+        if body(&change) { entries[i] = .rating(change) } else { entries.remove(at: i) }
     }
 
     /// 批量评星里有的文件没写成：从那条记录里拿掉它们（spec X7-04）；全都没写成时整条拿掉

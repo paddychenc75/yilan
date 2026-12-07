@@ -310,6 +310,15 @@ extension BrowserModel {
         return expandUnits(items, action: action, scope: scope)
     }
 
+    /// 打星用（C10）：和 planUnitsIfReady 一样，只是不在任何分组里的项不等待处理的文件夹同步——
+    /// 它们只写自己这一个文件，和 0.6 一样当场排写入，没有延迟。碰到分组（哪怕已验明）时照 planUnitsIfReady
+    func planRatingIfReady(for items: [MediaItem]) -> OpPlan? {
+        if syncPending, !items.contains(where: { grouping.group(forFile: $0.url) != nil }) {
+            return expandUnits(items, action: .rate, scope: .whole)
+        }
+        return planUnitsIfReady(for: items, action: .rate)
+    }
+
     /// 这些项里还没验明的一对（按一对去重，保持顺序）
     private func candidateGroups(_ items: [MediaItem]) -> [ItemGroup] {
         guard !grouping.isEmpty else { return [] }
