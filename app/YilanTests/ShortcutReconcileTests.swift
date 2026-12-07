@@ -132,8 +132,9 @@ struct ShortcutReconcileTests {
         let menu = Set(menuBarShortcuts().map(\.chord))
         let bound = Set(KeyBindings.all.filter { $0.command != .swallow }.map(\.chord))
         for (chord, row) in catalogChords() {
+            // ? 是分发第 6 层按 KeyChord.matches(.question) 认的（速查表，D4-2），不在判定表里
             let handled = bound.contains(chord) || KeyBindings.videoChords.contains(chord)
-                || BrowserModel.frameStepDirection(chord) != nil || menu.contains(chord)
+                || BrowserModel.frameStepDirection(chord) != nil || chord.matches(.question) || menu.contains(chord)
             #expect(handled, "表里的「\(row)」\(chord.key) \(chord.mods.rawValue) 没有人接")
         }
     }
@@ -184,9 +185,10 @@ struct ShortcutReconcileTests {
         #expect(KeyBindings.command(for: try #require(chord("⌥⌘F")), in: .shared)?.command == .clearFilter)
         #expect(KeyBindings.command(for: try #require(chord("⇧⌘F")), in: .shared)?.command == .slideshow)
         #expect(KeyBindings.command(for: try #require(chord("⇧F")), in: .shared)?.command == .fillWindow)
-        // 没做的两行（速查表、常用文件夹）不在表里（KH-34、TF-39）
+        // 速查表（D4-2）：「查看」最后一行「快捷键速查 ?」（KH-29）；常用文件夹没做，不在表里（TF-39）
+        #expect(vids.last == "快捷键速查" && view.rows.last?.keys == [[.text("?")]])
         let all = ShortcutCatalog.sections.flatMap { $0.rows.flatMap { $0.keys.flatMap { $0.map(keyText) } } }
-        #expect(!all.contains("?") && !all.contains("⌥1"))
+        #expect(all.filter { $0 == "?" }.count == 1 && !all.contains("⌥1"))
     }
 
     @Test("菜单栏显示的快捷键都在快捷键表里（三处一致），除了 0.6 起就不在表里的几项")
@@ -272,7 +274,7 @@ struct D3KeyMenuTests {
         m.stopSlideshow(.user)
     }
 
-    @Test("「帮助」菜单只有系统的搜索，没有默认的「一览 帮助」；「快捷键」等速查表做了再加（MN-19、KH-34）")
+    @Test("「帮助」菜单只有系统的搜索和「快捷键」，没有默认的「一览 帮助」（MN-19；「快捷键」一项见 CheatSheetMenuTests）")
     @MainActor
     func helpMenu() async throws {
         try? await Task.sleep(for: .milliseconds(300))

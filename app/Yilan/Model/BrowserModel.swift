@@ -513,6 +513,11 @@ final class BrowserModel {
     /// 放大着换图时，占位缩略图按这个原图尺寸摆（ZM-08 的 ②）；nil = 按缩略图自己的尺寸
     internal(set) var placeholderPixelSize: CGSize?
 
+    // MARK: 快捷键速查（BrowserModel+CheatSheet）
+
+    /// 速查表开着（KH1）；只在内存。开关只走 toggleCheatSheet / closeCheatSheet
+    internal(set) var cheatSheetOpen = false
+
     init(settings: AppSettings = .shared, recents: RecentFolders = .shared, pipeline: ImagePipeline = .shared) {
         self.settings = settings
         self.recents = recents

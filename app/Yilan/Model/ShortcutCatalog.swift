@@ -1,6 +1,6 @@
 import Foundation
 
-/// 快捷键表的数据（技术方案 v0.7 第五部分 3.3）：只有这一份；「设置 › 快捷键」只画它（以后的快捷键速查也画它）。
+/// 快捷键表的数据（技术方案 v0.7 第五部分 3.3）：只有这一份；「设置 › 快捷键」和快捷键速查（`CheatSheetLayer`）都只画它（KH-06、KH-32）。
 /// 这是给用户看的说明，不是按键分发的判定表（那张是 `KeyBindings`）
 enum ShortcutCatalog {
     /// 键帽上的内容：文字，或者 SF Symbol（方向键、删除键）
@@ -69,7 +69,8 @@ enum ShortcutCatalog {
             Shortcut(action: "铺满窗口（再按一次或按 Esc 退出）", keys: [[.text("⇧F")]]),
             Shortcut(action: "显示或隐藏信息面板", keys: [[.text("I")]]),
             Shortcut(action: "向右 / 向左旋转", keys: [[.text("R")], [.text("⇧R")]]),
-            // 阶段 4（D4-2）：「快捷键速查 ?」排在这一组最后（KH-29）；没做时不加（KH-34）
+            // v0.7 KH-29（D4-2）：「快捷键速查 ?」排在这一组最后
+            Shortcut(action: "快捷键速查", keys: [[.text("?")]]),
         ]),
         Section(title: "选择", rows: [
             Shortcut(action: "加选或取消一张", keys: [[.text("⌘"), .text(String(localized: "点按", comment: "快捷键列表里的鼠标点按"))]]),

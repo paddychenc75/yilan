@@ -320,10 +320,11 @@ extension BrowserModel {
         // 批量操作进行中：按键都不响应（spec X3-08、K-24）
         if batchRunning { return true }
 
-        // —— 第 2 层：快捷键速查开着（阶段 4，D4-2 接上） ——
-
         let chord = KeyChord(event)
         let isRepeat = event.isARepeat
+
+        // —— 第 2 层：快捷键速查开着（D4-2，KH-14、KH-15）：只认 Esc 和 ?，⌘Q 等放行，其余吞掉 ——
+        if let handled = handleCheatSheetKey(chord, isRepeat: isRepeat) { return handled }
 
         // —— 通用规则一：焦点在文字输入框里 ——
         // 不带 ⌘ 的键留给输入框（Esc 除外）；带 ⌘ 的只有 ⌘C、⌘A、⌥⌘A 留给输入框
@@ -346,6 +347,11 @@ extension BrowserModel {
         if viewMode == .grid, let handled = handleGridKey(chord, isRepeat: isRepeat) { return handled }
 
         // —— 第 6 层：两个视图共用 ——
+        // ?：叫出快捷键速查（KH-01、KH-02，键位或字符都算）。叫不出来的时候也吃掉、没有反应（KB-06、KH-20）；按住不放只切换一次（KH-22）
+        if chord.matches(.question) {
+            if !isRepeat, canToggleCheatSheet { toggleCheatSheet() }
+            return true
+        }
         if let binding = KeyBindings.command(for: chord, in: .shared) {
             if !binding.allowsRepeat, isRepeat { return true }   // 通用规则二：按住不放的重复吞掉、不执行
             return run(binding.command)
@@ -464,7 +470,8 @@ extension BrowserModel {
         // 先关「标签…」面板和相机预览图气泡（spec KB-06、PV2-04）
         if tagsPanelOpen { closeTagsPanel(); return true }
         if cameraPreviewPopoverOpen { closeCameraPreviewPopover(); return true }
-        // 阶段 4（D）：关快捷键速查 —— if cheatSheetOpen { closeCheatSheet(); return true }
+        // 关快捷键速查（KH-13）：幻灯片在放、表也开着时，第一次 Esc 只关表
+        if cheatSheetOpen { closeCheatSheet(); return true }
         // 退出幻灯片（SL-67、SL-68）：排在速查表之后、筛选面板之前
         if slideshow != nil { stopSlideshow(); return true }
         if filterPanelOpen { closeFilterPanel(); return true }
@@ -483,7 +490,8 @@ extension BrowserModel {
         if pairCheckRunning { cancelPairCheck(); return true }
         if tagsPanelOpen { closeTagsPanel(); return true }
         if cameraPreviewPopoverOpen { closeCameraPreviewPopover(); return true }
-        // 阶段 4（D）：关快捷键速查 —— if cheatSheetOpen { closeCheatSheet(); return true }
+        // 关快捷键速查（KH-13）
+        if cheatSheetOpen { closeCheatSheet(); return true }
         if filterPanelOpen { closeFilterPanel(); return true }
         if infoVisible { setInfoVisible(false); return true }
         if !grid.selection.isEmpty { deselectAllInGrid(); return true }

@@ -56,6 +56,8 @@ final class ImageStageView: NSView {
     var flat = false
     /// 用户能不能缩放：幻灯片里为假，双击、捏合、⌃ 滚轮都不缩放（SL-28）；模型发来的「适应窗口」照常
     var allowsZoom = true
+    /// 有东西盖在窗口上接管滚轮（快捷键速查开着，KH-16）：窗口层面的滚轮监听不拿去换图、缩放、调进度，事件照常往下送
+    var wheelBlocked = false
 
     /// 减弱动态效果时布局变化的淡入淡出时长（VX-86）
     static let reducedMotionFade: CFTimeInterval = 0.2
@@ -194,7 +196,7 @@ final class ImageStageView: NSView {
         }
         reportDisplay()
         wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            guard let self, let window = self.window, event.window === window,
+            guard let self, !self.wheelBlocked, let window = self.window, event.window === window,
                   let content = window.contentView, let frameView = content.superview else { return event }
             guard self.bounds.contains(self.convert(event.locationInWindow, from: nil)) else { return event }
             // 缩略图栏上的鼠标滚轮、控制条上的滚轮：在缩放、切换之前分走（TW-09、TW-26）
@@ -708,6 +710,8 @@ struct ImageStage: NSViewRepresentable {
     var allowsZoom = true
     /// 换了文件也直接换上、不淡入淡出（临时查看 RAW 的 JPEG ↔ RAW 原地替换，v0.7 PR-228）
     var swapsInstantly = false
+    /// 快捷键速查开着：窗口层面的滚轮监听不接（KH-16）
+    var blocked = false
     /// 建好时把视图交出去（切换动画要在它被移除前直接藏起画面）
     var onMake: (ImageStageView) -> Void = { _ in }
 
@@ -742,6 +746,7 @@ struct ImageStage: NSViewRepresentable {
             view.animatesRotation = true
         }
         view.allowsZoom = allowsZoom
+        view.wheelBlocked = blocked
         view.setContent(content, fade: !swapsWithTurn && !swapsInstantly, carry: carry, fadeDuration: fadeDuration)
         view.setVideoLayer(videoLayer)
         view.cropOverlay.onCropChanged = onCropChanged

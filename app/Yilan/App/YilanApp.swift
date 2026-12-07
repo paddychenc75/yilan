@@ -241,9 +241,12 @@ struct AppCommands: Commands {
             Divider()
         }
         // 「帮助」菜单（MN-19）：系统的搜索框之外只有「快捷键 ?」一项；系统默认的「一览 帮助」换掉（它只会弹「没有帮助」）。
-        // 「快捷键」是速查表（KH1，阶段 4 D4-2）的入口，没做时这里什么都不加（KH-34）：
-        // Button("快捷键") { model.perform(.cheatSheet) }.keyboardShortcut("?", modifiers: []).disabled(!model.canToggleCheatSheet)
-        CommandGroup(replacing: .help) {}
+        // 「快捷键」是速查表（KH1）的入口，再选一次关掉（KH-12）。主窗口里按 ? 由按键分发先认领，这里的快捷键只是显示
+        CommandGroup(replacing: .help) {
+            Button("快捷键") { model.perform(.cheatSheet) }
+                .keyboardShortcut("?", modifiers: [])
+                .disabled(!model.canToggleCheatSheet)
+        }
         CommandMenu("前往") {
             // 编辑中不切图（spec ED-08）
             Group {

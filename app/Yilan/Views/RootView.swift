@@ -76,6 +76,15 @@ struct RootView: View {
                     conditionList(size: size)
                         .offset(y: layout.fullScreen ? menuBarHeight : 0)
                 }
+                // 快捷键速查（KH1）：盖住顶部栏、卡片、提示条、筛选面板，在拖入遮罩下面。
+                // 出现和消失 0.12 秒淡入淡出，只作用在这一层；减弱动态效果时不动画
+                ZStack {
+                    if model.cheatSheetOpen {
+                        CheatSheetLayer(size: size) { model.closeCheatSheet() }
+                            .transition(.opacity)
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.12), value: model.cheatSheetOpen)
                 if let drop {
                     DropOverlay(summary: drop)
                 }
@@ -109,6 +118,8 @@ struct RootView: View {
         .onChange(of: model.floatingBarOverlayOpen) { _, open in
             if open { NSCursor.setHiddenUntilMouseMoves(false) } else { model.noteFloatingBarActivity() }
         }
+        // 速查表开着时出现了确认框、更新说明等模态层：表让开，不压在框上面（技术方案第五部分 3.7）
+        .onChange(of: model.cheatSheetBlocked) { _, blocked in if blocked { model.closeCheatSheet() } }
         // 过渡图落位、目标视图里那一张也出来了：拿掉过渡图
         .onChange(of: model.viewSwitchCanFinish) { _, done in if done { model.endViewSwitch() } }
         // 全屏时红绿灯由系统跟着菜单栏一起显示，要先恢复成不透明
@@ -238,6 +249,7 @@ struct RootView: View {
             fadeDuration: model.slideshowFade(for: model.displayedItem?.url),   // 幻灯片自动换张 0.3 秒（SL-24）
             allowsZoom: model.slideshow == nil,                                 // 幻灯片里不缩放（SL-28）
             swapsInstantly: model.peekToggled,   // JPEG ↔ RAW 原地替换，不淡入淡出（PR-228）
+            blocked: model.cheatSheetOpen,                                      // 速查表开着时滚轮不换图（KH-16）
             onMake: { model.stageView = $0; model.attachLiveStage($0) }
         )
     }
@@ -1584,6 +1596,14 @@ final class EventMonitors {
             }
             return event
         } as Any)
+        // 速查表开着时在菜单栏里选了一项：先关表再执行（KH-40）。「显示」菜单里直接调模型的那些项也经过这里
+        menuObservers.append(NotificationCenter.default.addObserver(forName: NSMenu.willSendActionNotification, object: nil, queue: .main) { note in
+            // 在主队列上投递（queue: .main），菜单项只在主线程上用
+            nonisolated(unsafe) let item = note.userInfo?["MenuItem"] as? NSMenuItem
+            MainActor.assumeIsolated {
+                if let item { model.menuItemWillSend(item) }
+            }
+        })
         // 右键菜单、「⋯」菜单等系统菜单开着：控制条不淡出（VX-13）。菜单开着时主线程的计时任务仍会跑，所以要另设
         for (name, on) in [(NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false)] {
             menuObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in

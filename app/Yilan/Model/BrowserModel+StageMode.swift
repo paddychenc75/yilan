@@ -246,9 +246,9 @@ extension BrowserModel {
         playing && mouseInWindow && !overlayOpen
     }
 
-    /// 盖在窗口上的东西开着：确认框、批量框、更新说明、系统表单（VX-19）
+    /// 盖在窗口上的东西开着：确认框、批量框、更新说明、快捷键速查、系统表单（VX-19）
     var floatingBarOverlayOpen: Bool {
-        pendingDelete != nil || batchModalOpen || UpdateChecker.shared.sheetRelease != nil || window?.attachedSheet != nil
+        pendingDelete != nil || batchModalOpen || UpdateChecker.shared.sheetRelease != nil || cheatSheetOpen || window?.attachedSheet != nil
     }
 
     /// 鼠标在窗口里动了：出现并重新计时（光标由系统在鼠标移动时自己恢复，VX-12）
