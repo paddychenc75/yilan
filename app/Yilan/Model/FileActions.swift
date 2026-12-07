@@ -33,6 +33,24 @@ enum FileAction: Hashable, Sendable {
     case resetSort
     /// 幻灯片播放 / 退出幻灯片（v0.7 SL-03 至 SL-08）
     case toggleSlideshow
+    /// 「打开方式」分两段时某一段里的应用（v0.7 PR-171 至 PR-173）：用 app 打开 file；app 为 nil 是这一段的「其他…」
+    case openWith(app: URL?, file: URL)
+    /// 「只删除 RAW ／ JPEG ／ HEIF ／ 视频部分」（v0.7 PR-177、PR-178；执行在 C16）
+    case trashOnly(PairPart)
+    /// 多选的「只删除 RAW（N 个）」（v0.7 PR-191；执行在 C16）
+    case trashOnlyRAWBatch
+    /// 「临时查看 RAW ／ 回到 JPEG」（v0.7 PR-225；执行在 C17）
+    case peekOther
+}
+
+/// 合成的一项里的哪一个文件（「只删除 …」用）
+enum PairPart: Hashable, Sendable {
+    /// RAW + JPEG 的 RAW
+    case raw
+    /// RAW + JPEG 的 JPEG / HEIF（显示的那个）
+    case shownImage
+    /// 实况照片的小视频
+    case video
 }
 
 /// 色点一排里的一个点（TG2）：颜色号 1–7、作用对象有没有这个标签
@@ -56,6 +74,8 @@ struct FileMenuItem: Equatable, Sendable {
         case tagRow([TagDotState])
         /// 「打开方式」子菜单：内容在子菜单打开时才问系统（OW1，技术方案 5.3），见 BrowserModel.openWithItems()
         case openWithMenu
+        /// 不能点的小标题（v0.7「打开方式」分两段时每段上面那一行，PR-171、PR-172）
+        case header
     }
 
     /// 按住 ⌥ 时替换成的那一项（spec CM-02：「拷贝」变「拷贝文件路径」）
@@ -123,6 +143,8 @@ enum FileMenuContext: Equatable, Sendable {
     case gridItem
     /// 菜单栏「文件」里针对文件的那一段（「打开…」「打开最近使用」之后，spec MB-01、MB-04）
     case menuBarFile
+    /// 菜单栏「显示」（v0.7 D3-1 拼菜单总表时用；C15 先给「临时查看 RAW」一项，PR-225、PR-226）
+    case menuBarView
 }
 
 extension BrowserModel {
@@ -179,7 +201,7 @@ extension BrowserModel {
         let transferGroup: [FileMenuItem] = [
             item(.copyTo, String(localized: "复制到文件夹…"), nil, canTransfer),
             FileMenuItem(kind: .action(.moveTo), title: String(localized: "移动到文件夹…"), enabled: canMove,
-                         help: canTransfer && !canMove ? Self.protectedMoveHint : nil),
+                         help: canTransfer && !canMove ? moveProtectedHint : nil),
             .separator,
         ]
         // 标记：色点一排、标签…（spec CM-01、TG2、TG9）
@@ -233,6 +255,9 @@ extension BrowserModel {
                 .separator,
                 item(.open, String(localized: "打开…"), nil, true),
             ]
+        case .menuBarView:
+            // 「显示」菜单由菜单总表（D3-1）拼，文件操作这份清单里没有它的项
+            return []
         case .menuBarFile:
             return menuBarFileItems(hasFile: hasFile, pathTitle: pathTitle, trashTitle: trashTitle, canTrash: canTrash,
                                     revealKey: revealKey, pathKey: pathKey, useGroup: useGroup, transferGroup: transferGroup)
@@ -313,12 +338,17 @@ extension BrowserModel {
         case .resetSort: resetSortToDefault(); return
         // 幻灯片：从当前这一张（图标视图里按 SL-12 定起点）开始，或退出
         case .toggleSlideshow: toggleSlideshow(); return
+        // 合成的一项（v0.7 C15）：打开方式里某一段的应用；只删其中一个、临时查看 RAW 的执行在 C16、C17
+        case .openWith(let app, let file): openFile(file, with: app); return
+        case .trashOnly(let part): trashOnly(part); return
+        case .trashOnlyRAWBatch: trashOnlyRAWBatch(); return
+        case .peekOther: togglePeekOther(); return
         default: break
         }
         // 多选：作用于全部选中的文件（spec X4）
         if isMultiSelection {
             switch action {
-            case .reveal: NSWorkspace.shared.activateFileViewerSelecting(selectedItems.map(\.url))
+            case .reveal: revealInFinder(selectedItems)
             case .copy: copySelection()
             case .copyPath: copySelectedPaths()
             case .trash: requestBatchDelete()
@@ -327,7 +357,8 @@ extension BrowserModel {
             case .open: showOpenPanel()
             case .toggleInfo: toggleInfo()
             case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
-            case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort, .toggleSlideshow: break
+            case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
+                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow: break
             }
             return
         }
@@ -344,7 +375,8 @@ extension BrowserModel {
         case .copyTo: requestTransfer(.copy)
         case .moveTo: requestTransfer(.move)
         case .open: showOpenPanel()
-        case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort, .toggleSlideshow: break
+        case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
+                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow: break
         }
     }
 

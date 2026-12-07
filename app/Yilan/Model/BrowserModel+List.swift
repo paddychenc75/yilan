@@ -48,10 +48,13 @@ extension BrowserModel {
         adoptFolderSort()
         // 回到看过的文件夹：记录从 CaptureMemo 来，当场就能验（apply 随后生成 items）
         layoutVerifiedItems()
+        showPairHintIfDue()   // 当场就验明了的：第一次遇到的提示（PR-263、PR-264）
     }
 
     /// 换文件夹：清掉上一个文件夹的验明结论和附带文件名
     func resetPairs() {
+        stopLivePhoto()   // 换文件夹：实况停下（PR-65）
+        pairHintShownInFolder = false
         pairVerified = []
         pairRejected = []
         companionNames = []

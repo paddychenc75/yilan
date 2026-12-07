@@ -53,6 +53,7 @@ extension BrowserModel {
         } else if !result.verified.isEmpty {
             grouping.markVerified(result.verified)
         }
+        if !result.verified.isEmpty || !result.rejected.isEmpty { showPairHintIfDue() }
     }
 
     /// 当场验的结论：验明的、验不过的
@@ -288,6 +289,7 @@ extension BrowserModel {
     /// 设置里「同名文件」的开关改了（PR-38 立即生效）：关掉的那一种，格式分区里对应的胶囊条件一起取消，
     /// 不出「已清除筛选」提示条、别的条件不动（PR-43）；然后重新分组。当前项、图标视图的选中停在显示的那个文件上（PR-41、PR-45）
     func pairingSettingsChanged() {
+        stopLivePhoto()   // 先停实况播放（技术方案第四部分 3.20）
         let s = pairingSettings
         var f = chosenFilter
         if !s.rawPlusJPEG { f.format.pairKinds.remove(.rawPlusJPEG) }
@@ -327,4 +329,158 @@ extension BrowserModel {
             (kind == .livePhoto ? s.livePhoto : s.rawPlusJPEG) && (here.contains(kind) || active.contains(kind))
         }
     }
+}
+
+// MARK: - 第一次遇到的提示（C14，PR10，spec PR-263 至 PR-272；技术方案第四部分 3.19）
+
+extension BrowserModel {
+    /// 提示条停留多久（PR-267：鼠标停着不消失，移开重新计满）
+    static let pairHintDuration: Double = 8
+
+    /// 这一种第一次遇到的提示（纯数据，测试用）
+    enum PairHint: Equatable {
+        case rawPlusJPEG, livePhoto
+
+        var text: String {
+            switch self {
+            case .rawPlusJPEG: String(localized: "同名的 RAW 和 JPEG 已合成一项，删除、移动时两个文件一起走",
+                                      comment: "第一次遇到 RAW + JPEG 合成一项时的提示条（PR-263）")
+            case .livePhoto: String(localized: "实况照片的照片和视频已合成一项，点「实况」标记可以播放",
+                                    comment: "第一次遇到实况照片合成一项时的提示条（PR-264）")
+            }
+        }
+
+        var symbol: String { self == .rawPlusJPEG ? "doc" : "livephoto" }
+    }
+
+    /// 该不该出、出哪一条（PR-263 至 PR-266、PR-270、PR-271）。pairsDidLoad / 当场验出结论时、打开文件夹当场验明时调；
+    /// B 的 stopSlideshow() 结束后也调一次（幻灯片中欠下的那一条，PR-271）
+    func showPairHintIfDue() {
+        guard let hint = duePairHint() else { return }
+        // 显示的那一刻就记下，之后被别的提示条顶掉也不补（PR-269）
+        pairHintShownInFolder = true
+        switch hint {
+        case .rawPlusJPEG: settings.didShowPairHintRaw = true
+        case .livePhoto: settings.didShowPairHintLive = true
+        }
+        showToast(symbol: hint.symbol, text: hint.text,
+                  detail: String(localized: "设置…", comment: "第一次遇到合成一项的提示条右边的蓝色链接（PR-263）"),
+                  action: .openPairSettings, duration: Self.pairHintDuration, restartOnHoverEnd: true)
+    }
+
+    /// 现在该出的那一条；不该出时 nil
+    func duePairHint() -> PairHint? {
+        // 幻灯片进行中不出，留到退出后（PR-271）；这个文件夹已经出过一条：另一种留到下一次打开文件夹（PR-266）
+        guard slideshow == nil, !pairHintShownInFolder, !grouping.isEmpty else { return nil }
+        // 开关关着：不出也不记（PR-270）——关着时根本没有这一种分组
+        let rawDue = settings.pairRawJPEG && !settings.didShowPairHintRaw
+        let liveDue = settings.pairLivePhoto && !settings.didShowPairHintLive
+        guard rawDue || liveDue else { return nil }
+        var rawVerified = false, rawPending = false, liveVerified = false
+        grouping.forEachGroup { group in
+            switch (group.kind, group.state) {
+            case (.rawPlusJPEG, .verified): rawVerified = true
+            case (.rawPlusJPEG, .candidate): rawPending = true
+            case (.livePhoto, .verified): liveVerified = true
+            case (.livePhoto, .candidate): break
+            }
+        }
+        if rawDue {
+            // 后台至少验明了一对才出（PR-263）
+            if rawVerified { return .rawPlusJPEG }
+            // 还有没验完的 RAW + JPEG：先等它们，两种都有时先出 RAW + JPEG（PR-266）
+            if rawPending { return nil }
+        }
+        return liveDue && liveVerified ? .livePhoto : nil
+    }
+}
+
+// MARK: - 菜单里合成一项的项（C15，spec PR-177、PR-178、PR-188、PR-191、PR-225、PR-226、PR-277；技术方案第四部分 3.23）
+
+extension BrowserModel {
+    /// 「临时查看 RAW / 回到 JPEG」。右键里排在「显示信息」上面，「显示」菜单里排在缩放一组下面（PR-225）。
+    /// 大图右键：当前是 RAW + JPEG 才有；图标视图的右键没有（PR-277）；「显示」菜单一直有，不能用时是灰的（PR-226）
+    func peekMenuItem(_ context: FileMenuContext) -> FileMenuItem? {
+        let pair = !isGrid ? current.flatMap { grouping.group(for: $0) }.flatMap { $0.kind == .rawPlusJPEG ? $0 : nil } : nil
+        switch context {
+        case .single:
+            guard let pair else { return nil }
+            return FileMenuItem(kind: .action(.peekOther), title: peekTitle(pair), enabled: !pairCheckRunning)
+        case .menuBarView:
+            return FileMenuItem(kind: .action(.peekOther),
+                                title: pair.map(peekTitle) ?? String(localized: "临时查看 RAW", comment: "菜单项（PR-225）"),
+                                enabled: pair != nil && !pairCheckRunning)
+        case .gridItem, .menuBarFile, .more:
+            return nil
+        }
+    }
+
+    /// 「临时查看 RAW」，看着 RAW 时是「回到 JPEG / HEIF」（PR-230）
+    private func peekTitle(_ pair: ItemGroup) -> String {
+        guard peekingOther else { return String(localized: "临时查看 RAW", comment: "菜单项（PR-225）") }
+        return PairSummary.isHEIF(pair.shown)
+            ? String(localized: "回到 HEIF", comment: "菜单项：临时查看 RAW 时回到显示的那个（PR-230）")
+            : String(localized: "回到 JPEG", comment: "菜单项：临时查看 RAW 时回到显示的那个（PR-230）")
+    }
+
+    /// 「只删除 RAW」「只删除 JPEG / HEIF」「只删除视频部分」「只删除 RAW（N 个）」，排在「移到废纸篓」下面（PR-276）。
+    /// 受保护时前三个是灰的、带悬停说明（PR-188）；正在当场验明时一律是灰的
+    func trashOnlyMenuItems(_ context: FileMenuContext) -> [FileMenuItem] {
+        let targets: [MediaItem]
+        switch context {
+        case .single: targets = current.map { [$0] } ?? []
+        case .gridItem: targets = selectedItems
+        case .menuBarFile: targets = isGrid ? selectedItems : (current.map { [$0] } ?? [])
+        case .menuBarView, .more: return []
+        }
+        let busy = pairCheckRunning
+        if targets.count > 1 {
+            // 多选：选中里有 RAW + JPEG 的项才有，N 是这种项的个数，受保护的也算（PR-191、PR-192）
+            let n = targets.count { grouping.group(for: $0)?.kind == .rawPlusJPEG }
+            guard n > 0 else { return [] }
+            return [FileMenuItem(kind: .action(.trashOnlyRAWBatch),
+                                 title: String(localized: "只删除 RAW（\(n) 个）", comment: "多选菜单项（PR-191）；%lld 是 RAW + JPEG 的项数"),
+                                 enabled: !busy)]
+        }
+        guard let item = targets.first, let group = grouping.group(for: item) else { return [] }
+        let help = isProtected(item) ? trashOnlyProtectedHelp(item) : nil
+        let enabled = help == nil && !busy
+        func entry(_ part: PairPart, _ title: String) -> FileMenuItem {
+            FileMenuItem(kind: .action(.trashOnly(part)), title: title, enabled: enabled, help: help)
+        }
+        switch group.kind {
+        case .rawPlusJPEG:
+            return [entry(.raw, String(localized: "只删除 RAW", comment: "菜单项（PR-177）")),
+                    entry(.shownImage, PairSummary.isHEIF(group.shown)
+                          ? String(localized: "只删除 HEIF", comment: "菜单项（PR-177）")
+                          : String(localized: "只删除 JPEG", comment: "菜单项（PR-177）"))]
+        case .livePhoto:
+            return [entry(.video, String(localized: "只删除视频部分", comment: "菜单项（PR-178）"))]
+        }
+    }
+
+    /// 受保护的项上「只删除 …」的悬停说明（PR-188）
+    private func trashOnlyProtectedHelp(_ item: MediaItem) -> String {
+        let locked = lockedFiles(of: item)
+        if locked.count == 1, let name = locked.first?.name {
+            return String(localized: "这一项受保护（\(name) 已锁定），先在访达的“显示简介”里取消“已锁定”",
+                          comment: "「只删除 …」置灰时的悬停说明（PR-188）；%@ 是锁定的文件名")
+        }
+        return String(localized: "这一项受保护（两个文件都已锁定），先在访达的“显示简介”里取消“已锁定”",
+                      comment: "「只删除 …」置灰时的悬停说明（PR-188）：两个文件都锁定")
+    }
+
+    // 下面三个由 C16、C17 实现；C15 先把菜单和动作接通
+
+    /// 正在临时查看 RAW（C17 换成真状态）
+    var peekingOther: Bool { false }
+
+    /// 「只删除 RAW / JPEG / HEIF / 视频部分」（C16 实现，PR-179 至 PR-189、PR-307）
+    func trashOnly(_ part: PairPart) {}
+
+    /// 多选的「只删除 RAW（N 个）」（C16 实现，PR-191 至 PR-204）
+    func trashOnlyRAWBatch() {}
+
+    /// 「临时查看 RAW / 回到 JPEG」（C17 实现，PR-224 至 PR-241）
+    func togglePeekOther() {}
 }

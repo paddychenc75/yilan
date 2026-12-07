@@ -125,6 +125,10 @@ final class BrowserModel {
     @ObservationIgnored var pairCheckTask: Task<PairVerdicts, Never>?
     /// 当场验读文件用的读取器（测试换成慢的、说「不是一对」的）；nil = CaptureReader.read
     @ObservationIgnored var pairCheckReader: PairVerifier.Reader?
+    /// 实况照片的小播放器（C13，PR2）：声音跟着 video 的静音和音量走
+    @ObservationIgnored lazy var livePlayer = LivePhotoPlayer(audio: video)
+    /// 这个文件夹里已经出过一条「第一次遇到」的提示（C14，PR-266：两种都有时这一次只出一条）；换文件夹清掉
+    @ObservationIgnored var pairHintShownInFolder = false
     /// 文件夹有变化、0.3 秒合并后的那次同步还没做完（C7：planUnits 的第 0 步先把它做完）
     @ObservationIgnored var syncPending = false
     /// 这一版新增的多项提示框（批量 / 撤销时不止一项放不回去、没能删掉的副本，C8、C9）
@@ -137,6 +141,8 @@ final class BrowserModel {
     @ObservationIgnored var refreshAfterReports = false
     /// 单项删除确认框对应的那一份计划（确认后执行的就是它；确认框多出的一行按它写，PR-127）
     internal(set) var pendingDeletePlan: OpPlan?
+    /// 合成一项的打星（C10）：一次一个编号，两个文件的写入结果都回来后汇总成一次反馈（PR-152、PR-153）
+    @ObservationIgnored var pairRatingOps: [Int: PairRatingOp] = [:]
 
     // MARK: 大图
 
@@ -668,6 +674,7 @@ final class BrowserModel {
         guard let index, items.indices.contains(index) else {
             // 结果变空（例如筛选结果为 0）：记住刚才在看的那张，清除筛选后回到它（spec F1-03）
             if let current { emptyResultAnchor = current }
+            stopLivePhoto()
             currentIndex = nil
             loadCurrent()
             return
@@ -677,6 +684,7 @@ final class BrowserModel {
         Perf.beginSwitch(to: items[index].url)
         captureScheduler.noteUserActivity()   // 翻图时读拍摄信息让位（B4）
         captureZoomCarry()   // 放大着离开这一张：记下比例和位置，下一张照着摆（ZM）
+        stopLivePhoto()      // 切到别的文件：正在播的实况立即停下（PR-65）
         // 同一个文件换了版本（原地改写）：旧画面先按刚才的显示方向留着，新内容解码好再换上
         let carriedTurns = items[index].url == displayedItem?.url ? rotation : 0
         currentIndex = index
@@ -960,6 +968,7 @@ final class BrowserModel {
         isDecodingRaw = false
         unplayable = nil
         video.stop()
+        stopLivePhoto()   // 切到图标视图：实况停下（PR-65）
         displayed = nil
         displayedItem = nil
         placeholder = nil
@@ -1011,11 +1020,6 @@ final class BrowserModel {
             detail: String(localized: "播放失败 · \(Formatting.fileSize(item.fileSize))", comment: "%@ 是文件大小"),
             kind: .unplayable)
         slideshowDidFail()
-    }
-
-    func revealCurrentInFinder() {
-        guard let url = current?.url else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
     func copyCurrentPath() {

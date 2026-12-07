@@ -35,6 +35,8 @@ protocol FileHandOff: AnyObject {
     func share(_ urls: [URL], anchor: ShareAnchor, in window: NSWindow?)
     /// 选应用的面板：停在「应用程序」文件夹；取消时 nil
     func chooseApplication(message: String) -> URL?
+    /// 在访达里选中这些文件（v0.7：合成的一项两个文件都选中，PR-81、PR-170）
+    func reveal(_ urls: [URL])
 }
 
 /// 正式实现：系统接口
@@ -84,6 +86,8 @@ final class SystemFileHandOff: FileHandOff {
         panel.prompt = String(localized: "打开")
         return panel.runModal() == .OK ? panel.url : nil
     }
+
+    func reveal(_ urls: [URL]) { NSWorkspace.shared.activateFileViewerSelecting(urls) }
 }
 
 /// 假实现：给固定的两个「应用」，记下调用，不弹任何东西、不启动任何应用
@@ -100,6 +104,8 @@ final class FakeFileHandOff: FileHandOff {
     var openError: Error?
     var chosen: URL?
     private(set) var panelMessages: [String] = []
+    /// 每次「在访达中显示」选中的地址
+    private(set) var revealed: [[URL]] = []
 
     func applications(toOpen url: URL) -> [URL] { apps[url] ?? [Self.viewer, Self.editor] }
     func defaultApplication(toOpen url: URL) -> URL? { defaults[url] ?? applications(toOpen: url).first }
@@ -117,6 +123,8 @@ final class FakeFileHandOff: FileHandOff {
         panelMessages.append(message)
         return chosen
     }
+
+    func reveal(_ urls: [URL]) { revealed.append(urls) }
 
     static func makeDefault() -> FileHandOff {
         WallpaperService.underTests ? FakeFileHandOff() : SystemFileHandOff()
@@ -160,10 +168,35 @@ extension BrowserModel {
     /// 「打开方式」子菜单的内容（子菜单打开时才调用，spec OW1-02 至 OW1-04、设计稿 307）
     /// cached：菜单栏用，作用对象没变时用上次的结果；右键菜单每次打开子菜单都现查，顺便更新缓存
     func openWithItems(cached: Bool = false) -> [FileMenuItem] {
-        let urls = handOffTargets.map(\.url)
+        let targets = handOffTargets
+        // 单选一个 RAW + JPEG 的项：分两段（PR-171）；缓存的钥匙带上两个文件的地址
+        let pair = targets.count == 1 ? grouping.group(for: targets[0]).flatMap { $0.kind == .rawPlusJPEG ? $0 : nil } : nil
+        let urls = pair.map { [$0.shown.url, $0.other.url] } ?? targets.map(\.url)
         if cached, let hit = openWithCache, hit.urls == urls { return hit.items }
-        let items = makeOpenWithItems(urls)
+        let items = pair.map(makePairOpenWithItems) ?? makeOpenWithItems(urls)
         openWithCache = (urls, items)
+        return items
+    }
+
+    /// RAW + JPEG 的「打开方式」（PR-171 至 PR-173）：上面一段「JPEG · 文件名」（配 HEIF 时写 HEIF），下面一段「RAW · 文件名」，
+    /// 中间一条分隔线；每段各列能打开那个文件的应用，默认的排第一写「（默认）」，最后「其他…」；小标题不能点。
+    /// 段里的应用带着这一段的文件（FileAction.openWith），选 RAW 段打开的就是 RAW
+    private func makePairOpenWithItems(_ group: ItemGroup) -> [FileMenuItem] {
+        let shownLabel = PairSummary.isHEIF(group.shown) ? "HEIF" : "JPEG"
+        var items: [FileMenuItem] = []
+        for (label, file) in [(shownLabel, group.shown), ("RAW", group.other)] {
+            if !items.isEmpty { items.append(.separator) }
+            items.append(FileMenuItem(kind: .header, title: "\(label) · \(file.name)", enabled: false))
+            items += makeOpenWithItems([file.url]).map { item in
+                var item = item
+                switch item.action {
+                case .openWithApp(let app): item.kind = .action(.openWith(app: app, file: file.url))
+                case .openWithOther: item.kind = .action(.openWith(app: nil, file: file.url))
+                default: break
+                }
+                return item
+            }
+        }
         return items
     }
 
@@ -214,6 +247,34 @@ extension BrowserModel {
             guard let error else { return }
             self?.openWithFailed(error.localizedDescription)
         }
+    }
+
+    /// 「打开方式」分两段时某一段里选的应用（PR-173）：只打开这一段的那个文件；app 为 nil 是这一段的「其他…」
+    func openFile(_ file: URL, with app: URL?) {
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            openWithFailed(String(localized: "文件已经不在原处"))
+            return
+        }
+        let chosen = app ?? handOff.chooseApplication(
+            message: String(localized: "选择用来打开“\(file.lastPathComponent)”的应用", comment: "选择应用面板（TX-M16）；%@ 是文件名"))
+        guard let chosen else { return }
+        handOff.open([file], with: chosen) { [weak self] error in
+            guard let error else { return }
+            self?.openWithFailed(error.localizedDescription)
+        }
+    }
+
+    /// 「在访达中显示」（右键菜单、「文件」菜单、信息面板底部、多选）：合成的一项两个文件都选中（PR-81、PR-170）。只读
+    func revealInFinder(_ items: [MediaItem]) {
+        let urls = items.flatMap { grouping.files(of: $0) }.map(\.url)
+        guard !urls.isEmpty else { return }
+        handOff.reveal(urls)
+    }
+
+    /// 当前这一项（大图视图、信息面板底部）
+    func revealCurrentInFinder() {
+        guard let current else { return }
+        revealInFinder([current])
     }
 
     /// 「其他…」：选应用的面板，选了就用它打开，取消什么都不做（spec OW1-06）

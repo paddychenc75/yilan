@@ -20,11 +20,14 @@ private func pairItem(_ dir: URL, _ name: String, size: Int64 = 100) -> MediaIte
 }
 
 @MainActor
-func pairSettings(raw: Bool = true, live: Bool = true, companions: Bool = true) -> AppSettings {
+/// hintSeen：第一次遇到的提示（C14）当作已经出过，免得它占着提示条；PairHintTests 传 false
+func pairSettings(raw: Bool = true, live: Bool = true, companions: Bool = true, hintSeen: Bool = true) -> AppSettings {
     let s = T5.settings()
     s.pairRawJPEG = raw
     s.pairLivePhoto = live
     s.moveCompanions = companions
+    s.didShowPairHintRaw = hintSeen
+    s.didShowPairHintLive = hintSeen
     return s
 }
 

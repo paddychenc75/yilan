@@ -57,6 +57,8 @@ enum ShotHooks {
     static let captureOpen: Int? = value("shot-capture-open").flatMap(Int.init)
     static let filterHover = CommandLine.arguments.contains("--shot-filter-hover")
     static let filterClear = CommandLine.arguments.contains("--shot-filter-clear")
+    /// 实况标记（v0.7 C13）：`--shot-live=hover` 摆成鼠标停在标记上；`--shot-live=play` 播放到约 1.2 秒时停住
+    static let live: String? = value("shot-live")
     static let edit: String? = value("shot-edit")
     /// `--shot-angle=20`：拉直到这个角度，刻度尺开着；加 `--shot-angle-drag` 是正在拖刻度尺的样子
     static let editAngle: Double? = value("shot-angle").flatMap(Double.init)
@@ -101,6 +103,7 @@ enum ShotHooks {
     static let captureOpen: Int? = nil
     static let filterHover = false
     static let filterClear = false
+    static let live: String? = nil
     static let edit: String? = nil
     static let editAngle: Double? = nil
     static let editAngleDragging = false
@@ -121,7 +124,7 @@ enum ShotHooks {
     static var keepsChrome: Bool { hoverFraction != nil || openInfo || deleteState != nil || showStars || edit != nil }
     static var anyRatingShot: Bool {
         rating != nil || showStars || hint != nil || stripHidden || seedRatings || filterSpec != nil || filterPanel || update != nil
-            || edit != nil
+            || edit != nil || live != nil
     }
 }
 

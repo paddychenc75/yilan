@@ -31,7 +31,7 @@ extension BrowserModel {
     /// 面板标题右边「已有 N 个」：作用对象是一张时它的标签数（多选不写）
     var tagsPanelAppliedCount: Int? {
         guard tagTargets.count == 1, let item = tagTargets.first else { return nil }
-        let n = (tags[item.url] ?? []).count
+        let n = displayedTags(for: item).count
         return n > 0 ? n : nil
     }
 

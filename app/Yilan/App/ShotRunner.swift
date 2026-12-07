@@ -122,6 +122,13 @@ enum ShotRunner {
                 }
             }
             if ShotHooks.openInfo { model.setInfoVisible(true) }
+            // 实况播放中（v0.7 C13）：等后台验明出标记，播到约 1.2 秒停住，标记停在「1.2 / 总长」
+            if ShotHooks.live == "play" {
+                for _ in 0..<100 where !model.showsLiveBadge { try? await Task.sleep(for: .milliseconds(100)) }
+                model.toggleLivePhoto()
+                for _ in 0..<100 where model.livePlayer.elapsed < 1.15 { try? await Task.sleep(for: .milliseconds(20)) }
+                model.livePlayer.player?.pause()
+            }
             // 评星截图：只对 /tmp 下的测试副本写盘
             if let n = ShotHooks.rating, let item = model.current, isTemporary(item.url) {
                 for _ in 0..<50 where !model.ratingsLoaded { try? await Task.sleep(for: .milliseconds(100)) }

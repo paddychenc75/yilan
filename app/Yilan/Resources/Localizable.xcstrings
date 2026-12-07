@@ -10176,6 +10176,290 @@
         }
       }
     },
+    "%@ 的星级没写上：%@。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t save the rating to %1$@: %2$@. "
+          }
+        }
+      }
+    },
+    "%@ 的星级已清除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@’s rating was cleared."
+          }
+        }
+      }
+    },
+    "%@ 已记为 %lld 星" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is now %#@stars@."
+          },
+          "substitutions" : {
+            "stars" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg star"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg stars"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "rating.reason.notWritable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no write permission"
+          }
+        }
+      }
+    },
+    "这两个文件不是同一张照片，已拆成两项。星级只记在 %@ 上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These two files aren’t the same photo and are now two items. Only %@ was rated."
+          }
+        }
+      }
+    },
+    "这两个文件不是同一张照片，已拆成两项。标签只打在 %@ 上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These two files aren’t the same photo and are now two items. Only %@ was tagged."
+          }
+        }
+      }
+    },
+    "%@ 没打上标签：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t tag %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "这一项受保护（两个文件都已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This item is protected (both files are locked). Neither file was deleted. Turn off Locked in Finder’s Get Info first."
+          }
+        }
+      }
+    },
+    "这一项受保护（两个文件都已锁定），先在访达的“显示简介”里取消“已锁定”才能移动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This item is protected (both files are locked). Turn off Locked in Finder’s Get Info to move it."
+          }
+        }
+      }
+    },
+    "stage.live" : {
+      "comment" : "大图左上角的实况标记（英文 LIVE，PR-60）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LIVE"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实况"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "播放实况" : {
+      "comment" : "大图实况标记的悬停提示（PR-61）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play Live Photo"
+          }
+        }
+      }
+    },
+    "无法播放实况：%@ 读不出来" : {
+      "comment" : "警告条：实况照片的小视频播不了（PR-72）；%@ 是视频文件名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t play the Live Photo: %@ couldn’t be read."
+          }
+        }
+      }
+    },
+    "同名的 RAW 和 JPEG 已合成一项，删除、移动时两个文件一起走" : {
+      "comment" : "第一次遇到 RAW + JPEG 合成一项时的提示条（PR-263）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RAW and JPEG files with the same name are now one item. They’re deleted and moved together."
+          }
+        }
+      }
+    },
+    "实况照片的照片和视频已合成一项，点「实况」标记可以播放" : {
+      "comment" : "第一次遇到实况照片合成一项时的提示条（PR-264）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each Live Photo’s photo and video are now one item. Click the LIVE badge to play it."
+          }
+        }
+      }
+    },
+    "临时查看 RAW" : {
+      "comment" : "菜单项（PR-225）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peek at RAW"
+          }
+        }
+      }
+    },
+    "回到 HEIF" : {
+      "comment" : "菜单项：临时查看 RAW 时回到显示的那个（PR-230）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to HEIF"
+          }
+        }
+      }
+    },
+    "回到 JPEG" : {
+      "comment" : "菜单项：临时查看 RAW 时回到显示的那个（PR-230）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to JPEG"
+          }
+        }
+      }
+    },
+    "只删除 RAW（%lld 个）" : {
+      "comment" : "多选菜单项（PR-191）；%lld 是 RAW + JPEG 的项数",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete RAW Only (%lld)"
+          }
+        }
+      }
+    },
+    "只删除 RAW" : {
+      "comment" : "菜单项（PR-177）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete RAW Only"
+          }
+        }
+      }
+    },
+    "只删除 HEIF" : {
+      "comment" : "菜单项（PR-177）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete HEIF Only"
+          }
+        }
+      }
+    },
+    "只删除 JPEG" : {
+      "comment" : "菜单项（PR-177）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete JPEG Only"
+          }
+        }
+      }
+    },
+    "只删除视频部分" : {
+      "comment" : "菜单项（PR-178）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Video Only"
+          }
+        }
+      }
+    },
+    "这一项受保护（%@ 已锁定），先在访达的“显示简介”里取消“已锁定”" : {
+      "comment" : "「只删除 …」置灰时的悬停说明（PR-188）；%@ 是锁定的文件名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This item is protected (%@ is locked). Turn off “Locked” in Get Info in Finder first."
+          }
+        }
+      }
+    },
+    "这一项受保护（两个文件都已锁定），先在访达的“显示简介”里取消“已锁定”" : {
+      "comment" : "「只删除 …」置灰时的悬停说明（PR-188）：两个文件都锁定",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This item is protected (both files are locked). Turn off “Locked” in Get Info in Finder first."
+          }
+        }
+      }
+    },
     "幻灯片播放" : {
       "comment" : "菜单栏「显示」、右键菜单、图标视图空白处右键（SL-03 至 SL-08）",
       "localizations" : {

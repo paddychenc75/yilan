@@ -113,6 +113,13 @@ final class ImageStageView: NSView {
     private var isEditing: Bool { cropConfig != nil }
     /// 视频画面层（AVPlayerLayer），盖在第一帧静帧上面；还没出画面时透出下面的静帧
     private var videoLayer: CALayer?
+    /// 实况照片播放时的画面层（v0.7 C13，LivePhotoPlayer）：和视频那一层分开，盖在照片上、跟着照片摆
+    private var liveLayer: CALayer?
+    /// 照片在视图里的显示区域变了（左上角为原点）：「实况」标记贴着它摆（v0.7 PR-60、PR-70）。没有画面时 nil
+    var onImageFrame: ((CGRect?) -> Void)? {
+        didSet { onImageFrame?(reportedFrame) }
+    }
+    private var reportedFrame: CGRect?
     private var content: Content?
     /// 每个原图像素对应多少点（100% = 1 像素对应 1 点，与“预览”一致）；nil 表示适应窗口
     private var scale: CGFloat?
@@ -257,6 +264,7 @@ final class ImageStageView: NSView {
         container.isHidden = new == nil
         if let new, new.frames.count > 1 { startGIF(new) }
         CATransaction.commit()
+        if new == nil { reportFrame(nil) }
         layoutImage(animated: false)
         if let new { Perf.displayed(new.url) }
     }
@@ -302,6 +310,29 @@ final class ImageStageView: NSView {
             container.addSublayer(layer)
         }
         CATransaction.commit()
+    }
+
+    /// 挂上或取下实况照片的画面层（v0.7 C13）：加在装图片的 container 里、盖在照片上，
+    /// frame 等于照片图层，所以缩放、平移、临时旋转都跟着照片走（PR-62）
+    func setLiveLayer(_ layer: CALayer?) {
+        guard layer !== liveLayer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        liveLayer?.removeFromSuperlayer()
+        liveLayer = layer
+        if let layer {
+            layer.masksToBounds = true
+            layer.cornerRadius = imageLayer.cornerRadius
+            layer.frame = imageLayer.frame
+            container.addSublayer(layer)
+        }
+        CATransaction.commit()
+    }
+
+    private func reportFrame(_ frame: CGRect?) {
+        guard frame != reportedFrame else { return }
+        reportedFrame = frame
+        onImageFrame?(frame)
     }
 
     private func startGIF(_ content: Content) {
@@ -372,7 +403,7 @@ final class ImageStageView: NSView {
     private func freezeInFlightLayout() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for l in [container, imageLayer, videoLayer].compactMap({ $0 }) {
+        for l in [container, imageLayer, videoLayer, liveLayer].compactMap({ $0 }) {
             guard let keys = l.animationKeys(), keys.contains(where: Self.layoutKeys.contains),
                   let shown = l.presentation() else { continue }
             l.bounds = shown.bounds
@@ -433,10 +464,12 @@ final class ImageStageView: NSView {
         container.setAffineTransform(CGAffineTransform(rotationAngle: CGFloat(rotation) * .pi / 2 + CGFloat(straighten) * .pi / 180))
         imageLayer.frame = container.bounds
         videoLayer?.frame = container.bounds
+        liveLayer?.frame = container.bounds
         let isFit = scale == nil
         let rounded = isFit && !flat
         imageLayer.cornerRadius = rounded ? 4 : 0
         videoLayer?.cornerRadius = rounded ? 4 : 0
+        liveLayer?.cornerRadius = rounded ? 4 : 0
         container.shadowOpacity = rounded ? 0.55 : 0
         container.shadowPath = CGPath(roundedRect: container.bounds, cornerWidth: 4, cornerHeight: 4, transform: nil)
         // 放大到每个像素 3 个物理像素以上时用最近邻，方便看清像素
@@ -445,6 +478,7 @@ final class ImageStageView: NSView {
         CATransaction.commit()
 
         // 顶部缩放控件：适应窗口时也显示实际比例（spec E1-02）；最小是适应窗口，最大 3200%（PD-02）
+        reportFrame(frame)
         layoutLog?.append(isFit)
         let state = ZoomState(percent: max(1, Int((s * 100).rounded())), isFit: isFit,
                               canZoomIn: s < maxScale * 0.999, canZoomOut: !isFit)

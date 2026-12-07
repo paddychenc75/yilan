@@ -44,6 +44,9 @@ final class AppSettings {
         static let pairRawJPEG = "pairRawJPEG"
         static let pairLivePhoto = "pairLivePhoto"
         static let moveCompanions = "moveCompanions"
+        /// 第一次遇到合成的一项的提示已经出现过（v0.7 PR-265）：RAW + JPEG、实况照片各一个
+        static let didShowPairHintRaw = "didShowPairHintRaw"
+        static let didShowPairHintLive = "didShowPairHintLive"
         /// 「切换照片时保持放大」（v0.7 ZM-21、ZM-22）
         static let keepZoom = "keepZoom"
         /// 默认排序方式（v0.7 ST-29）：ItemSortOrder 的 JSON 字符串
@@ -131,6 +134,9 @@ final class AppSettings {
     var pairRawJPEG: Bool { didSet { defaults.set(pairRawJPEG, forKey: Key.pairRawJPEG) } }
     var pairLivePhoto: Bool { didSet { defaults.set(pairLivePhoto, forKey: Key.pairLivePhoto) } }
     var moveCompanions: Bool { didSet { defaults.set(moveCompanions, forKey: Key.moveCompanions) } }
+    /// 第一次遇到 RAW + JPEG / 实况照片的提示已经出现过（PR-265：显示的那一刻记下，之后永远不再出；新装和升级的都提示）
+    var didShowPairHintRaw: Bool { didSet { defaults.set(didShowPairHintRaw, forKey: Key.didShowPairHintRaw) } }
+    var didShowPairHintLive: Bool { didSet { defaults.set(didShowPairHintLive, forKey: Key.didShowPairHintLive) } }
     /// 切换照片时保持放大（v0.7 ZM-21，默认开：新装和从 0.6 升级的都是开，ZM-22）。
     /// 关掉时模型里记着的比例和位置立即作废（ZM-23，见 keepZoomOffCount）
     var keepZoom: Bool {
@@ -213,6 +219,8 @@ final class AppSettings {
             Key.pairRawJPEG: Self.pairingDefaultOn,
             Key.pairLivePhoto: Self.pairingDefaultOn,
             Key.moveCompanions: Self.pairingDefaultOn,
+            Key.didShowPairHintRaw: false,
+            Key.didShowPairHintLive: false,
             Key.keepZoom: true,
         ])
         loopVideo = defaults.bool(forKey: Key.loopVideo)
@@ -245,6 +253,8 @@ final class AppSettings {
         pairRawJPEG = defaults.bool(forKey: Key.pairRawJPEG)
         pairLivePhoto = defaults.bool(forKey: Key.pairLivePhoto)
         moveCompanions = defaults.bool(forKey: Key.moveCompanions)
+        didShowPairHintRaw = defaults.bool(forKey: Key.didShowPairHintRaw)
+        didShowPairHintLive = defaults.bool(forKey: Key.didShowPairHintLive)
         keepZoom = defaults.bool(forKey: Key.keepZoom)
         defaultSort = Self.decodeSort(defaults.string(forKey: Key.defaultSort))
         slideshowInterval = Self.validInterval(defaults.integer(forKey: Key.slideshowInterval))

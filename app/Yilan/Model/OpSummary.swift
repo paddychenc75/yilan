@@ -98,6 +98,16 @@ enum OpSummary {
         }
     }
 
+    /// 打星时当场验不过：「这两个文件不是同一张照片，已拆成两项。星级只记在 IMG_2040.HEIC 上」（PR-309）
+    static func splitRated(name: String) -> String {
+        String(localized: "这两个文件不是同一张照片，已拆成两项。星级只记在 \(name) 上", comment: "打星时当场验不过的警告条（PR-309）；%@ 是文件名")
+    }
+
+    /// 打标签时当场验不过：「这两个文件不是同一张照片，已拆成两项。标签只打在 IMG_2040.HEIC 上」（PR-21）
+    static func splitTagged(name: String) -> String {
+        String(localized: "这两个文件不是同一张照片，已拆成两项。标签只打在 \(name) 上", comment: "打标签时当场验不过的警告条（PR-21）；%@ 是文件名")
+    }
+
     // MARK: - 一项（两个文件）没动成的警告条（PR-113、PR-117、PR-118、PR-293、PR-289）
 
     /// 「DSC_0812.ARW 没有权限」这样带文件名的原因；磁盘满、没有废纸篓不说文件名

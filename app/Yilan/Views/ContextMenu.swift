@@ -63,6 +63,9 @@ enum ContextMenuPresenter {
             switch entry.kind {
             case .separator:
                 menu.addItem(.separator())
+            case .header:
+                // 「打开方式」分两段时的小标题：不能点（PR-172）
+                menu.addItem(NSMenuItem.sectionHeader(title: entry.title))
             case .action(let action):
                 let item = menuItem(entry.title, entry.shortcut, entry.enabled) { perform(action) }
                 item.toolTip = entry.help

@@ -3,8 +3,57 @@ import Foundation
 /// 保护标记（v0.6 LK1、LK2、LK6；PRD 第 6 节「保护标记缩小范围」：能读出来、能筛选）。
 /// 「受保护」= 文件已锁定。一览只读这个状态，不解除、不设置；对受保护文件的写操作干净地拒绝并说明原因
 extension BrowserModel {
-    /// 这个文件受保护
-    func isProtected(_ item: MediaItem) -> Bool { protectedURLs.contains(item.url) }
+    /// 这一项受保护：合成的一项任何一个文件锁定就算（v0.7 C12，PR-206）；不是合成的项就是这个文件锁定（0.6）。
+    /// 界面和操作（删除、移动、标签、编辑里的「替换原图」「改原图方向」）一律用它
+    func isProtected(_ item: MediaItem) -> Bool {
+        guard !grouping.isEmpty else { return protectedURLs.contains(item.url) }
+        return grouping.files(of: item).contains { protectedURLs.contains($0.url) }
+    }
+
+    /// 这一个文件锁定（只在要看具体哪个文件时用，比如提示文字）
+    func isFileLocked(_ url: URL) -> Bool { protectedURLs.contains(url) }
+
+    /// 这一项里锁定的文件，显示文件在前（提示文字里写哪个文件，PR-208、PR-210）
+    func lockedFiles(of item: MediaItem) -> [MediaItem] {
+        grouping.files(of: item).filter { protectedURLs.contains($0.url) }
+    }
+
+    /// 合成的一项受保护时那句话里的括号内容：「DSC_0815.ARW」或 nil（两个都锁定）。
+    /// 不是合成的项、或者没有文件锁定时返回 .none（调用方用 0.6 的文字）
+    private func pairLockedName(_ item: MediaItem) -> String?? {
+        guard grouping.group(for: item) != nil else { return .none }
+        let locked = lockedFiles(of: item)
+        guard let first = locked.first else { return .none }
+        return .some(locked.count > 1 ? nil : first.name)
+    }
+
+    /// 删除受保护的项时的警告条（PR-210）：合成的一项写明哪个文件锁定；单个文件照 0.6
+    func protectedNotDeletedText(_ item: MediaItem) -> String {
+        switch pairLockedName(item) {
+        case .some(let name?):
+            String(localized: "这一项受保护（\(name) 已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”",
+                   comment: "删除受保护的一项的警告条（PR-210）；%@ 是锁定的文件名")
+        case .some(nil):
+            String(localized: "这一项受保护（两个文件都已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”",
+                   comment: "删除受保护的一项的警告条（PR-210）：两个文件都锁定")
+        case .none:
+            item.kind == .video ? Self.protectedVideoNotDeleted : Self.protectedPhotoNotDeleted
+        }
+    }
+
+    /// 移动受保护的项时的悬停提示和警告条（PR-211、PR-212）：合成的一项写明哪个文件锁定；单个文件照 0.6
+    func protectedNotMovedText(_ item: MediaItem) -> String {
+        switch pairLockedName(item) {
+        case .some(let name?):
+            String(localized: "这一项受保护（\(name) 已锁定），先在访达的“显示简介”里取消“已锁定”才能移动",
+                   comment: "移动受保护的一项的警告条（PR-211）；%@ 是锁定的文件名")
+        case .some(nil):
+            String(localized: "这一项受保护（两个文件都已锁定），先在访达的“显示简介”里取消“已锁定”才能移动",
+                   comment: "移动受保护的一项的警告条（PR-211）：两个文件都锁定")
+        case .none:
+            Self.protectedMoveHint
+        }
+    }
 
     func resetProtection() {
         protectionLoadTask?.cancel()
@@ -44,8 +93,8 @@ extension BrowserModel {
         for url in checked { if locked.contains(url) { updated.insert(url) } else { updated.remove(url) } }
         guard updated != protectedURLs else { return }
         protectedURLs = updated
-        // 编辑期间锁定状态变了：「替换原图…」灰掉与否跟着变（LK4-07）
-        if let s = edit { s.originalProtected = updated.contains(s.item.url) }
+        // 编辑期间锁定状态变了：「替换原图…」灰掉与否跟着变（LK4-07）；按项算，锁的是另一个文件也算（PR-217）
+        if let s = edit { s.originalProtected = isProtected(s.item) }
         protectionDidChange()
     }
 
@@ -74,7 +123,7 @@ extension BrowserModel {
         setBrowseFilter(f)
     }
 
-    /// 当前文件受保护（信息行、信息面板、「拷贝信息」）
+    /// 当前项受保护（信息行、信息面板、「拷贝信息」）；合成的一项任何一个文件锁定就算（PR-206）
     var currentIsProtected: Bool { current.map(isProtected) == true }
 
     /// 「拷贝信息」里的保护一行（LK1-05）

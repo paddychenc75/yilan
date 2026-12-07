@@ -418,6 +418,12 @@ extension BrowserModel {
     /// 视频那一层：空格 播放/暂停，J / L 快退/快进 5 秒，M 静音（方向键留给切换文件）；
     /// 逗号 / 句号 后退 / 前进一帧（v0.7 VT2），按 `KeyChord.matches` 认键位或打出的字符（含全角「，」「。」，VT-17），按住连续走
     func handleVideoKey(_ chord: KeyChord, isRepeat: Bool) -> Bool {
+        // 当前是照片、实况正在播：只放行 M（不叫出控制条），仍是 video.toggleMute()，实况的声音跟着它走（v0.7 PR-68）
+        if current?.kind == .image, livePhotoPlaying {
+            guard chord.key == .char("m"), KeyBindings.videoChords.contains(chord) else { return false }
+            video.toggleMute()
+            return true
+        }
         guard current?.kind == .video, failure == nil, video.isActive else { return false }
         if let direction = Self.frameStepDirection(chord) {
             video.stepFrame(direction)   // 没准备好时不动（VT-27），但键照样吃掉

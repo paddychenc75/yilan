@@ -18,6 +18,12 @@ extension BrowserModel {
     /// 「移动到文件夹…」能不能用：受保护的不移动（系统不让、一览也不为此解锁），只选了受保护的时是灰的（LK8-02）
     var canMove: Bool { canTransfer && transferTargets.contains { !isProtected($0) } }
 
+    /// 「移动到文件夹…」置灰时的悬停提示：只有一项、是合成的一项时写明哪个文件锁定（PR-211），否则照 0.6
+    var moveProtectedHint: String {
+        let targets = transferTargets
+        return targets.count == 1 ? protectedNotMovedText(targets[0]) : Self.protectedMoveHint
+    }
+
     /// 「移动到文件夹…」置灰时的悬停提示（TX-L10）
     static var protectedMoveHint: String {
         String(localized: "这张照片受保护，先在访达的“显示简介”里取消“已锁定”才能移动", comment: "移动到文件夹置灰时的悬停提示（TX-L10）")
@@ -84,7 +90,9 @@ extension BrowserModel {
         let units = plan.units
         guard !units.isEmpty else {
             if !plan.protected.isEmpty {
-                showToast(symbol: "lock", text: Self.protectedMoveHint, tone: .warning, solid: true, duration: 4)
+                // 只有一项、是合成的一项时写明哪个文件锁定（PR-211、PR-212）
+                let text = plan.protected.count == 1 ? protectedNotMovedText(plan.protected[0]) : Self.protectedMoveHint
+                showToast(symbol: "lock", text: text, tone: .warning, solid: true, duration: 4)
             }
             return
         }
