@@ -90,6 +90,8 @@ struct RootView: View {
                 }
             }
             .frame(width: size.width, height: size.height)
+            // 玻璃悬停提示（小漏斗、实况标记、临时看 RAW）画在最上层，按整个窗口算位置、不出窗口边（GlassTip.swift）
+            .glassTipLayer()
         }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)

@@ -475,6 +475,72 @@
         }
       }
     },
+    "RAW 是 %lld 星，%@ 未评星，显示较高的。下次改星级时两个文件写成一样。" : {
+      "comment" : "信息面板：合成的一项 JPEG / HEIF 没有星级、RAW 有时评星下面的小字；数字是 RAW 的星级，%@ 是 JPEG 或 HEIF",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The RAW has %#@stars@ and the %2$@ is not rated. The higher rating is shown. Both files will match the next time you change it."
+          },
+          "substitutions" : {
+            "stars" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg star"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg stars"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "RAW 未评星，%@ 是 %lld 星，显示较高的。下次改星级时两个文件写成一样。" : {
+      "comment" : "信息面板：合成的一项 RAW 没有星级、另一个有时评星下面的小字；%@ 是 JPEG 或 HEIF，数字是它的星级",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The RAW is not rated and the %1$@ has %#@stars@. The higher rating is shown. Both files will match the next time you change it."
+          },
+          "substitutions" : {
+            "stars" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg star"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg stars"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "RAW（ARW、CR3、NEF 等）不能写入文件内部，始终使用旁边的 .xmp。" : {
       "localizations" : {
         "en" : {
@@ -558,6 +624,23 @@
         }
       },
       "extractionState" : "manual"
+    },
+    "funnel.count %lld" : {
+      "comment" : "信息面板小漏斗提示右边灰色的数量：点了之后会剩下几张（中文「18 张」，英文只写数字）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 张"
+          }
+        }
+      }
     },
     "funnel.help %@ %lld" : {
       "comment" : "信息面板小漏斗的提示：前面是「只看…的」，后面是点了之后会剩下的数量（中文「18 张」，英文只写数字）",

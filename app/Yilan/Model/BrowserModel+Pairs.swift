@@ -288,6 +288,15 @@ extension BrowserModel {
         guard let current, let group = grouping.group(for: current), group.kind == .rawPlusJPEG,
               let shown = ratings[group.shown.url], let raw = ratings[group.other.url], shown != raw else { return nil }
         let format = PairSummary.isHEIF(group.shown) ? "HEIF" : "JPEG"
+        // 有一个是 0 星时写「未评星」，不写「0 星」（v0.7 设计稿对照，负责人 2026-12-07 定）
+        if raw == 0 {
+            return String(localized: "RAW 未评星，\(format) 是 \(shown) 星，显示较高的。下次改星级时两个文件写成一样。",
+                          comment: "信息面板：合成的一项 RAW 没有星级、另一个有时评星下面的小字；%@ 是 JPEG 或 HEIF，数字是它的星级")
+        }
+        if shown == 0 {
+            return String(localized: "RAW 是 \(raw) 星，\(format) 未评星，显示较高的。下次改星级时两个文件写成一样。",
+                          comment: "信息面板：合成的一项 JPEG / HEIF 没有星级、RAW 有时评星下面的小字；数字是 RAW 的星级，%@ 是 JPEG 或 HEIF")
+        }
         return String(localized: "RAW 是 \(raw) 星，\(format) 是 \(shown) 星，显示较高的。下次改星级时两个文件写成一样。",
                       comment: "信息面板：合成的一项两个文件星级不一样时评星组下面的小字；第一个数是 RAW 的星级，%@ 是 JPEG 或 HEIF")
     }

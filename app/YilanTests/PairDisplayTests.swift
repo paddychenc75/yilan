@@ -190,6 +190,20 @@ struct PairDisplayModelTests {
         #expect(m.currentRatingMismatch == nil && m.displayRating(for: heic) == 5)
     }
 
+    @Test("设计稿对照（2026-12-07）：两个文件星级不一样、有一个是 0 星时写「未评星」，不写「0 星」")
+    func ratingMismatchUnrated() async throws {
+        let (m, folder) = try await model()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let jpg = try #require(m.allFiles.first { $0.name == "A.JPG" }), raw = try #require(m.allFiles.first { $0.name == "A.ARW" })
+        m.ratings[jpg.url] = 0
+        m.ratings[raw.url] = 3
+        #expect(m.currentRatingMismatch == "RAW 是 3 星，JPEG 未评星，显示较高的。下次改星级时两个文件写成一样。")
+        m.ratings[jpg.url] = 4
+        m.ratings[raw.url] = 0
+        #expect(m.currentRatingMismatch == "RAW 未评星，JPEG 是 4 星，显示较高的。下次改星级时两个文件写成一样。")
+        #expect(m.currentRatingMismatch?.contains("0 星") == false)
+    }
+
     @Test("PR-206 至 PR-208、PR-80：任何一个文件锁定就显示小锁；保护一行和拷贝信息写明哪个文件；拷贝信息多一行两个文件")
     func protectionAndCopy() async throws {
         let (m, folder) = try await model()

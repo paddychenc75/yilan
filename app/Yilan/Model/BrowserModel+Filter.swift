@@ -324,6 +324,8 @@ enum FunnelState: Equatable, Sendable {
 struct Funnel: Equatable, Sendable {
     let state: FunnelState
     let help: String
+    /// 玻璃悬停提示：前面「只看…的」，后面灰色的数量（设计稿 421、422）
+    var tip: GlassTipContent = GlassTipContent(title: "")
 }
 
 extension BrowserModel {
@@ -354,7 +356,8 @@ extension BrowserModel {
                 guard let band = shot.band else { continue }
                 state = f.focal.bands == [band] && !f.focal.none ? .active : .available(count: facets.bandCounts[band] ?? 0)
             }
-            result[facet] = Funnel(state: state, help: Self.funnelHelp(facet, band: shot.band, state: state))
+            result[facet] = Funnel(state: state, help: Self.funnelHelp(facet, band: shot.band, state: state),
+                                   tip: Self.funnelTip(facet, band: shot.band, state: state))
         }
         return result
     }
@@ -415,6 +418,23 @@ extension BrowserModel {
         case .focal: title = band.map(\.funnelTitle) ?? ""
         }
         return String(localized: "funnel.help \(title) \(count)", comment: "信息面板小漏斗的提示：前面是「只看…的」，后面是点了之后会剩下的数量（中文「18 张」，英文只写数字）")
+    }
+
+    /// 玻璃提示的两段（设计稿 422 下方的表）：前面「只看这支镜头拍的」，后面灰色「16 张」（英文只写数字）；
+    /// 已经在按它筛选时只有「取消按…筛选」，不带数量。读屏念的整句和 funnelHelp 相同
+    static func funnelTip(_ facet: CaptureFacet, band: FocalBand?, state: FunnelState) -> GlassTipContent {
+        guard case .available(let count) = state else {
+            return GlassTipContent(title: funnelHelp(facet, band: band, state: state))
+        }
+        let title: String
+        switch facet {
+        case .day: title = String(localized: "只看这一天拍的", comment: "信息面板小漏斗的提示（FL-97）")
+        case .camera: title = String(localized: "只看这台相机拍的", comment: "信息面板小漏斗的提示（FL-97）")
+        case .lens: title = String(localized: "只看这支镜头拍的", comment: "信息面板小漏斗的提示（FL-97）")
+        case .focal: title = band.map(\.funnelTitle) ?? ""
+        }
+        return GlassTipContent(title: title,
+                               detail: String(localized: "funnel.count \(count)", comment: "信息面板小漏斗提示右边灰色的数量：点了之后会剩下几张（中文「18 张」，英文只写数字）"))
     }
 }
 
