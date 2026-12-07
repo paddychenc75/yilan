@@ -265,9 +265,13 @@ struct SettingsView: View {
                 SettingsMenu(selection: $settings.startFilter,
                              options: AppSettings.StartFilter.allCases.map { ($0, $0.title) })
             }
-            // 目前只有一种排序和一种双击行为：如实显示，不给假的选项
-            SettingsRow("排序方式", note: "数字按大小排序：img2 在 img10 前面") {
-                SettingsMenu(selection: .constant(0), options: [(0, "文件名")])
+            // 默认排序方式（v0.7 ST-29、ST-30）：方式和方向两个弹出菜单，换方式时方向回到起始方向
+            SettingsRow("默认排序方式", note: "没有单独改过排序的文件夹用它；在某个文件夹里改了排序，只有那个文件夹记住。按名称时数字按大小排：img2 在 img10 前面") {
+                HStack(spacing: 8) {
+                    SettingsMenu(selection: defaultSortBinding(\.key), options: SortKey.allCases.map { ($0, $0.resource) })
+                    SettingsMenu(selection: defaultSortBinding(\.ascending),
+                                 options: [true, false].map { ($0, Self.directionResource(key: settings.defaultSort.key, ascending: $0)) })
+                }
             }
             SettingsRow("到达最后一个时") {
                 SettingsSegmented(selection: $settings.wrapAround, options: [(false, "停止"), (true, "循环到第一个")])
@@ -352,6 +356,28 @@ struct SettingsView: View {
             }
         }
         .id(SettingsNavigation.pairSection)
+    }
+
+    /// 默认排序方式改了：换方式时方向回到起始方向（ST-30），通知正开着的文件夹（ST-31）
+    private func defaultSortBinding<V: Hashable>(_ key: WritableKeyPath<ItemSortOrder, V>) -> Binding<V> {
+        Binding(get: { settings.defaultSort[keyPath: key] }, set: { value in
+            var next = settings.defaultSort
+            next[keyPath: key] = value
+            if next.key != settings.defaultSort.key { next = settings.defaultSort.switching(to: next.key) }
+            guard next != settings.defaultSort else { return }
+            settings.defaultSort = next
+            BrowserModel.shared.defaultSortChanged()
+        })
+    }
+
+    /// 方向的名字：按名称时升序 / 降序，按时间时最早的在前 / 最新的在前（和排序菜单是同一组词）
+    private static func directionResource(key: SortKey, ascending: Bool) -> LocalizedStringResource {
+        switch (key, ascending) {
+        case (.name, true): LocalizedStringResource("sort.dir.ascending", defaultValue: "升序", comment: "排序方向（按名称）")
+        case (.name, false): LocalizedStringResource("sort.dir.descending", defaultValue: "降序", comment: "排序方向（按名称）")
+        case (_, true): LocalizedStringResource("sort.dir.oldest", defaultValue: "最早的在前", comment: "排序方向（按时间）")
+        case (_, false): LocalizedStringResource("sort.dir.newest", defaultValue: "最新的在前", comment: "排序方向（按时间）")
+        }
     }
 
     /// 开关改了：通知列表重新分组（PR-38）

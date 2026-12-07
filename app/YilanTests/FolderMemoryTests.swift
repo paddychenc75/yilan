@@ -59,11 +59,11 @@ struct FolderMemoryStoreTests {
         let file = dir.appendingPathComponent("sub/folder-memory.json")
         let m = FolderMemory(fileURL: file)
         m.setLastFile("IMG_0037.HEIC", for: a, at: Date(timeIntervalSince1970: 100))
-        m.setSort(SortOrder(key: .captureTime, ascending: false), for: b, at: Date(timeIntervalSince1970: 200))
+        m.setSort(ItemSortOrder(key: .captureTime, ascending: false), for: b, at: Date(timeIntervalSince1970: 200))
         m.flush()
         let again = FolderMemory(fileURL: file)
         #expect(again.record(for: a) == FolderRecord(sort: nil, lastFile: "IMG_0037.HEIC", touched: Date(timeIntervalSince1970: 100)))
-        #expect(again.record(for: b)?.sort == SortOrder(key: .captureTime, ascending: false))
+        #expect(again.record(for: b)?.sort == ItemSortOrder(key: .captureTime, ascending: false))
         #expect(again.record(for: b)?.lastFile == nil)
         let text = try String(contentsOf: file, encoding: .utf8)
         #expect(text.hasPrefix(#"{"folders":{"#))
@@ -103,7 +103,7 @@ struct FolderMemoryStoreTests {
         #expect(m.records.isEmpty)
         m.setSort(nil, for: a)
         #expect(m.records.isEmpty)
-        m.setSort(SortOrder(key: .modified, ascending: true), for: a)
+        m.setSort(ItemSortOrder(key: .modified, ascending: true), for: a)
         m.setSort(nil, for: a)
         #expect(m.record(for: a) == nil)
     }
@@ -113,11 +113,11 @@ struct FolderMemoryStoreTests {
         let m = FolderMemory(fileURL: nil)
         m.setLastFile("1.jpg", for: a)
         m.setLastFile("2.jpg", for: b)
-        m.setSort(SortOrder(key: .captureTime, ascending: true), for: b)
+        m.setSort(ItemSortOrder(key: .captureTime, ascending: true), for: b)
         m.clearPositions()
         #expect(m.record(for: a) == nil)
         #expect(m.record(for: b)?.lastFile == nil)
-        #expect(m.record(for: b)?.sort == SortOrder(key: .captureTime, ascending: true))
+        #expect(m.record(for: b)?.sort == ItemSortOrder(key: .captureTime, ascending: true))
     }
 
     @Test("文件损坏当成空的，下次写入时覆盖")
@@ -225,7 +225,7 @@ struct FolderMemoryStoreTests {
         let m = FolderMemory(fileURL: nil)
         for i in 0..<FolderMemory.limit {
             m.setLastFile("IMG_\(i).HEIC", for: URL(fileURLWithPath: "/Users/someone/Pictures/2026/旅行 \(i)"))
-            if i % 3 == 0 { m.setSort(SortOrder(key: .captureTime, ascending: false), for: URL(fileURLWithPath: "/Users/someone/Pictures/2026/旅行 \(i)")) }
+            if i % 3 == 0 { m.setSort(ItemSortOrder(key: .captureTime, ascending: false), for: URL(fileURLWithPath: "/Users/someone/Pictures/2026/旅行 \(i)")) }
         }
         let data = try FolderMemory.encode(m.records)
         _ = FolderMemory.decode(data)   // 预热
@@ -321,7 +321,8 @@ struct FolderPositionTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let m = makeModel()
         m.folderMemory.setLastFile("IMG_010.jpg", for: dir)
-        m.sortOrder = SortOrder(key: .name, ascending: false)
+        // 这个文件夹记的排序是名称降序（B8 起打开时取 folderMemory 里记的）
+        m.folderMemory.setSort(ItemSortOrder(key: .name, ascending: false), for: dir)
         try openFolder(m, dir)
         #expect(m.current?.name == "IMG_010.jpg")
         #expect(m.currentIndex == 40)
@@ -405,7 +406,7 @@ struct FolderPositionTests {
         let one = try fiftyImages(), two = try folder(["a.jpg", "b.jpg"])
         defer { try? FileManager.default.removeItem(at: one); try? FileManager.default.removeItem(at: two) }
         let m = makeModel()
-        m.folderMemory.setSort(SortOrder(key: .modified, ascending: true), for: two)
+        m.folderMemory.setSort(ItemSortOrder(key: .modified, ascending: true), for: two)
         m.folderMemory.setLastFile("b.jpg", for: two)
         try openFolder(m, one)
         m.select(20)
@@ -413,7 +414,7 @@ struct FolderPositionTests {
         m.clearRecents()
         #expect(m.recents.folders.isEmpty)
         #expect(m.folderMemory.record(for: two)?.lastFile == nil)
-        #expect(m.folderMemory.record(for: two)?.sort == SortOrder(key: .modified, ascending: true))
+        #expect(m.folderMemory.record(for: two)?.sort == ItemSortOrder(key: .modified, ascending: true))
         // 正开着的文件夹离开时、退出时都不记
         m.rememberPosition()
         m.saveFolderMemory()

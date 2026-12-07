@@ -66,6 +66,8 @@ enum ContextMenuPresenter {
             case .action(let action):
                 let item = menuItem(entry.title, entry.shortcut, entry.enabled) { perform(action) }
                 item.toolTip = entry.help
+                // 打勾（排序方式子菜单里当前的方式和方向，v0.7 ST-13）
+                if let mark = entry.mark { item.state = mark == .all ? .on : mark == .some ? .mixed : .off }
                 if let app = entry.appIcon {
                     let icon = NSWorkspace.shared.icon(forFile: app.path)
                     icon.size = NSSize(width: 16, height: 16)

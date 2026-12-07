@@ -340,10 +340,18 @@ final class BrowserModel {
 
     // MARK: 排序（BrowserModel+Sort）
 
-    /// 用户选的排序（B2 只有名称升序；改排序、每个文件夹各记是 B8）
-    var sortOrder = SortOrder.nameAscending
-    /// 不为 nil = 正在等拍摄信息读完，列表暂时保持这个顺序（ST-21、ST-24，B8）
-    @ObservationIgnored var sortHeldOrder: SortOrder?
+    /// 用户选的排序：面板、菜单、计数旁的标记都看它（ST-17、ST-23、ST-48）
+    var sortOrder = ItemSortOrder.nameAscending
+    /// 不为 nil = 正在等拍摄信息读完，列表暂时保持这个顺序（ST-21、ST-24）
+    @ObservationIgnored var sortHeldOrder: ItemSortOrder?
+    /// 当前文件夹在 folderMemory 里记了自己的排序（没记 = 跟着默认排序方式走，ST-31）
+    var folderHasOwnSort = false
+    /// sortOrder 是按哪个文件夹取的（FolderMemory.key）：换了文件夹才重新取
+    @ObservationIgnored var sortFolderKey: String?
+    /// 等读完是用户自己选「拍摄时间」引起的（读完出 ST-20 的提示条）；否则是打开文件夹带来的（读完直接收起，ST-24）
+    @ObservationIgnored var sortHeldByUser = false
+    /// 「正在读取拍摄信息…」那条提示条的编号：读完时还是它才收起（被别的提示条顶掉就不管）
+    @ObservationIgnored var sortWaitToastSerial: Int?
 
     // MARK: 评星（BrowserModel+Rating）
 

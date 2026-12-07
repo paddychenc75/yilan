@@ -4,9 +4,6 @@ import Testing
 
 // v0.7 B2：排序的类型和 listSortOrder（技术方案第三部分 3.3.1、3.3.2）。这一步只有名称，列表和 0.6 一样
 
-/// Foundation 也有一个 SortOrder：测试里两个模块都导入了，指明用一览的
-private typealias SortOrder = Yilan.SortOrder
-
 private let sortFolder = URL(fileURLWithPath: "/tmp/yilan-sort-test")
 
 private func sortItem(_ name: String, modified: Double = 1_000) -> MediaItem {
@@ -22,16 +19,16 @@ struct SortOrderTests {
         let names = ["img2.jpg", "img10.jpg", "IMG_1.ARW", "IMG_1.JPG", "z.mov"]
         let items = names.map { sortItem($0) }
         #expect(ItemSorter.sorted(items, by: .nameAscending, capture: [:]) == items)
-        #expect(ItemSorter.sorted(items, by: SortOrder(key: .name, ascending: false), capture: [:]) == items.reversed())
+        #expect(ItemSorter.sorted(items, by: ItemSortOrder(key: .name, ascending: false), capture: [:]) == items.reversed())
         #expect(ItemSorter.sorted([], by: .nameAscending, capture: [:], zone: TimeZone(identifier: "Asia/Shanghai")!).isEmpty)
     }
 
     @Test("排序方式按字符串存：{\"key\":\"captureTime\",\"ascending\":true}；默认名称升序")
     func codable() throws {
-        #expect(SortOrder() == .nameAscending && SortOrder().key == .name && SortOrder().ascending)
-        let data = try JSONEncoder().encode(SortOrder(key: .captureTime, ascending: true))
-        let back = try JSONDecoder().decode(SortOrder.self, from: data)
-        #expect(back == SortOrder(key: .captureTime, ascending: true))
+        #expect(ItemSortOrder() == .nameAscending && ItemSortOrder().key == .name && ItemSortOrder().ascending)
+        let data = try JSONEncoder().encode(ItemSortOrder(key: .captureTime, ascending: true))
+        let back = try JSONDecoder().decode(ItemSortOrder.self, from: data)
+        #expect(back == ItemSortOrder(key: .captureTime, ascending: true))
         let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(object["key"] as? String == "captureTime" && object["ascending"] as? Bool == true)
         #expect(SortKey.allCases.map(\.rawValue) == ["name", "captureTime", "modified"])
@@ -62,7 +59,7 @@ struct SortModelB2Tests {
     func listUsesListSortOrder() {
         let m = model(["a.jpg", "b.jpg", "c.jpg"])
         m.select(1)
-        m.sortOrder = SortOrder(key: .name, ascending: false)
+        m.sortOrder = ItemSortOrder(key: .name, ascending: false)
         m.rebuildList()
         #expect(m.allItems.map(\.name) == ["c.jpg", "b.jpg", "a.jpg"])
         #expect(m.current?.name == "b.jpg")

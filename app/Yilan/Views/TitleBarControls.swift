@@ -72,9 +72,17 @@ struct CounterPill: View {
     var tag: String? = nil
     /// 放不下时只显示第几个（spec TB-04），悬停显示完整文字
     var short = false
+    /// 当前文件夹的排序和默认不一样：数字前面多一个小标记，整颗胶囊可以点（v0.7 ST-38 至 ST-42）
+    var sortMark: SortMark? = nil
+    var onSortMark: () -> Void = {}
 
     var body: some View {
+        SortMarkButton(mark: sortMark, action: onSortMark) { pill }
+    }
+
+    private var pill: some View {
         HStack(spacing: 0) {
+            if sortMark != nil { SortMarkIcon() }
             Text(verbatim: short ? Formatting.count(index + 1) : "\(Formatting.count(index + 1)) / \(Formatting.count(total))")
             if let rating, rating > 0, !short {
                 Text(verbatim: " · ").foregroundStyle(Theme.text3)
@@ -83,7 +91,7 @@ struct CounterPill: View {
             }
             if let tag, !short { PreviewTag(text: tag).padding(.leading, 8) }
         }
-            .help(short ? "\(Formatting.count(index + 1)) / \(Formatting.count(total))" : "")
+            .help(sortMark != nil ? "" : short ? "\(Formatting.count(index + 1)) / \(Formatting.count(total))" : "")
             .font(Theme.mono(12))
             .foregroundStyle(.white)
             .padding(.horizontal, 14)
@@ -262,5 +270,42 @@ struct NavArrow: View {
         .allowsHitTesting(enabled)
         .help(isNext ? "下一个（→ ↓）" : "上一个（← ↑）")
         .accessibilityLabel(isNext ? "下一个" : "上一个")
+    }
+}
+
+// MARK: - 计数旁的排序标记（v0.7 ST-38 至 ST-47，设计稿 424）
+
+/// 数字前面的小上下箭头：和文字同色，不用强调色（ST-38）
+struct SortMarkIcon: View {
+    var body: some View {
+        Image(systemName: "arrow.up.arrow.down")
+            .font(.system(size: 10, weight: .semibold))
+            .padding(.trailing, 6)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 有标记时整颗计数胶囊变成按钮：悬停变亮、提示写当前排序和怎么改回（ST-40、ST-41），点一下改回默认（ST-42）。
+/// 没有标记时原样，和 0.6 一样不能点（ST-39）
+struct SortMarkButton<Pill: View>: View {
+    let mark: SortMark?
+    let action: () -> Void
+    @ViewBuilder let pill: Pill
+    @State private var hovering = false
+
+    var body: some View {
+        if let mark {
+            Button(action: action) {
+                pill
+                    .overlay(Capsule().fill(Color.white.opacity(hovering ? 0.1 : 0)).allowsHitTesting(false))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .help(mark.help)
+            .accessibilityHint(Text(verbatim: mark.help))
+        } else {
+            pill
+        }
     }
 }
