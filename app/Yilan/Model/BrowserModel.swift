@@ -54,6 +54,10 @@ enum ToastAction: Equatable {
     case openPairSettings
     /// 「已清除筛选 · 恢复」：换回清除前的那一组条件（v0.7 FL-86）
     case restoreFilter
+    /// 存好当前画面后的「显示」：跳到新图片，被类型或筛选挡住时先放开（v0.7 VT-40 至 VT-42）
+    case showFile(URL)
+    /// 存不了时的「拷贝当前画面」：拷刚才没存成的那一帧（v0.7 VT-48）
+    case copyFrame
 }
 
 /// 提示条的图标颜色：普通白色，警告黄色（设计稿“无法保存星级”）
@@ -469,6 +473,8 @@ final class BrowserModel {
 
     /// 倍速菜单开着（VT-02 至 VT-04）。开着时控制条不淡出，Esc 只关它（VX-56）
     var speedMenuOpen = false
+    /// 把当前画面存为图片（VT3）：正在存、存不了时留着的那一帧、右键菜单是不是对着当前这一张（VT-33）
+    var frameSave = FrameSaveState()
 
     // MARK: 幻灯片（BrowserModel+Slideshow）
 
@@ -1205,6 +1211,8 @@ final class BrowserModel {
             SettingsNavigation.shared.scrollTarget = SettingsNavigation.pairSection
             SettingsWindow.shared.show(pane: .browsing)
         case .restoreFilter: restoreClearedFilter()
+        case .showFile(let url): showSavedFrame(url)
+        case .copyFrame: copyHeldFrame()
         }
     }
 }

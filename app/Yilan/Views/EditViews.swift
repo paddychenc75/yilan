@@ -853,8 +853,13 @@ struct EditToastView: View {
             if let action = toast.action {
                 Button { onAction?(action) } label: {
                     HStack(spacing: 6) {
-                        Text("撤销").font(.system(size: 12.5, weight: .semibold))
-                        Text(verbatim: "⌘Z").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.text2)
+                        if let detail = toast.detail {
+                            // 胶囊上写别的字（存好当前画面的「显示」，设计稿 435、436）
+                            Text(verbatim: detail).font(.system(size: 12.5, weight: .semibold))
+                        } else {
+                            Text("撤销").font(.system(size: 12.5, weight: .semibold))
+                            Text(verbatim: "⌘Z").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.text2)
+                        }
                     }
                     .padding(.horizontal, 11)
                     .frame(height: 26)
