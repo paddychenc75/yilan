@@ -142,7 +142,8 @@ enum BatchTransfer {
             case .failed(let failure):
                 let file = unit.files[steps[failure.step].file].item
                 let reason = BatchTrash.reason(for: failure.error, url: file.url)
-                let anyMoved = failure.step > 0
+                // 真有原件被动过、又放回了，才算「放回原处」；复制、跨盘移动的 A 段失败时原件一个都没动过（C7–C12 审查第 5 条）
+                let anyMoved = !failure.putBack.isEmpty
                 return .failed(UnitFailure(shown: unit.shown, file: file, reason: reason, putBack: failure.putBack,
                                            kind: anyMoved ? .rolledBack : .failed,
                                            problem: BatchTrash.problem(for: failure.error, url: file.url), leftovers: failure.leftovers))

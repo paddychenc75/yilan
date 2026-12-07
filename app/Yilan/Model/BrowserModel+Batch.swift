@@ -238,9 +238,14 @@ extension BrowserModel {
     }
 
     /// 按计划整批移到废纸篓（确认框确认后走这里：执行的就是确认框里的那一份）
-    func performBatchDelete(plan: OpPlan, trash: @escaping @Sendable (URL) throws -> URL = TrashService.trash,
+    func performBatchDelete(plan given: OpPlan, trash: @escaping @Sendable (URL) throws -> URL = TrashService.trash,
                             restore: @escaping @Sendable (TrashEntry) throws -> Void = TrashService.restore) async {
         guard !batchRunning, !trashBusy else { return }
+        // 确认框开着期间文件可能被换了：过时就重新计划（C7–C12 审查第 4 条）
+        trashBusy = true
+        let plan = await refreshedPlan(given, action: .trash)
+        trashBusy = false
+        guard !plan.cancelled else { return }
         let kept = plan.protected
         let units = plan.units
         guard !units.isEmpty else {
@@ -570,17 +575,34 @@ extension BrowserModel {
             showBatchRatingFailure(changing.isEmpty ? photos.count : changing.count)
             return
         }
-        if let plan = planRatingIfReady(for: photos) {
+        let ready = planRatingIfReady(for: photos)
+        // 星级都读到了才当场写；有没读到的先在后台读，免得旧值按 0 记（C7–C12 审查第 3 条）
+        if let plan = ready, !plan.units.contains(where: { $0.files.contains { ratings[$0.item.url] == nil } }) {
             applyBatchRating(value, plan: plan)
             return
         }
-        // 等写完的测试、退出前的等待都算上这一次（排上写入后才减）
+        // 等写完的测试、退出前的等待都算上这一次（排上写入后才减）；排上之前不接 ⌘Z（审查第 1 条）
         pendingRatingWrites += 1
+        ratingPlansPending += 1
         let folder = folderURL
-        Task {
-            let plan = await planUnits(for: photos, action: .rate)
+        let cancels = pairCheckCancels
+        let previous = ratingPlanChain
+        ratingPlanChain = Task {
+            // 前面还有没排上写入的打星：等它，按按键的顺序写（审查第 2 条）
+            await previous?.value
+            var plan = ready
+            if pairCheckCancels != cancels {
+                plan = OpPlan(cancelled: true)
+            } else if plan == nil || previous != nil {
+                plan = await planUnits(for: photos, action: .rate)
+            }
+            if pairCheckCancels != cancels { plan?.cancelled = true }
+            if let plan, !plan.cancelled, folderURL == folder {
+                await loadRatingsInBackground(plan.units.flatMap { $0.files.map(\.item) })
+            }
             pendingRatingWrites = max(0, pendingRatingWrites - 1)
-            guard !plan.cancelled, folderURL == folder else { return }
+            ratingPlansPending = max(0, ratingPlansPending - 1)
+            guard let plan, !plan.cancelled, folderURL == folder else { return }
             applyBatchRating(value, plan: plan)
         }
     }

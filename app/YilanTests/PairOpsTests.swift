@@ -471,6 +471,70 @@ struct PairOpsModelTests {
         try await Task.sleep(for: .milliseconds(200))
         #expect(try identity(dir) == before)
     }
+
+    @Test("C7–C12 审查第 4 条：单项确认框开着时 RAW 被别的程序用同名文件换掉：确认后按现在的文件重新核对，验不过只删显示的那个")
+    func staleSingleConfirm() async throws {
+        let dir = try pairTmpFolder("stale-one", ["A.ARW", "A.JPG", "B.jpg"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let settings = pairSettings()
+        settings.confirmBeforeDelete = true
+        let reader = PairTestReader(pairBoth)
+        let m = try pairModel(dir, reader: reader, settings: settings)
+        m.requestDelete()
+        #expect(await T5.waitFor { m.pendingDelete != nil })
+        #expect(m.pendingDeletePlan?.units.first?.files.count == 2)
+        // 确认框开着：别的程序把 DSC.ARW 换成另一台相机拍的同名文件（文件夹监听的变化还没到）
+        let raw = dir.appendingPathComponent("A.ARW")
+        try Data("another camera, another size".utf8).write(to: raw)
+        reader.set("A.ARW", pcOther)
+        m.confirmDelete()
+        #expect(await T5.waitFor { m.toast != nil && !m.trashBusy })
+        #expect(try Data(contentsOf: raw) == Data("another camera, another size".utf8))
+        #expect(try listing(dir) == ["A.ARW", "B.jpg"])
+        #expect(m.toast?.text == OpSummary.splitOne(.trash, name: "A.JPG"))
+    }
+
+    @Test("C7–C12 审查第 4 条：批量确认框开着时计划过时，同样重新核对")
+    func staleBatchConfirm() async throws {
+        let dir = try pairTmpFolder("stale-batch", ["A.ARW", "A.JPG", "B.jpg"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let reader = PairTestReader(pairBoth)
+        let m = try pairModel(dir, reader: reader, grid: true)
+        m.selectAllInGrid()
+        m.requestBatchDelete()
+        #expect(await T5.waitFor { m.pendingBatchDelete != nil })
+        #expect(m.pendingBatchDelete?.plan.mediaFileCount == 3)
+        let raw = dir.appendingPathComponent("A.ARW")
+        try Data("another camera, another size".utf8).write(to: raw)
+        reader.set("A.ARW", pcOther)
+        m.confirmBatchDelete()
+        #expect(await T5.waitFor { !m.batchRunning && !m.trashBusy && m.toast != nil })
+        #expect(try listing(dir) == ["A.ARW"])
+        #expect(try Data(contentsOf: raw) == Data("another camera, another size".utf8))
+    }
+
+    @Test("C7–C12 审查第 4 条：移动的确认框开着时计划过时，同样重新核对，被换掉的 RAW 留在原处")
+    func staleTransferConfirm() async throws {
+        let dir = try pairTmpFolder("stale-move", ["A.ARW", "A.JPG"])
+        let dest = try pairTmpFolder("stale-move-dest", [])
+        defer {
+            try? FileManager.default.removeItem(at: dir)
+            try? FileManager.default.removeItem(at: dest)
+        }
+        let reader = PairTestReader(pairBoth)
+        let m = try pairModel(dir, reader: reader)
+        let a = try #require(m.current)
+        let raw = dir.appendingPathComponent("A.ARW")
+        await m.performTransfer(.move, [a], to: dest, confirm: { plan in
+            #expect(plan.mediaFileCount == 2)
+            try? Data("another camera, another size".utf8).write(to: raw)
+            reader.set("A.ARW", pcOther)
+            return true
+        })
+        #expect(try listing(dest) == ["A.JPG"])
+        #expect(try listing(dir) == ["A.ARW"])
+        #expect(try Data(contentsOf: raw) == Data("another camera, another size".utf8))
+    }
 }
 
 // MARK: - 防线 D4：逐步注入

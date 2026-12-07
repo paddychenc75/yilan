@@ -82,7 +82,12 @@ extension BrowserModel {
             localChangeSerial += 1
         }
         var planned = plan
-        if planned == nil { planned = await planUnits(for: [item], action: .trash) }
+        if let given = plan {
+            // 确认框开着期间文件可能被换了：过时就重新计划（C7–C12 审查第 4 条）
+            planned = await refreshedPlan(given, action: .trash)
+        } else {
+            planned = await planUnits(for: [item], action: .trash)
+        }
         guard let plan = planned, !plan.cancelled else { return }
         guard let unit = plan.units.first else {
             // 受保护的不删（requestDelete 已经先挡住了；这里是兜底）

@@ -87,8 +87,7 @@ extension BrowserModel {
         trashBusy = false
         guard !plan.cancelled else { return }
         plan.protected = skippedProtected + plan.protected.filter { p in !skippedProtected.contains { $0.url == p.url } }
-        let units = plan.units
-        guard !units.isEmpty else {
+        guard !plan.units.isEmpty else {
             if !plan.protected.isEmpty {
                 // 只有一项、是合成的一项时写明哪个文件锁定（PR-211、PR-212）
                 let text = plan.protected.count == 1 ? protectedNotMovedText(plan.protected[0]) : Self.protectedMoveHint
@@ -99,6 +98,14 @@ extension BrowserModel {
         // 先问（常用文件夹一次超过 20 项，TF-59 至 TF-62）：确认框里的数字就是这份计划的；取消时已经拆开的保持拆开
         if let confirm, !(await confirm(plan)) { return }
         guard !batchRunning, !trashBusy else { return }
+        if confirm != nil {
+            // 确认框开着期间文件可能被换了：过时就重新计划（C7–C12 审查第 4 条）
+            trashBusy = true
+            plan = await refreshedPlan(plan, action: mode == .move ? .move : .copy)
+            trashBusy = false
+            guard !plan.cancelled, !plan.units.isEmpty else { return }
+        }
+        let units = plan.units
         let stop = BatchTrash.StopFlag()
         batchStop = stop
         batchCounter.done = 0

@@ -143,6 +143,12 @@ final class BrowserModel {
     internal(set) var pendingDeletePlan: OpPlan?
     /// 合成一项的打星（C10）：一次一个编号，两个文件的写入结果都回来后汇总成一次反馈（PR-152、PR-153）
     @ObservationIgnored var pairRatingOps: [Int: PairRatingOp] = [:]
+    /// 界面已经先变、还在等计划（先同步、当场验）才排写入的打星次数（C7–C12 审查第 1 条）：不为 0 时不接 ⌘Z
+    var ratingPlansPending = 0
+    /// Esc 取消当场验的次数：排队等别人核对的操作看到它变了，也算被取消（C7–C12 审查第 2 条）
+    @ObservationIgnored var pairCheckCancels = 0
+    /// 最后一次「先计划再写」的打星：后一次等前一次排上写入再计划，按按键的顺序写（C7–C12 审查第 2 条）
+    @ObservationIgnored var ratingPlanChain: Task<Void, Never>?
 
     // MARK: 大图
 

@@ -335,4 +335,157 @@ struct PairRatingTests {
         #expect(m.items.map(\.name) == ["IMG_1.JPG"])
         #expect(m.currentRating == 3)
     }
+
+    // MARK: - C7–C12 审查修正
+
+    @Test("审查第 1 条：还没验明就打星、马上 ⌘Z（还在核对）：撤销先不接、菜单置灰；写完后撤销两个文件各回原样")
+    func undoWhileChecking() async throws {
+        let dir = try ratingFolder("undo-check", ["A.JPG": "aurora.jpg", "A.ARW": ""])
+        defer { cleanup(dir) }
+        try preRate(dir, "A.ARW", 2)
+        let m = try await loaded(dir, reader: PairTestReader(sameShot, delays: ["A.ARW": .milliseconds(300)]))
+        #expect(m.grouping.groups.map(\.state) == [.candidate])
+        m.rateCurrent(5, fromKeyboard: false)
+        #expect(!m.canUndo)
+        await m.undoLast()
+        await idle(m)
+        #expect(try diskRating(dir, "A.JPG") == 5 && diskRating(dir, "A.ARW") == 5)
+        guard case .rating(let change)? = m.undoHistory.last else {
+            Issue.record("撤销没有被随后的写入盖掉：这次打星的记录应该还在")
+            return
+        }
+        #expect(change.old == 0 && change.others.map(\.old) == [2])
+        #expect(m.canUndo)
+        await m.undoLast()
+        await idle(m)
+        #expect(try diskRating(dir, "A.JPG") == 0 && diskRating(dir, "A.ARW") == 2)
+    }
+
+    @Test("审查第 1 条：已验明、但文件夹变化还没同步（走先同步再写的路）时马上 ⌘Z：同样先不接")
+    func undoWhileSyncing() async throws {
+        let dir = try ratingFolder("undo-sync", ["A.JPG": "aurora.jpg", "A.ARW": ""])
+        defer { cleanup(dir) }
+        try preRate(dir, "A.ARW", 2)
+        let m = try await loaded(dir, reader: PairTestReader(sameShot))
+        await verify(m)
+        m.folderDidChange()
+        #expect(m.syncPending)
+        m.rateCurrent(5, fromKeyboard: false)
+        #expect(!m.canUndo)
+        await m.undoLast()
+        await idle(m)
+        #expect(try diskRating(dir, "A.JPG") == 5 && diskRating(dir, "A.ARW") == 5)
+        await m.undoLast()
+        await idle(m)
+        #expect(try diskRating(dir, "A.JPG") == 0 && diskRating(dir, "A.ARW") == 2)
+    }
+
+    @Test("审查第 2 条：同步还没做完时连按两次星级：后一次等前一次核对完，不被当成 Esc；两次都进撤销记录")
+    func twoQuickRatings() async throws {
+        let dir = try ratingFolder("twice", ["A.JPG": "aurora.jpg", "A.ARW": ""])
+        defer { cleanup(dir) }
+        let m = try await loaded(dir, reader: PairTestReader(sameShot, delays: ["A.ARW": .milliseconds(300)]))
+        m.folderDidChange()
+        m.rateCurrent(4, fromKeyboard: false)
+        m.rateCurrent(5, fromKeyboard: false)
+        await idle(m)
+        #expect(m.currentRating == 5)
+        #expect(try diskRating(dir, "A.JPG") == 5 && diskRating(dir, "A.ARW") == 5)
+        await m.undoLast()
+        await idle(m)
+        #expect(try diskRating(dir, "A.JPG") == 4 && diskRating(dir, "A.ARW") == 4)
+    }
+
+    @Test("审查第 2 条：排着队等别人核对时按 Esc：排着的这一次也取消，什么都不写")
+    func escCancelsQueued() async throws {
+        let dir = try ratingFolder("esc-queued", ["A.JPG": "aurora.jpg", "A.ARW": ""])
+        defer { cleanup(dir) }
+        let m = try await loaded(dir, reader: PairTestReader(sameShot, delays: ["A.ARW": .seconds(30)]))
+        m.folderDidChange()
+        m.rateCurrent(4, fromKeyboard: false)
+        m.rateCurrent(5, fromKeyboard: false)
+        #expect(await T5.waitFor { m.pairCheckRunning })
+        try await Task.sleep(for: .milliseconds(100))
+        m.cancelPairCheck()
+        await idle(m)
+        #expect(m.ratingPlansPending == 0)
+        #expect((m.currentRating ?? 0) == 0)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("A.JPG.xmp").path))
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("A.xmp").path))
+    }
+
+    @Test("审查第 2 条：打星后核对还没完就换了文件夹：照 0.6 按旧文件夹写完（验得过两个都写），不静默丢掉")
+    func folderChangedWhileChecking() async throws {
+        let dir = try ratingFolder("leave", ["A.JPG": "aurora.jpg", "A.ARW": ""])
+        let next = try ratingFolder("leave-next", ["B.jpg": "IMG_2034.jpg"])
+        defer {
+            cleanup(dir)
+            cleanup(next)
+        }
+        let m = try await loaded(dir, reader: PairTestReader(sameShot, delays: ["A.ARW": .milliseconds(300)]))
+        m.rateCurrent(5, fromKeyboard: false)
+        let items = try FolderScanner.scan(folder: next)
+        m.apply(FolderScanner.Result(folder: next, items: items, initialIndex: 0, sidecars: SidecarIndex.scan(folder: next, media: items)))
+        #expect(m.current?.name == "B.jpg")
+        try await Task.sleep(for: .milliseconds(100))
+        await idle(m)
+        #expect(try diskRating(dir, "A.JPG") == 5 && diskRating(dir, "A.ARW") == 5)
+        #expect(try diskRating(next, "B.jpg") == 0)
+    }
+
+    @Test("审查第 3 条：另一个文件的星级还没读到时打星：当场读出旧值，撤销回到它原有的星级")
+    func otherNotLoadedYet() async throws {
+        let dir = try ratingFolder("unread", ["A.JPG": "aurora.jpg", "A.ARW": ""])
+        defer { cleanup(dir) }
+        try preRate(dir, "A.ARW", 3)
+        let m = try await loaded(dir, reader: PairTestReader(sameShot))
+        await verify(m)
+        let raw = try item(m, "A.ARW")
+        // 模拟后台还没读到 RAW 的星级
+        m.ratings[raw.url] = nil
+        m.persistedRatings[raw.url] = nil
+        m.rateCurrent(5, fromKeyboard: false)
+        await idle(m)
+        #expect(try diskRating(dir, "A.ARW") == 5)
+        await m.undoLast()
+        await idle(m)
+        #expect(try diskRating(dir, "A.ARW") == 3 && diskRating(dir, "A.JPG") == 0)
+    }
+
+    @Test("审查第 3 条：还没验明的一对、另一个文件星级没读到：撤销同样回到它原有的星级")
+    func otherNotLoadedUnverified() async throws {
+        let dir = try ratingFolder("unread-pending", ["A.JPG": "aurora.jpg", "A.ARW": ""])
+        defer { cleanup(dir) }
+        try preRate(dir, "A.ARW", 3)
+        let m = try await loaded(dir, reader: PairTestReader(sameShot))
+        let raw = try item(m, "A.ARW")
+        m.ratings[raw.url] = nil
+        m.persistedRatings[raw.url] = nil
+        m.rateCurrent(5, fromKeyboard: false)
+        await idle(m)
+        #expect(try diskRating(dir, "A.ARW") == 5)
+        await m.undoLast()
+        await idle(m)
+        #expect(try diskRating(dir, "A.ARW") == 3)
+    }
+
+    @Test("审查第 3 条：批量清除星级时 RAW 的星级还没读到：不当成已是 0 跳过；撤销回到原有的星级")
+    func batchClearNotLoaded() async throws {
+        let dir = try ratingFolder("batch-unread", ["A.JPG": "aurora.jpg", "A.ARW": "", "B.jpg": "IMG_2034.jpg"])
+        defer { cleanup(dir) }
+        try preRate(dir, "A.ARW", 3)
+        try preRate(dir, "A.JPG", 3)
+        let m = try await loaded(dir, reader: PairTestReader(sameShot), grid: true)
+        await verify(m)
+        m.selectAllInGrid()
+        let raw = try item(m, "A.ARW")
+        m.ratings[raw.url] = nil
+        m.persistedRatings[raw.url] = nil
+        m.rateSelection(0)
+        await idle(m)
+        #expect(try diskRating(dir, "A.ARW") == 0 && diskRating(dir, "A.JPG") == 0)
+        await m.undoLast()
+        await idle(m)
+        #expect(try diskRating(dir, "A.ARW") == 3 && diskRating(dir, "A.JPG") == 3)
+    }
 }

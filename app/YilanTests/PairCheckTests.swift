@@ -232,4 +232,26 @@ struct PairCheckModelTests {
         try await Task.sleep(for: .milliseconds(500))
         #expect(m.items.map(\.name) == ["A.ARW", "A.JPG"])
     }
+
+    @Test("C7–C12 审查附带：先同步时一览自己正在写文件（导出中）：扫到的不套用（不当成别的程序改的），交给常规同步，做完后再套用")
+    func syncWaitsForOwnWork() async throws {
+        let dir = try pairTmpFolder("sync-own", ["A.ARW", "A.JPG"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let m = try pairModel(dir, reader: PairTestReader(["A.JPG": pcCam, "A.ARW": pcCam]))
+        let a = try #require(m.current)
+        _ = await m.planUnits(for: [a], action: .trash)
+        #expect(m.grouping.groups.map(\.state) == [.verified])
+        let size = try #require(m.allFiles.first { $0.name == "A.ARW" }).fileSize
+        // 一览自己正在往文件夹里写（这里用导出模拟），扫到的是写到一半的样子
+        try Data("own write in progress, a different size".utf8).write(to: dir.appendingPathComponent("A.ARW"))
+        m.exportingURL = dir.appendingPathComponent("A-export.jpg")
+        m.folderDidChange()
+        let plan = await m.planUnits(for: [a], action: .trash)
+        #expect(try #require(m.allFiles.first { $0.name == "A.ARW" }).fileSize == size)
+        #expect(m.grouping.groups.map(\.state) == [.verified])
+        #expect(plan.units.first?.files.count == 2)
+        // 导出做完：常规同步照常套用
+        m.exportingURL = nil
+        #expect(await T5.waitFor { m.allFiles.first { $0.name == "A.ARW" }?.fileSize != size })
+    }
 }

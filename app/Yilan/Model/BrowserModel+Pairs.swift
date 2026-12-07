@@ -67,6 +67,7 @@ extension BrowserModel {
     /// Esc：取消当场验。planUnits 等这组任务停下后返回 cancelled，调用方什么都不做（不弹框、不动文件、选中不变）；
     /// 取消前已经出结果的结论保留（PR-24）
     func cancelPairCheck() {
+        pairCheckCancels += 1
         pairCheckTask?.cancel()
     }
 
@@ -79,6 +80,7 @@ extension BrowserModel {
     /// 有验不过的 → 重排一次（先拆开，再往下，PR-21、PR-25）；只有验明的 → 只改 state。
     /// 返回：是否被取消，和验不过、已拆开的那几项的显示文件
     func checkPairsNow(_ groups: [ItemGroup]) async -> (cancelled: Bool, split: [MediaItem]) {
+        // 只由 planUnits 调：它已经等别人的核对结束了（中间没有挂起点），这里不会再撞上
         guard !groups.isEmpty, pairCheckTask == nil else { return (pairCheckTask != nil, []) }
         let reader: PairVerifier.Reader = pairCheckReader ?? { await CaptureReader.read($0) }
         let folder = folderURL

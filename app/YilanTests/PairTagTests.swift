@@ -179,4 +179,54 @@ struct PairTagTests {
         await settle(m)
         #expect(keys(dir, "A.JPG").isEmpty && keys(dir, "A.ARW").isEmpty && keys(dir, "B.jpg").isEmpty)
     }
+
+    // MARK: - C7–C12 审查修正
+
+    @Test("审查第 3 条：RAW 的标签还没读到时去掉红：RAW 上的红也去掉（不按「没有标签」漏掉）；撤销各回各的")
+    func otherTagsNotLoaded() async throws {
+        let dir = try pairTmpFolder("tag-unread", ["A.ARW", "A.JPG"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        _ = try FinderTagWriter.apply(red(), to: dir.appendingPathComponent("A.ARW"))
+        _ = try FinderTagWriter.apply(red(), to: dir.appendingPathComponent("A.JPG"))
+        let m = try await tagModel(dir, reader: PairTestReader(sameShot))
+        let raw = try #require(m.allFiles.first { $0.name == "A.ARW" })
+        // 模拟后台还没读到 RAW 的标签
+        m.tags[raw.url] = nil
+        #expect(m.tagMark(.color(.red)) == .all)
+        m.toggleTag(.color(.red), source: .menu)
+        await settle(m)
+        #expect(keys(dir, "A.ARW").isEmpty)
+        #expect(keys(dir, "A.JPG").isEmpty)
+        await m.undoLast()
+        await settle(m)
+        #expect(keys(dir, "A.ARW") == [.color(.red)])
+        #expect(keys(dir, "A.JPG") == [.color(.red)])
+    }
+
+    @Test("审查第 6 条：标签还在核对、还没进撤销记录时按 ⌘Z：先不接（菜单置灰），不去撤上一次、不和这次的写入并发")
+    func undoWhileTagChecking() async throws {
+        let dir = try pairTmpFolder("tag-undo-busy", ["A.ARW", "A.JPG", "B.jpg"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let m = try await tagModel(dir, reader: PairTestReader(sameShot, delays: ["A.ARW": .milliseconds(300)]))
+        // 先给 B 打上蓝（进撤销记录）
+        let b = try #require(m.items.firstIndex { $0.name == "B.jpg" })
+        m.select(b)
+        m.toggleTag(.color(.blue), source: .menu)
+        await settle(m)
+        #expect(keys(dir, "B.jpg") == [.color(.blue)])
+        // 再给还没验明的 A 打红：当场验 300 毫秒
+        let a = try #require(m.items.firstIndex { $0.name == "A.JPG" })
+        m.select(a)
+        m.toggleTag(.color(.red), source: .menu)
+        #expect(m.tagWriteBusy && !m.canUndo)
+        await m.undoLast()
+        #expect(keys(dir, "B.jpg") == [.color(.blue)])
+        await settle(m)
+        #expect(keys(dir, "A.ARW") == [.color(.red)] && keys(dir, "A.JPG") == [.color(.red)])
+        // 写完后 ⌘Z 撤的是这一次
+        await m.undoLast()
+        await settle(m)
+        #expect(keys(dir, "A.ARW").isEmpty && keys(dir, "A.JPG").isEmpty)
+        #expect(keys(dir, "B.jpg") == [.color(.blue)])
+    }
 }

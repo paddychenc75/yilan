@@ -158,6 +158,11 @@ enum OpSummary {
             return String(localized: "没有删除：\(about)", comment: "删除前检查时文件已经不在（PR-293）；%@ 是带文件名的原因")
         case (.move, .missing):
             return String(localized: "没有移动：\(about)", comment: "移动前检查时文件已经不在（PR-293）；%@ 是带文件名的原因")
+        case (.trash, .rolledBack) where putBackNames(failure).isEmpty, (.move, .rolledBack) where putBackNames(failure).isEmpty:
+            // 兜底：没有放回的照片、视频（只放回了小文件，或者其实什么都没动）时不写残缺的「已放回原处」（审查第 5 条）
+            return op == .trash
+                ? String(localized: "没有删除：\(about)。两个文件都留在原处", comment: "删除前检查不过的警告条（PR-113）；%@ 是带文件名的原因")
+                : String(localized: "没有移动：\(about)。两个文件都留在原处", comment: "移动前检查不过的警告条（PR-113）；%@ 是带文件名的原因")
         case (.trash, .rolledBack):
             return String(localized: "无法移到废纸篓：\(about)。\(putBackNames(failure)) 已放回原处",
                           comment: "删到一半第二个失败、第一个已放回的警告条（PR-117）；原因、放回的文件名")

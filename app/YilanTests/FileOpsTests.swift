@@ -388,7 +388,8 @@ struct FileOpsTransferTests {
             try FileManager.default.copyItem(at: from, to: to)
         }
         let result = BatchTransfer.run([pair.unit], to: dest, mode: .copy, stop: .init(), disk: disk)
-        #expect(result.failed.first?.kind == .rolledBack && result.placed.isEmpty)
+        // 复制时原件一个都没动过：记成「没动成」，不是「放回原处」（C7–C12 审查第 5 条）
+        #expect(result.failed.first?.kind == .failed && result.failed.first?.putBack == [] && result.placed.isEmpty)
         #expect(try listing(dest, hidden: true).isEmpty)
         #expect(try fingerprint(pair.folder) == before)
     }
@@ -408,6 +409,27 @@ struct FileOpsTransferTests {
         let result = BatchTransfer.run([pair.unit], to: dest, mode: .move, stop: .init(), disk: disk)
         #expect(result.failed.count == 1 && result.placed.isEmpty && result.stranded.isEmpty)
         #expect(try fingerprint(pair.folder) == before)
+        #expect(try listing(dest, hidden: true).isEmpty)
+    }
+
+    @Test("C7–C12 审查第 5 条：跨盘移动 A 段第二个复制时磁盘满：记成「没动成」，警告条写全文件名和「两个文件都留在原处」")
+    func crossVolumeCopyFailsText() throws {
+        let pair = try Pair()
+        let dest = try tmpFolder("dest")
+        let disk = cross(copy: { from, to in
+            if from.lastPathComponent == "DSC.ARW" { throw CocoaError(.fileWriteOutOfSpace) }
+            try FileManager.default.copyItem(at: from, to: to)
+        })
+        let result = BatchTransfer.run([pair.unit], to: dest, mode: .move, stop: .init(), disk: disk)
+        let failure = try #require(result.failed.first)
+        #expect(failure.kind == .failed && failure.putBack.isEmpty && failure.file == pair.raw && failure.problem == .diskFull)
+        let text = try #require(OpSummary.failure(.move, failure, unit: pair.unit))
+        let full = String(localized: "op.problem.diskFull", defaultValue: "磁盘已满")
+        #expect(text == String(localized: "没有移动：\(full)。两个文件都留在原处"))
+        // 兜底：就算有人记成了「放回原处」却没放回任何文件，也不出残缺的半句
+        var odd = failure
+        odd.kind = .rolledBack
+        #expect(OpSummary.failure(.move, odd, unit: pair.unit) == text)
         #expect(try listing(dest, hidden: true).isEmpty)
     }
 

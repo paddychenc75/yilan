@@ -58,10 +58,31 @@ extension BrowserModel {
         guard syncPending, let folder = folderURL else { return }
         syncTask?.cancel()
         syncTask = nil
-        let scanned = await Self.scanForSync(folder, priority: .userInitiated)
-        syncPending = false
-        guard folder == folderURL, let scanned else { return }
-        applySync(scanned.0, sidecars: scanned.1, companions: scanned.2)
+        // 和常规同步一样的保护（C7–C12 审查附带一条）：扫描期间一览自己动了文件、星级还在写、正在导出，扫到的可能是
+        // 自己写到一半的样子，会被误当成别的程序改的。等这些做完重扫，最多试几次；还是不稳就不套用，交给常规同步再扫。
+        // 不看 trashBusy：调 planUnits 的删除、移动自己在计划时就占着它（那时还没动任何文件，真动文件时 localChangeSerial 会变）
+        for attempt in 0..<3 {
+            if attempt > 0 {
+                for _ in 0..<50 where ownWorkInFlight { try? await Task.sleep(for: .milliseconds(20)) }
+            }
+            let serial = localChangeSerial
+            let scanned = await Self.scanForSync(folder, priority: .userInitiated)
+            guard folder == folderURL, let scanned else {
+                syncPending = false
+                return
+            }
+            if serial == localChangeSerial, !ownWorkInFlight {
+                syncPending = false
+                applySync(scanned.0, sidecars: scanned.1, companions: scanned.2)
+                return
+            }
+        }
+        folderDidChange()
+    }
+
+    /// 一览自己正在写文件（星级排着队、正在导出 JPEG）：这时扫到的文件夹不能当成别的程序改的
+    private var ownWorkInFlight: Bool {
+        inFlightRatingWrites.values.contains { $0 > 0 } || exportingURL != nil
     }
 
     /// 只是属性变了的文件（访达里改了标签等，实验 T3）：只重读它们的标签，不重扫、不清缩略图缓存、不重读星级。

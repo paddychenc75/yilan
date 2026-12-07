@@ -125,6 +125,7 @@ extension BrowserModel {
     private func planTagEdits(_ targets: [MediaItem], change: TagEdit, kind: TagUndo.Kind, key: TagKey?, source: TagSource,
                               processed: Int? = nil) {
         if let plan = planUnitsIfReady(for: targets, action: .tag) {
+            loadPairTagsNow(plan)
             runTagEdits(tagEdits(for: plan, change: change), kind: kind, key: key, source: source,
                         processed: processed, plan: plan)
             return
@@ -136,9 +137,18 @@ extension BrowserModel {
             let plan = await planUnits(for: targets, action: .tag)
             tagWriteBusy = false
             guard !plan.cancelled, folderURL == folder else { return }
+            loadPairTagsNow(plan)
             runTagEdits(tagEdits(for: plan, change: change), kind: kind, key: key, source: source,
                         processed: processed, plan: plan)
         }
+    }
+
+    /// 合成一项的文件里标签还没读到的，当场读（C7–C12 审查第 3 条）：按「没有标签」算的话，去掉、清除时
+    /// 漏掉另一个文件上已有的，补齐时也补不上。读扩展属性，很快
+    private func loadPairTagsNow(_ plan: OpPlan) {
+        let missing = plan.units.filter { $0.files.count > 1 }.flatMap { $0.files.map(\.item.url) }.filter { tags[$0] == nil }
+        guard !missing.isEmpty else { return }
+        applyLoadedTags(FinderTags.readChunk(missing))
     }
 
     /// 每一项的每个文件要做的改动（技术方案第四部分 3.13）：

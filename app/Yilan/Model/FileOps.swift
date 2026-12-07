@@ -285,7 +285,12 @@ extension BrowserModel {
     ///      验不过的先拆开、记进 splitNow，这一次只处理显示的那个文件（PR-21、PR-25）；
     /// 3–6. 展开成文件、带上小文件、排除受保护的（FileOps.expand）
     func planUnits(for items: [MediaItem], action: OpAction, scope: OpScope = .whole) async -> OpPlan {
+        let cancels = pairCheckCancels
         if syncPending { await syncPendingChanges() }
+        // 别的操作正在当场验（比如连按两次星级，前一次还在核对）：等它完再验自己的，不当成按了 Esc（C7–C12 审查第 2 条）。
+        // 等的期间按了 Esc：排着队的这一次也算取消
+        while pairCheckRunning { try? await Task.sleep(for: .milliseconds(10)) }
+        if pairCheckCancels != cancels { return OpPlan(cancelled: true) }
         let items = currentVersions(of: items)
         var split: [MediaItem] = []
         let candidates = candidateGroups(items)
@@ -302,6 +307,34 @@ extension BrowserModel {
             plan.notApplicable.removeAll { splitURLs.contains($0.url) }
         }
         return plan
+    }
+
+    /// 计划里有文件在磁盘上已经不是计划时的样子（大小或修改时间变了，比如确认框开着时被别的程序用同名文件覆盖）。
+    /// 已经不在的不算：那由磁盘那一层的开始前检查报「已经不在」（PR-293）
+    func planIsStale(_ plan: OpPlan) -> Bool {
+        plan.units.contains { unit in
+            unit.files.contains { file in
+                let now = FileStamp(url: file.item.url)
+                return now.exists && (now.size != file.item.fileSize || now.modificationDate != file.item.modificationDate)
+            }
+        }
+    }
+
+    /// 确认框确认后、真正动手之前（C7–C12 审查第 4 条）：计划过时了就先把文件夹的变化同步进来、按现在的文件重新计划
+    /// （被换掉的文件内容变了，那一对回到候选、重新当场验）；没过时原样返回。上一份里已排除的、已拆开的照样算上
+    func refreshedPlan(_ plan: OpPlan, action: OpAction, scope: OpScope = .whole) async -> OpPlan {
+        guard planIsStale(plan) else { return plan }
+        syncPending = true
+        await syncPendingChanges()
+        var fresh = await planUnits(for: plan.units.map(\.shown), action: action, scope: scope)
+        guard !fresh.cancelled else { return fresh }
+        func merged(_ old: [MediaItem], _ new: [MediaItem]) -> [MediaItem] {
+            old + new.filter { n in !old.contains { $0.url == n.url } }
+        }
+        fresh.protected = merged(plan.protected, fresh.protected)
+        fresh.splitNow = merged(plan.splitNow, fresh.splitNow)
+        fresh.notApplicable = merged(plan.notApplicable, fresh.notApplicable)
+        return fresh
     }
 
     /// 选中的项里没有需要当场验的、也没有待做的文件夹同步，就同步返回计划；有就返回 nil（调用方改走 async 的 planUnits）

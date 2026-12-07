@@ -60,6 +60,8 @@ extension BrowserModel {
             reportWriteFailure(.notWritable)
             return
         }
+        // 另一个文件的星级还没读到：当场读，免得旧值按 0 算（C7–C12 审查第 3 条）
+        loadRatingsNow(ratedFiles(of: item))
         // 旧值按这一项显示的星级（RAW + JPEG 取较高的，PR-148）
         let old = displayRating(for: item) ?? 0
         // 只有按键才闪现；鼠标点信息行里的星不闪（spec R3a）
@@ -93,6 +95,7 @@ extension BrowserModel {
     /// 经 planUnits 展开成文件（v0.7 C10，技术方案第四部分 3.12）：RAW + JPEG 两个文件各排一个写入，实况照片只写照片；
     /// 还没验明的一对界面先变，验明放在写盘之前（PR-309）。refresh 为 false 时由调用方最后统一刷新结果列表
     func setRating(_ value: Int, for item: MediaItem, old: Int, recordUndo: Bool, refresh: Bool = true) {
+        if recordUndo { loadRatingsNow(ratedFiles(of: item)) }
         if let plan = planRatingIfReady(for: [item]) {
             let files = plan.units.first?.files.map(\.item) ?? [item]
             writeItemRating(value, shown: item, files: files, recordUndo: recordUndo, refresh: refresh)
@@ -155,15 +158,26 @@ extension BrowserModel {
         ratings[item.url] = value
         if let other { ratings[other.url] = value }
         if refresh { ratingsDidChange() }
-        // 等写完的测试、退出前的等待都算上这一次（验完排上写入后才减）
+        // 等写完的测试、退出前的等待都算上这一次（验完排上写入后才减）；排上写入之前不接 ⌘Z（审查第 1 条）
         pendingRatingWrites += 1
+        ratingPlansPending += 1
         let folder = folderURL
-        Task {
-            // 前一次当场验还在跑（连按两次）：等它完，不叠第二组
-            while pairCheckRunning { try? await Task.sleep(for: .milliseconds(10)) }
-            let plan = await planUnits(for: [item], action: .rate)
+        let index = sidecars
+        let cancels = pairCheckCancels
+        let previous = ratingPlanChain
+        ratingPlanChain = Task {
+            // 连按两次：等前一次排上写入再计划，按按键的顺序写；不叠第二组核对、也不当成取消（审查第 2 条）。
+            // 排队期间按了 Esc：这一次也取消
+            await previous?.value
+            var plan = pairCheckCancels != cancels ? OpPlan(cancelled: true) : await planUnits(for: [item], action: .rate)
+            if pairCheckCancels != cancels { plan.cancelled = true }
             pendingRatingWrites = max(0, pendingRatingWrites - 1)
-            guard folderURL == folder else { return }
+            ratingPlansPending = max(0, ratingPlansPending - 1)
+            guard folderURL == folder else {
+                // 期间换了文件夹（审查第 2 条）：照 0.6 按旧文件夹写完，不静默丢掉；按过 Esc 的除外
+                if pairCheckCancels == cancels { finishRatingInLeftFolder(value, item: item, group: group, op: recordUndo ? op : nil, sidecars: index) }
+                return
+            }
             // 撤回界面上先变的另一个文件（写入还没排上，显示它磁盘上的星级）
             @MainActor func restoreOther() {
                 guard let other, (inFlightRatingWrites[other.url] ?? 0) == 0 else { return }
@@ -191,12 +205,30 @@ extension BrowserModel {
         }
     }
 
-    /// 写一个文件的星级（排进后台队列）。撤销、批量评星直接按文件调它
-    func writeRating(_ value: Int, file: MediaItem, batch: Int? = nil, pairOp: Int? = nil) {
-        ratings[file.url] = value
+    /// 打星时计划还没出来就换了文件夹（C7–C12 审查第 2 条）：按旧文件夹写完——0.6 里这一次会照常写完。
+    /// 当场再验一次：是一对两个都写，否则只写显示的那个（防线 D1）。不碰新文件夹的界面状态
+    private func finishRatingInLeftFolder(_ value: Int, item: MediaItem, group: ItemGroup?, op: Int?, sidecars index: SidecarIndex) {
+        let reader: PairVerifier.Reader = pairCheckReader ?? { await CaptureReader.read($0) }
+        pendingRatingWrites += 1
+        Task {
+            var files = [item]
+            if let group, group.kind == .rawPlusJPEG, await PairVerifier.verifyNow(group, reader: reader) == true {
+                files.append(group.shown.url == item.url ? group.other : group.shown)
+            }
+            pendingRatingWrites = max(0, pendingRatingWrites - 1)
+            if let op, files.count == 1 { undoHistory.updateRating(op: op) { $0.others = []; return true } }
+            for file in files { writeRating(value, file: file, display: false, sidecars: index) }
+        }
+    }
+
+    /// 写一个文件的星级（排进后台队列）。撤销、批量评星直接按文件调它。
+    /// display 为 false：不改界面上的星级（文件已经不在眼前这个文件夹）；index：那个文件夹的小文件索引（nil = 眼前这个）
+    func writeRating(_ value: Int, file: MediaItem, batch: Int? = nil, pairOp: Int? = nil, display: Bool = true,
+                     sidecars index: SidecarIndex? = nil) {
+        if display { ratings[file.url] = value }
         pendingRatingWrites += 1
         inFlightRatingWrites[file.url, default: 0] += 1
-        let job = RatingWriter.Job(item: file, value: value, mode: settings.ratingStorage, sidecars: sidecars)
+        let job = RatingWriter.Job(item: file, value: value, mode: settings.ratingStorage, sidecars: index ?? sidecars)
         let writer = ratingWriter
         Task {
             await writer.enqueue(job) { [weak self] outcome in
@@ -458,6 +490,23 @@ extension BrowserModel {
         ratingsDidChange()
     }
 
+    /// 这些文件里星级还没读到的，当场读（C7–C12 审查第 3 条）：打星前要记旧值，没读到时按 0 记的话，
+    /// 撤销会把另一个文件原有的星级清掉。只读，合成一项的两个文件通常是一两个小读
+    func loadRatingsNow(_ files: [MediaItem]) {
+        let missing = files.filter { ratings[$0.url] == nil && RatingFileIO.isRatable($0) }
+        guard !missing.isEmpty else { return }
+        applyLoaded(Self.readChunk(missing, sidecars: sidecars))
+    }
+
+    /// 同上，在后台读（批量时可能很多）
+    func loadRatingsInBackground(_ files: [MediaItem]) async {
+        let missing = files.filter { ratings[$0.url] == nil && RatingFileIO.isRatable($0) }
+        guard !missing.isEmpty else { return }
+        let index = sidecars
+        let results = await Task.detached(priority: .userInitiated) { Self.readChunk(missing, sidecars: index) }.value
+        applyLoaded(results.filter { ratings[$0.0] == nil })
+    }
+
     /// 文件夹同步发现这些文件的星级可能被其他软件改了：重新读（spec R4-06）
     func rereadRatings(_ items: [MediaItem]) {
         guard !items.isEmpty else { return }
@@ -470,7 +519,10 @@ extension BrowserModel {
 
     // MARK: - 撤销
 
-    var canUndo: Bool { undoHistory.canUndo && pendingDelete == nil && edit == nil }
+    var canUndo: Bool { undoHistory.canUndo && pendingDelete == nil && edit == nil && !undoBlockedByPendingWork }
+
+    /// 有还没排上写入的打星、正在当场验、标签正在核对或写：这时撤销会和随后的写入打架（C7–C12 审查第 1、6 条），先不接
+    var undoBlockedByPendingWork: Bool { ratingPlansPending > 0 || pairCheckRunning || tagWriteBusy }
 
     /// 编辑菜单里撤销项的文字（spec R7-02）
     var undoMenuTitle: String {
@@ -495,7 +547,7 @@ extension BrowserModel {
 
     /// ⌘Z：撤销最近一次评星或删除
     func undoLast() async {
-        guard pendingDelete == nil, !trashBusy, edit == nil, !batchRunning, !batchModalOpen else { return }
+        guard pendingDelete == nil, !trashBusy, edit == nil, !batchRunning, !batchModalOpen, !undoBlockedByPendingWork else { return }
         switch undoHistory.last {
         case .trash?: await undoDelete()
         case .trashBatch(let entries)?: await undoBatchTrash(entries)
@@ -526,7 +578,8 @@ extension BrowserModel {
         if let i = items.firstIndex(of: shownItem(for: item)), currentIndex != i { select(i) }
         writeRating(change.old, file: item)
         for other in change.others {
-            guard let file = byURL[other.item.url] else { continue }
+            // 另一个文件现在和它是「还没验明」的一对（比如被别的程序换了内容）：不写，防线 D1（审查第 1 条）
+            guard let file = byURL[other.item.url], grouping.group(forFile: file.url)?.state != .candidate else { continue }
             writeRating(other.old, file: file)
         }
         ratingsDidChange()
