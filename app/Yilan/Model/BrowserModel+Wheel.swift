@@ -20,7 +20,9 @@ extension BrowserModel {
         let target = StageZones.wheelTarget(x: p.x, yFromTop: size.height - p.y, layout: layout,
                                             dockShown: stageMode == .normal || edgeBottomRevealed,
                                             stripVisible: stripVisible && current != nil,
-                                            barShown: floatingBarVisible && current?.kind == .video && failure == nil)
+                                            // 幻灯片里轮到视频时整条幻灯片控制条都算（TW-25）；轮到照片时控制条上没有进度条，滚轮照样换张
+                                            barShown: floatingBarVisible && current?.kind == .video && failure == nil,
+                                            barWidth: slideshow != nil ? slideshowRuntime.barWidth : nil)
         switch target {
         case .stage:
             return false

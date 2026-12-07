@@ -10459,6 +10459,231 @@
           }
         }
       }
+    },
+    "幻灯片播放" : {
+      "comment" : "菜单栏「显示」、右键菜单、图标视图空白处右键（SL-03 至 SL-08）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play Slideshow"
+          }
+        }
+      }
+    },
+    "退出幻灯片" : {
+      "comment" : "幻灯片进行中菜单栏「显示」、右键菜单里的那一项（SL-04、SL-81）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Slideshow"
+          }
+        }
+      }
+    },
+    "这个文件夹里没有可以放的内容" : {
+      "comment" : "当前列表是空的时开始幻灯片的警告提示条（SL-16）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing here to play"
+          }
+        }
+      }
+    },
+    "幻灯片放完了" : {
+      "comment" : "幻灯片自动放完最后一张的提示条前半句（SL-93）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slideshow finished"
+          }
+        }
+      }
+    },
+    "共 %lld 张" : {
+      "comment" : "幻灯片放完的提示条后半句；数字是结束时当前列表的项数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "上一张（←）" : {
+      "comment" : "幻灯片控制条按钮的悬停提示（SL-94）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous (←)"
+          }
+        }
+      }
+    },
+    "下一张（→）" : {
+      "comment" : "幻灯片控制条按钮的悬停提示（SL-94）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next (→)"
+          }
+        }
+      }
+    },
+    "继续（空格）" : {
+      "comment" : "幻灯片控制条暂停着时中间按钮的悬停提示（SL-94）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume (Space)"
+          }
+        }
+      }
+    },
+    "退出幻灯片（Esc）" : {
+      "comment" : "幻灯片控制条右端退出按钮的悬停提示（SL-94）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Slideshow (Esc)"
+          }
+        }
+      }
+    },
+    "上一张" : {
+      "comment" : "幻灯片控制条按钮的辅助功能名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous"
+          }
+        }
+      }
+    },
+    "下一张" : {
+      "comment" : "幻灯片控制条按钮的辅助功能名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next"
+          }
+        }
+      }
+    },
+    "slideshow.resume" : {
+      "comment" : "幻灯片控制条暂停着时中间按钮的辅助功能名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续"
+          }
+        }
+      }
+    },
+    "每张 %lld 秒" : {
+      "comment" : "幻灯片控制条的间隔按钮（SL-85）",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld s each"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld s each"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "每张停留" : {
+      "comment" : "幻灯片间隔菜单的小标题（SL-97）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time per photo"
+          }
+        }
+      }
+    },
+    "slideshow.interval.seconds %lld" : {
+      "comment" : "幻灯片间隔菜单的一项：「3 秒」（SL-97）",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld second"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld seconds"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 秒"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 秒"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

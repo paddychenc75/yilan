@@ -234,6 +234,8 @@ struct RootView: View {
             onCropChanged: { rect in model.edit?.crop = rect },
             contentHidden: hidesStageForSwitch(layout),
             flat: layout.edgeless,
+            fadeDuration: model.slideshowFade(for: model.displayedItem?.url),   // 幻灯片自动换张 0.3 秒（SL-24）
+            allowsZoom: model.slideshow == nil,                                 // 幻灯片里不缩放（SL-28）
             onMake: { model.stageView = $0; model.attachLiveStage($0) }
         )
     }
@@ -761,10 +763,35 @@ struct RootView: View {
         }
     }
 
-    /// 浮动控制条那一层：视频控制条（之后幻灯片控制条也画在这里）
+    /// 浮动控制条那一层：视频控制条；幻灯片进行中画幻灯片控制条，不画视频控制条（SL-87）
     private func floatingBarLayer(_ layout: StageLayout) -> some View {
         ZStack(alignment: .bottom) {
-            if isVideo {
+            if let show = model.slideshow {
+                // 内容定宽，在控制条那块区域里水平居中（信息面板让开时是面板左边，SL-84）；左右各留至少 32
+                SlideshowBar(video: model.video, isVideo: isVideo, paused: show.looksPaused,
+                             position: model.slideshowPosition, total: model.items.count,
+                             interval: model.settings.slideshowInterval, loop: model.settings.slideshowLoop,
+                             onHold: { model.setFloatingBarHold($0, $1) },
+                             onPrevious: { model.previous() },
+                             onTogglePause: { model.toggleSlideshowPause() },
+                             onNext: { model.next() },
+                             onInterval: { model.setSlideshowInterval($0) },
+                             onToggleLoop: { model.toggleSlideshowLoop() },
+                             onClose: { model.stopSlideshow() })
+                    .frame(maxWidth: max(0, layout.barRegion.width - 64))
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.slideshowRuntime.barWidth = $0 }
+                    .onHover {
+                        model.setHovering("sbar", $0)
+                        model.setEdgeDockHover($0)
+                        model.setFloatingBarHold(.hover, $0)
+                    }
+                    .padding(.bottom, videoBarBottom(layout))
+                    .frame(width: layout.barRegion.width)
+                    .offset(x: layout.barRegion.minX)
+                    .frame(width: layout.size.width, alignment: .leading)
+                    .animation(.easeOut(duration: 0.25), value: videoBarBottom(layout))
+                    .transition(.opacity)
+            } else if isVideo {
                 // 浮在画面上，按窗口（铺满让开面板时按面板左边那块）水平居中（VX-02、VX-89）
                 VideoControlBar(video: model.video, settings: model.settings,
                                 onHold: { model.setFloatingBarHold($0, $1) },
@@ -1387,8 +1414,9 @@ extension StageZones {
     /// 滚轮分流，只在这一处判断。用几何位置，不用悬停状态：控制条淡出后它原来的位置算画面（TW-23）。
     /// stripVisible = T 的开关；dockShown = 缩略图栏此刻浮出来了（铺满、全屏看底部边缘，平时为真）；
     /// barShown = 有控制条且没淡出
+    /// barWidth：控制条此刻的宽；nil = 视频控制条的宽（layout.floatingBarWidth）。幻灯片控制条按内容定宽，由它报上来（TW-25）
     static func wheelTarget(x: CGFloat, yFromTop: CGFloat, layout: StageLayout,
-                            dockShown: Bool, stripVisible: Bool, barShown: Bool) -> WheelTarget {
+                            dockShown: Bool, stripVisible: Bool, barShown: Bool, barWidth: CGFloat? = nil) -> WheelTarget {
         let size = layout.size
         guard x >= 0, x <= size.width, yFromTop >= 0, yFromTop <= size.height else { return .stage }
         let stripShown = stripVisible && dockShown
@@ -1396,7 +1424,7 @@ extension StageZones {
         // 控制条：整条（按钮、音量都算）
         if barShown {
             let bottom = StageLayout.floatingBarBottom(mode: layout.mode, stripShown: stripShown)
-            let half = layout.floatingBarWidth / 2
+            let half = (barWidth ?? layout.floatingBarWidth) / 2
             if abs(x - layout.floatingBarCenterX) <= half, fromBottom >= bottom, fromBottom <= bottom + Theme.videoBarHeight {
                 return .floatingBar
             }

@@ -136,6 +136,35 @@ struct PairHintTests {
         #expect(m.toast?.text == rawText && m.settings.didShowPairHintRaw)
     }
 
+    @Test("PR-271（接 B9）：真的开始幻灯片时不出；按 Esc 退出马上补出；放完退出时等「幻灯片放完了」显示完再补")
+    func slideshowStopShowsHint() async throws {
+        let (m, folder) = try await hintModel(["A.ARW", "A.JPG", "B.ARW", "B.JPG"], wait: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        m.slideshowRuntime.clock.manual = 0
+        m.slideshowRuntime.sleepBlocker = FakeSleepBlocker()
+        m.toggleSlideshow()
+        #expect(m.slideshow != nil)
+        #expect(await T5.waitFor { m.captureComplete })
+        #expect(m.toast == nil && !m.settings.didShowPairHintRaw)
+        m.stopSlideshow()
+        #expect(m.toast?.text == rawText && m.settings.didShowPairHintRaw)
+
+        // 放完退出：先是「幻灯片放完了」，2 秒后补出（换个文件夹、当它还没出过）
+        let other = try await reopen(m, ["C.ARW", "C.JPG"])
+        defer { try? FileManager.default.removeItem(at: other) }
+        #expect(!m.pairHintShownInFolder)
+        m.settings.didShowPairHintRaw = false
+        m.hideToast()
+        m.toggleSlideshow()
+        #expect(m.slideshow != nil)
+        #expect(await T5.waitFor { m.slideshow?.phase == .timing || m.slideshow?.phase == .failed })
+        m.slideshowRuntime.clock.manual = 60
+        m.slideshowTick()
+        #expect(m.slideshow == nil)
+        #expect(m.toast?.text == String(localized: "幻灯片放完了"))
+        #expect(await T5.waitFor { m.toast?.text == rawText })
+    }
+
     @Test("PR-269：显示的那一刻就记下，被别的提示条顶掉也不补；PR-278：空文件夹不出")
     func replacedNotRepeated() async throws {
         let (m, folder) = try await hintModel(["A.ARW", "A.JPG"])

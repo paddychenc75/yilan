@@ -1,0 +1,219 @@
+import AppKit
+import SwiftUI
+
+/// 幻灯片控制条（设计稿 v0.7 .slbar，画板 410、412、413；SL-84 至 SL-95；技术方案第三部分 3.4.9）：
+/// 高 46 的常规玻璃胶囊，宽度按内容。从左到右：上一张、暂停 / 继续、下一张、（轮到视频时）当前时间、进度条、总时长、
+/// 分隔线、「第几张 / 共几张」、分隔线、间隔按钮、退出。没有倍速、循环、音量、铺满（SL-87），照片上不显示倒计时（SL-95）
+struct SlideshowBar: View {
+    let video: VideoPlayerController
+    /// 轮到的是能播放的视频：多出时间和进度条（SL-86）
+    let isVideo: Bool
+    /// 控制条画成暂停的样子：用户暂停、确认框开着（SL-74、SL-91）
+    let paused: Bool
+    let position: Int
+    let total: Int
+    let interval: Int
+    let loop: Bool
+    var onHold: (FloatingBarHold, Bool) -> Void = { _, _ in }
+    var onPrevious: () -> Void = {}
+    var onTogglePause: () -> Void = {}
+    var onNext: () -> Void = {}
+    var onInterval: @MainActor (Int) -> Void = { _ in }
+    var onToggleLoop: @MainActor () -> Void = {}
+    var onClose: () -> Void = {}
+
+    /// 轮到视频时进度条的宽：设计稿 190；放不下时变短，最短 80（SL-130）
+    static let trackWidth: CGFloat = 190
+    static let minTrackWidth: CGFloat = 80
+
+    @State private var menuOpen = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            SlideshowRoundButton(symbol: "backward.end.fill", help: String(localized: "上一张（←）"),
+                                 label: String(localized: "上一张"), action: onPrevious)
+            Button(action: onTogglePause) {
+                Image(systemName: paused ? "play.fill" : "pause.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(Color.white.opacity(0.2)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help(paused ? String(localized: "继续（空格）") : String(localized: "暂停（空格）"))
+            .accessibilityLabel(paused ? String(localized: "slideshow.resume") : String(localized: "暂停"))
+            SlideshowRoundButton(symbol: "forward.end.fill", help: String(localized: "下一张（→）"),
+                                 label: String(localized: "下一张"), action: onNext)
+            if isVideo {
+                SlideshowDivider()
+                Text(verbatim: Formatting.clock(video.currentTime))
+                    .font(Theme.mono(11.5))
+                    .foregroundStyle(.white)
+                    .monospacedDigit()
+                ScrubTrack(video: video, onHold: onHold)
+                    .frame(minWidth: Self.minTrackWidth, idealWidth: Self.trackWidth, maxWidth: Self.trackWidth)
+                Text(verbatim: Formatting.duration(video.duration))
+                    .font(Theme.mono(11.5))
+                    .foregroundStyle(Theme.text2)
+            }
+            SlideshowDivider()
+            Text(verbatim: "\(position) / \(total)")
+                .font(Theme.mono(11.5))
+                .foregroundStyle(.white)
+                .monospacedDigit()
+                .fixedSize()
+                .accessibilityLabel(Text(verbatim: "\(position) / \(total)"))
+            SlideshowDivider()
+            // 间隔按钮：写「每张 3 秒」，点了弹出间隔菜单（SL-44、SL-97）；没有悬停提示（SL-94）
+            SlideshowIntervalButton(title: Self.intervalTitle(interval), open: menuOpen) { anchor in
+                menuOpen = true
+                onHold(.menu, true)
+                SlideshowIntervalMenu.popUp(above: anchor, interval: interval, loop: loop,
+                                            onInterval: onInterval, onToggleLoop: onToggleLoop)
+                menuOpen = false
+                onHold(.menu, false)
+            }
+            SlideshowRoundButton(symbol: "xmark", size: 10, filled: true, help: String(localized: "退出幻灯片（Esc）"),
+                                 label: String(localized: "退出幻灯片"), action: onClose)
+        }
+        .padding(.leading, 7)
+        .padding(.trailing, 8)
+        .frame(height: Theme.videoBarHeight)
+        .regularGlass(Capsule())
+    }
+
+    /// 「每张 3 秒」
+    static func intervalTitle(_ seconds: Int) -> String {
+        String(localized: "每张 \(seconds) 秒", comment: "幻灯片控制条的间隔按钮（SL-85）")
+    }
+}
+
+/// 上一张、下一张、退出（设计稿 .slbar .sb）：28 × 28 圆，图形白 86%；退出的底是白 10%
+private struct SlideshowRoundButton: View {
+    let symbol: String
+    var size: CGFloat = 13
+    var filled = false
+    let help: String
+    let label: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(hovering ? 1 : 0.86))
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(Color.white.opacity(filled ? (hovering ? 0.18 : 0.1) : (hovering ? 0.12 : 0))))
+                .contentShape(Circle())
+                .onHover { hovering = $0 }
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(label)
+    }
+}
+
+/// 分隔线（设计稿 .sv）：1 × 18，白 16%
+private struct SlideshowDivider: View {
+    var body: some View {
+        Rectangle().fill(Color.white.opacity(0.16)).frame(width: 1, height: 18)
+    }
+}
+
+/// 间隔按钮（设计稿 .spop）：高 28、圆角 14，左 11 右 8，系统字 12 中等；白 10% 底，菜单开着白 26%
+private struct SlideshowIntervalButton: View {
+    let title: String
+    let open: Bool
+    let action: (NSView) -> Void
+    @State private var anchor: NSView?
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            if let anchor { action(anchor) }
+        } label: {
+            HStack(spacing: 6) {
+                Text(verbatim: title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.7))
+            }
+            .padding(.leading, 11)
+            .padding(.trailing, 8)
+            .frame(height: 28)
+            .background(Capsule().fill(Color.white.opacity(open ? 0.26 : hovering ? 0.16 : 0.1)))
+            .contentShape(Capsule())
+            .fixedSize()
+            .background(MenuAnchorView { anchor = $0 })
+            .onHover { hovering = $0 }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: title))
+    }
+}
+
+/// 拿到按钮背后的 NSView，菜单对着它弹出
+private struct MenuAnchorView: NSViewRepresentable {
+    let found: (NSView) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView(frame: .zero)
+        DispatchQueue.main.async { found(view) }
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {}
+}
+
+/// 间隔菜单（设计稿 411、413；SL-97）：系统样式。小标题「每张停留」；2、3、5、10 秒，当前的打勾；分隔线；「循环播放」。
+/// 这一版没做随机顺序（SL11），没有那一行（SL-122）。菜单开着时幻灯片停住计时（菜单的跟踪通知，SL-44）
+@MainActor
+enum SlideshowIntervalMenu {
+    static func make(interval: Int, loop: Bool, onInterval: @escaping @MainActor (Int) -> Void,
+                     onToggleLoop: @escaping @MainActor () -> Void) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.appearance = NSAppearance(named: .darkAqua)
+        menu.addItem(NSMenuItem.sectionHeader(title: String(localized: "每张停留")))
+        for seconds in SlideshowSession.intervals {
+            let item = item(String(localized: "slideshow.interval.seconds \(seconds)", comment: "幻灯片间隔菜单的一项：「3 秒」"), checked: seconds == interval) {
+                onInterval(seconds)
+            }
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(item(String(localized: "循环播放"), checked: loop, run: onToggleLoop))
+        return menu
+    }
+
+    /// 弹在按钮上方，右边和按钮右边对齐，下沿离按钮上沿 6
+    static func popUp(above anchor: NSView, interval: Int, loop: Bool, onInterval: @escaping @MainActor (Int) -> Void,
+                      onToggleLoop: @escaping @MainActor () -> Void) {
+        let menu = make(interval: interval, loop: loop, onInterval: onInterval, onToggleLoop: onToggleLoop)
+        let size = menu.size
+        let x = anchor.bounds.maxX - size.width
+        let top = anchor.isFlipped ? -(6 + size.height) : anchor.bounds.maxY + 6 + size.height
+        menu.popUp(positioning: nil, at: NSPoint(x: x, y: top), in: anchor)
+    }
+
+    private static func item(_ title: String, checked: Bool, run: @escaping @MainActor () -> Void) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(SlideshowMenuTarget.fire(_:)), keyEquivalent: "")
+        let target = SlideshowMenuTarget(run)
+        item.target = target
+        item.representedObject = target
+        item.state = checked ? .on : .off
+        return item
+    }
+}
+
+/// 菜单项点了以后执行的闭包（菜单项拿住它）
+@MainActor
+private final class SlideshowMenuTarget: NSObject {
+    let run: @MainActor () -> Void
+    init(_ run: @escaping @MainActor () -> Void) { self.run = run }
+    @objc func fire(_ sender: Any?) { run() }
+}

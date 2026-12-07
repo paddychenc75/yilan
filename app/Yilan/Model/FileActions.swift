@@ -31,6 +31,8 @@ enum FileAction: Hashable, Sendable {
     case sort(ItemSortOrder)
     /// 改回默认排序方式（v0.7 ST-42）
     case resetSort
+    /// 幻灯片播放 / 退出幻灯片（v0.7 SL-03 至 SL-08）
+    case toggleSlideshow
     /// 「打开方式」分两段时某一段里的应用（v0.7 PR-171 至 PR-173）：用 app 打开 file；app 为 nil 是这一段的「其他…」
     case openWith(app: URL?, file: URL)
     /// 「只删除 RAW ／ JPEG ／ HEIF ／ 视频部分」（v0.7 PR-177、PR-178；执行在 C16）
@@ -334,6 +336,8 @@ extension BrowserModel {
         // 排序：不针对文件，多选时也一样（v0.7 B8）
         case .sort(let order): applySort(order); return
         case .resetSort: resetSortToDefault(); return
+        // 幻灯片：从当前这一张（图标视图里按 SL-12 定起点）开始，或退出
+        case .toggleSlideshow: toggleSlideshow(); return
         // 合成的一项（v0.7 C15）：打开方式里某一段的应用；只删其中一个、临时查看 RAW 的执行在 C16、C17
         case .openWith(let app, let file): openFile(file, with: app); return
         case .trashOnly(let part): trashOnly(part); return
@@ -354,7 +358,7 @@ extension BrowserModel {
             case .toggleInfo: toggleInfo()
             case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
             case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
-                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther: break
+                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow: break
             }
             return
         }
@@ -372,7 +376,7 @@ extension BrowserModel {
         case .moveTo: requestTransfer(.move)
         case .open: showOpenPanel()
         case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
-                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther: break
+                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow: break
         }
     }
 

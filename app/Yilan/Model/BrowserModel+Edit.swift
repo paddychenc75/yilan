@@ -34,6 +34,7 @@ extension BrowserModel {
     /// E、编辑按钮、菜单（spec ED-03）
     func enterEdit() {
         guard edit == nil, canEditCurrent, let item = current, let shown = displayed, pendingDelete == nil else { return }
+        stopSlideshow(.auto)   // 幻灯片进行中进入编辑：自动退出（SL-103）
         if filterPanelOpen { closeFilterPanel() }
         if infoVisible { setInfoVisible(false) }
         if video.isPlaying { video.pause() }

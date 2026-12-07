@@ -224,6 +224,8 @@ extension BrowserModel {
 /// 让浮动控制条不淡出的原因（VX-13）：任何一个在，就不淡出、不藏光标；全部放开后重新计 2.5 秒
 enum FloatingBarHold: Hashable, Sendable {
     case hover, scrub, volume, speedMenu, wheel, menu
+    /// 幻灯片暂停着（含确认框开着）：控制条一直显示，光标不藏（SL-91）
+    case slideshowPaused
 }
 
 /// 浮动控制条的显隐（VX-09 至 VX-20；技术方案第二部分 3.3）。和「自动隐藏控件」那套完全分开，互不读对方的状态
@@ -285,7 +287,8 @@ extension BrowserModel {
                 withAnimation(.easeOut(duration: floatingBarFade.hide)) { floatingBarVisible = false }
             }
             video.readout = nil   // 逐帧的百分之一秒时间跟控制条一起淡出（VT-23）
-            let playing = currentHasVideoBar && video.isPlaying
+            // 幻灯片在放：照片上控制条和光标也一起淡出（SL-88）
+            let playing = slideshow.map { !$0.looksPaused } ?? (currentHasVideoBar && video.isPlaying)
             if Self.hidesCursorWithFloatingBar(playing: playing, mouseInWindow: mouseInMainWindow, overlayOpen: floatingBarOverlayOpen) {
                 NSCursor.setHiddenUntilMouseMoves(true)
             }
