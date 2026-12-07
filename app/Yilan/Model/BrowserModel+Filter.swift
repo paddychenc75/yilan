@@ -294,3 +294,139 @@ extension BrowserModel {
         }
     }
 }
+
+// MARK: - 信息面板的小漏斗（v0.7 FL11、FL16，技术方案第三部分 3.2.9）
+
+/// 信息面板里能「只看同类」的四项：拍摄时间（这一天）、相机、镜头、焦距（这张所在的焦段）
+enum CaptureFacet: Hashable, CaseIterable, Sendable {
+    case day, camera, lens, focal
+
+    /// 对应的筛选分区
+    var partition: CapturePartition {
+        switch self {
+        case .day: .day
+        case .camera: .camera
+        case .lens: .lens
+        case .focal: .focal
+        }
+    }
+}
+
+/// 一个小漏斗的状态
+enum FunnelState: Equatable, Sendable {
+    /// 可以点：点了之后只看这一类，count 是点了之后会剩下的数量（FL-97）
+    case available(count: Int)
+    /// 这个分区正好只选了这一张的值：常亮，点了取消这个分区（FL-96）
+    case active
+}
+
+/// 小漏斗：状态和悬停提示（界面照着画）
+struct Funnel: Equatable, Sendable {
+    let state: FunnelState
+    let help: String
+}
+
+extension BrowserModel {
+    /// 当前这一项在四个小漏斗上的状态。没有漏斗的不在里面：拍摄信息没读完（FL-101）、筛选面板里这个分区在当前类型下不出现
+    /// （FL-99；正在按它筛选时分区保留，漏斗也保留，FL-100）、这一项没有这个值（FL-102）
+    var funnels: [CaptureFacet: Funnel] {
+        guard captureComplete, let item = current else { return [:] }
+        let table = factsTable()
+        guard let row = table.row(of: item) else { return [:] }
+        let shot = table.facts[row].shot
+        let f = browseFilter
+        let shown = Set(CapturePanel.partitions(table.available[filter] ?? PartitionValues(), effective: f))
+        let facets = filterFacets
+        var result: [CaptureFacet: Funnel] = [:]
+        for facet in CaptureFacet.allCases where shown.contains(facet.partition) {
+            let state: FunnelState
+            switch facet {
+            case .day:
+                guard let day = shot.day else { continue }
+                state = f.captureDay.days == [day] && !f.captureDay.none ? .active : .available(count: facets.dayCounts[day] ?? 0)
+            case .camera:
+                guard let id = shot.camera else { continue }
+                state = Self.isOnly(id, f.camera, ids: table.cameraIDs) ? .active : .available(count: facets.cameraCounts[id] ?? 0)
+            case .lens:
+                guard let id = shot.lens else { continue }
+                state = Self.isOnly(id, f.lens, ids: table.lensIDs) ? .active : .available(count: facets.lensCounts[id] ?? 0)
+            case .focal:
+                guard let band = shot.band else { continue }
+                state = f.focal.bands == [band] && !f.focal.none ? .active : .available(count: facets.bandCounts[band] ?? 0)
+            }
+            result[facet] = Funnel(state: state, help: Self.funnelHelp(facet, band: shot.band, state: state))
+        }
+        return result
+    }
+
+    /// 相机、镜头分区只选了这一个（按归一后的名字比编号）
+    private static func isOnly(_ id: Int16, _ c: NameCriterion, ids: [String: Int16]) -> Bool {
+        guard c.names.count == 1, !c.none, let name = c.names.first else { return false }
+        return ids[name] == id
+    }
+
+    /// 点小漏斗（FL-94 至 FL-96）：可以点时把这个分区的选择整个换成这一张的值，其他分区不动；
+    /// 已经只选了它时清空这个分区。当前这一张一定还在结果里，停在这一张
+    func toggleFunnel(_ facet: CaptureFacet) {
+        guard let funnel = funnels[facet], let item = current else { return }
+        let table = factsTable()
+        guard let row = table.row(of: item) else { return }
+        let shot = table.facts[row].shot
+        var f = browseFilter
+        let on = funnel.state != .active
+        switch facet {
+        case .day:
+            f.captureDay = DayCriterion()
+            if on, let day = shot.day { f.captureDay.days = [day] }
+        case .camera:
+            f.camera = NameCriterion()
+            if on, let id = shot.camera { Self.selectOnly(table.cameraNames[Int(id)], in: &f.camera) }
+        case .lens:
+            f.lens = NameCriterion()
+            if on, let id = shot.lens { Self.selectOnly(table.lensNames[Int(id)], in: &f.lens) }
+        case .focal:
+            f.focal = FocalCriterion()
+            if on, let band = shot.band { f.focal.bands = [band] }
+        }
+        setBrowseFilter(f)
+    }
+
+    private static func selectOnly(_ name: String, in criterion: inout NameCriterion) {
+        let key = CaptureName.key(name)
+        criterion.names = [key]
+        criterion.display = [key: name]
+    }
+
+    /// 悬停提示（FL-97、FL-98）：「只看这支镜头拍的 16 张」；焦距写焦段的名字和范围；已经在按它筛选时写「取消按…筛选」，不带数量
+    static func funnelHelp(_ facet: CaptureFacet, band: FocalBand?, state: FunnelState) -> String {
+        guard case .available(let count) = state else {
+            switch facet {
+            case .day: return String(localized: "取消按拍摄日期筛选", comment: "信息面板小漏斗的提示：已经在按它筛选（FL-97）")
+            case .camera: return String(localized: "取消按相机筛选", comment: "信息面板小漏斗的提示：已经在按它筛选（FL-97）")
+            case .lens: return String(localized: "取消按镜头筛选", comment: "信息面板小漏斗的提示：已经在按它筛选（FL-97）")
+            case .focal: return String(localized: "取消按焦距筛选", comment: "信息面板小漏斗的提示：已经在按它筛选（FL-97）")
+            }
+        }
+        let title: String
+        switch facet {
+        case .day: title = String(localized: "只看这一天拍的", comment: "信息面板小漏斗的提示（FL-97）")
+        case .camera: title = String(localized: "只看这台相机拍的", comment: "信息面板小漏斗的提示（FL-97）")
+        case .lens: title = String(localized: "只看这支镜头拍的", comment: "信息面板小漏斗的提示（FL-97）")
+        case .focal: title = band.map(\.funnelTitle) ?? ""
+        }
+        return String(localized: "funnel.help \(title) \(count)", comment: "信息面板小漏斗的提示：前面是「只看…的」，后面是点了之后会剩下的数量（中文「18 张」，英文只写数字）")
+    }
+}
+
+extension FocalBand {
+    /// 焦距格小漏斗的提示：焦段的名字和范围（FL-98）
+    var funnelTitle: String {
+        switch self {
+        case .ultraWide: String(localized: "只看超广角 24 mm 以下的", comment: "焦距格小漏斗的提示（FL-98）")
+        case .wide: String(localized: "只看广角 24–35 mm 的", comment: "焦距格小漏斗的提示（FL-98）")
+        case .normal: String(localized: "只看标准 35–70 mm 的", comment: "焦距格小漏斗的提示（FL-98）")
+        case .tele: String(localized: "只看中长焦 70–200 mm 的", comment: "焦距格小漏斗的提示（FL-98）")
+        case .superTele: String(localized: "只看长焦 200 mm 以上的", comment: "焦距格小漏斗的提示（FL-98）")
+        }
+    }
+}

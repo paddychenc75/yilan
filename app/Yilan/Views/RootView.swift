@@ -926,7 +926,9 @@ struct RootView: View {
                     // 受保护的照片上悬停不出现 ×（LK7-01）
                     onRemoveTag: !model.currentIsProtected ? { tag in
                         if let item = model.current { model.removeTag(tag.key, from: item) }
-                    } : nil
+                    } : nil,
+                    funnels: model.funnels,
+                    onFunnel: { model.toggleFunnel($0) }
                 )
                 .onHover { model.setHovering("info", $0) }
                 .padding(.top, top)

@@ -187,6 +187,8 @@ struct InfoRow: Equatable, Identifiable, Sendable {
     let value: String
     /// 数字和时间用等宽字体
     var mono = false
+    /// 拍摄时间、相机、镜头三行：可以「只看同类」的分区（小漏斗，FL-92）
+    var facet: CaptureFacet? = nil
     var id: String { label }
 }
 
@@ -194,6 +196,8 @@ struct InfoRow: Equatable, Identifiable, Sendable {
 struct InfoTile: Equatable, Identifiable, Sendable {
     let value: String
     let label: String
+    /// 焦距格：可以「只看这个焦段」（小漏斗，FL-93）
+    var facet: CaptureFacet? = nil
     var id: String { label }
 }
 
@@ -276,13 +280,13 @@ struct InfoContent: Equatable, Sendable {
         // 拍摄
         var top: [InfoRow] = [], tiles: [InfoTile] = [], bottom: [InfoRow] = []
         if let c = m.capture {
-            if let d = c.date { top.append(InfoRow(label: L("拍摄时间"), value: d, mono: true)) }
-            if let cam = c.camera { top.append(InfoRow(label: L("相机"), value: cam)) }
-            if let lens = c.lens { top.append(InfoRow(label: L("镜头"), value: lens)) }
+            if let d = c.date { top.append(InfoRow(label: L("拍摄时间"), value: d, mono: true, facet: .day)) }
+            if let cam = c.camera { top.append(InfoRow(label: L("相机"), value: cam, facet: .camera)) }
+            if let lens = c.lens { top.append(InfoRow(label: L("镜头"), value: lens, facet: .lens)) }
             if let f = c.fNumber { tiles.append(InfoTile(value: InfoFormat.aperture(f), label: L("光圈"))) }
             if let t = c.exposureTime { tiles.append(InfoTile(value: InfoFormat.shutter(t), label: L("快门"))) }
             if let iso = c.iso { tiles.append(InfoTile(value: "\(iso)", label: "ISO")) }
-            if let f = c.focalLength { tiles.append(InfoTile(value: InfoFormat.focalLength(f), label: L("焦距"))) }
+            if let f = c.focalLength { tiles.append(InfoTile(value: InfoFormat.focalLength(f), label: L("焦距"), facet: .focal)) }
             if let ev = c.exposureBias { bottom.append(InfoRow(label: L("曝光补偿"), value: InfoFormat.exposureBias(ev), mono: true)) }
             if let fired = c.flashFired { bottom.append(InfoRow(label: L("闪光灯"), value: fired ? L("闪光") : L("未闪光"))) }
             if let manual = c.whiteBalanceManual {

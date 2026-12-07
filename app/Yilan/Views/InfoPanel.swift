@@ -37,6 +37,9 @@ struct InfoPanel: View {
     var ratingNote: String? = nil
     /// 能去掉标签时：点胶囊上的 × 去掉（TG9-07）；不能改时为 nil
     var onRemoveTag: ((FinderTag) -> Void)? = nil
+    /// 「拍摄」一组的小漏斗（FL11、FL16）：有的才画；点漏斗只看同类 / 取消
+    var funnels: [CaptureFacet: Funnel] = [:]
+    var onFunnel: (CaptureFacet) -> Void = { _ in }
 
     /// 滚动区下面还有没显示的内容
     @State private var hasMoreBelow = false
@@ -179,8 +182,10 @@ struct InfoPanel: View {
                 if content.hasCapture {
                     Divider14()
                     InfoSectionView(title: "拍摄") {
-                        if !content.captureTop.isEmpty { InfoRows(rows: content.captureTop) }
-                        if !content.tiles.isEmpty { ExposureTiles(tiles: content.tiles).padding(.vertical, 2) }
+                        if !content.captureTop.isEmpty { InfoRows(rows: content.captureTop, funnels: funnels, onFunnel: onFunnel) }
+                        if !content.tiles.isEmpty {
+                            ExposureTiles(tiles: content.tiles, funnels: funnels, onFunnel: onFunnel).padding(.vertical, 2)
+                        }
                         if !content.captureBottom.isEmpty { InfoRows(rows: content.captureBottom) }
                     }
                 } else if content.isComplete && content.video == nil {
@@ -309,52 +314,158 @@ private struct InfoSectionView<Accessory: View, Content: View>: View {
 /// 一组“名称 — 数值”（设计稿 .kv：行距 7，名称白 68%，数值 500 字重，数字用 SF Mono 11.5）
 private struct InfoRows: View {
     let rows: [InfoRow]
+    var funnels: [CaptureFacet: Funnel] = [:]
+    var onFunnel: (CaptureFacet) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             ForEach(rows) { row in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(verbatim: row.label)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.text2)
-                        .fixedSize()
-                    Spacer(minLength: 0)
-                    Text(verbatim: row.value)
-                        .font(row.mono ? Theme.mono(11.5) : .system(size: 12, weight: .medium))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(Text(verbatim: row.value))
+                if let facet = row.facet, let funnel = funnels[facet] {
+                    FunnelInfoRow(row: row, funnel: funnel) { onFunnel(facet) }
+                } else {
+                    InfoRowLine(row: row)
                 }
-                .frame(minHeight: 17)   // 设计稿行高 1.4（12pt → 17）
             }
         }
+    }
+}
+
+/// 一行「名称 — 数值」
+private struct InfoRowLine<Accessory: View>: View {
+    let row: InfoRow
+    var spacing: CGFloat = 10
+    @ViewBuilder var accessory: Accessory
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: spacing) {
+            Text(verbatim: row.label)
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.text2)
+                .fixedSize()
+            Spacer(minLength: 0)
+            Text(verbatim: row.value)
+                .font(row.mono ? Theme.mono(11.5) : .system(size: 12, weight: .medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(Text(verbatim: row.value))
+            accessory
+        }
+        .frame(minHeight: 17)   // 设计稿行高 1.4（12pt → 17）
+    }
+}
+
+extension InfoRowLine where Accessory == EmptyView {
+    init(row: InfoRow) { self.init(row: row) { EmptyView() } }
+}
+
+/// 带小漏斗的一行（设计稿 422 .kv div.hv）：鼠标移上去整行浅色底（白 9%，圆角 7，向外扩 7 / 4），右端出现小漏斗；
+/// 正在按它筛选时漏斗常亮（强调色），不用悬停（FL-92、FL-96）。点的是漏斗，不是整行（FL-94）
+private struct FunnelInfoRow: View {
+    let row: InfoRow
+    let funnel: Funnel
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let active = funnel.state == .active
+        InfoRowLine(row: row, spacing: 8) {
+            if hovering || active {
+                FunnelButton(active: active, size: 20, help: funnel.help, action: action)
+                    .frame(width: 20, height: 17)
+                    .padding(.trailing, -2)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(Color.white.opacity(hovering ? 0.09 : 0))
+                .padding(.horizontal, -7)
+                .padding(.vertical, -4)
+        )
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+    }
+}
+
+/// 小漏斗（设计稿 .ip .fb）：圆，白 14% 底；常亮时强调色底。图形 11
+private struct FunnelButton: View {
+    let active: Bool
+    let size: CGFloat
+    let help: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            FunnelIcon(size: size * 0.55)
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(Circle().fill(active ? AnyShapeStyle(Theme.accent)
+                                          : AnyShapeStyle(Color.white.opacity(hovering ? 0.22 : 0.14))))
+                .contentShape(Circle())
+                .onHover { hovering = $0 }
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
     }
 }
 
 /// 光圈 / 快门 / ISO / 焦距四个小方块（设计稿 .exif：间距 6，圆角 9，白 8% 底）
 private struct ExposureTiles: View {
     let tiles: [InfoTile]
+    var funnels: [CaptureFacet: Funnel] = [:]
+    var onFunnel: (CaptureFacet) -> Void = { _ in }
 
     var body: some View {
         HStack(spacing: 6) {
             ForEach(tiles) { tile in
-                VStack(spacing: 2) {
-                    Text(verbatim: tile.value)
-                        .font(Theme.mono(11.5))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Text(verbatim: tile.label)
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(Theme.text3)
-                        .lineLimit(1)
+                ExposureTile(tile: tile, funnel: tile.facet.flatMap { funnels[$0] }) {
+                    if let facet = tile.facet { onFunnel(facet) }
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.08)))
             }
         }
+    }
+}
+
+/// 一个参数格。焦距格有小漏斗时（设计稿 422 .exif div.hv / .fon）：悬停变亮（白 17%）、右上角出现 18 的小漏斗；
+/// 正在按这个焦段筛选时一圈 1.5 的强调色描边，漏斗常亮（FL-93、FL-96）
+private struct ExposureTile: View {
+    let tile: InfoTile
+    let funnel: Funnel?
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let active = funnel?.state == .active
+        let lit = funnel != nil && hovering
+        VStack(spacing: 2) {
+            Text(verbatim: tile.value)
+                .font(Theme.mono(11.5))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(verbatim: tile.label)
+                .font(.system(size: 9.5))
+                .foregroundStyle(Theme.text3)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(lit ? 0.17 : 0.08)))
+        .overlay {
+            if active {
+                RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if let funnel, lit || active {
+                FunnelButton(active: active, size: 18, help: funnel.help, action: action)
+                    .offset(x: 5, y: -7)
+            }
+        }
+        .onHover { if funnel != nil { hovering = $0 } }
     }
 }
 

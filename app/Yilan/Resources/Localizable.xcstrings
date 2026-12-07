@@ -505,6 +505,23 @@
         }
       }
     },
+    "funnel.help %@ %lld" : {
+      "comment" : "信息面板小漏斗的提示：前面是「只看…的」，后面是点了之后会剩下的数量（中文「18 张」，英文只写数字）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ %2$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ %2$lld 张"
+          }
+        }
+      }
+    },
     "macOS 会为每种格式各问你一次，共 %lld 次。如果在某一次选择保留原来的应用，就停在那里，剩下的不再询问。" : {
       "localizations" : {
         "en" : {
@@ -1826,6 +1843,50 @@
         }
       }
     },
+    "取消按拍摄日期筛选" : {
+      "comment" : "信息面板小漏斗的提示：已经在按它筛选（FL-97）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Filtering by Date Taken"
+          }
+        }
+      }
+    },
+    "取消按焦距筛选" : {
+      "comment" : "信息面板小漏斗的提示：已经在按它筛选（FL-97）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Filtering by Focal Length"
+          }
+        }
+      }
+    },
+    "取消按相机筛选" : {
+      "comment" : "信息面板小漏斗的提示：已经在按它筛选（FL-97）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Filtering by Camera"
+          }
+        }
+      }
+    },
+    "取消按镜头筛选" : {
+      "comment" : "信息面板小漏斗的提示：已经在按它筛选（FL-97）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Filtering by Lens"
+          }
+        }
+      }
+    },
     "取消静音" : {
       "localizations" : {
         "en" : {
@@ -1876,6 +1937,17 @@
         }
       }
     },
+    "只看中长焦 70–200 mm 的" : {
+      "comment" : "焦距格小漏斗的提示（FL-98）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Only Tele 70–200 mm"
+          }
+        }
+      }
+    },
     "只看图片" : {
       "localizations" : {
         "en" : {
@@ -1897,6 +1969,28 @@
         }
       }
     },
+    "只看广角 24–35 mm 的" : {
+      "comment" : "焦距格小漏斗的提示（FL-98）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Only Wide 24–35 mm"
+          }
+        }
+      }
+    },
+    "只看标准 35–70 mm 的" : {
+      "comment" : "焦距格小漏斗的提示（FL-98）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Only Normal 35–70 mm"
+          }
+        }
+      }
+    },
     "只看视频" : {
       "localizations" : {
         "en" : {
@@ -1914,6 +2008,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Videos only · %lld"
+          }
+        }
+      }
+    },
+    "只看超广角 24 mm 以下的" : {
+      "comment" : "焦距格小漏斗的提示（FL-98）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Only Ultra-wide Under 24 mm"
+          }
+        }
+      }
+    },
+    "只看这一天拍的" : {
+      "comment" : "信息面板小漏斗的提示（FL-97）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Only This Day"
+          }
+        }
+      }
+    },
+    "只看这台相机拍的" : {
+      "comment" : "信息面板小漏斗的提示（FL-97）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Only This Camera"
+          }
+        }
+      }
+    },
+    "只看这支镜头拍的" : {
+      "comment" : "信息面板小漏斗的提示（FL-97）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Only This Lens"
+          }
+        }
+      }
+    },
+    "只看长焦 200 mm 以上的" : {
+      "comment" : "焦距格小漏斗的提示（FL-98）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Only Super-tele 200 mm and Up"
           }
         }
       }
