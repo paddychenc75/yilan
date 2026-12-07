@@ -132,8 +132,8 @@ struct BatchConfirmShell<Message: View>: View {
     }
 }
 
-/// 确认框里叠放的一张小缩略图
-private struct StackThumbnail: View {
+/// 确认框里叠放的一张小缩略图（单项删除确认框顶部也用它，设计稿 449）
+struct StackThumbnail: View {
     let item: MediaItem
     @State private var image: CGImage?
 

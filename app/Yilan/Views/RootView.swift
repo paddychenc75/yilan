@@ -246,6 +246,7 @@ struct RootView: View {
             onCropChanged: { rect in model.edit?.crop = rect },
             contentHidden: hidesStageForSwitch(layout),
             flat: layout.edgeless,
+            upscalesToEdge: model.displayedItem.map { BrowserModel.upscalesToEdge(mode: layout.mode, kind: $0.kind) } ?? false,
             fadeDuration: model.slideshowFade(for: model.displayedItem?.url),   // 幻灯片自动换张 0.3 秒（SL-24）
             allowsZoom: model.slideshow == nil,                                 // 幻灯片里不缩放（SL-28）
             swapsInstantly: model.peekToggled,   // JPEG ↔ RAW 原地替换，不淡入淡出（PR-228）
@@ -994,7 +995,8 @@ struct RootView: View {
                 ToastView(toast: toast) { model.performToastAction($0) }
                     // 第一次遇到合成一项的提示：鼠标停着不消失、移开重新计时（PR-267）；别的顶部提示条照 0.6 不管悬停
                     .onHover { if toast.action == .openPairSettings { model.toastHovered = $0 } }
-                    .frame(maxWidth: max(0, size.width - 48))
+                    // 会折行的警告条按「窗口宽度减 32」算（PR-145），别的照 0.6 两边各留 24
+                    .frame(maxWidth: max(0, size.width - (toast.wraps ? 32 : 48)))
                     .padding(.top, toastTop)
                     .transition(.opacity)
                     .id(toast.serial)
@@ -1058,6 +1060,7 @@ struct RootView: View {
 
             if let pending = model.pendingDelete {
                 DeleteConfirm(
+                    item: pending,
                     name: pending.name,
                     note: model.pendingDeleteNote,
                     dontAsk: $model.deleteDontAsk,

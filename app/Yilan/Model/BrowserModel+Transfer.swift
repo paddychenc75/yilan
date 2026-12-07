@@ -67,7 +67,7 @@ extension BrowserModel {
 
     /// 复制 / 移动到 folder（技术方案第四部分 3.8）：「已经在这个文件夹里」→ planUnits → 有 confirm 就先问（拿到的就是随后执行的那一份计划，
     /// 返回 false 什么都不动）→ BatchTransfer.run → 结束提示。
-    /// origin：.favorite 是常用文件夹（D 的 TF1），只影响提示条里重名的半句（TF-82）。disk：测试里换成会在某一步失败的版本。
+    /// origin：.favorite 是常用文件夹（D 的 TF1），只影响提示条：重名的半句（TF-82）、补充说明前面不画圆点（设计稿 464）。disk：测试里换成会在某一步失败的版本。
     /// skippedProtected：调用方自己先筛掉的受保护的项（0.6 的写法），和 planUnits 排除的一起算
     func performTransfer(_ mode: BatchTransfer.Mode, _ targets: [MediaItem], to folder: URL,
                          origin: TransferOrigin = .panel,
@@ -136,7 +136,7 @@ extension BrowserModel {
         trashBusy = false
         localChangeSerial += 1
         switch mode {
-        case .copy: finishCopy(outcome.0, added: outcome.1, to: folder, plan: plan)
+        case .copy: finishCopy(outcome.0, added: outcome.1, to: folder, plan: plan, origin: origin)
         case .move: finishMove(outcome.0, to: folder, plan: plan, origin: origin)
         }
         batchDidEnd()
@@ -194,7 +194,7 @@ extension BrowserModel {
         return toast != nil || !reports.isEmpty
     }
 
-    private func finishCopy(_ result: BatchTransfer.Result, added: [MediaItem], to folder: URL, plan: OpPlan) {
+    private func finishCopy(_ result: BatchTransfer.Result, added: [MediaItem], to folder: URL, plan: OpPlan, origin: TransferOrigin) {
         let placed = result.placed
         addPlaced(result, added: added, to: folder)
         let name = folder.lastPathComponent
@@ -215,7 +215,9 @@ extension BrowserModel {
             // 有重名加了序号时多说一句（spec R9-07）
             let text = OpSummary.copied(units: placed.count, files: placed.reduce(0) { $0 + $1.files.count }, folder: name,
                                         renamed: placed.filter(\.renamed).count, split: plan.units.count > 1 ? plan.splitNow.count : 0)
-            showToast(symbol: "folder", text: text, detail: String(localized: "在访达中显示"), action: .reveal(destinations), duration: 4)
+            // 送到常用文件夹的提示条补充说明前面不画圆点（设计稿 464）；0.6 的「复制到文件夹…」照旧
+            showToast(symbol: "folder", text: text, detail: String(localized: "在访达中显示"), action: .reveal(destinations), duration: 4,
+                      dotless: origin == .favorite)
         }
     }
 
@@ -262,9 +264,11 @@ extension BrowserModel {
                                        companions: moved.reduce(0) { $0 + $1.extras.count }, folder: name,
                                        renamed: moved.filter(\.renamed).count, origin: origin, skipped: plan.protected,
                                        split: plan.units.count > 1 ? plan.splitNow.count : 0)
+            // 送到常用文件夹的提示条「⌘Z 撤销」前面不画圆点（设计稿 464）；0.6 的「移动到文件夹…」照旧
             showToast(symbol: "folder", text: OpSummary.withCompanionIssues(text, issues),
                       detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undo,
-                      tone: issues.isEmpty ? .normal : .warning, solid: !issues.isEmpty, duration: 4)
+                      tone: issues.isEmpty ? .normal : .warning, solid: !issues.isEmpty, duration: 4,
+                      dotless: origin == .favorite)
         }
     }
 
@@ -316,7 +320,7 @@ extension BrowserModel {
             for f in restore.failed { Log.app.error("移回失败 \(f.item.name, privacy: .public)：\(f.reason, privacy: .public)") }
             let failedURLs = Set(restore.failed.map(\.item.url))
             withAnimation(.easeOut(duration: 0.15)) {
-                batchReport = .make(title: String(localized: "有 \(restore.failed.count) 个项目无法放回原位", comment: "撤销批量删除部分失败的提示框标题；%lld 是数量"),
+                batchReport = .make(title: String(localized: "有 \(restore.failed.count) 项无法放回原位", comment: "撤销批量删除部分失败的提示框标题；%lld 是数量"),
                                     message: restore.restored.isEmpty ? nil
                                         : String(localized: "其余 \(restore.restored.count) 项已经放回，现在处于选中。", comment: "撤销批量删除部分失败的提示框正文；%lld 是数量"),
                                     failures: restore.failed, actionTitle: String(localized: "在访达中显示"),

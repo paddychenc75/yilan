@@ -13,7 +13,10 @@ struct YilanApp: App {
     init() {
         // 命令行参数里的文件路径默认会被 AppKit 当作“打开文件”事件，这时 SwiftUI 不创建主窗口；
         // 关掉这个行为，改由 applicationDidFinishLaunching 自己读参数
-        UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
+        UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO",
+                                                  // 系统会往「显示」菜单末尾自动再加一个「进入全屏幕」（toggleFullScreen:），
+                                                  // 和我们自己带 F 快捷键的那一项重复（设计稿 470 只有一个）：关掉系统自动加的
+                                                  "NSFullScreenMenuItemEverywhere": false])
         // 要在显示任何文字之前：系统语言不是中文也不是英文时改用英文
         LanguageSettings.applyFallbackAtLaunch()
     }

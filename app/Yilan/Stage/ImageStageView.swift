@@ -54,6 +54,13 @@ final class ImageStageView: NSView {
 
     /// 铺满、全屏时画面四边贴着窗口：不要圆角和阴影（设计稿 .photo.flat）。只记下来，跟着下一次布局一起变
     var flat = false
+    /// 适应窗口时可以放大超过 100%，宽或高至少一边贴到画面区的边（铺满时的照片和视频、全屏时的视频，VX-22、VX-23、VX-94）。
+    /// 平时的布局里照 0.6：位图不放大超过 100%。变了要重排；进出铺满时四边留白同时在变，跟着那一次带动画的布局一起走
+    var upscalesToEdge = false {
+        didSet { if oldValue != upscalesToEdge { needsFitRelayout = true } }
+    }
+    /// upscalesToEdge 变了、还没跟着哪一次布局重排过
+    private var needsFitRelayout = false
     /// 用户能不能缩放：幻灯片里为假，双击、捏合、⌃ 滚轮都不缩放（SL-28）；模型发来的「适应窗口」照常
     var allowsZoom = true
     /// 有东西盖在窗口上接管滚轮（快捷键速查开着，KH-16）：窗口层面的滚轮监听不拿去换图、缩放、调进度，事件照常往下送
@@ -379,7 +386,14 @@ final class ImageStageView: NSView {
         guard let c = content, size.width > 0, size.height > 0 else { return 1 }
         let area = fitArea
         let s = min(area.width / size.width, area.height / size.height)
-        return c.allowsUpscale ? s : min(s, 1)
+        return c.allowsUpscale || upscalesToEdge ? s : min(s, 1)
+    }
+
+    /// upscalesToEdge 变了、这一轮又没有别的布局（四边留白没变、也没换图）：直接重排一次
+    func flushFitRelayout() {
+        guard needsFitRelayout else { return }
+        needsFitRelayout = false
+        layoutImage(animated: false)
     }
 
     private var currentScale: CGFloat { scale ?? fitScale }
@@ -420,6 +434,7 @@ final class ImageStageView: NSView {
     }
 
     private func layoutImage(animated: Bool, duration: CFTimeInterval = 0.2) {
+        needsFitRelayout = false
         guard let c = content else { return }
         let s = currentScale
         let rotated = rotatedPixelSize
@@ -475,7 +490,8 @@ final class ImageStageView: NSView {
         container.shadowOpacity = rounded ? 0.55 : 0
         container.shadowPath = CGPath(roundedRect: container.bounds, cornerWidth: 4, cornerHeight: 4, transform: nil)
         // 放大到每个像素 3 个物理像素以上时用最近邻，方便看清像素
-        imageLayer.magnificationFilter = s * backingScale > 3 ? .nearest : .linear
+        // 铺满时小图适应窗口放大上去的不算「看清像素」，照常平滑
+        imageLayer.magnificationFilter = s * backingScale > 3 && !(isFit && upscalesToEdge) ? .nearest : .linear
         imageLayer.contentsScale = backingScale
         CATransaction.commit()
 
@@ -704,6 +720,8 @@ struct ImageStage: NSViewRepresentable {
     var contentHidden = false
     /// 铺满、全屏：画面不要圆角和阴影（设计稿 .photo.flat）
     var flat = false
+    /// 适应窗口时可以放大到一边贴边（铺满时的照片和视频、全屏时的视频，VX-22、VX-23、VX-94）
+    var upscalesToEdge = false
     /// 换了文件时淡入淡出多久（幻灯片自动换张 0.3 秒，SL-24）；nil 照平时
     var fadeDuration: CFTimeInterval? = nil
     /// 幻灯片里为假：双击、捏合、⌃ 滚轮不缩放（SL-28）
@@ -747,6 +765,8 @@ struct ImageStage: NSViewRepresentable {
         }
         view.allowsZoom = allowsZoom
         view.wheelBlocked = blocked
+        // 要在换图、改四边留白之前设好：那两处的布局直接按新的规则算（进出铺满的 0.25 秒过渡也是）
+        view.upscalesToEdge = upscalesToEdge
         view.setContent(content, fade: !swapsWithTurn && !swapsInstantly, carry: carry, fadeDuration: fadeDuration)
         view.setVideoLayer(videoLayer)
         view.cropOverlay.onCropChanged = onCropChanged
@@ -755,6 +775,7 @@ struct ImageStage: NSViewRepresentable {
         view.cropConfig = crop
         view.flat = flat
         view.fitInsets = insets
+        view.flushFitRelayout()
         view.contentHidden = contentHidden
         if let cmd = zoomCommand, cmd.serial != context.coordinator.lastZoomSerial {
             context.coordinator.lastZoomSerial = cmd.serial

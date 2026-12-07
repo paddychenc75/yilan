@@ -224,4 +224,10 @@ struct StageModeTests {
         #expect(m.stageMode == .fill)
         #expect(AppSettings(defaults: suite.defaults).fillWindow == false)
     }
+
+    // 阶段 5 设计稿对照（画板 470）：「显示」菜单只有一个「进入全屏幕」
+    @Test("设计稿 470：关掉系统往「显示」菜单自动加的「进入全屏幕」（只留自己带 F 的那一项）")
+    func noSystemFullScreenItem() {
+        #expect(UserDefaults.standard.object(forKey: "NSFullScreenMenuItemEverywhere") as? Bool == false)
+    }
 }

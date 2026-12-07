@@ -478,4 +478,26 @@ struct FavoriteTransferTests {
         m.deselectAllInGrid()
         #expect(m.favoriteMenuItems(.gridItem).allSatisfy { !$0.enabled })
     }
+
+    // 阶段 5 设计稿对照（画板 464）：送到常用文件夹之后的提示条「⌘Z 撤销」前面没有圆点；0.6 的「移动到文件夹…」照旧带圆点
+    @Test("设计稿 464：常用文件夹的移动、复制提示条不画圆点；选文件夹面板那条路（0.6）仍画")
+    func favoriteToastHasNoDot() async throws {
+        let dir = try tmpFolder("src", [("aurora.jpg", "aurora.jpg"), ("IMG_2034.jpg", "IMG_2034.jpg"), ("harbor_night.png", "harbor_night.png")])
+        let fav = try tmpFolder("精选")
+        let other = try tmpFolder("别处")
+        defer { cleanup(dir, fav, other) }
+        let m = try model(dir, favorites: [fav])
+        #expect(m.handleKey(try optionDigit(0)))
+        #expect(await settle(m))
+        #expect(m.toast?.action == .undo && m.toast?.dotless == true)
+        m.hideToast()
+        m.perform(.copyToFavorite(0))
+        #expect(await settle(m))
+        #expect(m.toast?.dotless == true)
+        m.hideToast()
+        let target = try #require(m.current)
+        await m.performTransfer(.move, [target], to: other)
+        #expect(await settle(m))
+        #expect(m.toast?.action == .undo && m.toast?.dotless == false)
+    }
 }

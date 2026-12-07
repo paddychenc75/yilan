@@ -3,6 +3,8 @@ import SwiftUI
 /// 移到废纸篓前的确认框（设计稿 08 · 删除 · 确认 .alert）：
 /// 整个窗口压暗 38%，中间一张宽 300、圆角 26 的厚玻璃卡片。Return 确认，Esc 取消
 struct DeleteConfirm: View {
+    /// 要删的这一项：顶部画它的缩略图（设计稿 449，C8；0.6 是应用图标）
+    let item: MediaItem
     let name: String
     /// 合成的一项多出的一行（PR-127，设计稿 449）：「这一项是 RAW + JPEG，DSC_0812.ARW 会一起移走（共 2 个文件）。」
     var note: String? = nil
@@ -21,7 +23,9 @@ struct DeleteConfirm: View {
 
     private var card: some View {
         VStack(spacing: 8) {
-            WelcomeIcon(size: 56)
+            // 这一项的缩略图，和批量确认框叠放的那一张同一个样子（68 × 46，白边，设计稿 449）
+            StackThumbnail(item: item)
+                .padding(.top, 4)
             Text("将“\(name)”移到废纸篓？", comment: "删除确认框标题，%@ 是文件名")
                 .font(.system(size: 14, weight: .semibold))
                 .lineSpacing(14 * 0.4)

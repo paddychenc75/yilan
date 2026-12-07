@@ -112,9 +112,64 @@ struct ToastView: View {
     var body: some View {
         if toast.action == .openPairSettings, let detail = toast.detail {
             linkWrapping(detail)
+        } else if toast.wraps {
+            // 最长的几条警告条（PR-145）：放得下时和 0.6 一样一行；超过「窗口宽度减 32」时折成两行
+            ViewThatFits(in: .horizontal) {
+                singleLine.fixedSize(horizontal: true, vertical: false)
+                twoLines
+            }
         } else {
             singleLine
         }
+    }
+
+    /// 折成两行的警告条（PR-145）：图标在左，正文最多两行，后面跟着补充说明（圆点和可以点的链接照一行时的写法）；
+    /// 深色实底，高随文字（两行时约 50，同 PR-272 的两行提示条）
+    private var twoLines: some View {
+        var body = AttributedString(toast.text)
+        body.font = .system(size: 12, weight: .medium)
+        if let detail = toast.detail {
+            if !toast.dotless, toast.action != .copyFrame, toast.action != .openSettings {
+                var dot = AttributedString("  ·  ")
+                dot.font = .system(size: 12, weight: .medium)
+                dot.foregroundColor = Theme.text3
+                body += dot
+            } else {
+                body += AttributedString("  ")
+            }
+            var link = AttributedString(detail)
+            link.font = .system(size: 12, weight: toast.action == nil ? .medium : .semibold)
+            link.foregroundColor = toast.action == nil ? Theme.text2 : Theme.link
+            if toast.action != nil { link.link = Self.actionURL }
+            body += link
+        }
+        return HStack(spacing: 8) {
+            if !toast.symbol.isEmpty {
+                Image(systemName: toast.symbol).font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(toast.tone == .warning ? Theme.yellow : .white)
+            }
+            Text(body)
+                .lineLimit(2)
+                .lineSpacing(2)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
+                .tint(Theme.link)
+                .environment(\.openURL, OpenURLAction { _ in
+                    if let action = toast.action { onAction?(action) }
+                    return .handled
+                })
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(minHeight: 34)
+        .background {
+            if toast.solid {
+                Capsule().fill(Color.black.opacity(0.72))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+            }
+        }
+        .modifier(GlassIfNeeded(enabled: !toast.solid))
     }
 
     /// 第一次遇到合成一项的提示（v0.7 设计稿 451，PR-263 至 PR-272）：正文后面直接跟蓝色「设置…」，没有圆点；
@@ -161,8 +216,8 @@ struct ToastView: View {
                 // 设计稿：圆点白 44%，补充说明白 68%；可以点的是蓝色链接（#64B5FF，600 字重）
                 Group {
                     // 存不了的警告条：正文后面直接跟「拷贝当前画面」，没有圆点（设计稿 436）；
-                    // 常用文件夹的「打开设置」也一样（v0.7 设计稿 464）
-                    if toast.action != .copyFrame, toast.action != .openSettings {
+                    // 常用文件夹的「打开设置」、送到常用文件夹之后的「⌘Z 撤销」也一样（v0.7 设计稿 464）
+                    if toast.action != .copyFrame, toast.action != .openSettings, !toast.dotless {
                         Text(verbatim: "·").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text3)
                     }
                     detailView(detail)

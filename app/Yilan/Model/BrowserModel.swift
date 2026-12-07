@@ -34,6 +34,10 @@ struct Toast: Equatable {
     var solid = false
     /// 显示在底部缩略图栏上方（编辑保存后的提示，设计稿 edit 08），撤销做成胶囊按钮
     var bottom = false
+    /// 补充说明前面不画圆点（送到常用文件夹之后的提示条，v0.7 设计稿 464）。0.6 的提示条都带圆点，不动
+    var dotless = false
+    /// 放不下「窗口宽度减 32」时折成两行（最长的几条警告条，PR-145）；其余照 0.6 一行、放不下截短
+    var wraps = false
     let serial: Int
 
     /// symbol 是它时图标画成转圈（「正在设为桌面壁纸…」，设计稿 311）
@@ -1269,10 +1273,12 @@ final class BrowserModel {
 
     func showToast(symbol: String, text: String, detail: String? = nil, action: ToastAction? = nil,
                    tone: ToastTone = .normal, solid: Bool = false, bottom: Bool = false, duration: Double = 1.6,
-                   restartOnHoverEnd: Bool = false) {
+                   restartOnHoverEnd: Bool = false, dotless: Bool = false) {
         serial += 1
+        // 顶部深色警告条（受保护、拆成两项等长句）：放不下「窗口宽度减 32」时折成两行（PR-145）；放得下时和 0.6 一样
+        let wraps = solid && tone == .warning && !bottom
         toast = Toast(symbol: symbol, text: text, detail: detail, action: action, tone: tone, solid: solid,
-                      bottom: bottom, serial: serial)
+                      bottom: bottom, dotless: dotless, wraps: wraps, serial: serial)
         toastHovered = false
         toastTask?.cancel()
         if restartOnHoverEnd {

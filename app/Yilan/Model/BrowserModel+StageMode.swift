@@ -23,6 +23,16 @@ extension BrowserModel {
         return viewMode == .gallery && edit == nil && current != nil && wants ? .fill : .normal
     }
 
+    /// 适应窗口时能不能放大超过 100%、一边贴到窗口边：铺满时（含幻灯片带来的铺满）照片、视频都可以（VX-22、VX-23）；
+    /// 全屏算作已经铺满（VX-94），视频同样贴边；全屏里的照片和平时的布局照 0.6，位图不放大超过 100%
+    nonisolated static func upscalesToEdge(mode: StageMode, kind: MediaKind) -> Bool {
+        switch mode {
+        case .fill: true
+        case .fullScreen: kind == .video
+        case .normal: false
+        }
+    }
+
     /// 菜单项、右键菜单项、⇧F、控制条按钮能不能用（VX-49、VX-94）
     var canToggleFillWindow: Bool {
         viewMode == .gallery && current != nil && edit == nil && !isFullScreen

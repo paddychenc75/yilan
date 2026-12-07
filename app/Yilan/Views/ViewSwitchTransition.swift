@@ -137,8 +137,10 @@ extension BrowserModel {
             guard !isFullScreen, failure == nil, stageRotation == 0, zoomState?.isFit != false,
                   displayedItem?.url == url, current?.url == url else { return nil }
             if let d = displayed {
+                // 铺满时画面按一边贴边放大着（VX-22），起点按同一规则算
                 return ViewSwitchTransition(serial: serial, url: url, toGrid: true, image: d.image, thumbnailAspect: aspect,
-                                            galleryPixelSize: displayedPixelSize, galleryAllowsUpscale: item.format == .svg,
+                                            galleryPixelSize: displayedPixelSize,
+                                            galleryAllowsUpscale: item.format == .svg || Self.upscalesToEdge(mode: stageMode, kind: item.kind),
                                             gridSourceRect: nil, fromFill: stageMode == .fill)
             }
             if let p = placeholder {
@@ -155,8 +157,11 @@ extension BrowserModel {
                 guard let w = m.pixelWidth, let h = m.pixelHeight, w > 0, h > 0 else { return nil }
                 return CGSize(width: w, height: h)
             }
+            // 回到画廊后是铺满的（开关开着）：落点按一边贴边算（VX-22）
+            let landing: StageMode = isFullScreen ? .fullScreen : fillWindow ? .fill : .normal
             return ViewSwitchTransition(serial: serial, url: url, toGrid: false, image: thumb, thumbnailAspect: aspect,
-                                        galleryPixelSize: pixel, galleryAllowsUpscale: item.format == .svg,
+                                        galleryPixelSize: pixel,
+                                        galleryAllowsUpscale: item.format == .svg || Self.upscalesToEdge(mode: landing, kind: item.kind),
                                         gridSourceRect: source)
         }
     }

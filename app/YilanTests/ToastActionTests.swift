@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Yilan
 
@@ -60,5 +61,27 @@ struct ToastActionTests {
         m.performToastAction(.openSettings)
         #expect(m.toast == nil)
         #expect(nav.pane == .general)
+    }
+
+    // 阶段 5 设计稿对照（画板 450）：PR-145 最长的几条警告条放不下「窗口宽度减 32」时折成两行
+    @Test("PR-145：英文受保护警告条在 700 宽（可用 668）折成两行；中文同宽、英文 1280 宽仍是一行 34 高")
+    func longWarningWraps() {
+        let en = "This item is protected (DSC_0812.ARW is locked). Neither file was deleted. Turn off Locked in Finder’s Get Info first."
+        let zh = "这一项受保护（DSC_0812.ARW 已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”"
+        let m = model()
+        func height(_ text: String, width: CGFloat) -> CGFloat {
+            m.showToast(symbol: "lock", text: text, tone: .warning, solid: true, duration: 4)
+            let toast = m.toast!
+            return NSHostingController(rootView: ToastView(toast: toast)).sizeThatFits(in: CGSize(width: width, height: 400)).height
+        }
+        #expect(m.toast == nil)
+        let wrapped = height(en, width: 700 - 32)
+        #expect(wrapped >= 44)                              // 两行
+        #expect(height(en, width: 1280 - 32) == 34)        // 放得下：和 0.6 一样一行
+        #expect(height(zh, width: 700 - 32) == 34)
+        // 普通提示条（不是警告条）照 0.6 一行、截短
+        m.showToast(symbol: "folder", text: en, duration: 2)
+        #expect(m.toast?.wraps == false)
+        #expect(NSHostingController(rootView: ToastView(toast: m.toast!)).sizeThatFits(in: CGSize(width: 668, height: 400)).height == 34)
     }
 }

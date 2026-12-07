@@ -164,4 +164,46 @@ struct StageLayoutTests {
         let area = ViewSwitchGeometry.galleryArea(size: window, insets: insets)
         return ViewSwitchGeometry.galleryRect(area: area, pixelSize: video16x9, aspect: 16.0 / 9, allowsUpscale: false)
     }
+
+    // 阶段 5 设计稿对照（画板 405、407）：VX-22 铺满时画面一边贴边，小于窗口的视频也放大上去
+    @Test("VX-22、VX-23、VX-94：铺满时照片、视频都放大到一边贴边；全屏时视频同样、照片照 0.6；平时照 0.6 不放大超过 100%")
+    func upscaleRule() {
+        #expect(BrowserModel.upscalesToEdge(mode: .fill, kind: .video))
+        #expect(BrowserModel.upscalesToEdge(mode: .fill, kind: .image))
+        #expect(BrowserModel.upscalesToEdge(mode: .fullScreen, kind: .video))
+        #expect(!BrowserModel.upscalesToEdge(mode: .fullScreen, kind: .image))
+        #expect(!BrowserModel.upscalesToEdge(mode: .normal, kind: .video))
+        #expect(!BrowserModel.upscalesToEdge(mode: .normal, kind: .image))
+    }
+
+    @MainActor
+    @Test("VX-22：1800 × 1100 的窗口里 720p 视频铺满时是 1800 × 1013（141%），平时仍是 100%（1280 × 720）")
+    func stageUpscalesSmallVideo() {
+        let ctx = CGContext(data: nil, width: 16, height: 9, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let image = ctx.makeImage()!
+        let content = ImageStageView.Content(url: URL(fileURLWithPath: "/tmp/yilan-vx22/river.mp4"), image: image,
+                                             pixelSize: CGSize(width: 1280, height: 720), frames: [], frameDurations: [],
+                                             allowsUpscale: false, identity: ObjectIdentifier(image))
+        let view = ImageStageView(frame: NSRect(x: 0, y: 0, width: 1800, height: 1100))
+        view.layout()
+        var frame: CGRect?
+        var zoom: ZoomState?
+        view.onImageFrame = { frame = $0 }
+        view.onZoomChanged = { zoom = $0 }
+        view.setContent(content)
+        // 平时的布局：四边留白，不放大超过 100%
+        #expect(frame?.size == CGSize(width: 1280, height: 720) && zoom?.percent == 100)
+        // 铺满：四边为 0，一边贴边（和 ImageStage.updateNSView 一样先设开关、再改留白）
+        view.upscalesToEdge = true
+        view.fitInsets = NSEdgeInsetsZero
+        view.flushFitRelayout()
+        // 取整到整点（integral 向外扩）：1012.5 高、上下各 43.75 → 1014
+        #expect(frame?.width == 1800 && abs((frame?.height ?? 0) - 1012.5) <= 2)
+        #expect(zoom?.percent == 141 && zoom?.isFit == true)
+        // 留白不变、只换开关（全屏里换到视频）也会重排
+        view.upscalesToEdge = false
+        view.flushFitRelayout()
+        #expect(frame?.size == CGSize(width: 1280, height: 720))
+    }
 }
