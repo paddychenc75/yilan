@@ -145,10 +145,26 @@ enum ShotRunner {
                     if token.hasPrefix("f:") {
                         f.format.selected = Set(token.dropFirst(2).split(separator: "+").compactMap { FormatGroup(rawValue: String($0)) })
                     }
+                    let list = token.dropFirst(2).split(separator: "+").map(String.init)
+                    if token.hasPrefix("b:") { f.focal.bands = Set(list.compactMap { Int($0).flatMap(FocalBand.init) }) }
+                    if token.hasPrefix("o:") { f.orientation.selected = Set(list.compactMap { Int($0).flatMap(Orientation.init) }) }
+                    if token.hasPrefix("c:") { f.camera.names = Set(list.map(CaptureName.key)) }
+                    if token == "dn" { f.captureDay.none = true }
+                    if token == "cn" { f.camera.none = true }
+                    if token == "ln" { f.lens.none = true }
+                    if token == "bn" { f.focal.none = true }
                 }
                 model.setBrowseFilter(f)
+                if spec.split(separator: ",").contains("dall") {
+                    for _ in 0..<50 where !model.captureComplete { try? await Task.sleep(for: .milliseconds(100)) }
+                    for day in (model.factsTable().available[.all]?.days ?? []) { model.toggleCaptureValue(.day(day)) }
+                }
             }
             if ShotHooks.filterPanel { model.filterPanelOpen = true }
+            if ShotHooks.filterClear {
+                for _ in 0..<50 where !model.captureComplete { try? await Task.sleep(for: .milliseconds(100)) }
+                model.clearFilterWithToast()
+            }
             if ShotHooks.showStars { model.flash(nil) }
             if let state = ShotHooks.update { showUpdate(state, model: model) }
             switch ShotHooks.hint {

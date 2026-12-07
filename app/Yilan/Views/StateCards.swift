@@ -111,8 +111,11 @@ struct ToastView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: toast.symbol).font(.system(size: 13, weight: .medium))
-                .foregroundStyle(toast.tone == .warning ? Theme.yellow : .white)
+            // symbol 为空：不画图标（「已清除筛选 · 恢复」，设计稿 420）
+            if !toast.symbol.isEmpty {
+                Image(systemName: toast.symbol).font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(toast.tone == .warning ? Theme.yellow : .white)
+            }
             // 放不下时只截短这一段（尾部省略号）；后面的「·」和「⌘Z 撤销」等始终完整
             Text(verbatim: toast.text).font(.system(size: 12, weight: .medium))
                 .truncationMode(.tail)

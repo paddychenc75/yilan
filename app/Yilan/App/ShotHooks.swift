@@ -15,7 +15,10 @@ import Foundation
 /// `--shot-rating=4` 启动后给当前文件评 4 星（会写进 /tmp 下的测试副本）；`--shot-stars` 一直显示画面五星；
 /// `--shot-hint=shortcuts|xmp` 显示提示卡片；`--shot-strip=hidden` 隐藏缩略图栏；
 /// `--shot-seed-ratings` 给 /tmp 下的副本按固定规律评星；`--shot-filter=t:videos,r4,ru,f:jpeg+heic` 设筛选
-/// （t: 类型，r4 不低于 4 星，e3 等于 3 星，ru 未评星，f: 格式）；`--shot-filter-panel` 打开筛选面板。
+/// （t: 类型，r4 不低于 4 星，e3 等于 3 星，ru 未评星，f: 格式；v0.7 加 b:3+4 焦段序号、o:0+1 方向序号、
+/// c:名字+名字 相机、dn / cn / ln / bn 各分区的「无记录」、dall 选上全部拍摄日期）；`--shot-filter-panel` 打开筛选面板；
+/// `--shot-capture-open=1` 筛选面板里展开拍摄信息的第几个分区（0 拍摄日期 … 4 方向）；
+/// `--shot-filter-hover` 摆成鼠标停在筛选按钮上（出条件列表）；`--shot-filter-clear` 启动后点一次小叉（出「已清除筛选 · 恢复」）。
 /// 编辑模式（spec 21）：`--shot-edit=default|ratio|rotated|resize|savemenu|replace|saved|rotation|failed`，
 /// 配合 `--shot-crop=0.3,0.16,0.46,0.62`（裁切框占图片的比例 x,y,w,h）、`--shot-ratio=square|r4x3|r3x2|r16x9|original`、
 /// `--shot-resize=40`（缩小到 40%）。saved 会真的另存副本（只对 /tmp 下的测试副本生效）。
@@ -51,6 +54,9 @@ enum ShotHooks {
     static let formats: String? = value("shot-formats")
     static let filterSpec: String? = value("shot-filter")
     static let filterPanel = CommandLine.arguments.contains("--shot-filter-panel")
+    static let captureOpen: Int? = value("shot-capture-open").flatMap(Int.init)
+    static let filterHover = CommandLine.arguments.contains("--shot-filter-hover")
+    static let filterClear = CommandLine.arguments.contains("--shot-filter-clear")
     static let edit: String? = value("shot-edit")
     /// `--shot-angle=20`：拉直到这个角度，刻度尺开着；加 `--shot-angle-drag` 是正在拖刻度尺的样子
     static let editAngle: Double? = value("shot-angle").flatMap(Double.init)
@@ -92,6 +98,9 @@ enum ShotHooks {
     static let stripHover = false
     static let filterSpec: String? = nil
     static let filterPanel = false
+    static let captureOpen: Int? = nil
+    static let filterHover = false
+    static let filterClear = false
     static let edit: String? = nil
     static let editAngle: Double? = nil
     static let editAngleDragging = false

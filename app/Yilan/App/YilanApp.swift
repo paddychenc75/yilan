@@ -189,8 +189,9 @@ struct AppCommands: Commands {
             Button("筛选…") { model.toggleFilterPanel() }
                 .keyboardShortcut("f")
                 .disabled(!model.hasOpenedFolder || model.allItems.isEmpty || model.isEditing)
-            Button("清除筛选") { model.clearBrowseFilter() }
-                .disabled(!model.browseFilter.isActive || model.isEditing)
+            // 连暂时不起作用的一起清，出「已清除筛选 · 恢复」（FL-85、FL-126）；⌥⌘F 由按键表接（D3-1）
+            Button("清除筛选") { model.clearFilterWithToast() }
+                .disabled(!model.canClearFilter)
             Divider()
             // 数字键让给评星：⌘9 适应窗口、⌘0 实际大小、Z 切换（spec 4.2）
             // 图标视图里没有缩放图片这回事（spec MB-04）：这几项置灰，放大 / 缩小改成调缩略图大小

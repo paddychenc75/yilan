@@ -40,6 +40,9 @@ extension BrowserModel {
     /// 有条件可清（含暂时不起作用的，FL-126）
     var hasChosenFilter: Bool { chosenFilter.isActive }
 
+    /// 顶部按钮的摘要和条件列表（按生效的那一份，FL-124）
+    var filterSummary: FilterSummary { FilterSummary.make(browseFilter, table: factsTable()) }
+
     /// 这个文件符合筛选条件（不看类型；暂时不起作用的值按当前类型去掉）。在表里就用表里的那一行，不在（刚扫到、还没进列表）就现查这一项
     func matchesBrowseFilter(_ item: MediaItem) -> Bool {
         let table = factsTable()
@@ -206,8 +209,33 @@ extension BrowserModel {
         setChosenFilter(BrowseFilter())
     }
 
-    /// 换文件夹：筛选清空、面板关闭
+    /// 小叉、菜单（以后加 ⌥⌘F）、面板底部、空结果卡片上的「清除筛选」都走这里（FL-85）：连暂时不起作用的一起清掉（FL-126、FL-80），
+    /// 类型切换和排序不动；记下清除前的那一组，出「已清除筛选 · 恢复」4 秒。不进撤销记录（FL-87）
+    func clearFilterWithToast() {
+        guard canClearFilter else { return }
+        clearedFilter = chosenFilter
+        setChosenFilter(BrowseFilter())
+        showToast(symbol: "", text: String(localized: "已清除筛选", comment: "清除筛选后的提示条"),
+                  detail: String(localized: "恢复", comment: "清除筛选后提示条里可以点的链接"), action: .restoreFilter, duration: 4)
+    }
+
+    /// 提示条上的「恢复」（FL-86、FL-88）：不管这期间又选了什么，换回清除前的那一组
+    func restoreClearedFilter() {
+        hideToast()
+        guard let saved = clearedFilter else { return }
+        clearedFilter = nil
+        setChosenFilter(saved)
+    }
+
+    /// 「清除筛选」能不能用：看原样的，含暂时不起作用的（FL-126）；编辑中不能（FL-82）
+    var canClearFilter: Bool { chosenFilter.isActive && !isEditing }
+
+    /// 换文件夹：筛选清空、面板关闭；「恢复」作废，提示条收起（FL-89、FL-90）
     func resetBrowseFilter() {
+        if clearedFilter != nil {
+            clearedFilter = nil
+            if toast?.action == .restoreFilter { hideToast() }
+        }
         chosenFilter = BrowseFilter()
         stickyURL = nil
         filterPanelOpen = false

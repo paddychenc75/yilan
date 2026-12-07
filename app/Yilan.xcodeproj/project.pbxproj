@@ -182,6 +182,7 @@
 		B70D23A0F1A4000000000001 /* CaptureFilterModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70D23A0F1A4000000000002 /* CaptureFilterModelTests.swift */; };
 		B70D23A0F1A3000000000001 /* CaptureFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70D23A0F1A3000000000002 /* CaptureFilterTests.swift */; };
 		B70D23A0F1B3000000000001 /* CapturePanelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70D23A0F1B3000000000002 /* CapturePanelTests.swift */; };
+		B70D23A0F1C2000000000001 /* FilterSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70D23A0F1C2000000000002 /* FilterSummaryTests.swift */; };
 		B70D23A0F1A2000000000001 /* ToastActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70D23A0F1A2000000000002 /* ToastActionTests.swift */; };
 		B40A2B3C4D5E6F70819F0001 /* CaptureIndexTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40A2B3C4D5E6F70819F0002 /* CaptureIndexTests.swift */; };
 		C20A2B3C4D5E6F7081A00001 /* BrowserModel+List.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20A2B3C4D5E6F7081A00002 /* BrowserModel+List.swift */; };
@@ -191,6 +192,7 @@
 		C30A2B3C4D5E6F7081B00001 /* FileOps.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30A2B3C4D5E6F7081B00002 /* FileOps.swift */; };
 		B20A2B3C4D5E6F70819B0001 /* SortOrder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20A2B3C4D5E6F70819B0002 /* SortOrder.swift */; };
 		B70D23A0F1B1000000000001 /* CapturePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70D23A0F1B1000000000002 /* CapturePanel.swift */; };
+		B70D23A0F1C1000000000001 /* FilterSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70D23A0F1C1000000000002 /* FilterSummary.swift */; };
 		B20A2B3C4D5E6F70819C0001 /* BrowserModel+Sort.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20A2B3C4D5E6F70819C0002 /* BrowserModel+Sort.swift */; };
 		B40A2B3C4D5E6F70819E0001 /* BrowserModel+Capture.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40A2B3C4D5E6F70819E0002 /* BrowserModel+Capture.swift */; };
 		C30A2B3C4D5E6F7081B10001 /* FileOpsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30A2B3C4D5E6F7081B10002 /* FileOpsTests.swift */; };
@@ -385,6 +387,7 @@
 		B70D23A0F1A4000000000002 /* CaptureFilterModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CaptureFilterModelTests.swift"; sourceTree = "<group>"; };
 		B70D23A0F1A3000000000002 /* CaptureFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CaptureFilterTests.swift"; sourceTree = "<group>"; };
 		B70D23A0F1B3000000000002 /* CapturePanelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CapturePanelTests.swift"; sourceTree = "<group>"; };
+		B70D23A0F1C2000000000002 /* FilterSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FilterSummaryTests.swift"; sourceTree = "<group>"; };
 		B70D23A0F1A2000000000002 /* ToastActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToastActionTests.swift"; sourceTree = "<group>"; };
 		B40A2B3C4D5E6F70819F0002 /* CaptureIndexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CaptureIndexTests.swift"; sourceTree = "<group>"; };
 		C20A2B3C4D5E6F7081A00002 /* BrowserModel+List.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BrowserModel+List.swift"; sourceTree = "<group>"; };
@@ -394,6 +397,7 @@
 		C30A2B3C4D5E6F7081B00002 /* FileOps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOps.swift; sourceTree = "<group>"; };
 		B20A2B3C4D5E6F70819B0002 /* SortOrder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SortOrder.swift; sourceTree = "<group>"; };
 		B70D23A0F1B1000000000002 /* CapturePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CapturePanel.swift"; sourceTree = "<group>"; };
+		B70D23A0F1C1000000000002 /* FilterSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FilterSummary.swift"; sourceTree = "<group>"; };
 		B20A2B3C4D5E6F70819C0002 /* BrowserModel+Sort.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BrowserModel+Sort.swift"; sourceTree = "<group>"; };
 		B40A2B3C4D5E6F70819E0002 /* BrowserModel+Capture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BrowserModel+Capture.swift"; sourceTree = "<group>"; };
 		C30A2B3C4D5E6F7081B10002 /* FileOpsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOpsTests.swift; sourceTree = "<group>"; };
@@ -552,6 +556,7 @@
 				C30A2B3C4D5E6F7081B00002 /* FileOps.swift */,
 				B20A2B3C4D5E6F70819B0002 /* SortOrder.swift */,
 				B70D23A0F1B1000000000002 /* CapturePanel.swift */,
+				B70D23A0F1C1000000000002 /* FilterSummary.swift */,
 				B20A2B3C4D5E6F70819C0002 /* BrowserModel+Sort.swift */,
 				B40A2B3C4D5E6F70819E0002 /* BrowserModel+Capture.swift */,
 				B70A1C3E5D2F48A69B110002 /* BrowserModel+Slideshow.swift */,
@@ -636,6 +641,7 @@
 				B70D23A0F1A4000000000002 /* CaptureFilterModelTests.swift */,
 				B70D23A0F1A3000000000002 /* CaptureFilterTests.swift */,
 				B70D23A0F1B3000000000002 /* CapturePanelTests.swift */,
+				B70D23A0F1C2000000000002 /* FilterSummaryTests.swift */,
 				B70D23A0F1A2000000000002 /* ToastActionTests.swift */,
 				B40A2B3C4D5E6F70819F0002 /* CaptureIndexTests.swift */,
 				D20B3C4D5E6F708192040002 /* CaptureTestSupport.swift */,
@@ -820,6 +826,7 @@
 				C30A2B3C4D5E6F7081B00001 /* FileOps.swift in Sources */,
 				B20A2B3C4D5E6F70819B0001 /* SortOrder.swift in Sources */,
 				B70D23A0F1B1000000000001 /* CapturePanel.swift in Sources */,
+				B70D23A0F1C1000000000001 /* FilterSummary.swift in Sources */,
 				B20A2B3C4D5E6F70819C0001 /* BrowserModel+Sort.swift in Sources */,
 				B40A2B3C4D5E6F70819E0001 /* BrowserModel+Capture.swift in Sources */,
 				B70A1C3E5D2F48A69B110001 /* BrowserModel+Slideshow.swift in Sources */,
@@ -951,6 +958,7 @@
 				B70D23A0F1A4000000000001 /* CaptureFilterModelTests.swift in Sources */,
 				B70D23A0F1A3000000000001 /* CaptureFilterTests.swift in Sources */,
 				B70D23A0F1B3000000000001 /* CapturePanelTests.swift in Sources */,
+				B70D23A0F1C2000000000001 /* FilterSummaryTests.swift in Sources */,
 				B70D23A0F1A2000000000001 /* ToastActionTests.swift in Sources */,
 				B40A2B3C4D5E6F70819F0001 /* CaptureIndexTests.swift in Sources */,
 				D20B3C4D5E6F708192040001 /* CaptureTestSupport.swift in Sources */,

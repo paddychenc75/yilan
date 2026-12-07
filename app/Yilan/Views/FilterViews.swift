@@ -20,55 +20,124 @@ struct FunnelIcon: View {
     }
 }
 
-/// 顶部栏的筛选按钮（设计稿 .rb，spec R5-02 ~ R5-04）：
-/// 没筛选时普通玻璃；有筛选时强调色并写出摘要；窄了缩成“筛选 · 2”，再缩成漏斗 + 数字徽标
+/// 顶部栏的筛选按钮（设计稿 .rb，spec R5-02 ~ R5-04；v0.7 设计稿 420）：
+/// 没筛选时普通玻璃、右端小箭头；有筛选时强调色并写出摘要，小箭头换成小叉（FL-71）；
+/// 窄了缩成“筛选 · 2”，再缩成漏斗 + 数字徽标，小叉三档都有
 struct FilterButton: View {
-    let filter: BrowseFilter
+    let summary: FilterSummary
     let mode: FilterButtonMode
     let open: Bool
     let action: () -> Void
+    /// 点小叉：清除全部筛选，不开面板（FL-73）
+    var onClear: () -> Void = {}
+    /// 鼠标在按钮上、不在小叉上（条件列表跟着它出现和消失，FL-75）
+    var onHoverBody: (Bool) -> Void = { _ in }
+
+    @State private var hoverX = false
+    @State private var hoverBody = false
 
     var body: some View {
-        let active = filter.isActive
-        Button(action: action) {
-            HStack(spacing: 7) {
-                FunnelIcon()
-                if mode == .icon {
-                    if active {
-                        Text(verbatim: "\(filter.activeKinds)")
-                            .font(.system(size: 10.5, weight: .bold))
-                            .foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 4)
-                            .frame(minWidth: 16, minHeight: 16)
-                            .background(Capsule().fill(.white))
+        let active = summary.isActive
+        HStack(spacing: 0) {
+            Button(action: action) {
+                HStack(spacing: 7) {
+                    FunnelIcon()
+                    if mode == .icon {
+                        if active {
+                            Text(verbatim: "\(summary.kinds)")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(Theme.accent)
+                                .padding(.horizontal, 4)
+                                .frame(minWidth: 16, minHeight: 16)
+                                .background(Capsule().fill(.white))
+                        }
+                    } else {
+                        Text("筛选")
+                        if active {
+                            Text(verbatim: "·").opacity(0.6)
+                            Text(verbatim: mode == .full ? summary.buttonText ?? "" : "\(summary.kinds)")
+                                .monospacedDigit()
+                        } else {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 8.5, weight: .semibold))
+                                .opacity(0.7)
+                        }
                     }
-                } else {
-                    Text("筛选")
-                    if active {
-                        Text(verbatim: "·").opacity(0.6)
-                        Text(verbatim: mode == .full ? filter.summaryParts.joined(separator: " · ") : "\(filter.activeKinds)")
-                            .monospacedDigit()
-                    }
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .opacity(0.7)
                 }
+                .padding(.leading, 11)
+                .padding(.trailing, active ? 7 : (mode == .icon ? 11 : 12))
+                .frame(height: 36)
+                .contentShape(Rectangle())
             }
-            .font(.system(size: 12.5, weight: .medium))
-            .lineLimit(1)
-            .foregroundStyle(active || open ? Color.white : Color.white.opacity(0.86))
-            .padding(.leading, 11)
-            .padding(.trailing, mode == .icon ? 11 : 12)
-            .frame(height: 36)
-            .background(Capsule().fill(active ? Theme.accent : Color.white.opacity(open ? 0.24 : 0)))
-            .contentShape(Capsule())
+            .buttonStyle(.plain)
+            .onHover { h in hoverBody = h; onHoverBody(h) }
+            .help(active ? Text(verbatim: "") : Text("筛选（⌘F）"))
+            .accessibilityLabel(Text("筛选"))
+            .accessibilityValue(Text(verbatim: summary.parts.joined(separator: ", ")))
+            if active {
+                Button(action: onClear) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 7.5, weight: .heavy))
+                        .frame(width: 18, height: 18)
+                        .background(Circle().fill(Color.white.opacity(hoverX ? 0.5 : 0.24)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 8)
+                .frame(height: 36)
+                .onHover { hoverX = $0 }
+                .help(Text("清除筛选 ⌥⌘F", comment: "筛选按钮小叉的提示（FL-72）"))
+                .accessibilityLabel(Text("清除筛选"))
+            }
         }
-        .buttonStyle(.plain)
+        .font(.system(size: 12.5, weight: .medium))
+        .lineLimit(1)
+        .foregroundStyle(active || open ? Color.white : Color.white.opacity(0.86))
+        .background(Capsule().fill(active ? Theme.accent : Color.white.opacity(open ? 0.24 : 0)))
+        .contentShape(Capsule())
         .regularGlass(Capsule())
         .fixedSize()
-        .help(active ? Text(verbatim: filter.summaryParts.joined(separator: " · ")) : Text("筛选（⌘F）"))
-        .accessibilityLabel(Text("筛选"))
-        .accessibilityValue(Text(verbatim: filter.summaryParts.joined(separator: ", ")))
+        .onChange(of: active) { _, on in if !on, hoverBody { onHoverBody(false) } }
+    }
+}
+
+/// 悬停在筛选按钮上、摘要没写全时，按钮下方的条件列表（设计稿 .f4tip，FL-75 至 FL-78）：
+/// 一行一种条件，左边条件名、右边选中的值；最后一行「符合 N 个，共 M 个」
+struct FilterConditionList: View {
+    let lines: [FilterSummary.Line]
+    let matching: Int
+    let total: Int
+
+    private static func width(_ text: String, _ weight: NSFont.Weight) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: weight)]).width) + 1
+    }
+
+    var body: some View {
+        // 宽度按内容（max-content），整个列表最宽 330；右边一列放不下时换行
+        let titleWidth = lines.map { Self.width($0.title, .regular) }.max() ?? 0
+        let valueWidth = min(lines.map { Self.width($0.text, .medium) }.max() ?? 0, 330 - 26 - 14 - titleWidth)
+        VStack(alignment: .leading, spacing: 0) {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 3) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    GridRow {
+                        Text(verbatim: line.title).foregroundStyle(Theme.text2).fixedSize()
+                        Text(verbatim: line.text).fontWeight(.medium).foregroundStyle(.white)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(width: valueWidth, alignment: .leading)
+                    }
+                }
+            }
+            .font(.system(size: 12))
+            Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
+                .padding(.top, 8)
+            Text("符合 \(Formatting.count(matching)) 个，共 \(Formatting.count(total)) 个", comment: "条件列表的最后一行（FL-78）")
+                .font(.system(size: 11)).foregroundStyle(Theme.text3)
+                .padding(.top, 7)
+        }
+        .padding(EdgeInsets(top: 10, leading: 13, bottom: 10, trailing: 13))
+        .fixedSize()
+        .thickGlass(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .allowsHitTesting(false)
     }
 }
 

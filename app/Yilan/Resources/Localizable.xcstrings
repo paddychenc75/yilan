@@ -8886,6 +8886,102 @@
           }
         }
       }
+    },
+    " 等 %lld 个" : {
+      "comment" : "条件列表：一种条件选了超过 3 个值。中文 N 是总数，英文 N 是没写出来的个数",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " and %lld more"
+          }
+        }
+      }
+    },
+    "%lld 项条件" : {
+      "comment" : "筛选按钮摘要：超过 3 种条件时只写种类数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld filter"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld filters"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "清除筛选 ⌥⌘F" : {
+      "comment" : "筛选按钮小叉的提示（FL-72）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Filters ⌥⌘F"
+          }
+        }
+      }
+    },
+    "符合 %@ 个，共 %@ 个" : {
+      "comment" : "条件列表的最后一行（FL-78）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ matching of %2$@"
+          }
+        }
+      }
+    },
+    "已清除筛选" : {
+      "comment" : "清除筛选后的提示条",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filters cleared"
+          }
+        }
+      }
+    },
+    "恢复" : {
+      "comment" : "清除筛选后提示条里可以点的链接",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore"
+          }
+        }
+      }
+    },
+    "filter.line.protection" : {
+      "comment" : "条件列表：保护那一行的名字（不用「保护」做键：0.6 去掉的那个键不能再出现，SM-07）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protect"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保护"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

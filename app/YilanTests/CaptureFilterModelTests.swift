@@ -104,3 +104,65 @@ struct CaptureFilterModelTests {
         #expect(m.items.map(\.name) == ["b.jpg"])
     }
 }
+
+// v0.7 B7：清除和恢复（FL-80、FL-85 至 FL-90、FL-126）
+@Suite("清除筛选和恢复（B7）", .serialized)
+@MainActor
+struct FilterClearTests {
+    private func model() async throws -> (BrowserModel, URL) {
+        let dir = try CaptureFixtures.folder()
+        let reader = NamedCaptureReader(["a.jpg": cfRecord(focal: 300), "b.jpg": cfRecord(focal: 50), "c.mov": cfRecord()])
+        let m = BrowserModel(settings: T5.settings(), recents: RecentFolders(defaults: T5.suite().defaults))
+        m.captureScheduler = CaptureScheduler(reader: reader.reader)
+        m.captureMemo = CaptureMemo()
+        let items = ["a.jpg", "b.jpg", "c.mov"].map { name -> MediaItem in
+            let url = dir.appendingPathComponent(name)
+            return MediaItem(url: url, format: SupportedFormats.format(forExtension: url.pathExtension)!, fileSize: 1,
+                             modificationDate: Date(timeIntervalSince1970: 1_000))
+        }
+        m.apply(FolderScanner.Result(folder: dir, items: items, initialIndex: 0))
+        #expect(await T5.waitFor { m.captureComplete })
+        return (m, dir)
+    }
+
+    @Test("FL-85 至 FL-88：清除出提示条、恢复换回清除前那一组（期间又选了也一样）、不进撤销记录")
+    func clearAndRestore() async throws {
+        let (m, dir) = try await model()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(!m.canClearFilter)
+        m.toggleCaptureValue(.band(.superTele))
+        m.toggleFormat(.jpeg)
+        let before = m.chosenFilter
+        let undo = m.undoHistory
+        m.clearFilterWithToast()
+        #expect(!m.chosenFilter.isActive && m.items.count == 3)
+        #expect(m.toast?.action == .restoreFilter && m.undoHistory == undo)
+        m.toggleCaptureValue(.band(.normal))                      // 提示条还在时又选了新的（FL-88）
+        m.performToastAction(.restoreFilter)
+        #expect(m.chosenFilter == before && m.items.map(\.name) == ["a.jpg"] && m.toast == nil)
+    }
+
+    @Test("FL-126：只有暂时不起作用的条件时也能清，切回原类型不再有筛选")
+    func dormantOnly() async throws {
+        let (m, dir) = try await model()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        m.toggleCaptureValue(.band(.superTele))
+        m.setFilter(.videos)
+        #expect(!m.browseFilter.isActive && !m.filterSummary.isActive && m.canClearFilter)
+        m.clearFilterWithToast()
+        m.setFilter(.all)
+        #expect(!m.browseFilter.isActive && m.items.count == 3)
+    }
+
+    @Test("FL-89、FL-90：换文件夹后不能恢复，提示条收起")
+    func folderChangeDropsRestore() async throws {
+        let (m, dir) = try await model()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        m.toggleFormat(.jpeg)
+        m.clearFilterWithToast()
+        m.resetBrowseFilter()
+        #expect(m.clearedFilter == nil && m.toast == nil)
+        m.restoreClearedFilter()
+        #expect(!m.chosenFilter.isActive)
+    }
+}

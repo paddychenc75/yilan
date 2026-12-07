@@ -9,6 +9,8 @@ struct RootView: View {
     /// 筛选面板打开时的左缘（打开期间固定）
     @State private var panelAnchor: CGFloat?
     @State private var panelSettled = false
+    /// 鼠标停在筛选按钮上（小叉以外）：摘要没写全时出条件列表（v0.7 FL-75）
+    @State private var hoveringFilterButton = ShotHooks.filterHover
     /// 正在拖入文件：遮罩上的说明
     @State private var drop: DropSummary?
     /// 顶部栏控件的实测宽度（中英文不同），决定收缩到哪一档
@@ -68,6 +70,9 @@ struct RootView: View {
                     let tier = TopBarTier.choose(width: size.width, widths: widths,
                                                  hasZoom: showsZoomControl && model.zoomState != nil)
                     filterPanel(size: size, tier: tier, widths: widths)
+                        .offset(y: layout.fullScreen ? menuBarHeight : 0)
+                } else if hoveringFilterButton && model.hasOpenedFolder && topVisible {
+                    conditionList(size: size)
                         .offset(y: layout.fullScreen ? menuBarHeight : 0)
                 }
                 if let drop {
@@ -521,18 +526,42 @@ struct RootView: View {
     private func centerGroup(tier: TopBarTier) -> some View {
         HStack(spacing: TopBarTier.groupSpacing) {
             FilterControl(selection: model.filter, counts: model.filteredCounts, compact: tier.segSlim) { model.setFilter($0) }
-            FilterButton(filter: model.browseFilter, mode: tier.filter, open: model.filterPanelOpen) { model.toggleFilterPanel() }
+            FilterButton(summary: model.filterSummary, mode: tier.filter, open: model.filterPanelOpen,
+                         action: { model.toggleFilterPanel() }, onClear: { model.clearFilterWithToast() },
+                         onHoverBody: { hoveringFilterButton = $0 })
                 .disabled(model.allItems.isEmpty)
                 .opacity(model.allItems.isEmpty ? 0.35 : 1)
         }
     }
 
     /// 筛选面板：从按钮下方 8 展开，左缘对齐按钮；窗口窄时往左挪，不出窗口（spec R5-06、E1-13）。
-    @ViewBuilder
-    private func filterPanel(size: CGSize, tier: TopBarTier, widths: TopBarWidths) -> some View {
+    /// 筛选按钮左缘的 x
+    private func filterButtonLeft(size: CGSize, tier: TopBarTier, widths: TopBarWidths) -> CGFloat {
         let center = tier.centerWidth(widths)
         let groupLeft = tier.leftAligned ? TopBarTier.leftEdge(widths) : size.width / 2 - center / 2
-        let buttonLeft = groupLeft + (tier.segSlim ? widths.segSlim : widths.segFull) + TopBarTier.groupSpacing
+        return groupLeft + (tier.segSlim ? widths.segSlim : widths.segFull) + TopBarTier.groupSpacing
+    }
+
+    /// 条件列表（FL-74 至 FL-78）：摘要写全了（逐段完整显示、按钮没缩）时不出；面板开着时不出。左缘对齐按钮，不出窗口
+    @ViewBuilder
+    private func conditionList(size: CGSize) -> some View {
+        let widths = effectiveBarWidths(size)
+        let tier = TopBarTier.choose(width: size.width, widths: widths, hasZoom: showsZoomControl && model.zoomState != nil)
+        let summary = model.filterSummary
+        if summary.isActive, !(summary.writtenInFull && tier.filter == .full) {
+            let left = filterButtonLeft(size: size, tier: tier, widths: widths)
+            FilterConditionList(lines: summary.lines, matching: model.filterFacets.resultCount, total: model.filterFacets.baseCount)
+                .padding(.top, 10 + 36 + 8)
+                .padding(.leading, max(8, min(left, size.width - 330 - 8)))
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder
+    private func filterPanel(size: CGSize, tier: TopBarTier, widths: TopBarWidths) -> some View {
+        let buttonLeft = filterButtonLeft(size: size, tier: tier, widths: widths)
         let computed = max(8, min(buttonLeft, size.width - FilterPanel.width - 8))
         // 打开期间位置不动：按钮上的摘要变长变短会让按钮挪动，面板仍留在打开时的位置（窗口变窄时仍不出界）
         let left = min(panelAnchor ?? computed, max(8, size.width - FilterPanel.width - 8))
@@ -543,8 +572,8 @@ struct RootView: View {
                     onToggleFormat: { model.toggleFormat($0) },
                     onToggleTag: { model.toggleTagFilter($0) },
                     onToggleProtection: { model.toggleProtectionFilter() },
-                    onClear: { model.clearBrowseFilter() },
-                    canClear: model.hasChosenFilter,
+                    onClear: { model.clearFilterWithToast() },
+                    canClear: model.canClearFilter,
                     // 面板从顶部 54 开始，离窗口底边至少留 16；头部、「排序」一行和底部大约 140；中间最高 420（FL-31）
                     maxSectionsHeight: max(80, min(420, size.height - 54 - 16 - 140)),
                     table: model.factsTable(),
@@ -577,7 +606,7 @@ struct RootView: View {
         case .videos: parts.append(String(localized: "视频"))
         case .all: break
         }
-        return (parts + model.browseFilter.summaryParts).joined(separator: " · ")
+        return (parts + model.filterSummary.parts).joined(separator: " · ")
     }
 
     /// 隐藏的测量视图：量出各控件每种样子的宽度（文字随语言变化），供 TopBarTier 选档
@@ -589,11 +618,11 @@ struct RootView: View {
                 .fixedSize().measure { barWidths.segFull = $0 }
             FilterControl(selection: model.filter, counts: model.filteredCounts, compact: true) { _ in }
                 .fixedSize().measure { barWidths.segSlim = $0 }
-            FilterButton(filter: model.browseFilter, mode: .full, open: false) {}
+            FilterButton(summary: model.filterSummary, mode: .full, open: false) {}
                 .measure { barWidths.filterFull = $0 }
-            FilterButton(filter: model.browseFilter, mode: .count, open: false) {}
+            FilterButton(summary: model.filterSummary, mode: .count, open: false) {}
                 .measure { barWidths.filterCount = $0 }
-            FilterButton(filter: model.browseFilter, mode: .icon, open: false) {}
+            FilterButton(summary: model.filterSummary, mode: .icon, open: false) {}
                 .measure { barWidths.filterIcon = $0 }
             ZoomControl(state: sample, percentOnly: false) { _ in }
                 .fixedSize().measure { barWidths.zoomFull = $0 }
@@ -1090,7 +1119,7 @@ struct RootView: View {
         } else if model.hasOpenedFolder && model.allItems.isEmpty {
             EmptyFolderCard(onOpen: model.showOpenPanel)
         } else if model.showsEmptyFilterResult {
-            EmptyFilterResultCard(condition: filterConditionText, onClear: model.clearBrowseFilter)
+            EmptyFilterResultCard(condition: filterConditionText, onClear: model.clearFilterWithToast)
                 .onHover { model.setHovering("card", $0) }
         } else if !model.hasOpenedFolder {
             WelcomeCard(

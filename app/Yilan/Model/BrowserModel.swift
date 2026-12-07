@@ -52,6 +52,8 @@ enum ToastAction: Equatable {
     case openSettings
     /// 打开「设置 › 浏览」并滚到「同名文件」那一组（第一次遇到同名文件的提示，PR-268）
     case openPairSettings
+    /// 「已清除筛选 · 恢复」：换回清除前的那一组条件（v0.7 FL-86）
+    case restoreFilter
 }
 
 /// 提示条的图标颜色：普通白色，警告黄色（设计稿“无法保存星级”）
@@ -293,6 +295,8 @@ final class BrowserModel {
     /// 用户选的筛选条件原样（含在当前类型下暂时不起作用的值，v0.7 FL-121）；只对当前窗口，换文件夹清空（spec F-06）。
     /// 生效的那一份是 browseFilter（BrowserModel+Filter）
     var chosenFilter = BrowseFilter()
+    /// 清除前的那一组（原样，含暂时不起作用的）；「恢复」用，换文件夹清掉（v0.7 FL-85 至 FL-89）
+    @ObservationIgnored var clearedFilter: BrowseFilter?
     var filterPanelOpen = false
     /// 暂留：当前文件已经不符合条件，但留在结果里直到切走（spec F-01）
     @ObservationIgnored var stickyURL: URL? {
@@ -1130,6 +1134,7 @@ final class BrowserModel {
             hideToast()
             SettingsNavigation.shared.scrollTarget = SettingsNavigation.pairSection
             SettingsWindow.shared.show(pane: .browsing)
+        case .restoreFilter: restoreClearedFilter()
         }
     }
 }

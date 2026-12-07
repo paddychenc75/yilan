@@ -15,7 +15,7 @@ struct CaptureFilterGroup: View {
     /// 展开一个分区后滚到让它露出来（FL-32）
     var onExpand: (CapturePartition) -> Void = { _ in }
 
-    @State private var open: CapturePartition?
+    @State private var open: CapturePartition? = ShotHooks.captureOpen.flatMap(CapturePartition.init)
     @State private var showAll: Set<CapturePartition> = []
     @State private var openMonths: Set<Int32> = []
     /// 打开面板那一刻定下来的：拍摄日期按月折叠（超过 14 天），面板开着期间不变（FL-58、FL-116）
