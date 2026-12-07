@@ -288,6 +288,7 @@ extension BrowserModel {
     /// 设置里「同名文件」的开关改了（PR-38 立即生效）：关掉的那一种，格式分区里对应的胶囊条件一起取消，
     /// 不出「已清除筛选」提示条、别的条件不动（PR-43）；然后重新分组。当前项、图标视图的选中停在显示的那个文件上（PR-41、PR-45）
     func pairingSettingsChanged() {
+        stopLivePhoto()   // 先停实况播放（技术方案第四部分 3.20）
         let s = pairingSettings
         var f = chosenFilter
         if !s.rawPlusJPEG { f.format.pairKinds.remove(.rawPlusJPEG) }

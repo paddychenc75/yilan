@@ -141,3 +141,98 @@ struct PairCheckBanner: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// 大图左上角的「实况」标记（v0.7 设计稿 441、442 .pr-live，spec PR-60 至 PR-64）：
+/// 高 26 的玻璃胶囊，左 7 右 10，图标 15 +「实况」11.5 粗体，间距 5。
+/// 平时玻璃；鼠标停上变亮（灰色渐变）并出提示「播放实况 2.8 秒」；播放中白底黑字，后面接「已放 / 总长」（等宽 11，60%）。
+/// 只有点一下才播放，停着不播（PR-61、PR-66）
+struct LivePhotoStageBadge: View {
+    let player: LivePhotoPlayer
+    /// 这一项的小视频（读时长用）
+    let video: URL
+    let onTap: () -> Void
+    @State private var hovering = ShotHooks.live == "hover"
+
+    var body: some View {
+        let playing = player.playing != nil
+        let duration = player.durationURL == video ? player.duration : nil
+        HStack(spacing: 5) {
+            Image(systemName: "livephoto")
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 15, height: 15)
+            Text(String(localized: "stage.live", defaultValue: "实况", comment: "大图左上角的实况标记（英文 LIVE，PR-60）"))
+                .font(.system(size: 11.5, weight: .semibold))
+            if playing {
+                Text(verbatim: LiveBadgeText.progress(elapsed: player.elapsed, total: duration))
+                    .font(Theme.mono(11, .medium))
+                    .opacity(0.6)
+                    .padding(.leading, 2)
+                    .monospacedDigit()
+            }
+        }
+        .foregroundStyle(playing ? Color(white: 0.067) : .white)
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.leading, 7)
+        .padding(.trailing, 10)
+        .frame(height: 26)
+        .background { background(playing: playing) }
+        .contentShape(Capsule())
+        .onTapGesture(perform: onTap)
+        .onHover { hovering = $0 }
+        .help(Text(verbatim: LiveBadgeText.help(duration: duration)))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .task(id: video) { await player.loadDuration(for: video) }
+    }
+
+    @ViewBuilder
+    private func background(playing: Bool) -> some View {
+        if playing {
+            Capsule().fill(Color.white.opacity(0.94))
+        } else if hovering {
+            // 设计稿 .pr-live.hov：rgba(104,104,112,.78) → rgba(70,70,76,.8)
+            Capsule().fill(LinearGradient(colors: [Color(red: 104 / 255, green: 104 / 255, blue: 112 / 255).opacity(0.78),
+                                                   Color(red: 70 / 255, green: 70 / 255, blue: 76 / 255).opacity(0.8)],
+                                          startPoint: .top, endPoint: .bottom))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        } else {
+            Color.clear.regularGlass(Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+        }
+    }
+}
+
+/// 标记上的字（纯函数，测试用）
+enum LiveBadgeText {
+    /// 播放中的「1.2 / 2.8」：秒，一位小数；总长还没读到时只写已放
+    static func progress(elapsed: Double, total: Double?, locale: Locale = .autoupdatingCurrent) -> String {
+        let fmt = { (v: Double) in v.formatted(.number.precision(.fractionLength(1)).locale(locale)) }
+        guard let total else { return fmt(elapsed) }
+        return "\(fmt(min(elapsed, total))) / \(fmt(total))"
+    }
+
+    /// 悬停提示：「播放实况 2.8 秒」；时长没读到时只写「播放实况」（PR-61）
+    static func help(duration: Double?, locale: Locale = .autoupdatingCurrent) -> String {
+        let title = String(localized: "播放实况", comment: "大图实况标记的悬停提示（PR-61）")
+        guard let duration else { return title }
+        return "\(title) \(PairFormatting.seconds(duration, locale: locale))"
+    }
+}
+
+/// 把「实况」标记摆到照片的左上角（PR-60、PR-70）。照片的显示区域在 LivePhotoPlayer.photoFrame 里，
+/// 只有这一层观察它：拖动、缩放时不让整个窗口重算
+struct LivePhotoPlacement<Content: View>: View {
+    let player: LivePhotoPlayer
+    /// 大图区去掉顶部按钮那一条后的可见区域
+    let visible: CGRect
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if let photo = player.photoFrame {
+            let origin = LiveBadgeGeometry.origin(photo: photo, visible: visible)
+            content
+                .offset(x: origin.x, y: origin.y)
+        }
+    }
+}

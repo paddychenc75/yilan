@@ -46,6 +46,7 @@ struct RootView: View {
                     Color.black.opacity(0.32).allowsHitTesting(false).transition(.opacity)
                 }
                 stage(layout)
+                liveBadgeLayer(layout)
                 popupCatcher(size)
                 if let session = model.edit {
                     editControls(session, layout: layout)
@@ -233,8 +234,29 @@ struct RootView: View {
             onCropChanged: { rect in model.edit?.crop = rect },
             contentHidden: hidesStageForSwitch(layout),
             flat: layout.edgeless,
-            onMake: { model.stageView = $0 }
+            onMake: { model.stageView = $0; model.attachLiveStage($0) }
         )
+    }
+
+    /// 大图左上角的「实况」标记（v0.7 PR-60 至 PR-71）：在大图之上、顶部栏之下。
+    /// 位置跟着照片的显示区域（LivePhotoPlacement 自己观察，拖动、缩放时只重画这一层）；
+    /// 铺满、全屏时和视频控制条同一个显隐（PR-69）
+    @ViewBuilder
+    private func liveBadgeLayer(_ layout: StageLayout) -> some View {
+        if model.showsLiveBadge, let video = model.liveVideo {
+            let insets = galleryInsets(layout)
+            let follows = layout.mode != .normal
+            LivePhotoPlacement(player: model.livePlayer,
+                               visible: CGRect(x: insets.left, y: insets.top, width: layout.size.width - insets.left - insets.right,
+                                               height: layout.size.height - insets.top - insets.bottom)) {
+                LivePhotoStageBadge(player: model.livePlayer, video: video.url) { model.toggleLivePhoto() }
+                    .onHover { model.setFloatingBarHold(.hover, $0) }
+            }
+            .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+            .opacity(!follows || model.floatingBarVisible ? 1 : 0)
+            .allowsHitTesting(!follows || model.floatingBarVisible)
+            .id(video.url)
+        }
     }
 
     /// 浏览时图片区距窗口四边：照片和视频相同（VX-01），铺满和全屏四边为 0（VX-22）

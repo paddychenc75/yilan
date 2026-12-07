@@ -52,6 +52,7 @@ extension BrowserModel {
 
     /// 换文件夹：清掉上一个文件夹的验明结论和附带文件名
     func resetPairs() {
+        stopLivePhoto()   // 换文件夹：实况停下（PR-65）
         pairVerified = []
         pairRejected = []
         companionNames = []

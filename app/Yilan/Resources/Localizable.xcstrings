@@ -10287,6 +10287,46 @@
           }
         }
       }
+    },
+    "stage.live" : {
+      "comment" : "大图左上角的实况标记（英文 LIVE，PR-60）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LIVE"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实况"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "播放实况" : {
+      "comment" : "大图实况标记的悬停提示（PR-61）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play Live Photo"
+          }
+        }
+      }
+    },
+    "无法播放实况：%@ 读不出来" : {
+      "comment" : "警告条：实况照片的小视频播不了（PR-72）；%@ 是视频文件名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t play the Live Photo: %@ couldn’t be read."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

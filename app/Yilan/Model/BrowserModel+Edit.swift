@@ -37,6 +37,7 @@ extension BrowserModel {
         if filterPanelOpen { closeFilterPanel() }
         if infoVisible { setInfoVisible(false) }
         if video.isPlaying { video.pause() }
+        stopLivePhoto()   // 进编辑：实况停下（PR-65）
         rotationMenuOpen = false
         dismissHint()
         hideToast()
