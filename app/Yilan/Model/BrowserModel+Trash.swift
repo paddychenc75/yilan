@@ -201,6 +201,9 @@ extension BrowserModel {
             if !here.isEmpty {
                 let shown = here.first { $0.url == unit.shown.url } ?? here[0]
                 replaceFiles(filesInserting(here, removing: Set(here.map(\.url))), showing: slideshowUndoTarget ?? shown)
+                // 图标视图：只选中放回的这一项并滚到看得见，和画廊视图切回这一张一致（PR-311，2026-12-08）
+                let url = grouping.shownURL(forFile: shown.url)
+                if isGrid, items.contains(where: { $0.url == url }) { setGridSelection(.single(url), scrollToFocus: true) }
             }
         }
         // 有文件放不回去（PR-142）；只是小文件放不回去也说明（C9，PR-259：不再悄悄跳过）

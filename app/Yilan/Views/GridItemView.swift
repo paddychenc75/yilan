@@ -346,9 +346,13 @@ final class GridCellView: NSView {
 
     // MARK: - 鼠标
 
-    /// 只有缩略图本身和文件名算「项目」，格子里其余留白算空白（spec X1-07）：点在留白上会落到背景，可以起框
+    /// 只有缩略图本身和文件名算「项目」，格子里其余留白算空白（spec X1-07）：点在留白上会落到背景，可以起框。
+    /// 藏起来的格子不接：集合视图把用不着的格子藏起来留着复用（换到项数少的文件夹后，原来那些位置上还留着
+    /// 上一个文件夹的格子，item 还是旧文件）。系统的 hitTest 会跳过藏起来的视图，这里重写了，要自己判断；
+    /// 不判断时在空白处点右键弹出的是旧文件的单项菜单（全灰），点一下会选中一个不在列表里的文件，
+    /// 再按 G 进画廊就是一片空白（macOS 15 复查第 1、2 条）
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let superview else { return nil }
+        guard let superview, item != nil, !isHiddenOrHasHiddenAncestor else { return nil }
         let local = convert(point, from: superview)
         return thumbFrame.insetBy(dx: -2, dy: -2).contains(local) || nameFrame.contains(local) ? self : nil
     }

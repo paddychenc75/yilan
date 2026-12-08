@@ -416,6 +416,9 @@ struct ThumbnailStrip: View {
     @State private var position = ScrollPosition()
     @State private var fadeLeading = false
     @State private var fadeTrailing = false
+    /// 鼠标位置记在引用里，不是界面状态：鼠标每动一下都改它，不能因此重画整条缩略图栏；只有 tipsHidden 变了才重画
+    @State private var tipGate = StripTipGate.Box()
+    @State private var tipsHidden = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -430,7 +433,8 @@ struct ThumbnailStrip: View {
                                           badgeZone: (fadeLeading ? 28 : 0)...(geo.size.width - (fadeTrailing ? 28 : 0)),
                                           previewSeen: previewSeen.contains(item.url),
                                           tagColors: FinderTags.dotColors(tags[item.url] ?? []),
-                                          locked: protectedURLs.contains(item.url), pairBadge: pairBadges[item.url])
+                                          locked: protectedURLs.contains(item.url), pairBadge: pairBadges[item.url],
+                                          tipHidden: tipsHidden)
                                 .id(item.id)
                                 .onTapGesture { onSelect(index) }
                                 .onRightClick { onContext(index) }
@@ -451,12 +455,28 @@ struct ThumbnailStrip: View {
                     fadeTrailing = edges[1]
                 }
                 .scrollPosition($position)
+                // 挂在不跟着滚的 ScrollView 上：鼠标不动时这里的位置不变，只有真的移动了才算
+                .onContinuousHover(coordinateSpace: .local) { phase in
+                    switch phase {
+                    case .active(let p): tipGate.gate.mouseMoved(to: p)
+                    case .ended: tipGate.gate.mouseMoved(to: nil)
+                    }
+                    if tipsHidden != tipGate.gate.hidden { tipsHidden = tipGate.gate.hidden }
+                }
                 .onAppear {
                     scroll(proxy, animated: false)
                     onScroller { x, animated in scrollTo(x: x, animated: animated) }
                 }
-                .onChange(of: current) { scroll(proxy, animated: true) }
-                .onChange(of: items) { scroll(proxy, animated: false) }
+                .onChange(of: current) {
+                    tipGate.gate.stripRecentred()
+                    tipsHidden = true
+                    scroll(proxy, animated: true)
+                }
+                .onChange(of: items) {
+                    tipGate.gate.stripRecentred()
+                    tipsHidden = true
+                    scroll(proxy, animated: false)
+                }
             }
             .mask(edgeMask)
         }
@@ -496,6 +516,33 @@ struct ThumbnailStrip: View {
     }
 }
 
+/// 缩略图栏上文件名悬停提示的开关（macOS 15 复查第 5 条）。系统的悬停提示只在鼠标移动时重新判断鼠标下是哪一格：
+/// 点了一张、缩略图栏重新居中后鼠标没动，提示还写着原来那格的文件名，可鼠标下已经换成了别的一张。
+/// 所以缩略图栏重新居中（当前项变了、列表变了）时先收起提示，鼠标真的移动了再恢复，那时系统按鼠标下的那一格重新给
+struct StripTipGate: Equatable {
+    /// 缩略图栏里拿着它的引用（改它不触发重画）
+    final class Box { var gate = StripTipGate() }
+
+    private(set) var hidden = false
+    /// 最近一次知道的鼠标位置（缩略图栏自己的坐标，不跟着内容滚）；鼠标不在缩略图栏上时为 nil
+    private var mouse: CGPoint?
+    /// 收起提示那一刻鼠标在哪
+    private var mouseAtHide: CGPoint?
+
+    /// 缩略图栏重新居中了：先收起提示
+    mutating func stripRecentred() {
+        hidden = true
+        mouseAtHide = mouse
+    }
+
+    /// 鼠标在缩略图栏上移动（nil：离开了缩略图栏）。位置变了才恢复：重新排版时系统也可能报一次原地的位置
+    mutating func mouseMoved(to point: CGPoint?) {
+        mouse = point
+        guard hidden else { return }
+        if point == nil || point != mouseAtHide { hidden = false }
+    }
+}
+
 /// 一个缩略图格子（设计稿 .th）：76 × 52，圆角 10；选中放大 1.12 + 2pt 白圈
 struct ThumbnailCell: View {
     let item: MediaItem
@@ -512,6 +559,8 @@ struct ThumbnailCell: View {
     var locked = false
     /// 合成的一项的角标（PR-49、PR-50）
     var pairBadge: TypeBadge? = nil
+    /// 先不给悬停提示（缩略图栏刚重新居中、鼠标还没动，见 StripTipGate）
+    var tipHidden = false
 
     /// 星标的宽度（色点让位时算，spec TG1-04）
     static let ratingBadgeWidth: CGFloat = 30
@@ -524,7 +573,7 @@ struct ThumbnailCell: View {
 
     init(item: MediaItem, selected: Bool, fresh: Bool = false, rating: Int = 0,
          badgeZone: ClosedRange<CGFloat> = -CGFloat.infinity...CGFloat.infinity, previewSeen: Bool = false,
-         tagColors: [TagColor] = [], locked: Bool = false, pairBadge: TypeBadge? = nil) {
+         tagColors: [TagColor] = [], locked: Bool = false, pairBadge: TypeBadge? = nil, tipHidden: Bool = false) {
         self.item = item
         self.selected = selected
         self.fresh = fresh
@@ -534,6 +583,7 @@ struct ThumbnailCell: View {
         self.tagColors = tagColors
         self.locked = locked
         self.pairBadge = pairBadge
+        self.tipHidden = tipHidden
         // 内存里有就同步拿到，避免闪一下占位格
         let hit = ThumbnailStore.shared.cached(item)
         _thumb = State(initialValue: hit)
@@ -620,7 +670,7 @@ struct ThumbnailCell: View {
                 thumbVersion = version
             }
         }
-        .help(item.name)
+        .help(tipHidden ? "" : item.name)
         .accessibilityElement()
         .accessibilityLabel(item.name)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)

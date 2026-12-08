@@ -236,7 +236,8 @@ enum GridSelection {
 
     /// 多选时进大图显示哪一张（spec SEL-04）：最后点的那一张；它不在选中里时用选中里排最前的
     static func representative(_ state: GridSelectionState, items: [URL]) -> URL? {
-        if let last = state.lastClicked, state.selection.contains(last) { return last }
+        // 选中里只会有列表里的文件（列表一变就收拾过）；万一混进了不在列表里的，跳过它，不能让画廊视图没有当前项（SEL-04）
+        if let last = state.lastClicked, state.selection.contains(last), items.contains(last) { return last }
         if let first = items.first(where: state.selection.contains) { return first }
         if let focus = state.focus, items.contains(focus) { return focus }
         return items.first

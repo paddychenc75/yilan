@@ -188,8 +188,9 @@ extension BrowserModel {
 
     /// 点了某一张（spec X1-01 至 X1-04）
     func gridClick(_ url: URL, command: Bool, shift: Bool) {
-        guard isGrid, !batchRunning else { return }
         let urls = itemURLs
+        // 不在眼前列表里的文件（集合视图里留着复用的旧格子）不接（macOS 15 复查第 1、2 条）
+        guard isGrid, !batchRunning, urls.contains(url) else { return }
         let new: GridSelectionState
         if shift { new = GridSelection.shiftClick(url, state: grid, items: urls, union: command) }
         else if command { new = GridSelection.commandClick(url, state: grid) }
