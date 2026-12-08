@@ -30,6 +30,8 @@ xcodebuild -project "$APP_DIR/Yilan.xcodeproj" -scheme Yilan -configuration Rele
   clean build
 
 APP="$BUILD_DIR/Build/Products/Release/Yilan.app"
+# 构建时 Xcode 会把构建出的程序登记成一个应用，启动台里就会多一个一览：去掉登记
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" 2>/dev/null || true
 
 # 隐私检查：程序里不能出现构建者的主目录路径或用户名，有就停止发布
 APP="$BUILD_DIR/Build/Products/Release/Yilan.app"

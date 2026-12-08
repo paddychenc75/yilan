@@ -18,11 +18,14 @@ for i in $(seq 1 1200); do
   sleep 1
 done
 [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$$" ] || { echo "等不到另一份测试结束，放弃" >&2; exit 1; }
-trap 'rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null || true' EXIT
 M=/tmp/yilan-fixtures-mirror
 # 构建产物放在 /tmp，不放在仓库（桌面）下：测试里一旦出现运行时问题（runtime issue），XCTest 会去读构建产物里的
 # 调试信息来标出代码位置；测试宿主没有「桌面」文件夹的访问授权，这一读会一直等授权，测试全部通过后宿主也不退出
 DERIVED=${YILAN_TEST_DERIVED:-/tmp/yilan-test-build}
+# 结束时从系统的应用登记里去掉测试宿主：跑测试会启动它，系统就把它当成一个应用收进启动台，
+# 每个构建目录一份，启动台里会出现一排一览
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+trap '"$LSREGISTER" -u "$DERIVED/Build/Products/Debug/Yilan.app" 2>/dev/null; rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null || true' EXIT
 rm -rf "$M"; mkdir -p "$M"
 cp -R Fixtures/sample "$M/sample"
 if [ -d Fixtures/raw ]; then mkdir -p "$M/raw"; cp -c Fixtures/raw/* "$M/raw/" 2>/dev/null || true; fi
