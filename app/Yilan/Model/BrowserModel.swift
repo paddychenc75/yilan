@@ -487,6 +487,9 @@ final class BrowserModel {
 
     /// 缩略图条背后的滚动视图（TW1）
     @ObservationIgnored weak var stripScrollView: NSScrollView?
+    /// 让缩略图条自己滚到某个横向位置（第二个参数：要不要动画）。由缩略图条交上来，走 SwiftUI 的 ScrollPosition：
+    /// 直接改 NSClipView 的 bounds 时 SwiftUI 不知道，macOS 15 上它刷新时会把位置拉回它记着的地方（滚动抽搐）
+    @ObservationIgnored var stripScroller: ((CGFloat, Bool) -> Void)?
     /// 一格一格的滚轮连滚时在「上一次的目标」上累加（TW-03）
     @ObservationIgnored var stripWheelTarget: CGFloat?
     @ObservationIgnored var stripWheelTime: TimeInterval = 0

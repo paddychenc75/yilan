@@ -99,3 +99,50 @@ struct WheelRouterTests {
         #expect(await T5.waitFor { !m.floatingBarHolds.contains(.wheel) })
     }
 }
+
+// 缩略图栏滚动被拉回（macOS 15 上滚轮滚缩略图栏抽搐，TW-03、TW-06）：
+// 模型不能绕过 SwiftUI 直接改 NSClipView 的位置，要交给缩略图条自己的 ScrollPosition 去滚
+@Suite("缩略图栏滚轮交给 SwiftUI 滚（TW-03、TW-06）")
+@MainActor
+struct StripWheelScrollTests {
+    /// 宽 300 的缩略图条，内容 2000 宽，停在 400
+    private func strip() -> NSScrollView {
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 300, height: 62))
+        scroll.documentView = NSView(frame: NSRect(x: 0, y: 0, width: 2000, height: 62))
+        scroll.contentView.setBoundsOrigin(NSPoint(x: 400, y: 0))
+        return scroll
+    }
+
+    @Test("一格一格的滚轮：交给缩略图条带动画滚两个缩略图，不直接改滚动视图；连滚在上一格的目标上累加")
+    func notched() throws {
+        let m = BrowserModel(settings: T5.settings(), recents: RecentFolders(defaults: T5.suite().defaults))
+        let scroll = strip()
+        m.stripScrollView = scroll
+        var calls: [(CGFloat, Bool)] = []
+        m.stripScroller = { calls.append(($0, $1)) }
+        m.scrollStrip(deltaY: -1, notched: true)
+        m.scrollStrip(deltaY: -1, notched: true)
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let second: CGFloat = reduce ? 564 : 728
+        #expect(calls.map(\.0) == [564, second])
+        #expect(calls.allSatisfy { $0.1 == !reduce })
+        #expect(scroll.contentView.bounds.origin.x == 400)
+    }
+
+    @Test("平滑滚动鼠标：滚多少移动多少，不带动画；一屏放得下时什么都不做")
+    func smooth() throws {
+        let m = BrowserModel(settings: T5.settings(), recents: RecentFolders(defaults: T5.suite().defaults))
+        let scroll = strip()
+        m.stripScrollView = scroll
+        var calls: [(CGFloat, Bool)] = []
+        m.stripScroller = { calls.append(($0, $1)) }
+        m.scrollStrip(deltaY: 25, notched: false)
+        #expect(calls.count == 1)
+        #expect(calls.first?.0 == 375)
+        #expect(calls.first?.1 == false)
+        #expect(scroll.contentView.bounds.origin.x == 400)
+        scroll.documentView?.frame.size.width = 300
+        m.scrollStrip(deltaY: -1, notched: true)
+        #expect(calls.count == 1)
+    }
+}

@@ -870,6 +870,7 @@ struct RootView: View {
                     previewPopover: previewPopoverHook,
                     tagsPanel: tagsPanelHook,
                     onStripScrollView: { model.stripScrollView = $0 },
+                    onStripScroller: { model.stripScroller = $0 },
                     onPeek: { model.togglePeekOther() }
                 )
                 .onHover {

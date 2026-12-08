@@ -33,6 +33,8 @@ struct ThumbnailDock: View {
     var tagsPanel: TagsPanelHook? = nil
     /// 缩略图条背后的滚动视图交给模型（滚轮横滚，v0.7 TW1）
     var onStripScrollView: (NSScrollView) -> Void = { _ in }
+    /// 缩略图条交出「滚到某个横向位置」的办法（滚轮横滚走 SwiftUI 的滚动位置，不被拉回）
+    var onStripScroller: (@escaping (CGFloat, Bool) -> Void) -> Void = { _ in }
     /// 点信息行的「RAW + JPEG」或「正在看 RAW ×」小标：临时查看 RAW / 回到 JPEG（v0.7 PR-225、PR-231）
     var onPeek: (() -> Void)? = nil
     @State private var hovered = ShotHooks.stripHover
@@ -43,7 +45,7 @@ struct ThumbnailDock: View {
                      previewPopover: previewPopover, tagsPanel: tagsPanel, onPeek: onPeek)
             ThumbnailStrip(items: items, current: current, fresh: fresh, ratings: ratings, previewSeen: previewSeen,
                            tags: tags, protectedURLs: protectedURLs, pairBadges: pairBadges, onSelect: onSelect, onContext: onContext,
-                           onScrollView: onStripScrollView)
+                           onScrollView: onStripScrollView, onScroller: onStripScroller)
                 .frame(height: 62)
         }
         .padding(EdgeInsets(top: 9, leading: 12, bottom: 10, trailing: 12))
@@ -406,7 +408,12 @@ struct ThumbnailStrip: View {
     var onContext: (Int) -> Void = { _ in }
     /// 背后的 NSScrollView（v0.7 TW1）
     var onScrollView: (NSScrollView) -> Void = { _ in }
+    /// 交出「滚到横向位置 x（是否动画）」：滚轮横滚经由下面的 position，SwiftUI 知道滚到了哪里
+    var onScroller: (@escaping (CGFloat, Bool) -> Void) -> Void = { _ in }
 
+    /// 缩略图条的滚动位置（绑在 ScrollView 上，跟着居中、触控板滚动一起变）。滚轮横滚经由它，不在 SwiftUI 背后直接改 NSClipView：
+    /// 否则 macOS 15 上缩略图条一刷新，就把位置拉回 SwiftUI 记着的地方（滚轮滚缩略图栏时来回抽搐，TW-06）
+    @State private var position = ScrollPosition()
     @State private var fadeLeading = false
     @State private var fadeTrailing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -443,7 +450,11 @@ struct ThumbnailStrip: View {
                     fadeLeading = edges[0]
                     fadeTrailing = edges[1]
                 }
-                .onAppear { scroll(proxy, animated: false) }
+                .scrollPosition($position)
+                .onAppear {
+                    scroll(proxy, animated: false)
+                    onScroller { x, animated in scrollTo(x: x, animated: animated) }
+                }
                 .onChange(of: current) { scroll(proxy, animated: true) }
                 .onChange(of: items) { scroll(proxy, animated: false) }
             }
@@ -459,6 +470,17 @@ struct ThumbnailStrip: View {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { proxy.scrollTo(id, anchor: .center) }
         } else {
             proxy.scrollTo(id, anchor: .center)
+        }
+    }
+
+    /// 滚轮横滚（TW-03、TW-04）：一格带 0.18 秒减速动画，平滑滚动鼠标直接到位
+    private func scrollTo(x: CGFloat, animated: Bool) {
+        if animated {
+            withAnimation(.easeOut(duration: BrowserModel.stripNotchDuration)) { position.scrollTo(x: x) }
+        } else {
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { position.scrollTo(x: x) }
         }
     }
 

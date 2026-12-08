@@ -63,9 +63,11 @@ extension BrowserModel {
         return min(max(moved, 0), limit)
     }
 
-    /// 只动滚动位置，不改当前文件（TW-05、TW-06）
-    private func scrollStrip(deltaY: CGFloat, notched: Bool) {
-        guard let scroll = stripScrollView else { return }
+    /// 只动滚动位置，不改当前文件（TW-05、TW-06）。
+    /// 交给缩略图条自己的 ScrollPosition 去滚（stripScroller），不直接改 NSClipView：绕过 SwiftUI 改的位置它不知道，
+    /// macOS 15 上缩略图条一刷新（指针下换了一格、悬停提示出来）就被拉回它记着的位置，滚动来回抽搐
+    func scrollStrip(deltaY: CGFloat, notched: Bool) {
+        guard let scroll = stripScrollView, let scroller = stripScroller else { return }
         let clip = scroll.contentView
         let maxX = clip.documentRect.width - clip.bounds.width
         guard maxX > 0 else { return }
@@ -78,22 +80,14 @@ extension BrowserModel {
             base = clip.bounds.origin.x
         }
         let target = Self.stripScrollTarget(from: base, delta: deltaY, notched: notched, maxX: maxX)
-        let origin = NSPoint(x: target, y: clip.bounds.origin.y)
-        if notched && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        let animated = notched && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if animated {
             stripWheelTarget = target
             stripWheelTime = now
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = Self.stripNotchDuration
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                clip.animator().setBoundsOrigin(origin)
-            } completionHandler: {
-                scroll.reflectScrolledClipView(clip)
-            }
         } else {
             stripWheelTarget = nil
-            clip.setBoundsOrigin(origin)
-            scroll.reflectScrolledClipView(clip)
         }
+        scroller(target, animated)
     }
 
     /// 控制条上滚轮：挂上 .wheel，停止滚动 0.8 秒后放开，提示和亮边一起消失（VX-13、TW-17）
