@@ -172,8 +172,9 @@ struct EnglishPluralTests {
 
     @Test("数量为 1 和 2 时英文分别用单数和复数")
     func singularAndPlural() throws {
-        #expect(try en("将 %lld 个项目移到废纸篓？", 1) == "Move 1 item to the Trash?")
-        #expect(try en("将 %lld 个项目移到废纸篓？", 2) == "Move 2 items to the Trash?")
+        // v0.7 CW-72 文案统一，负责人 2026-12-08 同意：旧键「将 %lld 个项目移到废纸篓？」已废弃删除，改测在用的键（括号为空），期望英文不变
+        #expect(try en("将 %lld 项%@移到废纸篓？", 1, "") == "Move 1 item to the Trash?")
+        #expect(try en("将 %lld 项%@移到废纸篓？", 2, "") == "Move 2 items to the Trash?")
         #expect(try en("已将 %lld 项移到废纸篓", 1) == "Moved 1 item to the Trash")
         #expect(try en("已给 %lld 项添加标签“%@”", 1, "Yellow") == "Added tag “Yellow” to 1 item")
         #expect(try en("已给 %lld 项添加标签“%@”", 3, "Yellow") == "Added tag “Yellow” to 3 items")

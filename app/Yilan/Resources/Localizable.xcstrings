@@ -443,16 +443,6 @@
         }
       }
     },
-    "RAW 使用系统自带的解码，支持的相机型号以 macOS 为准。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "RAW files use the system decoder; supported camera models depend on macOS."
-          }
-        }
-      }
-    },
     "RAW 是 %lld 星，%@ 未评星，显示较高的。下次改星级时两个文件写成一样。" : {
       "comment" : "信息面板：合成的一项 JPEG / HEIF 没有星级、RAW 有时评星下面的小字；数字是 RAW 的星级，%@ 是 JPEG 或 HEIF",
       "localizations" : {
@@ -737,26 +727,6 @@
         }
       }
     },
-    "一次全部设置" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All features"
-          }
-        }
-      }
-    },
-    "一次只能给一张图片评星" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You can rate only one photo at a time"
-          }
-        }
-      }
-    },
     "一览" : {
       "localizations" : {
         "en" : {
@@ -773,16 +743,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yilan %@ is available"
-          }
-        }
-      }
-    },
-    "一览不会自己修改这些设置，只有你拨开关才会改。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yilan never changes these on its own, only when you flip a switch."
           }
         }
       }
@@ -1207,46 +1167,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hand all back to built-in apps…"
-          }
-        }
-      }
-    },
-    "全部关闭" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn All Off"
-          }
-        }
-      }
-    },
-    "全部关闭后只看图：保留浏览、缩放、旋转显示和视频播放。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn everything off to keep only viewing: browsing, zoom, rotating the view and video playback."
-          }
-        }
-      }
-    },
-    "全部打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn All On"
-          }
-        }
-      }
-    },
-    "全部设为一览" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Set All to Yilan"
           }
         }
       }
@@ -2610,29 +2530,6 @@
         }
       }
     },
-    "将 %lld 个项目移到废纸篓？" : {
-      "comment" : "批量删除确认框标题",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Move %lld item to the Trash?"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Move %lld items to the Trash?"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "将 %lld 项移到废纸篓" : {
       "comment" : "菜单",
       "localizations" : {
@@ -2962,16 +2859,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "已开 %lld / %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld of %2$lld on"
           }
         }
       }
@@ -3320,100 +3207,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set as default"
-          }
-        }
-      }
-    },
-    "已还原 %lld 种格式。" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Restored %lld format."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Restored %lld formats."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "已还原 %lld 种格式。其中 %lld 种不知道原来是谁，已恢复成系统默认（预览 / QuickTime Player）。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restored %#@formats@. %#@unknown@ no known previous app and went back to the system default (Preview / QuickTime Player)."
-          },
-          "substitutions" : {
-            "formats" : {
-              "argNum" : 1,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg format"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg formats"
-                    }
-                  }
-                }
-              }
-            },
-            "unknown" : {
-              "argNum" : 2,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg had"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg had"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "已还原 · 由 %@ 打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restored · Opened by %@"
-          }
-        }
-      }
-    },
-    "已还原 · 由“%@”打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restored · Opened by “%@”"
           }
         }
       }
@@ -3927,16 +3720,6 @@
         }
       }
     },
-    "打开开关，这个格式的文件双击后就用一览打开；关掉开关，就还原成之前打开它的应用。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn a switch on and files of that format open in Yilan when you double-click them. Turn it off to go back to the app that opened them before."
-          }
-        }
-      }
-    },
     "打开文件夹时用" : {
       "localizations" : {
         "en" : {
@@ -4014,28 +3797,6 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Open %lld formats with Yilan?"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "把 %lld 种格式还原成原来的应用？" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Restore %lld format to its previous app?"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Restore %lld formats to their previous apps?"
                 }
               }
             }
@@ -4188,16 +3949,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Press G for Icon View to see many photos at once and select several to delete or copy together. Right-click a photo for quick actions."
-          }
-        }
-      }
-    },
-    "按 G 切换到图标视图，一屏看很多张，可以选中多张一起删除或拷贝。在图片上点右键能直接操作。用不到的功能可以在“设置 › 功能”里关掉。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Press G for Icon View to see many photos at once and select several to delete or copy together. Right-click a photo for quick actions. Turn off features you don’t use in Settings › Features."
           }
         }
       }
@@ -4446,16 +4197,6 @@
         }
       }
     },
-    "改动立即生效，不用重新打开一览。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Changes apply immediately. No restart needed."
-          }
-        }
-      }
-    },
     "改原图方向" : {
       "localizations" : {
         "en" : {
@@ -4552,16 +4293,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Discard edits (Esc)"
-          }
-        }
-      }
-    },
-    "数字键 1–5 和 0、缩略图栏里的五颗星、缩略图上的星标、按星级筛选" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keys 1–5 and 0, the stars in the thumbnail bar, star badges on thumbnails, filtering by rating"
           }
         }
       }
@@ -5324,16 +5055,6 @@
         }
       }
     },
-    "有一张图片正在编辑。先保存或取消编辑，才能关闭“编辑”或全部关闭。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A photo is being edited. Save or cancel the edit before turning off Editing or all features."
-          }
-        }
-      }
-    },
     "有新版本 %@" : {
       "localizations" : {
         "en" : {
@@ -5360,26 +5081,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not changed"
-          }
-        }
-      }
-    },
-    "未改动 · 由 %@ 打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unchanged · Opened by %@"
-          }
-        }
-      }
-    },
-    "未改动 · 由“%@”打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unchanged · Opened by “%@”"
           }
         }
       }
@@ -5676,16 +5377,6 @@
         }
       }
     },
-    "每种格式还原成打开开关之前的应用；不知道之前是谁的，恢复成系统默认（预览 / QuickTime Player）。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Each format goes back to the app it used before. If that isn’t known, it goes back to the system default (Preview / QuickTime Player)."
-          }
-        }
-      }
-    },
     "比例" : {
       "localizations" : {
         "en" : {
@@ -5702,16 +5393,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No app"
-          }
-        }
-      }
-    },
-    "没有把 %@ 设为默认：你在系统确认框里选择了保留原来的应用，%@ 仍由 %@ 打开。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ wasn’t changed: you kept the current app in the macOS prompt. %2$@ still opens in %3$@."
           }
         }
       }
@@ -5764,16 +5445,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No video track · %@"
-          }
-        }
-      }
-    },
-    "没有还原 %@：你在系统确认框里选择了保留原来的应用，%@ 仍由 %@ 打开。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ wasn’t restored: you kept the current app in the macOS prompt. %2$@ still opens in %3$@."
           }
         }
       }
@@ -5911,16 +5582,6 @@
         }
       }
     },
-    "用不到的功能可以关掉。关掉后它会彻底消失：没有按钮，没有菜单项，快捷键也不响应。不会删除任何东西，已有的星级和文件保持原样，随时可以再打开。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn off what you don’t use. A feature that is off disappears completely: no buttons, no menu items, no shortcuts. Nothing is deleted — your ratings and files stay as they are, and you can turn it back on at any time."
-          }
-        }
-      }
-    },
     "用当前图片的颜色铺满窗口背景。" : {
       "localizations" : {
         "en" : {
@@ -5937,16 +5598,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opened by %@"
-          }
-        }
-      }
-    },
-    "由“%@”打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opened by “%@”"
           }
         }
       }
@@ -6338,28 +5989,6 @@
         }
       }
     },
-    "继续（%lld 次确认）" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Continue (%lld prompt)"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Continue (%lld prompts)"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "缓存与性能" : {
       "localizations" : {
         "en" : {
@@ -6569,16 +6198,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Free"
-          }
-        }
-      }
-    },
-    "裁切、调整尺寸、保存旋转（E）。用 R / ⇧R 旋转显示不受影响" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Crop, resize and Save Rotation (E). Rotating the view with R / ⇧R is not affected"
           }
         }
       }
@@ -7114,16 +6733,6 @@
         }
       }
     },
-    "部分打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Some on"
-          }
-        }
-      }
-    },
     "重做" : {
       "localizations" : {
         "en" : {
@@ -7240,16 +6849,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Audio"
-          }
-        }
-      }
-    },
-    "顶部的“筛选”按钮和面板（⌘F）。“全部 / 图片 / 视频”不受影响" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The Filter button and panel (⌘F). All / Photos / Videos is not affected"
           }
         }
       }
