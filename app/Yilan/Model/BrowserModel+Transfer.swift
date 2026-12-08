@@ -26,7 +26,7 @@ extension BrowserModel {
 
     /// 「移动到文件夹…」置灰时的悬停提示（TX-L10）
     static var protectedMoveHint: String {
-        String(localized: "这张照片受保护，先在访达的“显示简介”里取消“已锁定”才能移动", comment: "移动到文件夹置灰时的悬停提示（TX-L10）")
+        String(localized: "这张照片受保护，先在访达的“显示简介”里取消“已锁定”才能移动。", comment: "移动到文件夹置灰时的悬停提示（TX-L10）")
     }
 
     /// 菜单「复制到文件夹…」「移动到文件夹…」：先弹系统的选择文件夹面板，取消时什么都不发生（spec R9-02）
@@ -169,8 +169,8 @@ extension BrowserModel {
             } else {
                 let failures = result.failed.map(\.asFailure)
                 let title = mode == .copy
-                    ? String(localized: "有 \(failures.count) 个项目无法复制", comment: "复制到文件夹有文件失败的提示框标题；%lld 是数量")
-                    : String(localized: "有 \(failures.count) 个项目无法移动", comment: "移动到文件夹有文件失败的提示框标题；%lld 是数量")
+                    ? String(localized: "有 \(failures.count) 项无法复制", comment: "复制到文件夹有文件失败的提示框标题；%lld 是数量")
+                    : String(localized: "有 \(failures.count) 项无法移动", comment: "移动到文件夹有文件失败的提示框标题；%lld 是数量")
                 reports.append(.batch(.make(title: title, message: nil, failures: failures,
                                             actionTitle: String(localized: "在访达中显示"), action: .reveal(failures.map(\.item.url)))))
             }

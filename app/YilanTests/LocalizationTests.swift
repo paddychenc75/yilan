@@ -181,10 +181,12 @@ struct EnglishPluralTests {
         #expect(try en("已移动 %lld 项到“%@”", 1, "dest") == "Moved 1 item to “dest”")
         #expect(try en("已移动 %lld 项到“%@”", 4, "dest") == "Moved 4 items to “dest”")
         #expect(try en("已复制 %lld 项到“%@”", 1, "dest") == "Copied 1 item to “dest”")
-        #expect(try en("已复制 %lld 项到“%@”，其中 %lld 项重名，已加序号", 2, "dest", 1)
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(try en("已复制 %lld 项到“%@”，其中 %lld 项重名，已加序号。", 2, "dest", 1)
                 == "Copied 2 items to “dest”. 1 was renamed to avoid duplicates.")
         #expect(try en("已停止：%lld 项已移动，%lld 项没有移动", 1, 3) == "Stopped: 1 item moved, 3 not moved")
-        #expect(try en("已拷贝 %1$lld 项，另有 %2$lld 项已经不在原处", 1, 1) == "Copied 1 item. 1 more is no longer there.")
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(try en("已拷贝 %1$lld 项，另有 %2$lld 项已经不在原处。", 1, 1) == "Copied 1 item. 1 more is no longer there.")
         // v0.7 VR 视频评星改变了 0.6 的表现，负责人 2026-12-07 同意：批量打星写「项」，不再有「视频已跳过」（VR-21）
         #expect(try en("已给 %lld 项评 %lld 星", 1, 1) == "Rated 1 item 1 star")
         #expect(try en("已给 %lld 项评 %lld 星", 2, 5) == "Rated 2 items 5 stars")
@@ -192,7 +194,8 @@ struct EnglishPluralTests {
         #expect(try en("%lld 项里有 %lld 项所在的位置不能保存标签", 3, 1) == "1 of 3 items is in a location that can’t save tags")
         #expect(try en("%lld 项里有 %lld 项所在的位置不能保存标签", 3, 2) == "2 of 3 items are in a location that can’t save tags")
         #expect(try en("%@ · %lld 项", "Red", 1) == "Red · 1 item")
-        #expect(try en("显示 %lld / 共 %lld 个项目", 1, 1) == "Showing 1 of 1 item")
+        // v0.7 CW-43 文案统一，负责人 2026-12-08 同意
+        #expect(try en("显示 %lld / 共 %lld 项", 1, 1) == "Showing 1 of 1 item")
         #expect(try en("%lld 声道", 1) == "1 Channel")
         #expect(try en("，%lld 张受保护的照片没有删除", 1) == ". 1 protected photo was kept.")
     }

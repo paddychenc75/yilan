@@ -425,7 +425,8 @@ struct FileOpsTransferTests {
         #expect(failure.kind == .failed && failure.putBack.isEmpty && failure.file == pair.raw && failure.problem == .diskFull)
         let text = try #require(OpSummary.failure(.move, failure, unit: pair.unit))
         let full = String(localized: "op.problem.diskFull", defaultValue: "磁盘已满")
-        #expect(text == String(localized: "没有移动：\(full)。两个文件都留在原处"))
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(text == String(localized: "没有移动：\(full)。两个文件都留在原处。"))
         // 兜底：就算有人记成了「放回原处」却没放回任何文件，也不出残缺的半句
         var odd = failure
         odd.kind = .rolledBack

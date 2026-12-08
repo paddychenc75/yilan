@@ -107,17 +107,21 @@ struct OpSummaryTests {
         #expect(OpSummary.moved(units: 2, files: 2, folder: "待修") == String(localized: "已移动 \(2) 项到“\("待修")”"))
         #expect(OpSummary.moved(units: 1, files: 2, folder: "待修")
                 == String(localized: "已移动 \(1) 项到“\("待修")”") + OpSummary.parenthetical(units: 1, files: 2))
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
         #expect(OpSummary.copied(units: 2, files: 2, folder: "待修", renamed: 1)
-                == String(localized: "已复制 \(2) 项到“\("待修")”，其中 \(1) 项重名，已加序号"))
+                == String(localized: "已复制 \(2) 项到“\("待修")”，其中 \(1) 项重名，已加序号。"))
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
         #expect(OpSummary.copied(units: 1, files: 2, folder: "待修", renamed: 1)
-                == String(localized: "已复制 \(1) 项到“\("待修")”") + OpSummary.parenthetical(units: 1, files: 2) + OpSummary.renamedClause(1))
+                == String(localized: "已复制 \(1) 项到“\("待修")”") + OpSummary.parenthetical(units: 1, files: 2) + OpSummary.renamedClause(1) + "。")
         // 常用文件夹才说重名（TF-82）；面板移动和 0.6 一样不说
         #expect(OpSummary.moved(units: 1, files: 1, folder: "F", renamed: 1) == String(localized: "已移动 \(1) 项到“\("F")”"))
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
         #expect(OpSummary.moved(units: 1, files: 1, folder: "F", renamed: 1, origin: .favorite)
-                == String(localized: "已移动 \(1) 项到“\("F")”") + OpSummary.renamedClause(1))
+                == String(localized: "已移动 \(1) 项到“\("F")”") + OpSummary.renamedClause(1) + "。")
         // 批量、没有确认框时拆开的半句（PR-26）
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
         #expect(OpSummary.moved(units: 3, files: 3, folder: "F", split: 2)
-                == String(localized: "已移动 \(3) 项到“\("F")”") + String(localized: "，\(2) 项不是同一张照片，已拆成两项"))
+                == String(localized: "已移动 \(3) 项到“\("F")”") + String(localized: "，\(2) 项不是同一张照片，已拆成两项") + "。")
     }
 
     @Test("确认框标题：「个项目」改成「项」，带文件数时括号接在「N 项」后面（PR-129、PR-132）")
@@ -143,18 +147,23 @@ struct OpSummaryTests {
         let denied = UnitFailure(shown: jpg, file: raw, reason: "x", kind: .preflight, problem: .noPermission)
         #expect(OpSummary.failure(.trash, denied, unit: single) == nil)
         let about = String(localized: "\("DSC.ARW") 没有权限")
-        #expect(OpSummary.failure(.trash, denied, unit: pair) == String(localized: "没有删除：\(about)。两个文件都留在原处"))
-        #expect(OpSummary.failure(.move, denied, unit: pair) == String(localized: "没有移动：\(about)。两个文件都留在原处"))
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(OpSummary.failure(.trash, denied, unit: pair) == String(localized: "没有删除：\(about)。两个文件都留在原处。"))
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(OpSummary.failure(.move, denied, unit: pair) == String(localized: "没有移动：\(about)。两个文件都留在原处。"))
         let rolled = UnitFailure(shown: jpg, file: raw, reason: "x", putBack: [jpg.url], kind: .rolledBack, problem: .noPermission)
-        #expect(OpSummary.failure(.trash, rolled, unit: pair) == String(localized: "无法移到废纸篓：\(about)。\("DSC.JPG") 已放回原处"))
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(OpSummary.failure(.trash, rolled, unit: pair) == String(localized: "无法移到废纸篓：\(about)。\("DSC.JPG") 已放回原处。"))
         let full = UnitFailure(shown: jpg, file: raw, reason: "x", kind: .rolledBack, problem: .diskFull)
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
         #expect(OpSummary.failure(.copy, full, unit: pair)
-                == String(localized: "无法复制：\(String(localized: "op.problem.diskFull", defaultValue: "磁盘已满"))。两个文件都没有复制"))
+                == String(localized: "无法复制：\(String(localized: "op.problem.diskFull", defaultValue: "磁盘已满"))。两个文件都没有复制。"))
         let gone = UnitFailure(shown: jpg, file: raw, reason: "x", kind: .missing, problem: .missing)
         #expect(OpSummary.failure(.trash, gone, unit: pair) == String(localized: "没有删除：\(String(localized: "\("DSC.ARW") 已经不在这个文件夹"))"))
         let locked = UnitFailure(shown: jpg, file: raw, reason: "x", kind: .preflight, problem: .locked)
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
         #expect(OpSummary.failure(.trash, locked, unit: pair)
-                == String(localized: "这一项受保护（\("DSC.ARW") 已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”"))
+                == String(localized: "这一项受保护（\("DSC.ARW") 已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”。"))
     }
 
     @Test("多项提示框：前 5 行 +「还有 N 个」，N ≥ 1 才有（4、5、6、12 项）")
@@ -334,10 +343,12 @@ struct PairOpsModelTests {
             #expect(try identity(dir) == before, "\(mode)")
             switch mode {
             case "trash":
-                #expect(m.toast?.text == String(localized: "这一项受保护（\("A.ARW") 已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”"))
+                // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+                #expect(m.toast?.text == String(localized: "这一项受保护（\("A.ARW") 已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”。"))
                 #expect(!m.canUndo)
             case "move":
-                #expect(m.toast?.text == String(localized: "这一项受保护（\("A.ARW") 已锁定），先在访达的“显示简介”里取消“已锁定”才能移动"))
+                // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+                #expect(m.toast?.text == String(localized: "这一项受保护（\("A.ARW") 已锁定），先在访达的“显示简介”里取消“已锁定”才能移动。"))
                 #expect(try listing(dest).isEmpty)
             default:
                 #expect(try listing(dest) == ["A.ARW", "A.JPG"])
@@ -376,7 +387,8 @@ struct PairOpsModelTests {
             return try TrashService.trash(url)
         })
         #expect(try identity(dir) == before)
-        #expect(m.toast?.text == String(localized: "无法移到废纸篓：\(String(localized: "\("A.ARW") 没有权限"))。\("A.JPG") 已放回原处"))
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "无法移到废纸篓：\(String(localized: "\("A.ARW") 没有权限"))。\("A.JPG") 已放回原处。"))
         #expect(!m.canUndo && m.items.map(\.name) == ["A.JPG"])
     }
 

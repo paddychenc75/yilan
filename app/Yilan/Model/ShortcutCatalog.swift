@@ -44,7 +44,7 @@ enum ShortcutCatalog {
             Shortcut(action: LocalizedStringResource("shortcuts.clearAllTags", defaultValue: "清除全部标签"), keys: [[.text("⌃0")]]),
         ], notes: [
             "⌃1–⌃7 固定对应红、橙、黄、绿、蓝、紫、灰。在访达里调过收藏标签顺序的，访达的 ⌃1–⌃7 会和这里不一样。",
-            "如果在系统设置里打开了「切换到桌面」的快捷键，⌃1–⌃7 会先被系统用掉，可以改用右键菜单打标签。",
+            "如果在系统设置里打开了“切换到桌面”的快捷键，⌃1–⌃7 会先被系统用掉，可以改用右键菜单打标签。",
         ]),
     ] + base
 

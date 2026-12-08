@@ -338,13 +338,13 @@ extension BrowserModel {
     }
 
     /// 「46 个项目」：文件夹里的总数，不随筛选变（spec V1-15）
-    var folderCountText: String { String(localized: "\(allItems.count) 个项目", comment: "图标视图标题下面、信息条上的项目数；%lld 是数量") }
+    var folderCountText: String { String(localized: "\(allItems.count) 项", comment: "图标视图标题下面、信息条上的项目数；%lld 是数量") }
 
     /// 没有选中时信息条左边文件夹名后面的文字：筛选生效时「显示 12 / 共 46 个项目」（spec V1-12）
     var listCountText: String {
         items.count == allItems.count
             ? folderCountText
-            : String(localized: "显示 \(items.count) / 共 \(allItems.count) 个项目", comment: "筛选生效时信息条上的项目数")
+            : String(localized: "显示 \(items.count) / 共 \(allItems.count) 项", comment: "筛选生效时信息条上的项目数")
     }
 
     /// 信息条右边：「5712 × 3808 · 3.9 MB · HEIF」，拆成尺寸和其余两段（窗口窄时尺寸先让位）

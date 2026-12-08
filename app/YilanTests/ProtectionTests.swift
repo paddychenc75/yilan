@@ -152,8 +152,9 @@ struct ProtectionWriteTests {
         m.confirmBatchDelete()
         await waitIdle(m)
         _ = await T5.waitFor { m.toast != nil }
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
         #expect(m.toast?.text == String(localized: "已将 \(3) 项移到废纸篓", comment: "批量删除后的提示条；%lld 是数量")
-                + String(localized: "，\(1) 张受保护的照片没有删除", comment: "批量删除提示条后半句（TX-N15）；%lld 是数量"))
+                + String(localized: "，\(1) 张受保护的照片没有删除", comment: "批量删除提示条后半句（TX-N15）；%lld 是数量") + "。")
         #expect(m.allItems.map(\.name) == ["IMG_2034.jpg"])
         #expect(m.grid.selection.count == 1)
         #expect(try lockedFingerprint(url) == before)
@@ -254,8 +255,9 @@ struct ProtectionWriteTests {
         #expect(FinderTags.attribute(url) == nil)
         #expect(try lockedFingerprint(url) == before)
         #expect(FinderTags.read(dir.appendingPathComponent("aurora.jpg"))?.map(\.color) == [.red])
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
         #expect(m.toast?.text == String(localized: "已给 \(1) 项添加标签“\(TagNaming.current.name(.red))”", comment: "多选打标签（TX-G10）；%1$lld 是数量，%2$@ 是标签名")
-                + String(localized: "，\(1) 张受保护的没有改", comment: "标签提示条后半句（TX-G15 至 TX-G17）；%lld 是数量"))
+                + String(localized: "，\(1) 张受保护的没有改", comment: "标签提示条后半句（TX-G15 至 TX-G17）；%lld 是数量") + "。")
     }
 
     @Test("移动：只选了受保护的时灰并写原因；混合时跳过受保护的，提示条写明，原件不动（LK8-01、LK8-02）")
@@ -278,8 +280,9 @@ struct ProtectionWriteTests {
         let locked = m.allItems.filter { m.isProtected($0) }
         await m.performTransfer(.move, m.allItems.filter { !m.isProtected($0) }, to: dest, skippedProtected: locked)
         await waitIdle(m)
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
         #expect(m.toast?.text == String(localized: "已移动 \(3) 项到“\(dest.lastPathComponent)”", comment: "移动到文件夹完成；%lld 是数量，%@ 是文件夹名")
-                + String(localized: "，\(1) 张受保护的没有移动", comment: "移动提示条后半句（TX-L11）；%lld 是数量"))
+                + String(localized: "，\(1) 张受保护的没有移动", comment: "移动提示条后半句（TX-L11）；%lld 是数量") + "。")
         #expect(try lockedFingerprint(url) == before)
         #expect(m.allItems.map(\.name) == ["IMG_2034.jpg"])
     }
@@ -357,9 +360,11 @@ struct ProtectionMenuPathTests {
         #expect(item.enabled)
         m.perform(.moveTo)
         _ = await T5.waitFor { m.toast != nil && !m.batchRunning }
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
         #expect(m.toast?.text == String(localized: "已移动 \(1) 项到“\(dest.lastPathComponent)”", comment: "移动到文件夹完成；%lld 是数量，%@ 是文件夹名")
-                + String(localized: "，\(1) 张受保护的没有移动", comment: "移动提示条后半句（TX-L11）；%lld 是数量"))
-        #expect(m.toast?.text.hasSuffix("，1 张受保护的没有移动") == true)
+                + String(localized: "，\(1) 张受保护的没有移动", comment: "移动提示条后半句（TX-L11）；%lld 是数量") + "。")
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text.hasSuffix("，1 张受保护的没有移动。") == true)
         // 面板标题「移动 1 项到…」：数的是要移动的，不含跳过的
         #expect(panelCount == 1)
         #expect(m.batchReport == nil)
@@ -406,14 +411,16 @@ struct ProtectionMenuPathTests {
         m.selectAllInGrid()
         m.perform(.tag(.color(.red)))
         _ = await T5.waitFor { !m.tagWriteBusy && m.toast != nil }
-        #expect(m.toast?.text.hasSuffix(String(localized: "，\(1) 张受保护的没有改", comment: "标签提示条后半句（TX-G15 至 TX-G17）；%lld 是数量")) == true)
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text.hasSuffix(String(localized: "，\(1) 张受保护的没有改", comment: "标签提示条后半句（TX-G15 至 TX-G17）；%lld 是数量") + "。") == true)
         m.hideToast()
         m.selectAllInGrid()
         m.perform(.trash)
         #expect(m.pendingBatchDelete?.count == 1)
         m.confirmBatchDelete()
         _ = await T5.waitFor { m.toast != nil && !m.batchRunning }
-        #expect(m.toast?.text.hasSuffix(String(localized: "，\(1) 张受保护的照片没有删除", comment: "批量删除提示条后半句（TX-N15）；%lld 是数量")) == true)
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text.hasSuffix(String(localized: "，\(1) 张受保护的照片没有删除", comment: "批量删除提示条后半句（TX-N15）；%lld 是数量") + "。") == true)
     }
 }
 
@@ -468,8 +475,10 @@ struct ProtectionPolishTests {
             m.toggleTag(.color(.red), source: .menu)
             _ = await T5.waitFor { !m.tagWriteBusy && m.toast != nil }
             let head = String(localized: "\(2) 项里有 \(1) 项所在的位置不能保存标签", comment: "多选打标签有一部分写不进（TX-G19）")
-            #expect(m.toast?.text == head + tail)
-            #expect(m.toast?.text == "2 项里有 1 项所在的位置不能保存标签" + tail)
+            // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
+            #expect(m.toast?.text == head + tail + "。")
+            // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
+            #expect(m.toast?.text == "2 项里有 1 项所在的位置不能保存标签" + tail + "。")
             #expect(m.toast?.symbol == "exclamationmark.triangle")
             #expect(m.toast?.action == .undo)
             #expect(FinderTags.attribute(dir.appendingPathComponent(locked[0])) == nil)

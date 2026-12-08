@@ -465,9 +465,9 @@ extension BrowserModel {
         if existing.count == 1, missing == 0 {
             showToast(symbol: "doc.on.doc", text: String(localized: "已拷贝“\(existing[0].name)”", comment: "拷贝一个文件后的提示；%@ 是文件名"), duration: 2)
         } else if missing == 0 {
-            showToast(symbol: "doc.on.doc", text: String(localized: "已拷贝 \(existing.count) 项，可以粘贴到访达或其他应用"), duration: 2)
+            showToast(symbol: "doc.on.doc", text: String(localized: "已拷贝 \(existing.count) 项，可以粘贴到访达或其他应用。"), duration: 2)
         } else {
-            showToast(symbol: "doc.on.doc", text: String(localized: "已拷贝 \(existing.count) 项，另有 \(missing) 项已经不在原处"), duration: 3)
+            showToast(symbol: "doc.on.doc", text: String(localized: "已拷贝 \(existing.count) 项，另有 \(missing) 项已经不在原处。"), duration: 3)
         }
     }
 

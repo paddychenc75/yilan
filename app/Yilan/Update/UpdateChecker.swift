@@ -217,7 +217,7 @@ final class UpdateChecker {
         case .upToDate:
             toast("checkmark", String(localized: "已是最新版本（\(current.display)）", comment: "手动检查更新：%@ 是当前版本号"), false)
         case .failed:
-            toast("exclamationmark.triangle", String(localized: "无法检查更新，请检查网络"), true)
+            toast("exclamationmark.triangle", String(localized: "无法检查更新，请检查网络。"), true)
         }
     }
 

@@ -67,7 +67,8 @@ struct ToastActionTests {
     @Test("PR-145：英文受保护警告条在 700 宽（可用 668）折成两行；中文同宽、英文 1280 宽仍是一行 34 高")
     func longWarningWraps() {
         let en = "This item is protected (DSC_0812.ARW is locked). Neither file was deleted. Turn off Locked in Finder’s Get Info first."
-        let zh = "这一项受保护（DSC_0812.ARW 已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”"
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        let zh = "这一项受保护（DSC_0812.ARW 已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”。"
         let m = model()
         func height(_ text: String, width: CGFloat) -> CGFloat {
             m.showToast(symbol: "lock", text: text, tone: .warning, solid: true, duration: 4)

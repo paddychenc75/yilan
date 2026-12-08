@@ -31,10 +31,10 @@ extension BrowserModel {
     func protectedNotDeletedText(_ item: MediaItem) -> String {
         switch pairLockedName(item) {
         case .some(let name?):
-            String(localized: "这一项受保护（\(name) 已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”",
+            String(localized: "这一项受保护（\(name) 已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”。",
                    comment: "删除受保护的一项的警告条（PR-210）；%@ 是锁定的文件名")
         case .some(nil):
-            String(localized: "这一项受保护（两个文件都已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”",
+            String(localized: "这一项受保护（两个文件都已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”。",
                    comment: "删除受保护的一项的警告条（PR-210）：两个文件都锁定")
         case .none:
             item.kind == .video ? Self.protectedVideoNotDeleted : Self.protectedPhotoNotDeleted
@@ -45,10 +45,10 @@ extension BrowserModel {
     func protectedNotMovedText(_ item: MediaItem) -> String {
         switch pairLockedName(item) {
         case .some(let name?):
-            String(localized: "这一项受保护（\(name) 已锁定），先在访达的“显示简介”里取消“已锁定”才能移动",
+            String(localized: "这一项受保护（\(name) 已锁定），先在访达的“显示简介”里取消“已锁定”才能移动。",
                    comment: "移动受保护的一项的警告条（PR-211）；%@ 是锁定的文件名")
         case .some(nil):
-            String(localized: "这一项受保护（两个文件都已锁定），先在访达的“显示简介”里取消“已锁定”才能移动",
+            String(localized: "这一项受保护（两个文件都已锁定），先在访达的“显示简介”里取消“已锁定”才能移动。",
                    comment: "移动受保护的一项的警告条（PR-211）：两个文件都锁定")
         case .none:
             Self.protectedMoveHint
@@ -144,14 +144,14 @@ extension BrowserModel {
 
     /// 单张删除受保护的照片 / 视频：不删，说明原因
     static var protectedPhotoNotDeleted: String {
-        String(localized: "这张照片受保护，没有删除。先在访达的“显示简介”里取消“已锁定”", comment: "删除受保护的照片时的提示")
+        String(localized: "这张照片受保护，没有删除。先在访达的“显示简介”里取消“已锁定”。", comment: "删除受保护的照片时的提示")
     }
     static var protectedVideoNotDeleted: String {
-        String(localized: "这个视频受保护，没有删除。先在访达的“显示简介”里取消“已锁定”", comment: "删除受保护的视频时的提示")
+        String(localized: "这个视频受保护，没有删除。先在访达的“显示简介”里取消“已锁定”。", comment: "删除受保护的视频时的提示")
     }
 
     /// 保存旋转、替换原图的悬停提示和小字（TX-L05）
     static var protectedEditHint: String {
-        String(localized: "这张照片受保护，先在访达的“显示简介”里取消“已锁定”", comment: "保存旋转、替换原图置灰时的说明（TX-L05）")
+        String(localized: "这张照片受保护，先在访达的“显示简介”里取消“已锁定”。", comment: "保存旋转、替换原图置灰时的说明（TX-L05）")
     }
 }

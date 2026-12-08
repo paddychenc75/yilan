@@ -211,7 +211,7 @@ extension BrowserModel {
         let kept = plan.protected
         guard !plan.units.isEmpty else {
             if !kept.isEmpty {
-                showToast(symbol: "lock", text: String(localized: "这 \(kept.count) 项都受保护，没有删除。先在访达的“显示简介”里取消“已锁定”",
+                showToast(symbol: "lock", text: String(localized: "这 \(kept.count) 项都受保护，没有删除。先在访达的“显示简介”里取消“已锁定”。",
                                                        comment: "批量删除时选中的全是受保护的"),
                           tone: .warning, solid: true, duration: 4)
             }
@@ -278,7 +278,7 @@ extension BrowserModel {
             if plan.scope != .whole {
                 reportRawOnlyNothing(plan)
             } else if !kept.isEmpty {
-                showToast(symbol: "lock", text: String(localized: "这 \(kept.count) 项都受保护，没有删除。先在访达的“显示简介”里取消“已锁定”",
+                showToast(symbol: "lock", text: String(localized: "这 \(kept.count) 项都受保护，没有删除。先在访达的“显示简介”里取消“已锁定”。",
                                                        comment: "批量删除时选中的全是受保护的"),
                           tone: .warning, solid: true, duration: 4)
             }
@@ -334,8 +334,8 @@ extension BrowserModel {
         if !failures.isEmpty {
             for f in failures { Log.app.error("移到废纸篓失败 \(f.item.name, privacy: .public)：\(f.reason, privacy: .public)") }
             let title = moved.isEmpty && result.stranded.isEmpty
-                ? String(localized: "这 \(failures.count) 个项目无法移到废纸篓", comment: "批量删除全部失败的提示框标题；%lld 是数量")
-                : String(localized: "有 \(failures.count) 个项目无法移到废纸篓", comment: "批量删除部分失败的提示框标题；%lld 是数量")
+                ? String(localized: "这 \(failures.count) 项无法移到废纸篓", comment: "批量删除全部失败的提示框标题；%lld 是数量")
+                : String(localized: "有 \(failures.count) 项无法移到废纸篓", comment: "批量删除部分失败的提示框标题；%lld 是数量")
             let message = moved.isEmpty ? nil
                 : String(localized: "其余 \(moved.count) 项已经移到废纸篓，按 ⌘Z 可以撤销。", comment: "批量删除部分失败的提示框正文；%lld 是数量")
             reports.append(.batch(.make(title: title, message: message, failures: failures,
@@ -689,8 +689,8 @@ extension BrowserModel {
             ratingsDidChange()
         }
         // 选中的可能有图片也有视频，写「项」（VR-21）；当场验不过拆开的接半句（PR-26）
-        let text = String(localized: "已给 \(shown) 项评 \(value) 星", comment: "批量评星后的提示条：项数、星级")
-            + OpSummary.splitClause(plan.splitNow.count)
+        let rated = String(localized: "已给 \(shown) 项评 \(value) 星", comment: "批量评星后的提示条：项数、星级")
+        let text = plan.splitNow.isEmpty ? rated : OpSummary.endSentence(rated + OpSummary.splitClause(plan.splitNow.count))   // 多句收尾（CW-33）
         showToast(symbol: "star", text: text,
                   detail: changes.isEmpty ? nil : String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
                   action: changes.isEmpty ? nil : .undo, duration: 4)

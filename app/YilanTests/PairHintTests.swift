@@ -43,8 +43,10 @@ private func reopen(_ m: BrowserModel, _ names: [String]) async throws -> URL {
     return folder
 }
 
-private let rawText = String(localized: "同名的 RAW 和 JPEG 已合成一项，删除、移动时两个文件一起走")
-private let liveText = String(localized: "实况照片的照片和视频已合成一项，点「实况」标记可以播放")
+// v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+private let rawText = String(localized: "同名的 RAW 和 JPEG 已合成一项，删除、移动时两个文件一起走。")
+// v0.7 CW-11、CW-31 文案统一，负责人 2026-12-08 同意
+private let liveText = String(localized: "实况照片的照片和视频已合成一项，点“实况”标记可以播放。")
 
 @Suite("同名文件：第一次遇到的提示（C14）", .serialized)
 @MainActor

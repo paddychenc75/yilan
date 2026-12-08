@@ -128,7 +128,7 @@ enum EditSaveError: Error, Equatable {
 
     var message: String {
         switch self {
-        case .notWritable(let folder): String(localized: "「\(folder)」文件夹不允许写入。", comment: "保存失败的原因；%@ 是文件夹名")
+        case .notWritable(let folder): String(localized: "“\(folder)”文件夹不允许写入。", comment: "保存失败的原因；%@ 是文件夹名")
         case .diskFull: String(localized: "磁盘空间不足。")
         case .vanished: String(localized: "原图已被移走或改名。")
         case .other(let reason): reason

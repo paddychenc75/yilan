@@ -109,7 +109,8 @@ struct PairTagTests {
         #expect(keys(dir, "A.JPG") == [.color(.red)])
         #expect(FinderTags.attribute(raw) == Data([1, 2, 3]))
         #expect(m.currentTags.map(\.key) == [.color(.red)])
-        #expect(m.toast?.text == String(localized: "\("A.ARW") 没打上标签：\(String(localized: "这个文件上已有的标签看不懂", comment: "标签属性格式不认识时的原因（新拟）"))"))
+        // v0.7 CW-66 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "\("A.ARW") 没打上标签：\(String(localized: "这个文件上已有的标签读不出来", comment: "标签属性格式不认识时的原因（新拟）"))"))
         #expect(m.toast?.tone == .warning)
         // 撤销只撤打上的那个
         await m.undoLast()
@@ -130,7 +131,8 @@ struct PairTagTests {
         #expect(FinderTags.attribute(dir.appendingPathComponent("A.ARW")) == Data([1, 2, 3]))
         #expect(FinderTags.attribute(dir.appendingPathComponent("A.JPG")) == Data([1, 2, 3]))
         #expect(m.undoHistory.entries.count == entries)
-        let reason = String(localized: "这个文件上已有的标签看不懂", comment: "标签属性格式不认识时的原因（新拟）")
+        // v0.7 CW-66 文案统一，负责人 2026-12-08 同意
+        let reason = String(localized: "这个文件上已有的标签读不出来", comment: "标签属性格式不认识时的原因（新拟）")
         #expect(m.toast?.text == String(localized: "无法保存标签：\(reason)", comment: "TX-G21；%@ 是原因"))
     }
 

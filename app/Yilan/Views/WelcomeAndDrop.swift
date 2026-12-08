@@ -18,7 +18,7 @@ struct WelcomeCard: View {
                 .font(.system(size: 24, weight: .semibold))
                 .foregroundStyle(.white)
                 .padding(.top, 10)
-            Text("打开一张图片或一个文件夹，就能看完整个文件夹。")
+            Text("打开一张图片、一个视频或一个文件夹，就能翻看整个文件夹。")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.text2)
                 .multilineTextAlignment(.center)

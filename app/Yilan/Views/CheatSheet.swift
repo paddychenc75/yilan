@@ -114,7 +114,7 @@ struct CheatSheetLayer: View {
 
     /// 最下面一行（KH-05）
     private var footer: some View {
-        Text("这些按键是固定的。同一张表也在「设置 › 快捷键」里。")
+        Text("这些按键是固定的。同一张表也在“设置 › 快捷键”里。")
             .font(.system(size: 11))
             .foregroundStyle(Theme.text3)
             .fixedSize(horizontal: false, vertical: true)

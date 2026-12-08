@@ -43,7 +43,7 @@ struct DropSummary: Equatable, Sendable {
         }
         guard SupportedFormats.format(forExtension: url.pathExtension) != nil else {
             return DropSummary(title: String(localized: "一览打不开这种文件"),
-                               detail: String(localized: "可以打开 JPEG、PNG、HEIF、RAW、WebP、GIF、SVG、TIFF、MP4、MOV"),
+                               detail: String(localized: "可以打开 JPEG、PNG、HEIF、RAW、WebP、GIF、SVG、TIFF、BMP、MP4、M4V、MOV"),
                                acceptable: false)
         }
         let items = (try? FolderScanner.scan(folder: url.deletingLastPathComponent())) ?? []

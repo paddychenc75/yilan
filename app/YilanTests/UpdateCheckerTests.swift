@@ -236,8 +236,9 @@ struct UpdatePolicyTests {
         u.later()
         await u.checkNow()
         await u.checkNow()
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
         #expect(toasts == [String(localized: "已是最新版本（\(AppVersion("0.3.0")!.display)）", comment: "手动检查更新：%@ 是当前版本号"),
-                           String(localized: "无法检查更新，请检查网络")])
+                           String(localized: "无法检查更新，请检查网络。")])
         #expect(u.lastCheck != nil)
     }
 

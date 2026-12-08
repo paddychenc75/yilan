@@ -272,11 +272,11 @@ extension BrowserModel {
                 noteCreatedFile(fresh, reveal: true)
                 markFresh([fresh.url])
                 showToast(symbol: "checkmark.circle",
-                          text: String(localized: "已另存为「\(name)」，原图在左边一张", comment: "另存副本成功；%@ 是新文件名"),
+                          text: String(localized: "已另存为“\(name)”，原图在左边一张", comment: "另存副本成功；%@ 是新文件名"),
                           action: .undoEdit, bottom: true, duration: 6)
             } else {
                 showToast(symbol: "checkmark.circle",
-                          text: String(localized: "已另存为「\(name)」", comment: "存到其他文件夹成功；%@ 是新文件名"),
+                          text: String(localized: "已另存为“\(name)”", comment: "存到其他文件夹成功；%@ 是新文件名"),
                           action: .undoEdit, bottom: true, duration: 6)
             }
         }

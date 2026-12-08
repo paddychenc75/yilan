@@ -62,7 +62,8 @@ struct PairProtectionTests {
         m.requestDelete()
         #expect(m.pendingDelete == nil)
         #expect(m.toast?.text == m.protectedNotDeletedText(m.current!))
-        #expect(m.toast?.text == String(localized: "这一项受保护（\("A.ARW") 已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”",
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "这一项受保护（\("A.ARW") 已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”。",
                                         comment: "删除受保护的一项的警告条（PR-210）；%@ 是锁定的文件名"))
         try await Task.sleep(for: .milliseconds(100))
         #expect(try T5.snapshot(dir) == before)
@@ -72,7 +73,8 @@ struct PairProtectionTests {
         #expect(await T5.waitFor { m.protectedURLs.count == 2 })
         m.requestDelete()
         #expect(m.pendingDelete == nil)
-        #expect(m.toast?.text == String(localized: "这一项受保护（两个文件都已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”",
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "这一项受保护（两个文件都已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”。",
                                         comment: "删除受保护的一项的警告条（PR-210）：两个文件都锁定"))
         #expect(try T5.snapshot(dir) == before)
     }
@@ -88,7 +90,8 @@ struct PairProtectionTests {
         m.setGridSelection(GridSelection.click(a.url), scrollToFocus: false)
         #expect(m.transferTargets.map(\.name) == ["A.JPG"])
         #expect(!m.canMove)
-        let hint = String(localized: "这一项受保护（\("A.ARW") 已锁定），先在访达的“显示简介”里取消“已锁定”才能移动",
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        let hint = String(localized: "这一项受保护（\("A.ARW") 已锁定），先在访达的“显示简介”里取消“已锁定”才能移动。",
                           comment: "移动受保护的一项的警告条（PR-211）；%@ 是锁定的文件名")
         #expect(m.moveProtectedHint == hint)
         let menu = m.fileMenu(.gridItem).first { if case .action(.moveTo) = $0.kind { true } else { false } }

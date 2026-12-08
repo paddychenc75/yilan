@@ -165,8 +165,8 @@ extension BrowserModel {
     /// 常用文件夹不在（硬盘没接、被删、被改名）：顶部深色警告条 +「打开设置」，4 秒（TF-77、TF-78、TF-T25、TF-T26）
     func showFavoriteMissingToast(_ folder: FavoriteFolder, mode: BatchTransfer.Mode) {
         let text = mode == .move
-            ? String(localized: "找不到常用文件夹“\(folder.name)”，文件没有移动。它所在的硬盘可能没有接上", comment: "常用文件夹不在时移动（TF-T25）；%@ 是文件夹名")
-            : String(localized: "找不到常用文件夹“\(folder.name)”，文件没有复制。它所在的硬盘可能没有接上", comment: "常用文件夹不在时复制（TF-T26）；%@ 是文件夹名")
+            ? String(localized: "找不到常用文件夹“\(folder.name)”，文件没有移动。它所在的磁盘可能没有接上。", comment: "常用文件夹不在时移动（TF-T25）；%@ 是文件夹名")
+            : String(localized: "找不到常用文件夹“\(folder.name)”，文件没有复制。它所在的磁盘可能没有接上。", comment: "常用文件夹不在时复制（TF-T26）；%@ 是文件夹名")
         showToast(symbol: "exclamationmark.triangle", text: text,
                   detail: String(localized: "打开设置", comment: "提示条里可以点的链接：打开「设置 › 通用」"), action: .openSettings,
                   tone: .warning, solid: true, duration: 4)

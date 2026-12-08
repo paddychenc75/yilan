@@ -215,7 +215,8 @@ struct CompanionOpsTests {
         #expect(try identity(dir)["DJI_0042.LRF"] == lrfBefore)
         #expect(m.toast?.text == OpSummary.withCompanionIssues(String(localized: "已移到废纸篓"),
                                                                 [CompanionIssue(file: lrf, reason: "", problem: .locked)]))
-        #expect(m.toast?.text == String(localized: "\(String(localized: "已移到废纸篓"))。\(String(localized: "附带文件 \("DJI_0042.LRF") 已锁定，留在原处"))"))
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "\(String(localized: "已移到废纸篓"))。\(String(localized: "附带文件 \("DJI_0042.LRF") 已锁定，留在原处"))") + "。")
         #expect(m.toast?.action == .undoDelete)
         await m.undoLast()
         #expect(try names(dir) == ["DJI_0042.LRF", "DJI_0042.MP4"])
@@ -233,7 +234,8 @@ struct CompanionOpsTests {
         })
         #expect(try names(dir) == ["DJI_0042.LRF"])
         #expect(try identity(dir)["DJI_0042.LRF"] == before["DJI_0042.LRF"])
-        #expect(m.toast?.text == String(localized: "\(String(localized: "已移到废纸篓"))。\(String(localized: "附带文件 \("DJI_0042.LRF") 没有权限，留在原处"))"))
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "\(String(localized: "已移到废纸篓"))。\(String(localized: "附带文件 \("DJI_0042.LRF") 没有权限，留在原处"))") + "。")
         await m.undoLast()
         #expect(try identity(dir) == before)
     }
@@ -557,10 +559,12 @@ struct CompanionTextTests {
     func issues() {
         let a = URL(fileURLWithPath: "/tmp/x/DJI_0042.LRF"), b = URL(fileURLWithPath: "/tmp/x/DJI_0043.LRF")
         #expect(OpSummary.withCompanionIssues("X", []) == "X")
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
         #expect(OpSummary.withCompanionIssues("X", [CompanionIssue(file: a, reason: "", problem: .noPermission)])
-                == String(localized: "\("X")。\(String(localized: "附带文件 \("DJI_0042.LRF") 没有权限，留在原处"))"))
+                == String(localized: "\("X")。\(String(localized: "附带文件 \("DJI_0042.LRF") 没有权限，留在原处"))") + "。")
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
         #expect(OpSummary.withCompanionIssues("X", [CompanionIssue(file: a, reason: "", problem: .locked),
                                                    CompanionIssue(file: b, reason: "", problem: .noPermission)])
-                == String(localized: "\("X")。\(String(localized: "有 \(2) 个附带文件没能移走，留在原处"))"))
+                == String(localized: "\("X")。\(String(localized: "有 \(2) 个附带文件没能移走，留在原处"))") + "。")
     }
 }

@@ -212,9 +212,9 @@ struct PairSummary: Equatable, Sendable {
     var subtitle: String {
         switch kind {
         case .rawPlusJPEG:
-            heif ? String(localized: "图片 · RAW + HEIF", comment: "信息面板标题下的小字：合成的一项")
-                 : String(localized: "图片 · RAW + JPEG", comment: "信息面板标题下的小字：合成的一项")
-        case .livePhoto: String(localized: "图片 · 实况照片", comment: "信息面板标题下的小字：合成的一项")
+            heif ? String(localized: "照片 · RAW + HEIF", comment: "信息面板标题下的小字：合成的一项")
+                 : String(localized: "照片 · RAW + JPEG", comment: "信息面板标题下的小字：合成的一项")
+        case .livePhoto: String(localized: "照片 · 实况照片", comment: "信息面板标题下的小字：合成的一项")
         }
     }
 
@@ -363,9 +363,9 @@ extension BrowserModel {
 
         var text: String {
             switch self {
-            case .rawPlusJPEG: String(localized: "同名的 RAW 和 JPEG 已合成一项，删除、移动时两个文件一起走",
+            case .rawPlusJPEG: String(localized: "同名的 RAW 和 JPEG 已合成一项，删除、移动时两个文件一起走。",
                                       comment: "第一次遇到 RAW + JPEG 合成一项时的提示条（PR-263）")
-            case .livePhoto: String(localized: "实况照片的照片和视频已合成一项，点「实况」标记可以播放",
+            case .livePhoto: String(localized: "实况照片的照片和视频已合成一项，点“实况”标记可以播放。",
                                     comment: "第一次遇到实况照片合成一项时的提示条（PR-264）")
             }
         }
@@ -496,10 +496,10 @@ extension BrowserModel {
         // 内存里的锁定状态还没读到（动手前重新看出来的）：按磁盘上的实际情况写
         if locked.isEmpty { locked = grouping.files(of: item).filter { FileLock.isLocked($0.url) } }
         if locked.count == 1, let name = locked.first?.name {
-            return String(localized: "这一项受保护（\(name) 已锁定），先在访达的“显示简介”里取消“已锁定”",
+            return String(localized: "这一项受保护（\(name) 已锁定），先在访达的“显示简介”里取消“已锁定”。",
                           comment: "「只删除 …」置灰时的悬停说明（PR-188）；%@ 是锁定的文件名")
         }
-        return String(localized: "这一项受保护（两个文件都已锁定），先在访达的“显示简介”里取消“已锁定”",
+        return String(localized: "这一项受保护（两个文件都已锁定），先在访达的“显示简介”里取消“已锁定”。",
                       comment: "「只删除 …」置灰时的悬停说明（PR-188）：两个文件都锁定")
     }
 }

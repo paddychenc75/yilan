@@ -227,7 +227,7 @@ struct SettingsView: View {
 
     private var languageGroup: some View {
         SettingsGroup {
-            SettingsRow("语言", note: "跟随系统时：系统语言是中文或英文就用它，否则用英文") {
+            SettingsRow("语言", note: "跟随系统时：系统语言是中文或英文就用它，否则用英文。") {
                 SettingsMenu(selection: $language.choice,
                              options: AppLanguage.allCases.map { ($0, $0.title) })
             }
@@ -258,7 +258,7 @@ struct SettingsView: View {
                              options: [(true, "打开上次的文件夹"), (false, "显示欢迎界面")])
             }
             // 打开文件夹时用哪种视图（spec V6-02）
-            SettingsRow("打开文件夹时用", note: "从访达双击一张图片打开时，始终先显示这张大图") {
+            SettingsRow("打开文件夹时用", note: "从访达双击一张图片打开时，始终先显示这张大图。") {
                 SettingsMenu(selection: $settings.openFolderView,
                              options: [(.last, "上次的视图"), (.gallery, "画廊视图"), (.grid, "图标视图")])
             }
@@ -267,7 +267,7 @@ struct SettingsView: View {
                              options: AppSettings.StartFilter.allCases.map { ($0, $0.title) })
             }
             // 默认排序方式（v0.7 ST-29、ST-30）：方式和方向两个弹出菜单，换方式时方向回到起始方向
-            SettingsRow("默认排序方式", isNew: true, note: "没有单独改过排序的文件夹用它；在某个文件夹里改了排序，只有那个文件夹记住。按名称时数字按大小排：img2 在 img10 前面") {
+            SettingsRow("默认排序方式", isNew: true, note: "没有单独改过排序的文件夹用它；在某个文件夹里改了排序，只有那个文件夹记住。按名称排时数字按大小排：img2 在 img10 前面。") {
                 HStack(spacing: 8) {
                     SettingsMenu(selection: defaultSortBinding(\.key), options: SortKey.allCases.map { ($0, $0.resource) })
                     SettingsMenu(selection: defaultSortBinding(\.ascending),
@@ -279,29 +279,29 @@ struct SettingsView: View {
             }
         }
         SettingsGroup {
-            SettingsRow("鼠标滚轮", note: "按住 ⌃ 时执行另一种操作") {
+            SettingsRow("鼠标滚轮", note: "按住 ⌃ 时执行另一种操作。") {
                 SettingsSegmented(selection: $settings.scrollZooms, options: [(false, "切换图片"), (true, "缩放")])
             }
             SettingsRow("双击图片") {
                 SettingsMenu(selection: .constant(0), options: [(0, "在适应窗口和 100% 之间切换")])
             }
             // v0.7 ZM-21：切换照片时保持放大（文案 TZ-01、TZ-02）
-            SettingsRow("切换照片时保持放大", isNew: true, note: "放大着切到另一张照片时，沿用同样的比例和位置，方便在连拍的几张之间比较。按 Z 回到适应窗口") {
+            SettingsRow("切换图片时保持放大", isNew: true, note: "放大着切到另一张时，沿用同样的比例和位置，方便比较连拍的几张。按 Z 回到适应窗口。") {
                 SettingsSwitch(isOn: $settings.keepZoom)
             }
         }
         pairGroup
         SettingsGroup {
-            SettingsRow("评星时在画面上闪现星级", note: "默认打开。按 0–5 评星后，画面底部居中闪现约 1 秒五星；关掉后画面上不出现任何东西，反馈只在缩略图栏信息行里") {
+            SettingsRow("评星时在画面上闪现星级", note: "按 0–5 评星后，画面上闪现约 1 秒星级。关掉后只在缩略图栏的信息行里显示；铺满窗口时照样闪现。") {
                 SettingsSwitch(isOn: $settings.flashRatingOnStage)
             }
-            SettingsRow("打星后自动跳到下一张", note: "默认关闭。打开后，按 1–5 或 0 评星会立刻显示下一张") {
+            SettingsRow("评星后自动跳到下一张", note: "打开后，按 0–5 评星会立刻显示下一张。") {
                 SettingsSwitch(isOn: $settings.autoAdvanceAfterRating)
             }
         }
         ratingStorageGroup
         SettingsGroup {
-            SettingsRow("自动隐藏控件", note: "鼠标静止一段时间后，只显示图片") {
+            SettingsRow("自动隐藏控件", note: "鼠标静止一段时间后，只显示图片。") {
                 SettingsSwitch(isOn: $settings.autoHideControls)
             }
             SettingsRow("隐藏延迟") {
@@ -320,12 +320,12 @@ struct SettingsView: View {
                 .disabled(!settings.autoHideControls)
                 .opacity(settings.autoHideControls ? 1 : 0.45)
             }
-            SettingsRow("环境光背景", note: "用当前图片的颜色铺满窗口背景") {
+            SettingsRow("环境光背景", note: "用当前图片的颜色铺满窗口背景。") {
                 SettingsSwitch(isOn: $settings.ambientBackground)
             }
         }
         SettingsGroup {
-            SettingsRow("删除前确认", note: "关闭后按 ⌫ 直接移到废纸篓，可以按 ⌘Z 撤销。一次删除多张时始终会确认") {
+            SettingsRow("删除前确认", note: "关闭后按 ⌫ 直接移到废纸篓，可以按 ⌘Z 撤销。一次删除多张时始终会确认。") {
                 SettingsSwitch(isOn: $settings.confirmBeforeDelete)
             }
         }
@@ -344,14 +344,14 @@ struct SettingsView: View {
             .padding(.horizontal, 4)
             SettingsGroup {
                 SettingsRow("同名的 RAW 和 JPEG 合成一项",
-                            note: "同一个文件夹里文件名、拍摄时间、相机都相同的一个 RAW 和一个 JPEG（或 HEIF）显示成一项，删除、移动时两个文件一起走") {
+                            note: "同一个文件夹里文件名、拍摄时间、相机都相同的一个 RAW 和一个 JPEG（或 HEIF）显示成一项，删除、移动时两个文件一起走。") {
                     SettingsSwitch(isOn: pairBinding(\.pairRawJPEG))
                 }
-                SettingsRow("实况照片合成一项", note: "照片和它的那段小视频显示成一张照片，角上有「实况」标记，点一下可以播放") {
+                SettingsRow("实况照片合成一项", note: "照片和它的那段小视频显示成一张照片，角上有“实况”标记，点一下可以播放。") {
                     SettingsSwitch(isOn: pairBinding(\.pairLivePhoto))
                 }
                 SettingsRow("相机的附带文件跟着视频走",
-                            note: "删除、移动视频时，带上相机放在旁边的同名小文件（大疆的 .LRF，GoPro 的 .LRV 和 .THM）。复制时不带") {
+                            note: "删除、移动视频时，带上相机放在旁边的同名小文件（大疆的 .LRF，GoPro 的 .LRV 和 .THM）。复制时不带。") {
                     SettingsSwitch(isOn: pairBinding(\.moveCompanions))
                 }
             }
@@ -398,10 +398,10 @@ struct SettingsView: View {
                 .padding(.horizontal, 4)
             SettingsGroup {
                 SettingsRadioRow(title: "旁边的 .xmp 小文件（不修改原图）",
-                                 note: "原图一个字节都不动；换到别的软件时要连同 .xmp 一起带走。用小文件时，Lightroom、Bridge 和 Windows 不会显示 JPEG 这类图片的星级",
+                                 note: "原图一个字节都不动；换到别的软件时要连同 .xmp 一起带走。用小文件时，Lightroom、Bridge 和 Windows 不会显示 JPEG 这类图片的星级。",
                                  selected: settings.ratingStorage == .sidecar) { settings.ratingStorage = .sidecar }
                 SettingsRadioRow(title: "写入图片文件内部",
-                                 note: "想在 Lightroom、Bridge、Windows 里看到 JPEG、HEIF、TIFF、PNG 的星级时选这项；只对这四种格式生效，只写附加信息，不重新压缩画面",
+                                 note: "想在 Lightroom、Bridge、Windows 里看到 JPEG、HEIF、TIFF、PNG 的星级时选这项；只对这四种格式生效，只写附加信息，不重新压缩画面。",
                                  selected: settings.ratingStorage == .embedded) { settings.ratingStorage = .embedded }
             }
             Text("RAW（ARW、CR3、NEF 等）不能写入文件内部，始终使用旁边的 .xmp。")
@@ -413,8 +413,8 @@ struct SettingsView: View {
 
     private var defaultViewerGroup: some View {
         SettingsGroup {
-            SettingsRow("默认打开方式", note: "按格式选择哪些文件双击后用一览打开") {
-                Button("在「文件格式」里设置") { pane = .formats }
+            SettingsRow("默认打开方式", note: "按格式选择哪些文件双击后用一览打开。") {
+                Button("在“文件格式”里设置") { pane = .formats }
                     .buttonStyle(GrayButtonStyle())
             }
         }
@@ -422,10 +422,10 @@ struct SettingsView: View {
 
     private var videoPane: some View {
         SettingsGroup {
-            SettingsRow("自动播放", note: "切到视频时直接开始播放；关闭时停在第一帧，按空格播放") {
+            SettingsRow("自动播放", note: "切到视频时直接开始播放；关闭时停在第一帧，按空格播放。") {
                 SettingsSwitch(isOn: $settings.autoplayVideo)
             }
-            SettingsRow("播完后循环", note: "播到结尾后从头再播；也可以点控制条上的循环按钮") {
+            SettingsRow("播完后循环", note: "播到结尾后从头再播；也可以点控制条上的循环按钮。") {
                 SettingsSwitch(isOn: $settings.loopVideo)
             }
         }

@@ -25,7 +25,7 @@ extension BrowserModel {
 
     var cameraPreviewPopoverContent: CameraPreviewPopoverContent {
         CameraPreviewPopoverContent(
-            body: String(localized: "macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大、打星和删除；要编辑，先「导出为 JPEG」。macOS 支持这台相机后会自动换成完整解码。"),
+            body: String(localized: "macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大、评星和删除；要编辑，先“导出为 JPEG”。macOS 支持这台相机后会自动换成完整解码。"),
             showsExport: true, canExport: canExportCurrent)
     }
 

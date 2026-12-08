@@ -359,7 +359,8 @@ struct FrameSaveModelTests {
         #expect(m.freshURLs.contains(url))
         // 提示条（VT-39）
         #expect(m.toast?.bottom == true)
-        #expect(m.toast?.text == String(localized: "已把当前画面存为「\(url.lastPathComponent)」"))
+        // v0.7 CW-11 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "已把当前画面存为“\(url.lastPathComponent)”"))
         #expect(m.toast?.detail == String(localized: "显示"))
         // 视频本身逐字节不变、修改时间不变（VT-62）；不进撤销（VT-66）
         #expect(try fingerprint(video) == videoBefore)

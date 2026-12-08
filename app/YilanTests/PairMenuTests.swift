@@ -151,12 +151,14 @@ struct PairMenuTests {
         m.protectedURLs = [file(m, "A.ARW")]
         let items = m.trashOnlyMenuItems(.single)
         #expect(items.count == 2 && items.allSatisfy { !$0.enabled })
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
         #expect(items.allSatisfy {
-            $0.help == String(localized: "这一项受保护（A.ARW 已锁定），先在访达的“显示简介”里取消“已锁定”")
+            $0.help == String(localized: "这一项受保护（A.ARW 已锁定），先在访达的“显示简介”里取消“已锁定”。")
         })
         m.protectedURLs = [file(m, "A.ARW"), file(m, "A.JPG")]
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
         #expect(m.trashOnlyMenuItems(.single).first?.help
-                == String(localized: "这一项受保护（两个文件都已锁定），先在访达的“显示简介”里取消“已锁定”"))
+                == String(localized: "这一项受保护（两个文件都已锁定），先在访达的“显示简介”里取消“已锁定”。"))
         m.protectedURLs = []
         #expect(m.trashOnlyMenuItems(.single).allSatisfy { $0.enabled && $0.help == nil })
         // 正在当场验明：一律是灰的（「临时查看 RAW」也是）

@@ -66,7 +66,7 @@ struct EmptyFolderCard: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
                 .padding(.top, 6)
-            Text("一览可以打开 JPEG、PNG、HEIF、RAW、WebP、GIF、SVG、TIFF、MP4、MOV。\n也可以把其他文件夹拖到这里。")
+            Text("一览可以打开 JPEG、PNG、HEIF、RAW、WebP、GIF、SVG、TIFF、BMP、MP4、M4V、MOV。\n也可以把其他文件夹拖到这里。")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.text2)
                 .multilineTextAlignment(.center)

@@ -117,7 +117,7 @@ extension BrowserModel {
         }
         let name = url.lastPathComponent
         showToast(symbol: "checkmark.circle",
-                  text: String(localized: "已把当前画面存为「\(name)」", comment: "存好当前画面的底部提示条；%@ 是新文件名（VT-39）"),
+                  text: String(localized: "已把当前画面存为“\(name)”", comment: "存好当前画面的底部提示条；%@ 是新文件名（VT-39）"),
                   detail: String(localized: "显示", comment: "存好当前画面的提示条右边可以点的字（VT-39）"),
                   action: .showFile(url), bottom: true, duration: 4)
     }

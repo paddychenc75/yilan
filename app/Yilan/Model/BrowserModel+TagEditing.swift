@@ -40,7 +40,7 @@ extension BrowserModel {
 
     /// 受保护时打标签的说明（TX-G14，悬停提示和警告条）
     static var protectedTagHint: String {
-        String(localized: "这张照片受保护，先在访达的“显示简介”里取消“已锁定”才能打标签", comment: "受保护的照片上打标签（TX-G14）")
+        String(localized: "这张照片受保护，先在访达的“显示简介”里取消“已锁定”才能打标签。", comment: "受保护的照片上打标签（TX-G14）")
     }
 
     /// 现在能不能改标签（TG8-03 的一部分；主窗口、文字焦点等按键条件在按键处理里另外判断）
@@ -272,7 +272,7 @@ extension BrowserModel {
         case .vanished: WallpaperError.vanished.reason
         case .refused, .unsupportedVolume: String(localized: "这个位置不能保存标签", comment: "TX-G13")
         case .mismatch: String(localized: "保存后读回的标签不一致", comment: "TX-G22")
-        case .unreadable: String(localized: "这个文件上已有的标签看不懂", comment: "标签属性格式不认识时的原因（新拟）")
+        case .unreadable: String(localized: "这个文件上已有的标签读不出来", comment: "标签属性格式不认识时的原因（新拟）")
         }
     }
 
@@ -293,20 +293,25 @@ extension BrowserModel {
         if !failures.isEmpty {
             // 一部分写不进（TG7-03）；混有受保护的也接上后半句
             showToast(symbol: "exclamationmark.triangle",
-                      text: String(localized: "\(total) 项里有 \(failures.count) 项所在的位置不能保存标签", comment: "多选打标签有一部分写不进（TX-G19）")
-                          + Self.protectedTagTail(skipped) + OpSummary.splitClause(split),
+                      text: Self.withTagTails(String(localized: "\(total) 项里有 \(failures.count) 项所在的位置不能保存标签", comment: "多选打标签有一部分写不进（TX-G19）"),
+                                              skipped: skipped, split: split),
                       detail: anyWritten ? undo : nil, action: anyWritten ? .undo : nil, tone: .warning, duration: 4)
         } else {
-            var text: String = switch kind {
+            let text: String = switch kind {
             case .add: String(localized: "已给 \(total) 项添加标签“\(name ?? "")”", comment: "多选打标签（TX-G10）；%1$lld 是数量，%2$@ 是标签名")
             case .remove: String(localized: "已移除 \(total) 项的标签“\(name ?? "")”", comment: "多选去标签（TX-G11）；%1$lld 是数量，%2$@ 是标签名")
             case .clear: String(localized: "已清除 \(total) 项的全部标签", comment: "多选 ⌃0（TX-G12）；%lld 是数量")
             }
             // 混有受保护的：后面加一句「N 张受保护的没有改」（TX-G15 至 TX-G18）；当场验不过拆开的再接半句（PR-26）
-            text += Self.protectedTagTail(skipped) + OpSummary.splitClause(split)
-            showToast(symbol: "tag", text: text, detail: anyWritten ? undo : nil, action: anyWritten ? .undo : nil, duration: 4)
+            showToast(symbol: "tag", text: Self.withTagTails(text, skipped: skipped, split: split), detail: anyWritten ? undo : nil, action: anyWritten ? .undo : nil, duration: 4)
         }
         if source == .keyboard { flashTags(kind: kind, name: name, key: key, count: total) }
+    }
+
+    /// 接上受保护、拆开的半句；接了就是多句，中文整句末尾加一次「。」（CW-33）
+    static func withTagTails(_ text: String, skipped: [MediaItem], split: Int) -> String {
+        let tails = protectedTagTail(skipped) + OpSummary.splitClause(split)
+        return tails.isEmpty ? text : OpSummary.endSentence(text + tails)
     }
 
     /// 提示条后半句「，N 张受保护的没有改」（TX-G15 至 TX-G18）；含视频时说「项」。没有跳过的时是空的
@@ -328,7 +333,7 @@ extension BrowserModel {
         case .mismatch:
             text = String(localized: "无法保存标签：\(String(localized: "保存后读回的标签不一致", comment: "TX-G22"))", comment: "TX-G21；%@ 是原因")
         case .unreadable:
-            text = String(localized: "无法保存标签：\(String(localized: "这个文件上已有的标签看不懂", comment: "标签属性格式不认识时的原因（新拟）"))", comment: "TX-G21；%@ 是原因")
+            text = String(localized: "无法保存标签：\(String(localized: "这个文件上已有的标签读不出来", comment: "标签属性格式不认识时的原因（新拟）"))", comment: "TX-G21；%@ 是原因")
         }
         if let last = lastTagProblem, last.text == text, now.timeIntervalSince(last.at) < 10 { return }
         lastTagProblem = (text, now)
@@ -433,7 +438,7 @@ extension BrowserModel {
             case .vanished: WallpaperError.vanished.reason
             case .refused, .unsupportedVolume: String(localized: "这个位置不能保存标签", comment: "TX-G13")
             case .mismatch: String(localized: "保存后读回的标签不一致", comment: "TX-G22")
-            case .unreadable: String(localized: "这个文件上已有的标签看不懂", comment: "标签属性格式不认识时的原因（新拟）")
+            case .unreadable: String(localized: "这个文件上已有的标签读不出来", comment: "标签属性格式不认识时的原因（新拟）")
             }
             showToast(symbol: "exclamationmark.triangle", text: String(localized: "无法撤销：\(reason)", comment: "%@ 是原因"),
                       tone: .warning, solid: true, duration: 4)

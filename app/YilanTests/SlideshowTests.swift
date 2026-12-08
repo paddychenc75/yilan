@@ -254,7 +254,8 @@ struct SlideshowModelTests {
         let (m, _) = try model([])
         m.toggleSlideshow()
         #expect(m.slideshow == nil)
-        #expect(m.toast?.text == String(localized: "这个文件夹里没有可以放的内容"))
+        // v0.7 CW-67 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "这里没有可以放的内容"))
         #expect(m.toast?.tone == .warning)
     }
 

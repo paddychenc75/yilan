@@ -338,7 +338,8 @@ struct RawExportModelTests {
         let exported = try #require(m.current?.url)
         #expect(m.items.map(\.name) == FolderScanner.naturalSorted(m.items).map(\.name))
         #expect(m.items.contains { $0.name == "DSC_0020.x3f" })
-        #expect(m.toast?.text == String(localized: "已把相机预览图导出为「\(jpegName)」"))
+        // v0.7 CW-11 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "已把相机预览图导出为“\(jpegName)”"))
         #expect(m.toast?.action == .undoEdit && m.toast?.bottom == true)
         // 星级：默认写新文件旁的 .xmp
         let jpegSidecar = dir.appendingPathComponent(ExportNaming.baseName("DSC_0020", attempt: 1) + ".xmp")
@@ -392,7 +393,8 @@ struct RawExportModelTests {
         #expect(m.current?.name == "DSC_0040.x3f")
         #expect(m.allItems.contains { $0.name == exportName("DSC_0040") })
         #expect(!m.items.contains { $0.name == exportName("DSC_0040") })
-        #expect(m.toast?.text == String(localized: "已把相机预览图导出为「\(exportName("DSC_0040"))」"))
+        // v0.7 CW-11 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "已把相机预览图导出为“\(exportName("DSC_0040"))”"))
     }
 
     @Test("失败：文件夹不可写时提示「无法导出：原因」，不产生任何文件（spec C6-11）")
@@ -448,7 +450,8 @@ struct RawExportModelTests {
         m.exportCurrentAsJPEG()
         for _ in 0..<5 where m.exportingURL != nil { await T5.waitFor { m.exportingURL == nil } }
         let jpegName = exportName(raw.deletingPathExtension().lastPathComponent)
-        #expect(m.toast?.text == String(localized: "已导出为「\(jpegName)」"))
+        // v0.7 CW-11 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "已导出为“\(jpegName)”"))
         #expect(m.current?.name == jpegName)
         #expect(try MetaFixtures.sha(raw) == sha)
     }

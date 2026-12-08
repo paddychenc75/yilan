@@ -190,7 +190,8 @@ struct BatchTrashModelTests {
         #expect(model.selectedItems == [stubborn])
         let report = try #require(model.batchReport)
         #expect(report.rows.map(\.item) == [stubborn] && report.more == 0)
-        #expect(report.title == String(localized: "有 \(1) 个项目无法移到废纸篓"))
+        // v0.7 CW-43 文案统一，负责人 2026-12-08 同意
+        #expect(report.title == String(localized: "有 \(1) 项无法移到废纸篓"))
         #expect(report.message == String(localized: "其余 \(2) 项已经移到废纸篓，按 ⌘Z 可以撤销。"))
         // 提示框开着时只有回车和 Esc 交给按钮
         #expect(!model.handleKey(try T5.key(36)))
@@ -206,7 +207,8 @@ struct BatchTrashModelTests {
         pick(model, [0, 1])
         await model.performBatchDelete(model.selectedItems, trash: { _ in throw Refused() })
         let report = try #require(model.batchReport)
-        #expect(report.title == String(localized: "这 \(2) 个项目无法移到废纸篓") && report.message == nil)
+        // v0.7 CW-43 文案统一，负责人 2026-12-08 同意
+        #expect(report.title == String(localized: "这 \(2) 项无法移到废纸篓") && report.message == nil)
         #expect(model.items.count == 7 && !model.canUndo && model.grid.selection.count == 2)
     }
 

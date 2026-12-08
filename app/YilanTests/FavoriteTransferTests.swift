@@ -139,14 +139,16 @@ struct FavoriteTransferTests {
         let m = try model(dir, favorites: [gone])
         #expect(m.handleKey(try optionDigit(0)))
         #expect(await settle(m))
-        #expect(m.toast?.text == String(localized: "找不到常用文件夹“\("待修")”，文件没有移动。它所在的硬盘可能没有接上"))
+        // v0.7 CW-65 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "找不到常用文件夹“\("待修")”，文件没有移动。它所在的磁盘可能没有接上。"))
         #expect(m.toast?.tone == .warning && m.toast?.solid == true && m.toast?.action == .openSettings)
         #expect(!exists(gone) && !exists(gone.deletingLastPathComponent()))
         #expect(m.current?.name == "aurora.jpg")
         m.hideToast()
         m.perform(.copyToFavorite(0))
         #expect(await settle(m))
-        #expect(m.toast?.text == String(localized: "找不到常用文件夹“\("待修")”，文件没有复制。它所在的硬盘可能没有接上"))
+        // v0.7 CW-65 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "找不到常用文件夹“\("待修")”，文件没有复制。它所在的磁盘可能没有接上。"))
         #expect(try T5.snapshot(dir) == before && !exists(gone))
     }
 
@@ -162,7 +164,8 @@ struct FavoriteTransferTests {
         let m = try T5.model(dir, settings: AppSettings(defaults: defaults))
         #expect(m.handleKey(try optionDigit(0)))
         #expect(await settle(m))
-        #expect(m.toast?.text == String(localized: "找不到常用文件夹“\("精选")”，文件没有移动。它所在的硬盘可能没有接上"))
+        // v0.7 CW-65 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "找不到常用文件夹“\("精选")”，文件没有移动。它所在的磁盘可能没有接上。"))
         #expect(try T5.snapshot(dir) == before && listing(a).isEmpty)
     }
 
@@ -181,7 +184,8 @@ struct FavoriteTransferTests {
         try FileManager.default.moveItem(at: a, to: away)
         m.answerFavoriteConfirm(true)
         #expect(await settle(m))
-        #expect(m.toast?.text == String(localized: "找不到常用文件夹“\("精选")”，文件没有移动。它所在的硬盘可能没有接上"))
+        // v0.7 CW-65 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "找不到常用文件夹“\("精选")”，文件没有移动。它所在的磁盘可能没有接上。"))
         #expect(m.toast?.tone == .warning && m.toast?.action == .openSettings)
         #expect(try T5.snapshot(dir) == before && listing(away).isEmpty && !exists(a))
         #expect(m.grid.selection.count == 21)
@@ -189,7 +193,8 @@ struct FavoriteTransferTests {
         m.hideToast()
         m.perform(.copyToFavorite(0))
         #expect(await settle(m))
-        #expect(m.toast?.text == String(localized: "找不到常用文件夹“\("精选")”，文件没有复制。它所在的硬盘可能没有接上"))
+        // v0.7 CW-65 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "找不到常用文件夹“\("精选")”，文件没有复制。它所在的磁盘可能没有接上。"))
         #expect(m.pendingFavoriteTransfer == nil)
     }
 
@@ -244,9 +249,11 @@ struct FavoriteTransferTests {
         #expect(await settle(m))
         #expect(try listing(a) == ["aurora 2.jpg", "aurora.jpg"])
         #expect(try T5.snapshot(a)["aurora.jpg"] == theirs["aurora.jpg"])
-        #expect(m.toast?.text == String(localized: "已移动 \(1) 项到“\(a.lastPathComponent)”") + OpSummary.renamedClause(1))
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "已移动 \(1) 项到“\(a.lastPathComponent)”") + OpSummary.renamedClause(1) + "。")
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
         #expect(OpSummary.moved(units: 1, files: 2, folder: "F", renamed: 1, origin: .favorite)
-                == String(localized: "已移动 \(1) 项到“\("F")”") + OpSummary.renamedClause(1) + OpSummary.parenthetical(units: 1, files: 2))
+                == String(localized: "已移动 \(1) 项到“\("F")”") + OpSummary.renamedClause(1) + OpSummary.parenthetical(units: 1, files: 2) + "。")
     }
 
     @Test("图标视图：筛出 12 张、全选、选「复制到“精选”」：那边多 12 个，原文件逐字节不变，选中不变（TF1 验收第一条，TF-23、TF-43、TF-97）")
@@ -341,7 +348,8 @@ struct FavoriteTransferTests {
         m.perform(.moveToFavorite(0))
         #expect(await settle(m))
         #expect(try listing(a).count == 20 && m.pendingFavoriteTransfer == nil)
-        #expect(m.toast?.text.hasSuffix(String(localized: "，\(2) 张受保护的没有移动")) == true)
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text.hasSuffix(String(localized: "，\(2) 张受保护的没有移动") + "。") == true)
         // 受保护的留在原处、仍然选中
         #expect(Set(m.grid.selection.map(\.lastPathComponent)) == ["p01.jpg", "p02.jpg"])
 

@@ -66,8 +66,8 @@ extension BrowserModel {
         let url = outcome.written.url
         let name = url.lastPathComponent
         let text = outcome.written.cameraPreview
-            ? String(localized: "已把相机预览图导出为「\(name)」", comment: "导出相机预览图成功；%@ 是新文件名")
-            : String(localized: "已导出为「\(name)」", comment: "RAW 导出为 JPEG 成功；%@ 是新文件名")
+            ? String(localized: "已把相机预览图导出为“\(name)”", comment: "导出相机预览图成功；%@ 是新文件名")
+            : String(localized: "已导出为“\(name)”", comment: "RAW 导出为 JPEG 成功；%@ 是新文件名")
         // 导出期间换了文件夹：新文件不在眼前，撤销记录也已经换了一批，只提示
         guard let fresh = outcome.item, isInCurrentFolder(url) else {
             showToast(symbol: "checkmark.circle", text: text, bottom: true, duration: 6)

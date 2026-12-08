@@ -60,17 +60,20 @@ struct PairDisplayTests {
     @Test("PR-74 至 PR-78、PR-80：标题下的小字、两行的类型和顺序、合计、说明、拷贝信息一行")
     func summary() {
         let raw = PairSummary(group: group("DSC_0812.JPG", "DSC_0812.ARW", kind: .rawPlusJPEG), protected: [])
-        #expect(raw.subtitle == "图片 · RAW + JPEG")
+        // v0.7 CW-42 文案统一，负责人 2026-12-08 同意
+        #expect(raw.subtitle == "照片 · RAW + JPEG")
         #expect(raw.files.map(\.label) == ["JPEG", "RAW"] && raw.files.map(\.item.name) == ["DSC_0812.JPG", "DSC_0812.ARW"])
         #expect(raw.totalBytes == 79_600_000 && raw.totalText == "共 \(Formatting.fileSize(79_600_000))")
         #expect(raw.note == "显示的是 JPEG。删除、移动、复制到文件夹时两个文件一起走。")
         #expect(raw.copyLine == "文件：DSC_0812.JPG（\(Formatting.fileSize(18_400_000))）、DSC_0812.ARW（\(Formatting.fileSize(61_200_000))）")
         #expect(raw.protectionText == nil)
         let heif = PairSummary(group: group("DSC_0842.HIF", "DSC_0842.ARW", kind: .rawPlusJPEG), protected: [])
-        #expect(heif.subtitle == "图片 · RAW + HEIF" && heif.files[0].label == "HEIF")
+        // v0.7 CW-42 文案统一，负责人 2026-12-08 同意
+        #expect(heif.subtitle == "照片 · RAW + HEIF" && heif.files[0].label == "HEIF")
         #expect(heif.note == "显示的是 HEIF。删除、移动、复制到文件夹时两个文件一起走。")
         let live = PairSummary(group: group("IMG_2034.HEIC", "IMG_2034.MOV", kind: .livePhoto), protected: [])
-        #expect(live.subtitle == "图片 · 实况照片" && live.files.map(\.label) == ["照片", "视频"])
+        // v0.7 CW-42 文案统一，负责人 2026-12-08 同意
+        #expect(live.subtitle == "照片 · 实况照片" && live.files.map(\.label) == ["照片", "视频"])
         #expect(live.files[1].isVideo && !live.files[0].isVideo)
         #expect(live.note == "显示的是照片。删除、移动、复制到文件夹时两个文件一起走。")
     }
@@ -94,7 +97,8 @@ struct PairDisplayTests {
     func english() throws {
         #expect(try en("实况 · %@", "HEIF") == "Live · HEIF")
         #expect(try en("badge.live") == "LIVE")
-        #expect(try en("图片 · 实况照片") == "Photo · Live Photo")
+        // v0.7 CW-42 文案统一，负责人 2026-12-08 同意
+        #expect(try en("照片 · 实况照片") == "Photo · Live Photo")
         #expect(try en("这一项的两个文件") == "Files in This Item")
         #expect(try en("共 %@", "79.6 MB") == "79.6 MB total")
         #expect(try en("已保护（%@ 已锁定）", "DSC_0815.ARW") == "Protected (DSC_0815.ARW is locked)")

@@ -30,7 +30,7 @@ struct FillHintView: View {
                                dimsDots: true)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
-                    Text("把鼠标移到窗口的上边缘或下边缘，可以叫出按钮和缩略图栏", comment: "第一次进入铺满时的提示第二行（VX-36）")
+                    Text("把鼠标移到窗口的上边缘或下边缘，会显示顶部的控件和缩略图栏", comment: "第一次进入铺满时的提示第二行（VX-36）")
                         .font(.system(size: 12))
                         .lineSpacing(2)
                         .foregroundStyle(Theme.text2)

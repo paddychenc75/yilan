@@ -189,7 +189,8 @@ struct TransferModelTests {
         #expect(try T5.snapshot(source) == sourceBefore)
         #expect(model.grid.selection == selection && model.items.count == 5)
         #expect(!model.canUndo)
-        #expect(model.toast?.text == String(localized: "已复制 \(5) 项到“\(dest.lastPathComponent)”，其中 \(1) 项重名，已加序号"))
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(model.toast?.text == String(localized: "已复制 \(5) 项到“\(dest.lastPathComponent)”，其中 \(1) 项重名，已加序号。"))
         #expect(model.toast?.detail == String(localized: "在访达中显示"))
         guard case .reveal(let urls)? = model.toast?.action else {
             Issue.record("提示条上应该有「在访达中显示」")
@@ -293,12 +294,14 @@ struct TransferModelTests {
         pick(model, ["aurora.jpg", "IMG_2052.jpg"])
         await model.performTransfer(.copy, model.selectedItems, to: dest)
         var report = try #require(model.batchReport)
-        #expect(report.title == String(localized: "有 \(2) 个项目无法复制"))
+        // v0.7 CW-43 文案统一，负责人 2026-12-08 同意
+        #expect(report.title == String(localized: "有 \(2) 项无法复制"))
         #expect(report.rows.allSatisfy { $0.reason == String(localized: "没有权限") })
         model.dismissBatchReport(performAction: false)
         await model.performTransfer(.move, model.selectedItems, to: dest)
         report = try #require(model.batchReport)
-        #expect(report.title == String(localized: "有 \(2) 个项目无法移动"))
+        // v0.7 CW-43 文案统一，负责人 2026-12-08 同意
+        #expect(report.title == String(localized: "有 \(2) 项无法移动"))
         model.dismissBatchReport(performAction: false)
         #expect(try T5.snapshot(source) == before)
         #expect(model.items.count == 5 && model.grid.selection.count == 2 && !model.canUndo)

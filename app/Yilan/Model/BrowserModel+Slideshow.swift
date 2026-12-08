@@ -48,7 +48,7 @@ extension BrowserModel {
         guard slideshow == nil, canToggleSlideshow else { return }
         // 当前列表是空的：不开始（SL-16）
         guard !items.isEmpty else {
-            showToast(symbol: "exclamationmark.triangle", text: String(localized: "这个文件夹里没有可以放的内容"),
+            showToast(symbol: "exclamationmark.triangle", text: String(localized: "这里没有可以放的内容"),
                       tone: .warning, duration: 4)
             return
         }

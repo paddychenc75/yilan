@@ -294,7 +294,7 @@ enum ShotRunner {
                                   published: ISO8601DateFormatter().date(from: "2026-11-24T08:00:00Z"))
         switch state {
         case "uptodate": model.showToast(symbol: "checkmark", text: String(localized: "已是最新版本（\(updater.current.display)）", comment: "手动检查更新：%@ 是当前版本号"), duration: 60)
-        case "failed": model.showToast(symbol: "exclamationmark.triangle", text: String(localized: "无法检查更新，请检查网络"), tone: .warning, duration: 60)
+        case "failed": model.showToast(symbol: "exclamationmark.triangle", text: String(localized: "无法检查更新，请检查网络。"), tone: .warning, duration: 60)
         case "long": updater.applyForShots(release: release, state: "sheet")
         default: updater.applyForShots(release: release, state: state)
         }

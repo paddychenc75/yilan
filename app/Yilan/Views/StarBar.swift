@@ -237,12 +237,12 @@ struct HintCardView: View {
                               comment: "快捷键变化提示；方括号里的内容显示成键帽，不要翻译方括号里的按键"))
         case .sidecarCreated(_, let isRaw):
             // RAW 多一句 Lightroom 的读取方法
-            isRaw ? Text("照片本身不会被改动，星级记在这个同名的 .xmp 小文件里。Lightroom 里要用「元数据 › 从文件读取元数据」才会看到新星级。") : Text("照片本身不会被改动，星级记在这个同名的 .xmp 小文件里。")
+            isRaw ? Text("照片本身不会被改动，星级记在这个同名的 .xmp 小文件里。Lightroom 里要用“元数据 › 从文件读取元数据”才会看到新星级。") : Text("照片本身不会被改动，星级记在这个同名的 .xmp 小文件里。")
         case .videoSidecarCreated:
             // 第一次给视频建星级小文件（VR-10）
             Text("视频本身不会被改动，星级记在旁边的 .xmp 小文件里。")
         case .cameraPreview:
-            Text("macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大、打星和删除；要编辑，先「导出为 JPEG」。macOS 支持这台相机后会自动换成完整解码。")
+            Text("macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大、评星和删除；要编辑，先“导出为 JPEG”。macOS 支持这台相机后会自动换成完整解码。")
         case .whatsNew:
             Text("按 G 切换到图标视图，一屏看很多张，可以选中多张一起删除或拷贝。在图片上点右键能直接操作。")
         }

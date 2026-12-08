@@ -83,7 +83,8 @@ struct PairOnlyDeleteTests {
         #expect(try MetaFixtures.sha(try #require(trashed["A.ARW"])) == before["A.ARW"]?.split(separator: "|")[1].description)
         #expect(m.current?.name == "A.JPG" && m.items.map(\.name) == ["A.JPG", "B.jpg"])
         #expect(m.grouping.group(for: m.current!) == nil)
-        #expect(m.toast?.text == String(localized: "已把 RAW 移到废纸篓，留下 \("A.JPG")"))
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "已把 RAW 移到废纸篓，留下 \("A.JPG")。"))
         #expect(m.toast?.action == .undoDelete)
         await m.undoLast()
         #expect(try identity(dir) == before)
@@ -110,7 +111,8 @@ struct PairOnlyDeleteTests {
         #expect(try names(dir) == ["A.ARW", "B.jpg"])
         #expect(try identity(dir)["A.ARW"] == before["A.ARW"])
         #expect(m.current?.name == "A.ARW" && m.items.map(\.name) == ["A.ARW", "B.jpg"])
-        #expect(m.toast?.text == String(localized: "已把 JPEG 移到废纸篓，留下 \("A.ARW")"))
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "已把 JPEG 移到废纸篓，留下 \("A.ARW")。"))
         await m.undoLast()
         #expect(try identity(dir) == before)
         #expect(m.current?.name == "A.JPG" && m.items.map(\.name) == ["A.JPG", "B.jpg"])
@@ -140,7 +142,8 @@ struct PairOnlyDeleteTests {
         m.trashOnly(.shownImage)
         #expect(await T5.waitFor { m.toast != nil && !m.trashBusy })
         #expect(try names(dir) == ["C.ARW"])
-        #expect(m.toast?.text == String(localized: "已把 HEIF 移到废纸篓，留下 \("C.ARW")"))
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "已把 HEIF 移到废纸篓，留下 \("C.ARW")。"))
     }
 
     @Test("只删视频部分：小视频和它旁边的 IMG_1.MOV.xmp 一起进废纸篓，照片不变，提示条不提小文件；⌘Z 一起回来（PR-184、PR-307）")
@@ -155,7 +158,8 @@ struct PairOnlyDeleteTests {
         #expect(try names(dir) == ["B.HEIC", "C.jpg"])
         #expect(try identity(dir)["B.HEIC"] == before["B.HEIC"])
         #expect(Set(lastTrashed(m).keys) == ["B.MOV", "B.MOV.xmp"])
-        #expect(m.toast?.text == String(localized: "已把视频部分移到废纸篓，留下照片 \("B.HEIC")"))
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "已把视频部分移到废纸篓，留下照片 \("B.HEIC")。"))
         #expect(m.current?.name == "B.HEIC" && m.grouping.group(for: m.current!) == nil)
         await m.undoLast()
         #expect(try identity(dir) == before)
@@ -202,7 +206,8 @@ struct PairOnlyDeleteTests {
         m.trashOnly(.raw)
         try await Task.sleep(for: .milliseconds(100))
         #expect(try identity(dir) == before)
-        #expect(m.toast?.text == String(localized: "这一项受保护（\("A.JPG") 已锁定），先在访达的“显示简介”里取消“已锁定”"))
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "这一项受保护（\("A.JPG") 已锁定），先在访达的“显示简介”里取消“已锁定”。"))
     }
 
     @Test("防线 D3：列表读完之后 JPEG 才被锁定（一览不知道）：只删 RAW 动手前重新看一眼，RAW 不动（PR-197）")
@@ -221,7 +226,8 @@ struct PairOnlyDeleteTests {
         m.trashOnly(.raw)
         #expect(await T5.waitFor { m.toast != nil && !m.trashBusy })
         #expect(try identity(dir) == before)
-        #expect(m.toast?.text == String(localized: "这一项受保护（\("A.JPG") 已锁定），先在访达的“显示简介”里取消“已锁定”"))
+        // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
+        #expect(m.toast?.text == String(localized: "这一项受保护（\("A.JPG") 已锁定），先在访达的“显示简介”里取消“已锁定”。"))
         #expect(!m.canUndo)
     }
 
@@ -422,7 +428,8 @@ struct PairRawOnlyBatchTests {
         })
         #expect(try names(dir) == ["A.JPG", "B.ARW", "B.JPG", "C.JPG"])
         for name in ["A.JPG", "B.ARW", "B.JPG", "C.JPG"] { #expect(try identity(dir)[name] == before[name]) }
-        #expect(m.batchReport?.title == String(localized: "有 \(1) 个项目无法移到废纸篓"))
+        // v0.7 CW-43 文案统一，负责人 2026-12-08 同意
+        #expect(m.batchReport?.title == String(localized: "有 \(1) 项无法移到废纸篓"))
         #expect(m.grouping.group(for: try item(m, "B.JPG"))?.kind == .rawPlusJPEG)
         m.dismissBatchReport(performAction: false)
         await m.undoLast()

@@ -200,7 +200,7 @@ struct RootView: View {
         if let session = model.edit {
             if session.confirmReplace {
                 EditAlert(symbol: "photo", title: String(localized: "替换原图？"),
-                          message: String(localized: "编辑后的图片会存成「\(session.item.name)」。\n原图移到废纸篓，按 ⌘Z 可以找回。",
+                          message: String(localized: "编辑后的图片会存成“\(session.item.name)”。\n原图移到废纸篓，按 ⌘Z 可以找回。",
                                           comment: "替换原图确认框；%@ 是原文件名"),
                           secondary: String(localized: "取消"), primary: String(localized: "替换"),
                           onSecondary: { session.confirmReplace = false }, onPrimary: { model.confirmReplace() })

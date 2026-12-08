@@ -39,7 +39,7 @@ struct FavoriteFoldersSettings: View {
                     addRow
                 }
             }
-            Text("设好之后，「文件」菜单和右键菜单里会多出「移动到」「复制到」这几个文件夹，不用再选位置。⌥1、⌥2、⌥3 把当前这一张（图标视图里是选中的）直接移动到第 1、2、3 个。",
+            Text("设好之后，“文件”菜单和右键菜单里可以直接移动、复制到这些文件夹，不用再选位置。按 ⌥1–⌥3 把当前这一张（图标视图里是选中的）移到第 1–3 个。",
                  comment: "设置 › 通用：常用文件夹组下面的说明（TF-T08）")
                 .font(.system(size: 11.5))
                 .foregroundStyle(Theme.text3)
@@ -74,7 +74,7 @@ struct FavoriteFoldersSettings: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if gone {
-                        warning(Text("找不到，硬盘可能没有接上", comment: "设置：常用文件夹不在时路径下面的黄字（TF-T07）"))
+                        warning(Text("找不到这个文件夹，它所在的磁盘可能没有接上。", comment: "设置：常用文件夹不在时路径下面的黄字（TF-T07）"))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

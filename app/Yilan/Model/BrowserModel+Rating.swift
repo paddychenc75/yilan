@@ -339,7 +339,7 @@ extension BrowserModel {
         let tail = value == 0
             ? String(localized: "\(written) 的星级已清除", comment: "合成一项打星一个没写上的警告条后半句：清除星级时（PR-152）；%@ 是写上的文件名")
             : String(localized: "\(written) 已记为 \(value) 星", comment: "合成一项打星一个没写上的警告条后半句（PR-152）；文件名、星级")
-        return head + tail
+        return OpSummary.endSentence(head + tail)   // 两句拼成一条，中文整句末尾加「。」（CW-33）
     }
 
     /// 警告条里星级没写上的原因（句中，英文小写开头）

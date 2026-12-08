@@ -45,6 +45,7 @@ enum OpSummary {
             text += kept.contains { $0.kind == .video }
                 ? String(localized: "，\(kept.count) 项受保护的没有删除", comment: "批量删除提示条后半句（TX-N16）；%lld 是数量")
                 : String(localized: "，\(kept.count) 张受保护的照片没有删除", comment: "批量删除提示条后半句（TX-N15）；%lld 是数量")
+            text = endSentence(text)
         }
         return text
     }
@@ -55,30 +56,44 @@ enum OpSummary {
         var text = String(localized: "已移动 \(units) 项到“\(folder)”", comment: "移动到文件夹完成；%lld 是数量，%@ 是文件夹名")
         let paren = parenthetical(units: units, files: files, companions: companions)
         // 送到常用文件夹有重名：「已移动 N 项到“精选”，其中 R 项重名，已加序号（M 个文件）」，括号接在这一整句最后（TF-82）
-        if origin == .favorite, renamed > 0 { text += renamedClause(renamed) + paren } else { text += paren }
+        let withRenamed = origin == .favorite && renamed > 0
+        if withRenamed { text += renamedClause(renamed) + paren } else { text += paren }
         // 跳过了受保护的：后面加一句（TX-L11、TX-L12）
         if !skipped.isEmpty {
             text += skipped.contains { $0.kind == .video }
                 ? String(localized: "，\(skipped.count) 项受保护的没有移动", comment: "移动提示条后半句（TX-L12）；%lld 是数量")
                 : String(localized: "，\(skipped.count) 张受保护的没有移动", comment: "移动提示条后半句（TX-L11）；%lld 是数量")
         }
-        return text + splitClause(split)
+        text += splitClause(split)
+        // 接了半句（重名、受保护、拆开）就是多句：中文整句末尾加一次「。」（CW-33）
+        return withRenamed || !skipped.isEmpty || split > 0 ? endSentence(text) : text
     }
 
     /// 复制完成：「已复制 1 项到“待修”（2 个文件）」；有重名加了序号时多说一句（spec R9-07）
     static func copied(units: Int, files: Int, folder: String, renamed: Int, split: Int = 0) -> String {
         let paren = parenthetical(units: units, files: files)
-        let text: String
-        if paren.isEmpty {
-            // 和 0.6 一字不差
-            text = renamed > 0
-                ? String(localized: "已复制 \(units) 项到“\(folder)”，其中 \(renamed) 项重名，已加序号", comment: "复制到文件夹完成；数量、文件夹名、重名数")
+        if paren.isEmpty, split == 0 {
+            // 和 0.6 一字不差（重名时整句是 0.6 的一个键，句末「。」在键里，CW-31）
+            return renamed > 0
+                ? String(localized: "已复制 \(units) 项到“\(folder)”，其中 \(renamed) 项重名，已加序号。", comment: "复制到文件夹完成；数量、文件夹名、重名数")
                 : String(localized: "已复制 \(units) 项到“\(folder)”", comment: "复制到文件夹完成；%lld 是数量，%@ 是文件夹名")
-        } else {
-            text = String(localized: "已复制 \(units) 项到“\(folder)”", comment: "复制到文件夹完成；%lld 是数量，%@ 是文件夹名")
-                + paren + (renamed > 0 ? renamedClause(renamed) : "")
         }
-        return text + splitClause(split)
+        let text = String(localized: "已复制 \(units) 项到“\(folder)”", comment: "复制到文件夹完成；%lld 是数量，%@ 是文件夹名")
+            + paren + (renamed > 0 ? renamedClause(renamed) : "") + splitClause(split)
+        // 接了半句就是多句：中文整句末尾加一次「。」（CW-33）
+        return renamed > 0 || split > 0 ? endSentence(text) : text
+    }
+
+    /// 几段拼成、英文是多句的提示条，在拼接的最后一步收尾（文案统一 CW-33）：
+    /// 中文在整句末尾加一次「。」；英文的片段自带句号，这里什么都不加。已经以句号结尾的不重复加
+    static func endSentence(_ text: String) -> String {
+        let mark = sentenceEnd
+        return text.hasSuffix(mark) ? text : text + mark
+    }
+
+    /// 句末的句号：中文「。」，英文「.」
+    static var sentenceEnd: String {
+        String(localized: "op.sentence.end", defaultValue: "。", comment: "拼成多句的提示条在整句末尾加的句号（CW-33）：中文「。」，英文「.」（英文片段本来就以句号结尾，不会重复加）")
     }
 
     /// 「，其中 R 项重名，已加序号」（复制带括号时、送到常用文件夹时，TF-82）
@@ -95,20 +110,20 @@ enum OpSummary {
     /// 单项操作当场验不过：「这两个文件不是同一张照片，已拆成两项。只删除了 IMG_2040.HEIC」（PR-21）
     static func splitOne(_ op: Op, name: String) -> String {
         switch op {
-        case .trash: String(localized: "这两个文件不是同一张照片，已拆成两项。只删除了 \(name)", comment: "删除时当场验不过的警告条（PR-21）；%@ 是文件名")
-        case .move: String(localized: "这两个文件不是同一张照片，已拆成两项。只移动了 \(name)", comment: "移动时当场验不过的警告条（PR-21）；%@ 是文件名")
-        case .copy: String(localized: "这两个文件不是同一张照片，已拆成两项。只复制了 \(name)", comment: "复制时当场验不过的警告条（PR-21）；%@ 是文件名")
+        case .trash: String(localized: "这两个文件不是同一张照片，已拆成两项。只删除了 \(name)。", comment: "删除时当场验不过的警告条（PR-21）；%@ 是文件名")
+        case .move: String(localized: "这两个文件不是同一张照片，已拆成两项。只移动了 \(name)。", comment: "移动时当场验不过的警告条（PR-21）；%@ 是文件名")
+        case .copy: String(localized: "这两个文件不是同一张照片，已拆成两项。只复制了 \(name)。", comment: "复制时当场验不过的警告条（PR-21）；%@ 是文件名")
         }
     }
 
     /// 打星时当场验不过：「这两个文件不是同一张照片，已拆成两项。星级只记在 IMG_2040.HEIC 上」（PR-309）
     static func splitRated(name: String) -> String {
-        String(localized: "这两个文件不是同一张照片，已拆成两项。星级只记在 \(name) 上", comment: "打星时当场验不过的警告条（PR-309）；%@ 是文件名")
+        String(localized: "这两个文件不是同一张照片，已拆成两项。星级只记在 \(name) 上。", comment: "打星时当场验不过的警告条（PR-309）；%@ 是文件名")
     }
 
     /// 打标签时当场验不过：「这两个文件不是同一张照片，已拆成两项。标签只打在 IMG_2040.HEIC 上」（PR-21）
     static func splitTagged(name: String) -> String {
-        String(localized: "这两个文件不是同一张照片，已拆成两项。标签只打在 \(name) 上", comment: "打标签时当场验不过的警告条（PR-21）；%@ 是文件名")
+        String(localized: "这两个文件不是同一张照片，已拆成两项。标签只打在 \(name) 上。", comment: "打标签时当场验不过的警告条（PR-21）；%@ 是文件名")
     }
 
     // MARK: - 一项（两个文件）没动成的警告条（PR-113、PR-117、PR-118、PR-293、PR-289）
@@ -145,9 +160,9 @@ enum OpSummary {
         if failure.problem == .locked, op != .copy {
             // 有文件锁定：按受保护的项的写法（PR-114、PR-210、PR-211）
             return op == .trash
-                ? String(localized: "这一项受保护（\(name) 已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”",
+                ? String(localized: "这一项受保护（\(name) 已锁定），两个文件都没有删除。先在访达的“显示简介”里取消“已锁定”。",
                          comment: "删除受保护的一项的警告条（PR-210）；%@ 是锁定的文件名")
-                : String(localized: "这一项受保护（\(name) 已锁定），先在访达的“显示简介”里取消“已锁定”才能移动",
+                : String(localized: "这一项受保护（\(name) 已锁定），先在访达的“显示简介”里取消“已锁定”才能移动。",
                          comment: "移动受保护的一项的警告条（PR-211）；%@ 是锁定的文件名")
         }
         switch (op, failure.kind) {
@@ -156,7 +171,7 @@ enum OpSummary {
         case (.copy, .missing):
             return String(localized: "没有复制：\(about)", comment: "复制前检查时文件已经不在；%@ 是带文件名的原因")
         case (.copy, _):
-            return String(localized: "无法复制：\(about)。两个文件都没有复制", comment: "复制到一半第二个失败的警告条（PR-118）；%@ 是原因")
+            return String(localized: "无法复制：\(about)。两个文件都没有复制。", comment: "复制到一半第二个失败的警告条（PR-118）；%@ 是原因")
         case (.trash, .missing):
             return String(localized: "没有删除：\(about)", comment: "删除前检查时文件已经不在（PR-293）；%@ 是带文件名的原因")
         case (.move, .missing):
@@ -164,18 +179,18 @@ enum OpSummary {
         case (.trash, .rolledBack) where putBackNames(failure).isEmpty, (.move, .rolledBack) where putBackNames(failure).isEmpty:
             // 兜底：没有放回的照片、视频（只放回了小文件，或者其实什么都没动）时不写残缺的「已放回原处」（审查第 5 条）
             return op == .trash
-                ? String(localized: "没有删除：\(about)。两个文件都留在原处", comment: "删除前检查不过的警告条（PR-113）；%@ 是带文件名的原因")
-                : String(localized: "没有移动：\(about)。两个文件都留在原处", comment: "移动前检查不过的警告条（PR-113）；%@ 是带文件名的原因")
+                ? String(localized: "没有删除：\(about)。两个文件都留在原处。", comment: "删除前检查不过的警告条（PR-113）；%@ 是带文件名的原因")
+                : String(localized: "没有移动：\(about)。两个文件都留在原处。", comment: "移动前检查不过的警告条（PR-113）；%@ 是带文件名的原因")
         case (.trash, .rolledBack):
-            return String(localized: "无法移到废纸篓：\(about)。\(putBackNames(failure)) 已放回原处",
+            return String(localized: "无法移到废纸篓：\(about)。\(putBackNames(failure)) 已放回原处。",
                           comment: "删到一半第二个失败、第一个已放回的警告条（PR-117）；原因、放回的文件名")
         case (.move, .rolledBack):
-            return String(localized: "无法移动：\(about)。\(putBackNames(failure)) 已放回原处",
+            return String(localized: "无法移动：\(about)。\(putBackNames(failure)) 已放回原处。",
                           comment: "移动到一半第二个失败、第一个已放回的警告条（PR-117）；原因、放回的文件名")
         case (.trash, _):
-            return String(localized: "没有删除：\(about)。两个文件都留在原处", comment: "删除前检查不过的警告条（PR-113）；%@ 是带文件名的原因")
+            return String(localized: "没有删除：\(about)。两个文件都留在原处。", comment: "删除前检查不过的警告条（PR-113）；%@ 是带文件名的原因")
         case (.move, _):
-            return String(localized: "没有移动：\(about)。两个文件都留在原处", comment: "移动前检查不过的警告条（PR-113）；%@ 是带文件名的原因")
+            return String(localized: "没有移动：\(about)。两个文件都留在原处。", comment: "移动前检查不过的警告条（PR-113）；%@ 是带文件名的原因")
         }
     }
 
@@ -402,7 +417,9 @@ enum OpSummary {
             default: String(localized: "附带文件 \(name) 没能移走（\(first.reason)），留在原处", comment: "提示条后半句（PR-253）：其他原因；文件名、系统给的原因")
             }
         }
-        return String(localized: "\(text)。\(clause)", comment: "提示条：前一句是做完了什么，后一句是附带文件没跟上（PR-253）")
+        // 前一句已经收了尾（CW-33）的先去掉句号，拼好后整句再收一次尾，不出现「。。」
+        let head = text.hasSuffix(sentenceEnd) ? String(text.dropLast(sentenceEnd.count)) : text
+        return endSentence(String(localized: "\(head)。\(clause)", comment: "提示条：前一句是做完了什么，后一句是附带文件没跟上（PR-253）"))
     }
 
     /// 批量操作另有提示框要出时，附带文件没跟上的另列一个提示框（逐个写名字和原因），不在提示条里挤
@@ -420,24 +437,24 @@ enum OpSummary {
     /// removed：删掉的那个文件；kept：留下的那个；kind：删之前这一项合成的种类
     static func trashedOnly(removed: MediaItem, kept: MediaItem, kind: GroupKind) -> String {
         if kind == .livePhoto {
-            return String(localized: "已把视频部分移到废纸篓，留下照片 \(kept.name)", comment: "「只删除视频部分」成功的提示条（PR-184）；%@ 是留下的照片文件名")
+            return String(localized: "已把视频部分移到废纸篓，留下照片 \(kept.name)。", comment: "「只删除视频部分」成功的提示条（PR-184）；%@ 是留下的照片文件名")
         }
         if removed.format == .raw {
-            return String(localized: "已把 RAW 移到废纸篓，留下 \(kept.name)", comment: "「只删除 RAW」成功的提示条（PR-182）；%@ 是留下的文件名")
+            return String(localized: "已把 RAW 移到废纸篓，留下 \(kept.name)。", comment: "「只删除 RAW」成功的提示条（PR-182）；%@ 是留下的文件名")
         }
         return PairSummary.isHEIF(removed)
-            ? String(localized: "已把 HEIF 移到废纸篓，留下 \(kept.name)", comment: "「只删除 HEIF」成功的提示条（PR-183）；%@ 是留下的 RAW 文件名")
-            : String(localized: "已把 JPEG 移到废纸篓，留下 \(kept.name)", comment: "「只删除 JPEG」成功的提示条（PR-183）；%@ 是留下的 RAW 文件名")
+            ? String(localized: "已把 HEIF 移到废纸篓，留下 \(kept.name)。", comment: "「只删除 HEIF」成功的提示条（PR-183）；%@ 是留下的 RAW 文件名")
+            : String(localized: "已把 JPEG 移到废纸篓，留下 \(kept.name)。", comment: "「只删除 JPEG」成功的提示条（PR-183）；%@ 是留下的 RAW 文件名")
     }
 
     /// 「只删除 …」时当场验不过：什么都不删（PR-189）
     static var splitNothingDeleted: String {
-        String(localized: "这两个文件不是同一张照片，已拆成两项。没有删除任何文件", comment: "「只删除 …」时当场验不过的警告条（PR-189）")
+        String(localized: "这两个文件不是同一张照片，已拆成两项。没有删除任何文件。", comment: "「只删除 …」时当场验不过的警告条（PR-189）")
     }
 
     /// 「只删除 …」确认后发现已经不是原来那一对（另一半被删、被移走，或分组换了种类）：什么都不删（C16 审查修正，新拟）
     static var pairChangedNothingDeleted: String {
-        String(localized: "这一项已经不是原来的两个文件，没有删除任何文件",
+        String(localized: "这一项已经不是原来的两个文件，没有删除任何文件。",
                comment: "「只删除 …」时另一个文件不在了或这一项换了种类的警告条（C16 审查修正，规格表没有，开发自拟）")
     }
 
@@ -482,12 +499,12 @@ enum OpSummary {
         if skipped > 0 {
             text += String(localized: "，跳过 \(skipped) 项", comment: "批量只删除 RAW 的结束提示条第三段（PR-202）：跳过的项数（受保护的和验不过的合在一起）")
         }
-        return text + String(localized: "op.rawOnly.end", defaultValue: "", comment: "批量只删除 RAW 结束提示条的句末：中文没有，英文是句号")
+        return text + String(localized: "op.rawOnly.end", defaultValue: "。", comment: "批量只删除 RAW 结束提示条的句末：中文「。」（CW-33），英文是句号")
     }
 
     /// 要删的全都受保护（PR-199）
     static var rawOnlyAllProtected: String {
-        String(localized: "没有删除：选中的 RAW + JPEG 项都受保护。先在访达的“显示简介”里取消“已锁定”", comment: "批量只删除 RAW 时要删的全都受保护的警告条（PR-199）")
+        String(localized: "没有删除：选中的 RAW + JPEG 项都受保护。先在访达的“显示简介”里取消“已锁定”。", comment: "批量只删除 RAW 时要删的全都受保护的警告条（PR-199）")
     }
 
     /// 一个可删的都没有、又不是全都受保护（PR-200）
