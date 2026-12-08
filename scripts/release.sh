@@ -36,9 +36,25 @@ APP="$BUILD_DIR/Build/Products/Release/Yilan.app"
 # 隐私检查：程序里不能出现构建者的主目录路径或用户名，有就停止发布
 APP="$BUILD_DIR/Build/Products/Release/Yilan.app"
 strip -S -x "$APP/Contents/MacOS/Yilan"
-if grep -rlaF -e "$HOME" -e "$(id -un)" "$APP" >/dev/null 2>&1; then
+# 公开的名字可以出现：更新检查和问题页要用 GitHub 上的仓库地址 paddychenc75/yilan，
+# 而本机用户名正好是这个账号名的一部分（负责人 2026-12-08 定：只放行完整的公开账号名）。
+# 做法：把程序里所有含用户名的“词”（字母、数字和 . _ % + @ - 连在一起的一段）找出来，
+# 去掉完全等于公开账号名的，剩下的还有就停止发布（用户名单独出现、出现在路径或邮箱里都会被拦下）
+PUBLIC_NAMES="paddychenc75"
+privacy_hits() {
+  local user; user=$(id -un)
+  grep -rlaF -e "$HOME" "$1" 2>/dev/null
+  LC_ALL=C grep -raoE "[A-Za-z0-9._%+@-]*${user}[A-Za-z0-9._%+@-]*" "$1" 2>/dev/null \
+    | while IFS= read -r line; do
+        token=${line##*:}
+        allowed=0
+        for name in $PUBLIC_NAMES; do [ "$token" = "$name" ] && allowed=1; done
+        [ $allowed = 0 ] && echo "$line"
+      done
+}
+if [ -n "$(privacy_hits "$APP")" ]; then
   echo "发布包里还带着本机路径或用户名：" >&2
-  grep -rlaF -e "$HOME" -e "$(id -un)" "$APP" >&2
+  privacy_hits "$APP" | sort -u >&2
   exit 1
 fi
 
