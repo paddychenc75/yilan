@@ -39,6 +39,9 @@ struct VideoControlBar: View {
     /// 倍速菜单（A8 给）：从倍速按钮上方弹出，菜单下沿离按钮下沿 34（设计稿 v1spMenu）
     var speedMenu: AnyView?
 
+    /// 倍速菜单下沿比倍速按钮下沿高 34（设计稿 v1spMenu）
+    static let speedMenuLift: CGFloat = 34
+
     /// 进度条最短 120：再短就先收起音量滑杆（VX-06）
     static let minTrackWidth: CGFloat = 120
 
@@ -60,6 +63,20 @@ struct VideoControlBar: View {
         }
         // 时间气泡画在玻璃和描边上面（不被控制条的边缘压住）
         .scrubTooltipLayer()
+        // 倍速菜单也画在玻璃和描边上面：菜单下沿离按钮下沿 34，压进控制条上沿约 1（设计稿 v1spMenu）
+        .overlayPreferenceValue(SpeedButtonAnchorKey.self) { anchor in
+            if let speedMenu, let anchor {
+                GeometryReader { proxy in
+                    let button = proxy[anchor]
+                    Color.clear
+                        .frame(width: button.width, height: button.height)
+                        .overlay(alignment: .bottom) {
+                            speedMenu.fixedSize().offset(y: -Self.speedMenuLift)
+                        }
+                        .offset(x: button.minX, y: button.minY)
+                }
+            }
+        }
         .onChange(of: speedMenu != nil) { _, open in onHold(.speedMenu, open) }
     }
 
@@ -99,11 +116,8 @@ struct VideoControlBar: View {
             Button(action: onSpeed) { SpeedButtonLabel(text: VideoPlayerController.label(speed), isOn: speed != 1) }
                 .buttonStyle(.plain)
                 .padding(.horizontal, -4)
-                .overlay(alignment: .bottom) {
-                    if let speedMenu {
-                        speedMenu.fixedSize().offset(y: -34)
-                    }
-                }
+                // 倍速菜单不在这里画（会被控制条的玻璃边缘压住下沿），只报出按钮的位置，由 speedMenuLayer 在玻璃外面画
+                .anchorPreference(key: SpeedButtonAnchorKey.self, value: .bounds) { $0 }
                 .help(Text("播放速度"))
                 .accessibilityLabel(Text("播放速度"))
                 .accessibilityValue(Text(verbatim: BrowserModel.speedAccessibilityValue(speed)))
@@ -318,6 +332,14 @@ struct ScrubTooltipItem {
 struct ScrubTooltipKey: PreferenceKey {
     static let defaultValue: ScrubTooltipItem? = nil
     static func reduce(value: inout ScrubTooltipItem?, nextValue: () -> ScrubTooltipItem?) {
+        value = value ?? nextValue()
+    }
+}
+
+/// 倍速按钮的位置（倍速菜单在控制条玻璃外面按它摆）
+struct SpeedButtonAnchorKey: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
         value = value ?? nextValue()
     }
 }

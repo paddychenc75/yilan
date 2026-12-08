@@ -78,6 +78,45 @@ struct VideoControlBarTests {
         }
         #expect(FillGlyph(inward: false).path(in: rect) != FillGlyph(inward: true).path(in: rect))
     }
+
+    @Test("进度条时间气泡：中心在进度条中线上方 23（设计稿 .trk .tip bottom:16），横向夹在进度条两端；控制条高 46 时气泡中线正好在控制条上沿")
+    func scrubTooltipPlacement() {
+        #expect(ScrubTooltipItem.lift == 23)
+        // 控制条高 46，进度条那一格高 28、竖直居中：上沿 9
+        let track = CGRect(x: 120, y: 9, width: 300, height: 28)
+        #expect(ScrubTooltipItem.center(x: 150, trackWidth: 300, track: track) == CGPoint(x: 270, y: 0))
+        #expect(ScrubTooltipItem.center(x: -20, trackWidth: 300, track: track).x == 120)
+        #expect(ScrubTooltipItem.center(x: 999, trackWidth: 300, track: track).x == 420)
+    }
+
+    @Test("倍速菜单下沿比倍速按钮下沿高 34（设计稿 v1spMenu bottom:34px），菜单画在控制条玻璃外面那一层")
+    func speedMenuLift() {
+        #expect(VideoControlBar.speedMenuLift == 34)
+    }
+
+    /// 时间气泡、倍速菜单在玻璃外面按偏好值找位置；控制条用 ViewThatFits 在两排之间挑，
+    /// 必须只有选中的那一排把位置往上传，否则窄的时候气泡、菜单会按没显示的那一排摆
+    @Test("ViewThatFits 只把选中那一排的偏好值往上传")
+    func viewThatFitsPassesChosenPreference() {
+        for (width, expected) in [(CGFloat(400), "wide"), (150, "narrow")] {
+            let box = PreferenceBox()
+            let root = ViewThatFits(in: .horizontal) {
+                Color.clear.frame(width: 300, height: 10).preference(key: ProbeKey.self, value: "wide")
+                Color.clear.frame(width: 100, height: 10).preference(key: ProbeKey.self, value: "narrow")
+            }
+            .frame(width: width, height: 10)
+            .onPreferenceChange(ProbeKey.self) { value in MainActor.assumeIsolated { box.values.append(value) } }
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 40), styleMask: [.borderless],
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: root)
+            window.contentView?.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            window.close()
+            let values = box.values
+            #expect(values.last == expected, "宽 \(width)：\(values)")
+        }
+    }
 }
 
 /// 提示条、信息面板跟着控制条的新位置走（VX-33；技术方案第二部分 3.2）
@@ -117,13 +156,14 @@ struct BottomToastPlacementTests {
         #expect(StageLayout.panelBottomMargin(chromeTop: fillWide.bottomChromeTop(isVideo: true, stripShown: false, barBottom: 16)) == 16)
     }
 
-    @Test("进度条时间气泡：中心在进度条中线上方 23（设计稿 .trk .tip bottom:16），横向夹在进度条两端；控制条高 46 时气泡中线正好在控制条上沿")
-    func scrubTooltipPlacement() {
-        #expect(ScrubTooltipItem.lift == 23)
-        // 控制条高 46，进度条那一格高 28、竖直居中：上沿 9
-        let track = CGRect(x: 120, y: 9, width: 300, height: 28)
-        #expect(ScrubTooltipItem.center(x: 150, trackWidth: 300, track: track) == CGPoint(x: 270, y: 0))
-        #expect(ScrubTooltipItem.center(x: -20, trackWidth: 300, track: track).x == 120)
-        #expect(ScrubTooltipItem.center(x: 999, trackWidth: 300, track: track).x == 420)
-    }
+}
+
+private struct ProbeKey: PreferenceKey {
+    static let defaultValue: String? = nil
+    static func reduce(value: inout String?, nextValue: () -> String?) { value = value ?? nextValue() }
+}
+
+@MainActor
+private final class PreferenceBox {
+    var values: [String?] = []
 }
