@@ -58,6 +58,8 @@ struct VideoControlBar: View {
                 .animation(.easeOut(duration: 0.2), value: video.wheelGlow)
                 .allowsHitTesting(false)
         }
+        // 时间气泡画在玻璃和描边上面（不被控制条的边缘压住）
+        .scrubTooltipLayer()
         .onChange(of: speedMenu != nil) { _, open in onHold(.speedMenu, open) }
     }
 
@@ -234,6 +236,14 @@ struct ScrubTrack: View {
             let played = dragX.map { $0 / w } ?? VideoTransport.fraction(of: video.currentTime, duration: video.duration)
             let buffered = VideoTransport.fraction(of: video.bufferedTime, duration: video.duration)
             let tipX = dragX ?? hoverX ?? ShotHooks.hoverFraction.map { $0 * w }
+            let tip: (text: String, x: CGFloat)? = if dragX == nil, let readout = video.readout {
+                // 逐帧、滚轮调进度：画在进度圆点上方（VT-23、TW-17）
+                (readout.text, w * played)
+            } else if let x = tipX {
+                (Formatting.clock(VideoTransport.time(atFraction: x / w, duration: video.duration)), x)
+            } else {
+                nil
+            }
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.2))
                 Capsule().fill(Color.white.opacity(0.28)).frame(width: w * buffered)
@@ -246,20 +256,11 @@ struct ScrubTrack: View {
             }
             .frame(height: 5)
             .frame(maxHeight: .infinity)
-            .overlay(alignment: .topLeading) {
-                if dragX == nil, let readout = video.readout {
-                    // 逐帧、滚轮调进度：画在进度圆点上方（VT-23、TW-17）
-                    ScrubTooltip(text: readout.text)
-                        .fixedSize()
-                        .position(x: w * played, y: geo.size.height / 2 - 23)
-                        .allowsHitTesting(false)
-                } else if let x = tipX {
-                    let t = VideoTransport.time(atFraction: x / w, duration: video.duration)
-                    ScrubTooltip(text: Formatting.clock(t))
-                        .fixedSize()
-                        .position(x: min(max(x, 0), w), y: geo.size.height / 2 - 23)   // 气泡底边距进度条底边 16
-                        .allowsHitTesting(false)
-                }
+            // 时间气泡不在这里画：进度条在控制条的玻璃里面，气泡画在这里会被控制条的玻璃边缘（macOS 26 的
+            // Liquid Glass 高光边、macOS 15 的 1pt 描边）压住。这里只报出气泡的文字和位置，
+            // 由控制条在玻璃外面画（scrubTooltipLayer）
+            .anchorPreference(key: ScrubTooltipKey.self, value: .bounds) { bounds in
+                tip.map { ScrubTooltipItem(text: $0.text, x: $0.x, trackWidth: w, track: bounds) }
             }
             .contentShape(Rectangle())
             .onContinuousHover { phase in
@@ -293,6 +294,46 @@ struct ScrubTrack: View {
         .accessibilityValue(Text(verbatim: "\(Formatting.clock(video.currentTime)) / \(Formatting.clock(video.duration))"))
         .accessibilityAdjustableAction { direction in
             video.skip(by: direction == .increment ? VideoTransport.skipSeconds : -VideoTransport.skipSeconds)
+        }
+    }
+}
+
+/// 进度条报给控制条的时间气泡：文字、气泡中线在进度条里的横坐标、进度条的位置
+struct ScrubTooltipItem {
+    let text: String
+    let x: CGFloat
+    let trackWidth: CGFloat
+    let track: Anchor<CGRect>
+
+    /// 气泡中心离进度条中线往上 23：气泡底边距进度条底边 16（设计稿 .trk .tip bottom:16px），
+    /// 气泡下半截压在控制条上沿，整个气泡画在控制条上面（设计稿画板 433「逐帧时」）
+    static let lift: CGFloat = 23
+
+    /// 气泡中心在控制条坐标里的位置；横向夹在进度条两端之间
+    static func center(x: CGFloat, trackWidth: CGFloat, track: CGRect) -> CGPoint {
+        CGPoint(x: track.minX + min(max(x, 0), trackWidth), y: track.midY - lift)
+    }
+}
+
+struct ScrubTooltipKey: PreferenceKey {
+    static let defaultValue: ScrubTooltipItem? = nil
+    static func reduce(value: inout ScrubTooltipItem?, nextValue: () -> ScrubTooltipItem?) {
+        value = value ?? nextValue()
+    }
+}
+
+extension View {
+    /// 在控制条的玻璃和描边外面、最上层画进度条的时间气泡。要放在 regularGlass 和描边 overlay 之后
+    func scrubTooltipLayer() -> some View {
+        overlayPreferenceValue(ScrubTooltipKey.self) { item in
+            if let item {
+                GeometryReader { proxy in
+                    ScrubTooltip(text: item.text)
+                        .fixedSize()
+                        .position(ScrubTooltipItem.center(x: item.x, trackWidth: item.trackWidth, track: proxy[item.track]))
+                }
+                .allowsHitTesting(false)
+            }
         }
     }
 }

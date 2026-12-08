@@ -116,4 +116,14 @@ struct BottomToastPlacementTests {
         let fillWide = StageLayout(size: size, mode: .fill, panelOpen: true)
         #expect(StageLayout.panelBottomMargin(chromeTop: fillWide.bottomChromeTop(isVideo: true, stripShown: false, barBottom: 16)) == 16)
     }
+
+    @Test("进度条时间气泡：中心在进度条中线上方 23（设计稿 .trk .tip bottom:16），横向夹在进度条两端；控制条高 46 时气泡中线正好在控制条上沿")
+    func scrubTooltipPlacement() {
+        #expect(ScrubTooltipItem.lift == 23)
+        // 控制条高 46，进度条那一格高 28、竖直居中：上沿 9
+        let track = CGRect(x: 120, y: 9, width: 300, height: 28)
+        #expect(ScrubTooltipItem.center(x: 150, trackWidth: 300, track: track) == CGPoint(x: 270, y: 0))
+        #expect(ScrubTooltipItem.center(x: -20, trackWidth: 300, track: track).x == 120)
+        #expect(ScrubTooltipItem.center(x: 999, trackWidth: 300, track: track).x == 420)
+    }
 }

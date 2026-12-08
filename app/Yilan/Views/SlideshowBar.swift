@@ -101,6 +101,8 @@ struct SlideshowBar: View {
                 .animation(.easeOut(duration: 0.2), value: video.wheelGlow)
                 .allowsHitTesting(false)
         }
+        // 进度条的时间气泡画在玻璃和描边上面（同视频控制条）
+        .scrubTooltipLayer()
     }
 
     /// 「每张 3 秒」
