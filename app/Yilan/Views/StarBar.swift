@@ -14,7 +14,7 @@ struct StarShape: Shape {
     }
 }
 
-/// 一颗星：亮星实心 sun #FFE2A0；未亮的白 62% 描边（线宽 1.7 / 24）；悬停预览半透明填充（设计稿 .st）
+/// 一颗星：亮星实心 sun #F9E1B3（v0.7 LG1，旧 #FFE2A0）；未亮的白 62% 描边（线宽 1.7 / 24）；悬停预览半透明填充（设计稿 .st）
 struct RatingStar: View {
     enum Look { case off, on, preview, included }
     let look: Look

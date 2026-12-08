@@ -14,16 +14,17 @@ enum Theme {
     /// 控件强调色跟随系统强调色（默认蓝色），不使用品牌色——看图界面保持中性
     static let accent = Color(nsColor: .controlAccentColor)
 
-    /// 品牌色（松石绿）：取自 App 图标（design/yilan-icon.svg）。
+    /// 品牌色（松石绿）：取自新 App 图标「方案 A1 · 极简三联」（docs/yilan-icon.png，设计稿 design/yilan-icon.png）。
+    /// v0.7 LG1 新品牌色，负责人 2026-12-08 确认（规格第七部分色值表、设计稿画板 471）；变量名、用途、透明度不变。
     /// 必须和设计稿 yilan-design.html 里 :root 的 --brand-* 保持一致，改一边就要改另一边。
     /// 只用在没有图片时的环境光、拖入遮罩这类非看图界面；不要用在开关、滑块、按钮和看图界面上。
     enum Brand {
-        static let teal = Color(hex: 0x128A80)      // --brand-teal，中间调，图标底板渐变的下端
-        static let jade = Color(hex: 0x3FC4B0)      // --brand-jade，亮色，图标底板渐变的上端
-        static let tealDeep = Color(hex: 0x0E3B3B)  // --brand-teal-deep，很深，图标画面的天空
-        static let sun = Color(hex: 0xFFE2A0)       // --brand-sun，暖奶黄，图标里的太阳和倒影
-        /// 拖入遮罩的底色：brand-teal-deep 每个通道 ×0.4 压暗（#061717），暗度和原来的 #0F1331 相当（亮度都约 19）
-        static let tealNight = Color(hex: 0x061717) // --brand-teal-night
+        static let teal = Color(hex: 0x1C7C7D)      // --brand-teal，中间调，图标底板渐变中段（旧 #128A80）
+        static let jade = Color(hex: 0x63B6AC)      // --brand-jade，亮色，图标底板顶端（旧 #3FC4B0）
+        static let tealDeep = Color(hex: 0x093D42)  // --brand-teal-deep，很深，图标中间卡片的天空（旧 #0E3B3B）
+        static let sun = Color(hex: 0xF9E1B3)       // --brand-sun，暖奶黄，图标里的太阳；星级也用它（旧 #FFE2A0）
+        /// 拖入遮罩的底色：brand-teal-deep 每个通道 ×0.4 压暗（#04181A，旧 #061717），亮度约 20，和旧值相当
+        static let tealNight = Color(hex: 0x04181A) // --brand-teal-night
     }
 
     // 标注页（07 开发标注）里的尺寸

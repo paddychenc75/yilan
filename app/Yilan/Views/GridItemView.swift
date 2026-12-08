@@ -475,7 +475,8 @@ final class BadgeLabel: NSView {
 
     /// 星标：品牌暖黄的星 + 白色数字，底更深一些（设计稿 .bdg.s）
     func setRating(_ rating: Int) {
-        let sun = NSColor(red: 1, green: 226 / 255, blue: 160 / 255, alpha: 1)
+        // 和 Theme.Brand.sun 同一个值（v0.7 LG1 起不再单独写死旧色值 #FFE2A0）
+        let sun = NSColor(Theme.Brand.sun)
         let text = NSMutableAttributedString(string: "★", attributes: [.foregroundColor: sun, .font: NSFont.systemFont(ofSize: 9.5, weight: .bold)])
         text.append(NSAttributedString(string: " \(rating)", attributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 10.5, weight: .bold)]))
         field.attributedStringValue = text
