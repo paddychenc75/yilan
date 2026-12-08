@@ -27,6 +27,9 @@ build/
 /design.html
 /prd.html
 
+# 手动核对用的测试素材库（各版本共用，体积大）：只保存在本机，不放进仓库
+/test-assets/
+
 
 # .claude 目录（技能等助手配置）只在本机用，不放进仓库
 .claude/
