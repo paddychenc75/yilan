@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) | **English**
 
-<p align="center"><img src="docs/yilan-icon.svg" width="128" alt="Yilan app icon"></p>
+<p align="center"><img src="docs/yilan-icon.png" width="128" alt="Yilan app icon"></p>
 
 **Yilan (一览)** is a small image and video viewer for macOS. Open one file, then use the arrow keys or the thumbnail strip at the bottom to go through the whole folder.
 

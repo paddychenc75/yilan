@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.md)
 
-<p align="center"><img src="docs/yilan-icon.svg" width="128" alt="一览 Yilan 图标"></p>
+<p align="center"><img src="docs/yilan-icon.png" width="128" alt="一览 Yilan 图标"></p>
 
 **一览（Yilan）** 是一款 macOS 上看图和看视频的小工具：打开一个文件，就能用方向键或底部的缩略图栏翻看整个文件夹。
 
