@@ -71,7 +71,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ can't be written directly"
+            "value" : "%@ can’t be written directly"
           }
         }
       }
@@ -82,7 +82,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ can't be written directly — saving as JPEG"
+            "value" : "%@ can’t be written directly — saving as JPEG"
           }
         }
       }
@@ -93,7 +93,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ can't be written directly — saving as PNG"
+            "value" : "%@ can’t be written directly — saving as PNG"
           }
         }
       }
@@ -754,7 +754,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The folder “%@” doesn't allow writing."
+            "value" : "The folder “%@” doesn’t allow writing."
           }
         }
       }
@@ -864,7 +864,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Previous / next; move around in Icon view"
+            "value" : "Previous / next; move around in Icon View"
           }
         }
       }
@@ -934,7 +934,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Don't ask again"
+            "value" : "Don’t ask again"
           }
         }
       }
@@ -945,7 +945,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can't enlarge. Width can be at most %@ px; it goes back to %@ when you leave the field."
+            "value" : "Can’t enlarge. Width can be at most %@ px; it goes back to %@ when you leave the field."
           }
         }
       }
@@ -955,7 +955,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can't enlarge. The maximum is 100%; it goes back to 100 when you leave the field."
+            "value" : "Can’t enlarge. The maximum is 100%; it goes back to 100 when you leave the field."
           }
         }
       }
@@ -966,7 +966,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can't enlarge. Height can be at most %@ px; it goes back to %@ when you leave the field."
+            "value" : "Can’t enlarge. Height can be at most %@ px; it goes back to %@ when you leave the field."
           }
         }
       }
@@ -1026,7 +1026,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opening a single photo from Finder always shows that photo first"
+            "value" : "Opening a single photo from Finder always shows that photo first."
           }
         }
       }
@@ -1674,7 +1674,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inside the image file"
+            "value" : "Inside the Image File"
           }
         }
       }
@@ -1684,7 +1684,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The saved file didn't pass the check."
+            "value" : "The saved file didn’t pass the check."
           }
         }
       }
@@ -1804,7 +1804,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "At the last item"
+            "value" : "At the Last Item"
           }
         }
       }
@@ -1904,7 +1904,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The original hasn't changed and your edits are still here."
+            "value" : "The original hasn’t changed and your edits are still here."
           }
         }
       }
@@ -1955,7 +1955,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Double-click photo"
+            "value" : "Double-Click Photo"
           }
         }
       }
@@ -2290,7 +2290,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On launch"
+            "value" : "On Launch"
           }
         }
       }
@@ -2310,7 +2310,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In Icon view: open the photo (Space again to go back)"
+            "value" : "In Icon View: open the photo (Space again to go back)"
           }
         }
       }
@@ -3225,7 +3225,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Original replaced — it's in the Trash"
+            "value" : "Original replaced — it’s in the Trash"
           }
         }
       }
@@ -3964,7 +3964,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open folders in"
+            "value" : "Open Folders In"
           }
         }
       }
@@ -3994,7 +3994,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't find a free file name."
+            "value" : "Couldn’t find a free file name."
           }
         }
       }
@@ -4229,7 +4229,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hold ⌃ to do the other one"
+            "value" : "Hold ⌃ to do the other one."
           }
         }
       }
@@ -4239,7 +4239,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose which formats open in Yilan when you double-click them"
+            "value" : "Choose which formats open in Yilan when you double-click them."
           }
         }
       }
@@ -4412,7 +4412,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loop at end"
+            "value" : "Loop at End"
           }
         }
       }
@@ -4801,7 +4801,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sidecar .xmp files (originals untouched)"
+            "value" : "Sidecar .xmp Files (Originals Untouched)"
           }
         }
       }
@@ -4841,7 +4841,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can't write this format."
+            "value" : "Can’t write this format."
           }
         }
       }
@@ -4935,7 +4935,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't create the image."
+            "value" : "Couldn’t create the image."
           }
         }
       }
@@ -4956,7 +4956,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't shrink the image."
+            "value" : "Couldn’t shrink the image."
           }
         }
       }
@@ -4986,7 +4986,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't read the original."
+            "value" : "Couldn’t read the original."
           }
         }
       }
@@ -5532,7 +5532,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The check didn't pass; the original wasn't changed."
+            "value" : "The check didn’t pass; the original wasn’t changed."
           }
         }
       }
@@ -5683,7 +5683,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This format can't change orientation alone"
+            "value" : "This format can’t change orientation alone"
           }
         }
       }
@@ -5693,7 +5693,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This kind of file can't be edited"
+            "value" : "This kind of file can’t be edited"
           }
         }
       }
@@ -5805,7 +5805,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't save"
+            "value" : "Couldn’t save"
           }
         }
       }
@@ -5816,7 +5816,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't save rotation: %@"
+            "value" : "Couldn’t save rotation: %@"
           }
         }
       }
@@ -5928,7 +5928,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ambient background"
+            "value" : "Ambient Background"
           }
         }
       }
@@ -5948,7 +5948,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fill the window with colors from the current photo"
+            "value" : "Fill the window with colors from the current photo."
           }
         }
       }
@@ -5998,7 +5998,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gallery view ↔ Icon view"
+            "value" : "Gallery View ↔ Icon View"
           }
         }
       }
@@ -6099,7 +6099,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "There isn't enough disk space."
+            "value" : "There isn’t enough disk space."
           }
         }
       }
@@ -6579,7 +6579,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auto-hide controls"
+            "value" : "Auto-Hide Controls"
           }
         }
       }
@@ -6611,7 +6611,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The cropped size is %@ × %@ — that's the most you can enter. Press Return to confirm."
+            "value" : "The cropped size is %@ × %@ — that’s the most you can enter. Press Return to confirm."
           }
         }
       }
@@ -6970,7 +6970,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This format can't replace the original."
+            "value" : "This format can’t replace the original."
           }
         }
       }
@@ -7221,7 +7221,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hide after"
+            "value" : "Hide After"
           }
         }
       }
@@ -7322,7 +7322,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Default app"
+            "value" : "Default App"
           }
         }
       }
@@ -7332,7 +7332,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Default view"
+            "value" : "Default View"
           }
         }
       }
@@ -7362,7 +7362,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scroll wheel"
+            "value" : "Scroll Wheel"
           }
         }
       }
@@ -7372,7 +7372,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show only the photo when the mouse is idle"
+            "value" : "Show only the photo when the mouse is idle."
           }
         }
       }
@@ -7788,7 +7788,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%2$lld of %#@total@ in a location that can’t save tags"
+            "value" : "%2$lld of %#@total@ %#@verb@ in a location that can’t save tags"
           },
           "substitutions" : {
             "total" : {
@@ -7799,13 +7799,33 @@
                   "one" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "%arg item is"
+                      "value" : "%arg item"
                     }
                   },
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "%arg items are"
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            },
+            "verb" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "is"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "are"
                     }
                   }
                 }
@@ -10192,7 +10212,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not copied: %@ couldn’t be read."
+            "value" : "Not copied: %@ couldn’t be read"
           }
         }
       }
@@ -10202,7 +10222,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not copied: %@."
+            "value" : "Not copied: %@"
           }
         }
       }
@@ -10212,7 +10232,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not deleted: %@."
+            "value" : "Not deleted: %@"
           }
         }
       }
@@ -10222,7 +10242,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not moved: %@."
+            "value" : "Not moved: %@"
           }
         }
       }
@@ -10749,7 +10769,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t play the Live Photo: %@ couldn’t be read."
+            "value" : "Couldn’t play the Live Photo: %@ couldn’t be read"
           }
         }
       }
@@ -10837,7 +10857,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t show the RAW: %@ couldn’t be read."
+            "value" : "Couldn’t show the RAW: %@ couldn’t be read"
           }
         }
       }
@@ -10925,7 +10945,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This item is protected (%@ is locked). Turn off “Locked” in Get Info in Finder first."
+            "value" : "This item is protected (%@ is locked). Turn off Locked in Finder’s Get Info first."
           }
         }
       }
@@ -10936,7 +10956,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This item is protected (both files are locked). Turn off “Locked” in Get Info in Finder first."
+            "value" : "This item is protected (both files are locked). Turn off Locked in Finder’s Get Info first."
           }
         }
       }
@@ -11256,7 +11276,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can’t save the frame: this folder is read-only."
+            "value" : "Can’t save the frame: this folder is read-only"
           }
         }
       }
@@ -11322,7 +11342,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can’t save the frame: not enough disk space."
+            "value" : "Can’t save the frame: not enough disk space"
           }
         }
       }
@@ -11333,7 +11353,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can’t save the frame: this frame couldn’t be read."
+            "value" : "Can’t save the frame: this frame couldn’t be read"
           }
         }
       }
@@ -11589,7 +11609,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nothing was deleted: none of the selected items can have just its RAW deleted."
+            "value" : "Nothing was deleted: none of the selected items can have just its RAW deleted"
           }
         }
       }
@@ -12213,7 +12233,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@” is read-only and can’t be a favorite folder."
+            "value" : "“%@” is read-only and can’t be a favorite folder"
           }
         }
       }
