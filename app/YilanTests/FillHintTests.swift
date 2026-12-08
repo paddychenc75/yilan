@@ -119,6 +119,27 @@ struct FillHintTests {
         #expect(m.fillHint == nil)
     }
 
+    @Test("两条提示不叠在一起：铺满的提示还在时出顶部提示条（⇧F 后马上 ⌥⌘F「已清除筛选 · 恢复」），新的替换旧的；反过来也一样；底部的提示条不影响")
+    func toastReplacesHint() throws {
+        let m = try model()
+        m.toggleFillWindow()
+        #expect(m.fillHint == .first)
+        var f = BrowseFilter()
+        f.format.selected = [.jpeg]
+        m.setBrowseFilter(f)
+        m.clearFilterWithToast()
+        #expect(m.toast?.action == .restoreFilter)
+        #expect(m.fillHint == nil)
+        // 顶部提示条还在时出铺满的提示：提示条收起
+        m.showFillHint(.restored)
+        #expect(m.fillHint == .restored && m.toast == nil)
+        // 底部的提示条（编辑保存后）和铺满的提示位置不同，两个都留着
+        m.showToast(symbol: "", text: "bottom", bottom: true)
+        #expect(m.fillHint == .restored && m.toast?.bottom == true)
+        m.showFillHint(.restored)
+        #expect(m.toast?.bottom == true)
+    }
+
     @Test("VX-76：铺满时关掉「评星时在画面上闪现星级」仍然闪；平时、全屏照设置不闪")
     func fillIgnoresSetting() throws {
         let settings = T5.settings()

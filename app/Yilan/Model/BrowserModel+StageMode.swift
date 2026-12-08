@@ -80,6 +80,8 @@ extension BrowserModel {
     /// 出一种提示，到时间淡出。全屏里不出（VX-98），幻灯片不出（VX-39）
     func showFillHint(_ hint: FillHint) {
         guard !isFullScreen, slideshow == nil else { return }
+        // 顶部的提示条还在（例如刚出的「已清除筛选 · 恢复」）：新的替换旧的，两条不叠在一起（见 showToast）
+        if let toast, !toast.bottom { hideToast() }
         fillHintTask?.cancel()
         withAnimation(.easeOut(duration: 0.2)) { fillHint = hint }
         if ShotHooks.fillState != nil { return }   // 截图时一直留着

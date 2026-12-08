@@ -1275,6 +1275,9 @@ final class BrowserModel {
                    tone: ToastTone = .normal, solid: Bool = false, bottom: Bool = false, duration: Double = 1.6,
                    restartOnHoverEnd: Bool = false, dotless: Bool = false) {
         serial += 1
+        // 顶部的提示条和铺满窗口的提示（VX-36、VX-40）都在画面上方，会叠在一起：新的替换旧的。
+        // 规格没写两者之间的规则，按 VX-75（星级提示顶掉它）的做法：铺满的提示立刻消失、不再回来
+        if !bottom { dismissFillHint() }
         // 顶部深色警告条（受保护、拆成两项等长句）：放不下「窗口宽度减 32」时折成两行（PR-145）；放得下时和 0.6 一样
         let wraps = solid && tone == .warning && !bottom
         toast = Toast(symbol: symbol, text: text, detail: detail, action: action, tone: tone, solid: solid,
