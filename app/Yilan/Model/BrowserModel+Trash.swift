@@ -162,8 +162,10 @@ extension BrowserModel {
         let newAll = allFiles.filter { !gone.contains($0.url) }
         var target = current
         if let cur = current, gone.contains(cur.url) || cur.url == unit.shown.url {
+            // 位置和下一张都从眼前的列表 items（排好序、合成过、筛选过）里取，和移动（finishMove）一致。
+            // 以前从 allFiles（按名称、没合成）里按 items 的位置取：排序不是名称、合成开着时跳到别的照片
             let oldIndex = items.firstIndex { $0.url == cur.url } ?? currentIndex ?? 0
-            let newList = newAll.filter { filter.includes($0) && matchesBrowseFilter($0) }
+            let newList = items.filter { !gone.contains($0.url) && $0.url != unit.shown.url }
             target = DeleteSelection.index(afterRemoving: oldIndex, newCount: newList.count).map { newList[$0] }
         }
         forgetMetadata(for: gone)

@@ -78,6 +78,14 @@ extension BrowserModel {
         items.min { FolderScanner.naturalLess($0.name, $1.name) }
     }
 
+    /// 画廊视图里撤销批量删除、批量移动后（文件已经放回、列表已经更新）：显示放回的几项里在眼前列表中排在最前面的那一项。
+    /// 排序不是名称、合成开着时它不一定是名称最前的那个（v0.7 删除后跳错一并修正）；先按名称定的那一个只用来让
+    /// replaceFiles 照常处理类型和筛选（不在当前类型就回到「全部」、不符合筛选就暂留）
+    func showFirstInList(of restored: [MediaItem]) {
+        let shown = Set(restored.map { grouping.shownURL(forFile: $0.url) })
+        if let index = items.firstIndex(where: { shown.contains($0.url) }), index != currentIndex { select(index) }
+    }
+
     /// 把 added 逐个二分插进按名称排好的 sorted：同名的排在已有的后面，结果和把两者拼起来再稳定排序一样
     nonisolated static func insertingByName(_ added: [MediaItem], into sorted: [MediaItem]) -> [MediaItem] {
         var result = sorted

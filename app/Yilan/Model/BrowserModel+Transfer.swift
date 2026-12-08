@@ -308,6 +308,7 @@ extension BrowserModel {
                 if let first = items.first(where: { visible.contains($0.url) }) { requestGridScroll(to: first.url) }
             } else {
                 replaceFiles(newAll, showing: Self.firstByName(here))
+                showFirstInList(of: here)
             }
         }
         if reportUndoProblems(restore.problems, trash: false) {
