@@ -156,9 +156,10 @@ extension BrowserModel {
     var folderDialogOpen: Bool { folderDialog != nil || folderCreateFailure != nil }
 
     /// “新建文件夹…”能不能用（NF-05）：打开了文件夹；没有批量操作、确认框、对话框、编辑、幻灯片；主窗口在最前。铺满、全屏能用
-    var canNewFolder: Bool {
-        folderURL != nil && canSwitchFolder && slideshow == nil && UpdateChecker.shared.sheetRelease == nil
-    }
+    var canNewFolder: Bool { folderURL != nil && canOpenFolderDialog }
+
+    /// 不看有没有打开文件夹的那部分：边栏右键菜单传了文件夹，欢迎页也能用（NF-03）
+    var canOpenFolderDialog: Bool { canSwitchFolder && slideshow == nil && UpdateChecker.shared.sheetRelease == nil }
 
     /// “用所选项新建文件夹…”能不能用（NF-30）：再加上有作用对象、不全是受保护的
     var canNewFolderWithSelection: Bool { canNewFolder && canMove }
@@ -173,7 +174,7 @@ extension BrowserModel {
     /// 新建文件夹（NF-02、NF-03）：“文件 › 新建文件夹…”、⇧⌘N 建在当前文件夹里；
     /// 边栏右键菜单的“新建文件夹…”传右键的那个文件夹（这是给边栏右键菜单接的入口）。灰的时候没有反应
     func requestNewFolder(in folder: URL? = nil) {
-        guard canNewFolder, let parent = folder ?? folderURL else { return }
+        guard canOpenFolderDialog, let parent = folder ?? folderURL else { return }
         openFolderDialog(.plain, parent: parent)
     }
 

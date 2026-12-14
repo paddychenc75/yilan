@@ -226,6 +226,10 @@ struct NewFolderTests {
         #expect(!welcome.canNewFolder && !welcome.canNewFolderWithSelection)
         welcome.requestNewFolder()
         #expect(welcome.folderDialog == nil)
+        // 边栏右键菜单传了文件夹：欢迎页也能开（NF-03）
+        welcome.requestNewFolder(in: URL(fileURLWithPath: NSTemporaryDirectory()))
+        #expect(welcome.folderDialog != nil)
+        welcome.cancelFolderDialog()
         let menu = welcome.fileMenu(.menuBarFile)
         #expect(menu.prefix(3).map(\.action) == [.newFolder, .newFolderWithSelection, nil])
         #expect(menu[0].title == String(localized: "新建文件夹…") && menu[1].title == String(localized: "用所选项新建文件夹…"))
