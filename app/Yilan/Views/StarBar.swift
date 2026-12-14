@@ -338,13 +338,22 @@ struct KeycapText: View {
 
     @MainActor
     private static func keycap(_ key: String, scale: CGFloat) -> NSImage {
+        // 动作没有键时写的“未设置”画成虚线框、灰字、常规字重，和速查表一样（KC-168、KC-161，设计稿 .kc.unset）
+        let unset = key == ShortcutCatalog.unsetText
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
         let view = Text(verbatim: key)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.white)
+            .font(.system(size: 11, weight: unset ? .regular : .medium))
+            .foregroundStyle(unset ? Theme.text3 : .white)
             .padding(.horizontal, 5)
             .frame(minWidth: 18, minHeight: 18, maxHeight: 18)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.white.opacity(0.1)))
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+            .background(shape.fill(unset ? Color.clear : Color.white.opacity(0.1)))
+            .overlay {
+                if unset {
+                    shape.strokeBorder(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [2.5, 2]))
+                } else {
+                    shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+                }
+            }
             .environment(\.colorScheme, .dark)
         let renderer = ImageRenderer(content: view)
         renderer.scale = max(scale, 2)
