@@ -1030,7 +1030,15 @@ struct RootView: View {
                     .frame(width: size.width, height: size.height, alignment: .bottom)
                     .transition(.opacity)
                     .id(toast.serial)
-            } else if let toast = model.toast {
+            } else if let forward = model.folderSearchChip {
+                // 找上一个 / 下一个文件夹超过 0.5 秒：底部带转圈的提示，位置同底部提示条（GO-19，设计稿 523）
+                FolderSearchChip(forward: forward)
+                    .padding(.bottom, model.isGrid ? 16 + GridInfoBar.height + 16
+                             : layout.bottomToastOffset(isVideo: isVideo, stripVisible: model.stripVisible, barBottom: videoBarBottom(layout)))
+                    .frame(width: size.width, height: size.height, alignment: .bottom)
+                    .transition(.opacity)
+            }
+            if let toast = model.toast, !toast.bottom {
                 // 窗口很窄时提示条两边至少留 24，放不下就截短正文（撤销链接始终完整）
                 ToastView(toast: toast) { model.performToastAction($0) }
                     // 第一次遇到合成一项的提示：鼠标停着不消失、移开重新计时（PR-267）；别的顶部提示条照 0.6 不管悬停
@@ -1631,6 +1639,8 @@ final class EventMonitors {
             if let w = window(), event.window === w {
                 // 点一下鼠标铺满的提示立刻消失，这次点击照常起作用（VX-38）
                 if event.type == .leftMouseDown || event.type == .rightMouseDown { model.dismissFillHint() }
+                // 用鼠标点了（不论点在哪）：键盘焦点回到图片，强调色的选中行消失（v0.8 SB-82、SB-143）。右键、⌃点按不算（SB-160）
+                if event.type == .leftMouseDown, !event.modifierFlags.contains(.control) { model.sidebar.leaveKeyboardFocus(openPending: false) }
                 model.noteMouseActivity()
                 model.noteFloatingBarActivity()
                 if model.stageMode != .normal, event.type == .mouseMoved || event.type == .leftMouseDragged {
@@ -1953,5 +1963,30 @@ extension View {
     /// 量出视图的宽度（顶部栏收缩用）
     func measure(_ report: @escaping (CGFloat) -> Void) -> some View {
         onGeometryChange(for: CGFloat.self) { $0.size.width } action: { report($0) }
+    }
+}
+
+/// 找上一个 / 下一个文件夹超过 0.5 秒时底部的提示（GO-19，设计稿 523 的 btoast）：转圈、“正在找下一个文件夹…”、灰色的“按 Esc 取消”
+struct FolderSearchChip: View {
+    let forward: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small).tint(.white).frame(width: 16, height: 16)
+            Text(forward ? String(localized: "正在找下一个文件夹…", comment: "GO-T06 前半句：底部提示，带转圈")
+                         : String(localized: "正在找上一个文件夹…", comment: "GO-T07 前半句：往前找时"))
+                .font(.system(size: 12.5, weight: .medium))
+            + Text(verbatim: " ")
+            + Text(String(localized: "按 Esc 取消", comment: "GO-T06、GO-T07 后半句（灰色）"))
+                .font(.system(size: 12.5, weight: .regular))
+                .foregroundStyle(Theme.text3)
+        }
+        .lineLimit(1)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14)
+        .frame(height: 36)
+        .fixedSize()
+        .thickGlass(Capsule())
+        .allowsHitTesting(false)
     }
 }

@@ -991,12 +991,34 @@
         }
       }
     },
+    "上一个文件夹" : {
+      "comment" : "“前往”菜单（GO-T02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Folder"
+          }
+        }
+      }
+    },
     "上一个（← ↑）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Previous (← ↑)"
+          }
+        }
+      }
+    },
+    "上一级文件夹" : {
+      "comment" : "“前往”菜单（GO-T01）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enclosing Folder"
           }
         }
       }
@@ -1037,6 +1059,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Next"
+          }
+        }
+      }
+    },
+    "下一个文件夹" : {
+      "comment" : "“前往”菜单（GO-T03）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Folder"
           }
         }
       }
@@ -1129,6 +1162,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Today %@"
+          }
+        }
+      }
+    },
+    "从个人收藏中移除" : {
+      "comment" : "边栏右键菜单（SB-T26）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Favorites"
           }
         }
       }
@@ -1881,6 +1925,17 @@
         }
       }
     },
+    "刷新" : {
+      "comment" : "“显示”菜单（SB-T02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh"
+          }
+        }
+      }
+    },
     "前往" : {
       "localizations" : {
         "en" : {
@@ -1907,6 +1962,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Features"
+          }
+        }
+      }
+    },
+    "加入个人收藏" : {
+      "comment" : "边栏右键菜单（SB-T25）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Favorites"
           }
         }
       }
@@ -3322,6 +3388,28 @@
         }
       }
     },
+    "已经是最后一个文件夹" : {
+      "comment" : "GO-T08：下一个文件夹到头了",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is the last folder"
+          }
+        }
+      }
+    },
+    "已经是第一个文件夹" : {
+      "comment" : "GO-T09：上一个文件夹到头了",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is the first folder"
+          }
+        }
+      }
+    },
     "已给 %lld 项评 %lld 星" : {
       "comment" : "批量评星后的提示条：项数、星级（v0.7 VR-21）",
       "localizations" : {
@@ -3914,6 +4002,39 @@
         }
       }
     },
+    "拷贝路径" : {
+      "comment" : "边栏右键菜单（SB-T24）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Path"
+          }
+        }
+      }
+    },
+    "按 Esc 取消" : {
+      "comment" : "GO-T06、GO-T07 后半句（灰色）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press Esc to cancel"
+          }
+        }
+      }
+    },
+    "新建文件夹…" : {
+      "comment" : "边栏右键菜单（SB-T22）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Folder…"
+          }
+        }
+      }
+    },
     "显示边栏" : {
       "comment" : "边栏按钮悬停提示和读屏，边栏收起时（SB-T04、SB-T06）",
       "localizations" : {
@@ -3955,6 +4076,28 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "正在找上一个文件夹…" : {
+      "comment" : "GO-T07 前半句：往前找时",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finding the previous folder…"
+          }
+        }
+      }
+    },
+    "正在找下一个文件夹…" : {
+      "comment" : "GO-T06 前半句：底部提示，带转圈",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finding the next folder…"
           }
         }
       }
@@ -4001,6 +4144,39 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "没有权限读取“%@”" : {
+      "comment" : "GO-T13：找上一个 / 下一个文件夹时上一级没有权限读；%@ 是上一级的名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You don’t have permission to read “%@”."
+          }
+        }
+      }
+    },
+    "第 %lld 个" : {
+      "comment" : "FV-T37：设为常用文件夹子菜单的行；%lld 是第几个",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorite %lld"
+          }
+        }
+      }
+    },
+    "设为常用文件夹" : {
+      "comment" : "边栏右键菜单（SB-T27）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set as Favorite Folder"
           }
         }
       }
@@ -4610,6 +4786,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inside the file"
+          }
+        }
+      }
+    },
+    "边栏" : {
+      "comment" : "“显示”菜单：边栏的开关（SB-T01）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sidebar"
           }
         }
       }

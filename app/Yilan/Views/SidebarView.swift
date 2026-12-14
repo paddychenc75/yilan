@@ -22,7 +22,8 @@ struct SidebarPanel: View {
         VStack(spacing: 0) {
             Color.clear.frame(height: lightsArea)
             SidebarOutline(sidebar: sidebar, revision: sidebar.revision, revealRevision: sidebar.revealRevision,
-                           keyboardSelection: sidebar.keyboardSelection, keyboardFocus: sidebar.keyboardFocus)
+                           keyboardSelection: sidebar.keyboardSelection, keyboardFocus: model.sidebarHasKeyboardFocus,
+                           menuFor: { [model] id in Self.contextMenu(model, id) })
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
@@ -31,6 +32,24 @@ struct SidebarPanel: View {
         .overlay(alignment: .trailing) { resizeHandle }
         .padding(margin)
         .frame(width: presentation.width, height: height, alignment: .topLeading)
+    }
+
+    /// 右键一行的菜单（SB-159、MN-23 至 MN-25）：项和灰不灰由模型排（BrowserModel+SidebarMenu），这里变成系统菜单
+    @MainActor
+    static func contextMenu(_ model: BrowserModel, _ id: NodeID) -> NSMenu {
+        let entries = model.sidebarMenu(for: id).map { entry -> ContextMenuPresenter.Entry in
+            switch entry.kind {
+            case .separator:
+                return .separator
+            case .command(let command):
+                return ContextMenuPresenter.Entry(title: entry.title, shortcut: entry.shortcut, enabled: entry.enabled,
+                                                  run: { model.performSidebarMenu(command) })
+            case .favoriteSlots(let item):
+                return ContextMenuPresenter.Entry(title: entry.title, enabled: entry.enabled, submenu: item.submenu ?? [],
+                                                  perform: { model.perform($0) })
+            }
+        }
+        return ContextMenuPresenter.makeMenu(entries: entries)
     }
 
     /// 右边缘左右各 4 的范围：光标变成左右调整，拖动改宽度，夹在 180–360（SB-07、SB-08）；松手记住（SB-09）

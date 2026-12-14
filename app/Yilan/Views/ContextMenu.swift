@@ -25,6 +25,11 @@ enum ContextMenuPresenter {
     }
 
     static func show(entries: [Entry]) {
+        popUp(makeMenu(entries: entries), upward: false)
+    }
+
+    /// 把 Entry 清单变成系统菜单（图标视图空白处、v0.8 边栏的右键菜单共用）
+    static func makeMenu(entries: [Entry]) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         for entry in entries {
@@ -49,7 +54,7 @@ enum ContextMenuPresenter {
             menu.addItem(item)
         }
         menu.appearance = NSAppearance(named: .darkAqua)
-        popUp(menu, upward: false)
+        return menu
     }
 
     /// 在鼠标处弹出。菜单不挂在窗口上弹出时不继承窗口的深色外观，要自己设（设计师修改意见 2）。
