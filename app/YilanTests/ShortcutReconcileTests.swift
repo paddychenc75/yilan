@@ -227,11 +227,7 @@ struct ShortcutReconcileTests {
         let notListed: Set<KeyChord> = [KeyChord(.char("r"), [.command, .shift]), KeyChord(.char("z"), [.command, .shift]),
                                         KeyChord(.char("w"), [.command]), KeyChord(.char("w"), [.command, .option]),
                                         KeyChord(.char("o"), [.command]), KeyChord(.char("c"), [.command]),
-                                        KeyChord(.code(126), []), KeyChord(.code(125), []),
-                                        // v0.8 边栏和换文件夹：速查表的“文件夹”一组由第一部分（K4 显示、KC-149）加，加上后从这里去掉
-                                        KeyChord(.char("s"), [.command, .control]), KeyChord(.char("r"), [.command]),
-                                        KeyChord(.code(KeyCode.up), [.command]), KeyChord(.code(KeyCode.up), [.command, .option]),
-                                        KeyChord(.code(KeyCode.down), [.command, .option])]
+                                        KeyChord(.code(126), []), KeyChord(.code(125), [])]
         let shortcuts = menuBarShortcuts()
         #expect(!shortcuts.isEmpty)
         for (title, c) in shortcuts where !notListed.contains(c) {
