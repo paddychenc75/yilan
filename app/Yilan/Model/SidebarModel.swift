@@ -7,6 +7,21 @@ import UniformTypeIdentifiers
 // 0.2 秒的“正在读取…”、收藏、卷、授权记录。
 // 碰盘的事一律经 SidebarIO 在 DiskQueues 上做（每个卷一条队），这个文件里不直接碰盘；启动时一个受保护位置都不碰（SB-91、SB-92）。
 
+/// 边栏一行“已经知道的事”（第零部分 1.3）：右键菜单定哪几项是灰的。只用边栏已经知道的，打开菜单时不碰盘（SB-170、FV-95）
+struct SidebarFolderFacts: Equatable, Sendable {
+    let url: URL
+    /// 所在的卷是只读的（只读的盘、写保护的卡、只读的磁盘映像）
+    let volumeReadOnly: Bool
+    /// 能不能写；nil = 还不知道（SB-170、FV-96）
+    let writable: Bool?
+    /// 连不上（断线的网络盘、读的时候连不上）
+    let unreachable: Bool
+    /// 显示“没有权限访问”的行
+    let denied: Bool
+    /// 找不到（收藏本身不在了、所在的盘没接上）
+    let missing: Bool
+}
+
 /// 边栏碰盘的几件事（测试替身，写法同 FolderIO.Disk）。都在 DiskQueues 上调
 struct SidebarIO: Sendable {
     /// 列一层子文件夹（SB-102 至 SB-105 的过滤在 FolderIO 里）
@@ -38,10 +53,12 @@ final class SidebarModel {
     var overlayOpen = false
     /// 窗口内容区的宽度（RootView 报上来，自动收起按它算）
     var windowWidth: CGFloat = 1280
-    /// 键盘焦点在边栏里（第 6 行“键盘进出边栏”接上；现在恒为 false）
+    /// 键盘焦点在边栏里（⇥ 进入，SB-130）。焦点是这里的状态，不是 AppKit 的第一响应者（做法 A2、A11）
     var keyboardFocus = false
-    /// 焦点在边栏时键盘选中的那一行（SB-16）
+    /// 焦点在边栏时键盘选中的那一行（SB-16：强调色底）
     var keyboardSelection: NodeID?
+    /// 键盘选中后还在等 0.5 秒才打开的那一行（SB-134）
+    @ObservationIgnored private(set) var pendingKeyOpen: NodeID?
 
     // MARK: 树
 
@@ -72,6 +89,13 @@ final class SidebarModel {
     @ObservationIgnored var noteDelay: Duration = .milliseconds(200)
     /// 启动后多久在后台重读展开过的层（SB-79，排在第一张图之后）
     @ObservationIgnored var restoreDelay: Duration = .seconds(1)
+    /// 键盘停下多久才打开选中的文件夹（SB-134，“约 0.5 秒”；测试里改短）
+    @ObservationIgnored var keyOpenDelay: Duration = .milliseconds(500)
+    @ObservationIgnored private var keyOpenTask: Task<Void, Never>?
+    /// 下次换到这个文件夹时把它展开、读出来（上一级，GO-30）
+    @ObservationIgnored private var expandOnArrival: String?
+    /// 下次换到这个文件夹时，它的上一级直接用找的时候已经读过的列表（上一个 / 下一个文件夹，GO-27）
+    @ObservationIgnored private var listingOnArrival: (target: String, parent: String, children: [String])?
     /// 打开一个文件夹（BrowserModel 接上：open(url, asFolder: true, via: .sidebar)）
     @ObservationIgnored var openFolder: ((URL) -> Void)?
     /// 现在不能换文件夹时返回 true，并自己出提示（BrowserModel 接上，GO-62）
@@ -180,8 +204,33 @@ final class SidebarModel {
         let path = url.map { VolumeTable.normalized($0.standardizedFileURL.path) }
         guard path != tree.current else { return }
         tree.setCurrent(path)
+        let expand = expandOnArrival
+        let listing = listingOnArrival
+        expandOnArrival = nil
+        listingOnArrival = nil
+        // 上一个 / 下一个文件夹：上一级已经读过了，列出全部同级，不再读一次（GO-27）
+        if let listing, listing.target == path, let root = tree.currentRoot {
+            let parent = NodeID(root: root, path: listing.parent)
+            switch tree.state(parent) {
+            case .unread, .pathOnly: tree.children[parent] = .loaded(SidebarTree.sortedPaths(listing.children))
+            default: break
+            }
+        }
         bump()
+        // 上一级：这一层读出来、展开，刚才所在的子文件夹列在下面（GO-30）
+        if let expand, expand == path, let root = tree.currentRoot { self.expand(NodeID(root: root, path: expand)) }
         if path != nil { revealRevision += 1 }
+    }
+
+    /// 下次换到 url 时展开它（上一级，GO-30）
+    func expandWhenOpened(_ url: URL) {
+        expandOnArrival = VolumeTable.normalized(url.standardizedFileURL.path)
+    }
+
+    /// 下次换到 target 时，它的上一级用这份已经读过的列表（上一个 / 下一个文件夹，GO-27）
+    func adoptListingWhenOpened(_ target: URL, parent: URL, children: [Subfolder]) {
+        let p = VolumeTable.normalized(parent.standardizedFileURL.path)
+        listingOnArrival = (VolumeTable.normalized(target.standardizedFileURL.path), p, children.map { Self.childPath(p, $0.name) })
     }
 
     // MARK: - 展开、收起、读取（做法 A5）
@@ -283,7 +332,10 @@ final class SidebarModel {
     // MARK: - 点一下就打开（做法 A9，SB-80 至 SB-89）
 
     /// 点了一行的名字或图标（点三角走 toggleDisclosure）。焦点不进边栏（SB-82）
-    func click(_ id: NodeID) {
+    func click(_ id: NodeID) { activate(id, closeOverlay: true) }
+
+    /// 打开一行：点了它，或键盘停在它上面 0.5 秒（SB-134）。键盘打开时临时浮出的边栏不收回（SB-48：和平常的边栏一样，焦点还在边栏里）
+    private func activate(_ id: NodeID, closeOverlay: Bool) {
         guard let root = tree.root(id.root) else { return }
         let isRoot = VolumeTable.normalized(root.path) == id.path
         // 变淡的行（找不到的收藏、没接上的盘、连不上的网络盘）：右边不换（SB-89）
@@ -294,7 +346,7 @@ final class SidebarModel {
         // 点当前已经打开的文件夹：什么都不发生（SB-84、SB-85）
         if tree.current == id.path { return }
         if switchBlocked?() == true { return }
-        overlayOpen = false   // 临时浮出的边栏点了文件夹就收回（SB-46）
+        if closeOverlay { overlayOpen = false }   // 临时浮出的边栏点了文件夹就收回（SB-46）
         // 这一层没读过（或读不了）：同时开始读（点名字时授权框和读取一起，SB-93、SB-95、SB-99）
         switch tree.state(id) {
         case .unread, .pathOnly, .denied, .unreachable, .missing: load(id)
@@ -536,6 +588,128 @@ final class SidebarModel {
             load(id, priority: .utility)
         }
         if changed { bump() }
+    }
+
+    // MARK: - 键盘（做法 A11，SB-130 至 SB-144）
+
+    /// ⇥ / ⇧⇥ 进入边栏（SB-130、SB-132）：选中行落在当前文件夹那一行（自动展开的那一棵里），欢迎页落在第一行
+    func enterKeyboardFocus() {
+        cancelKeyOpen()
+        let ids = tree.keyboardRows().compactMap(\.nodeID)
+        var target: NodeID?
+        if let current = tree.current {
+            let matches = ids.filter { $0.path == current }
+            target = matches.first { $0.root == tree.currentRoot } ?? matches.first
+        }
+        keyboardSelection = target ?? ids.first
+        keyboardFocus = true
+    }
+
+    /// 回到图片（SB-131、SB-137、SB-138、SB-143）：强调色的选中行消失。openPending：还在等 0.5 秒的那一行立即打开（回车、⇥），
+    /// 否则不打开（Esc、点了右边）
+    func leaveKeyboardFocus(openPending: Bool) {
+        let pending = pendingKeyOpen
+        cancelKeyOpen()
+        guard keyboardFocus || keyboardSelection != nil else { return }
+        keyboardFocus = false
+        keyboardSelection = nil
+        if openPending, let pending { activate(pending, closeOverlay: false) }
+    }
+
+    /// ↑ ↓（SB-134、SB-135）：移到上 / 下一个文件夹行，跳过组标题和说明行，到头不动；停下 0.5 秒才打开，连按时中间的不读不开
+    func moveKeyboardSelection(down: Bool) {
+        let ids = tree.keyboardRows().compactMap(\.nodeID)
+        guard !ids.isEmpty else { return }
+        let next: Int
+        if let selected = keyboardSelection, let index = ids.firstIndex(of: selected) {
+            next = down ? index + 1 : index - 1
+            guard ids.indices.contains(next) else { return }
+        } else {
+            next = down ? 0 : ids.count - 1
+        }
+        keyboardSelection = ids[next]
+        scheduleKeyOpen(ids[next])
+    }
+
+    /// →（SB-136）：展开选中的这一层，列出全部子文件夹；已经展开着、读过没有子文件夹的不动
+    func expandKeyboardSelection() {
+        guard let id = keyboardSelection else { return }
+        switch tree.state(id) {
+        case .pathOnly: toggleDisclosure(id)   // 只列着一条路径：这时读这一层，列全
+        case .loaded(let list) where list.isEmpty: return
+        default:
+            guard !tree.isExpanded(id) else { return }
+            expand(id)
+        }
+    }
+
+    /// ←（SB-136）：收起选中的这一层；已经收起的不动
+    func collapseKeyboardSelection() {
+        guard let id = keyboardSelection, tree.isExpanded(id) else { return }
+        collapse(id)
+    }
+
+    private func scheduleKeyOpen(_ id: NodeID) {
+        keyOpenTask?.cancel()
+        pendingKeyOpen = id
+        let delay = keyOpenDelay
+        keyOpenTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, self.pendingKeyOpen == id else { return }
+            self.pendingKeyOpen = nil
+            self.keyOpenTask = nil
+            self.activate(id, closeOverlay: false)
+        }
+    }
+
+    private func cancelKeyOpen() {
+        keyOpenTask?.cancel()
+        keyOpenTask = nil
+        pendingKeyOpen = nil
+    }
+
+    // MARK: - 右键菜单用的已知状态（做法 A12）
+
+    /// 这一行已经知道的状态（SB-166、SB-168、SB-170、FV-95）。只看路径文字、读过的结果和卷表，不碰盘。
+    /// writable：调用方知道的（当前文件夹读过能不能写）；不知道传 nil
+    func facts(for id: NodeID, writable: Bool? = nil) -> SidebarFolderFacts {
+        let path = id.path
+        let volume = VolumeTable.mountPoint(for: path, in: volumes.map(\.mountPoint)).flatMap { mp in volumes.first { $0.mountPoint == mp } }
+        let isRoot = tree.root(id.root).map { VolumeTable.normalized($0.path) == path } ?? false
+        let state = tree.state(id)
+        // 在 /Volumes/ 下面、卷表里没有：盘没接上（收藏里的网络位置算连不上，别的算找不到，同 revealDimmed）
+        let unmounted = volumesKnown && volume == nil && path.hasPrefix("/Volumes/")
+        let networkFavorite = id.root.kind == .favorite && favorites.first(where: { $0.id == id.root.key })?.server != nil
+        let missingFavorite = isRoot && id.root.kind == .favorite && missingFavorites.contains(id.root.key)
+        let unreachable = state == .unreachable || (volume.map { unreachableVolumes.contains($0.mountPoint) } ?? false)
+            || (unmounted && networkFavorite)
+        let missing = state == .missing || missingFavorite || (unmounted && !networkFavorite)
+        let readOnly = volume?.readOnly ?? false
+        return SidebarFolderFacts(url: URL(fileURLWithPath: path, isDirectory: true), volumeReadOnly: readOnly,
+                                  writable: readOnly ? false : writable, unreachable: unreachable, denied: state == .denied, missing: missing)
+    }
+
+    /// 这一行是不是“位置”里一个盘本身（右键菜单的“推出”，SB-167）
+    func isVolumeRow(_ id: NodeID) -> Bool {
+        id.root.kind == .volume && tree.root(id.root).map { VolumeTable.normalized($0.path) == id.path } == true
+    }
+
+    // MARK: - 刷新（SB-116 至 SB-121）
+
+    /// 重新列卷、检查收藏，重读读过并展开着的层（读不了的也重试，看连不连得上了）；收起着的读过的层丢掉，下次展开时重读。
+    /// 慢的层照 SB-107 先留着旧的、0.2 秒后出“正在读取…”，界面能用（SB-119）
+    func refresh() {
+        refreshVolumes()
+        checkFavorites()
+        for (id, state) in tree.children {
+            switch state {
+            case .loaded, .denied, .unreachable, .missing:
+                if tree.isExpanded(id) { load(id) } else { tree.children[id] = nil }
+            case .unread, .pathOnly, .loading:
+                break
+            }
+        }
+        bump()
     }
 
     // MARK: - 宽度

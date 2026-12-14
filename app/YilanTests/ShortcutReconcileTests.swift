@@ -224,7 +224,11 @@ struct ShortcutReconcileTests {
         let notListed: Set<KeyChord> = [KeyChord(.char("r"), [.command, .shift]), KeyChord(.char("z"), [.command, .shift]),
                                         KeyChord(.char("w"), [.command]), KeyChord(.char("w"), [.command, .option]),
                                         KeyChord(.char("o"), [.command]), KeyChord(.char("c"), [.command]),
-                                        KeyChord(.code(126), []), KeyChord(.code(125), [])]
+                                        KeyChord(.code(126), []), KeyChord(.code(125), []),
+                                        // v0.8 边栏和换文件夹：速查表的“文件夹”一组由第一部分（K4 显示、KC-149）加，加上后从这里去掉
+                                        KeyChord(.char("s"), [.command, .control]), KeyChord(.char("r"), [.command]),
+                                        KeyChord(.code(KeyCode.up), [.command]), KeyChord(.code(KeyCode.up), [.command, .option]),
+                                        KeyChord(.code(KeyCode.down), [.command, .option])]
         let shortcuts = menuBarShortcuts()
         #expect(!shortcuts.isEmpty)
         for (title, c) in shortcuts where !notListed.contains(c) {
@@ -426,7 +430,8 @@ struct MenuTotalTableTests {
             "适应窗口", "实际大小", "切换适应窗口 / 实际大小", model.isGrid ? "放大缩略图" : "放大", model.isGrid ? "缩小缩略图" : "缩小",
             // v0.7 C17：「临时查看 RAW」在缩放一组的最后（MN-12、MN-15），负责人 2026-12-07 同意
             "临时查看 RAW",
-            "—", "缩略图栏", "信息面板", "—",
+            // v0.8：“边栏 ⌃⌘S”在缩略图栏上面，“刷新 ⌘R”单独一组在信息面板下面（MN-05、MN-06）
+            "—", "边栏", "缩略图栏", "信息面板", "—", "刷新", "—",
             model.fillWindow ? "退出铺满窗口" : "铺满窗口", model.slideshow != nil ? "退出幻灯片" : "幻灯片播放",
             model.isFullScreen ? "退出全屏幕" : "进入全屏幕",
         ].map { $0 == "—" ? $0 : String(localized: String.LocalizationValue($0)) }

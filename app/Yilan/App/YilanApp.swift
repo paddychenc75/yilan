@@ -232,6 +232,13 @@ struct AppCommands: Commands {
             // 临时查看 RAW / 回到 JPEG（v0.7 C17，MN-15、PR-226）：缩放一组的最后，不能用时是灰的
             FileMenuCommandItems(items: model.peekMenuItem(.menuBarView).map { [$0] } ?? []) { model.perform($0) }
             Divider()
+            // 边栏（v0.8 MN-05、MN-06、SB-22）：带勾的开关，排在这一组第一行；键读“设置 › 快捷键”（GO-03、MN-14）
+            Toggle(String(localized: "边栏", comment: "“显示”菜单：边栏的开关（SB-T01）"), isOn: Binding(
+                get: { model.sidebarShown },
+                set: { _ in model.toggleSidebar() }
+            ))
+            .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .sidebarToggle))
+            .disabled(!model.canToggleSidebar)
             Toggle("缩略图栏", isOn: Binding(
                 get: { model.stripVisible },
                 set: { visible in withAnimation(.easeInOut(duration: 0.25)) { model.stripVisible = visible } }
@@ -244,6 +251,11 @@ struct AppCommands: Commands {
             ))
             .keyboardShortcut(key(.info))
             .disabled((model.current == nil && !(model.isGrid && model.hasOpenedFolder)) || !model.mainWindowIsKey || model.isEditing)
+            Divider()
+            // 刷新（v0.8 MN-07、SB-116）：单独一组
+            Button(String(localized: "刷新", comment: "“显示”菜单（SB-T02）")) { model.refresh() }
+                .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderRefresh))
+                .disabled(!model.canRefresh)
             Divider()
             // 铺满窗口 ⇧F、幻灯片播放 ⇧⌘F，和「进入全屏幕」同一组（MN-16、VX-46、SL-03）
             FileMenuCommandItems(items: model.viewMenuStageItems()) { model.perform($0) }
@@ -271,6 +283,17 @@ struct AppCommands: Commands {
                 Button("最后一个") { model.goEdge(first: false) }.keyboardShortcut(.end, modifiers: [])
             }
             .disabled(model.isEditing)
+            // 换文件夹（v0.8 GO-01、MN-09、MN-10）：上一级、上一个 / 下一个文件夹。后退 / 前进（FT17）做好前不出现（MN-11）
+            Divider()
+            Button(String(localized: "上一级文件夹", comment: "“前往”菜单（GO-T01）")) { model.goEnclosingFolder() }
+                .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderEnclosing))
+                .disabled(!model.canGoEnclosing)
+            Button(String(localized: "上一个文件夹", comment: "“前往”菜单（GO-T02）")) { model.goSiblingFolder(forward: false) }
+                .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderPrevious))
+                .disabled(!model.canGoSibling)
+            Button(String(localized: "下一个文件夹", comment: "“前往”菜单（GO-T03）")) { model.goSiblingFolder(forward: true) }
+                .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderNext))
+                .disabled(!model.canGoSibling)
         }
     }
 

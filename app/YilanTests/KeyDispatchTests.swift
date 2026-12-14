@@ -177,7 +177,7 @@ struct KeyDispatchTests {
 
     @Test("KC-114：边栏有键盘焦点时吞掉的动作（不带 ⌘ 的；废纸篓、常用文件夹、评星、标签不管带不带 ⌘）")
     func sidebarBlocks() {
-        #expect(!BrowserModel.shared.sidebarHasKeyboardFocus)   // 第二部分做之前是桩
+        #expect(!BrowserModel.shared.sidebarHasKeyboardFocus)   // 没按 ⇥ 进边栏
         #expect(BrowserModel.sidebarBlocks(.viewStrip, mods: []))
         #expect(BrowserModel.sidebarBlocks(.fillWindow, mods: .shift))
         #expect(BrowserModel.sidebarBlocks(.trash, mods: .command))
@@ -201,16 +201,11 @@ struct KeyDispatchTests {
 
     @Test("KC-118：有菜单项的动作按键都认领（返回 true），菜单不会再执行一次；新动作的执行函数还没有时按了没有反应")
     func menuActionsClaimed() throws {
-        // 0.7 由菜单执行的 ⌥⌘C、⇧⌘E 和这一版新加的默认键
+        // 0.7 由菜单执行的 ⌥⌘C、⇧⌘E 和这一版新加、执行函数还没有的默认键
         let rows: [(UInt16, String, NSEvent.ModifierFlags)] = [
             (14, "E", [.command, .shift]),          // 导出为 JPEG：不是 RAW，菜单项灰着，按了没有反应
-            (1, "\u{13}", [.control, .command]),    // 显示或隐藏边栏 ⌃⌘S
-            (126, "", [.command, .function]),       // 上一级 ⌘↑
-            (126, "", [.option, .command, .function]),
-            (125, "", [.option, .command, .function]),
             (45, "N", [.shift, .command]),          // 新建文件夹
             (45, "\u{e}", [.control, .command]),    // 用所选项新建文件夹
-            (15, "r", .command),                    // 刷新
         ]
         let m = try model()
         let before = m.current?.url
@@ -218,10 +213,25 @@ struct KeyDispatchTests {
             #expect(m.handleKey(try key(code, chars, mods)), "\(code) \(mods.rawValue)")
         }
         #expect(m.current?.url == before && m.toast == nil)
+        // 第二部分做好的（边栏、上一级、上一个 / 下一个、刷新）：一样认领，执行见 SidebarKeysTests、FolderNavTests
+        let done: [(UInt16, String, NSEvent.ModifierFlags)] = [
+            (1, "\u{13}", [.control, .command]),    // 显示或隐藏边栏 ⌃⌘S
+            (126, "", [.command, .function]),       // 上一级 ⌘↑
+            (126, "", [.option, .command, .function]),
+            (125, "", [.option, .command, .function]),
+            (15, "r", .command),                    // 刷新
+        ]
+        for (code, chars, mods) in done {
+            let fresh = try model()
+            #expect(fresh.handleKey(try key(code, chars, mods)), "\(code) \(mods.rawValue)")
+            fresh.cancelFolderSearch()
+            fresh.scanTask?.cancel()   // ⌘↑ 真的去打开上一级（临时目录）：不等它
+        }
         // 能不能用 = 菜单项灰不灰
         #expect(m.isShortcutEnabled(.exportJPEG) == (m.fileMenu(.menuBarFile).first { $0.action == .exportJPEG }?.enabled ?? false))
         #expect(m.isShortcutEnabled(.copyPath) == (m.fileMenu(.menuBarFile).first { $0.action == .copyPath }?.enabled ?? false))
-        #expect(!m.isShortcutEnabled(.folderEnclosing))
+        #expect(m.isShortcutEnabled(.folderEnclosing) == m.canGoEnclosing)
+        #expect(!m.isShortcutEnabled(.folderNew))
         // 图标视图没有选中：拷贝文件路径灰着，⌥⌘C 认领但不拷
         m.setViewMode(.grid)
         m.deselectAllInGrid()
@@ -247,6 +257,8 @@ struct KeyDispatchTests {
             if m.slideshow != nil { m.stopSlideshow() }
             if m.edit != nil { m.cancelEdit() }
             if m.pendingDelete != nil { m.cancelDelete() }
+            m.cancelFolderSearch()
+            m.scanTask?.cancel()
         }
     }
 }

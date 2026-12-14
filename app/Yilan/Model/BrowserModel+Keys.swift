@@ -242,10 +242,16 @@ extension BrowserModel {
             if KeyBindings.textEditingChords.contains(chord) { return false }
         }
 
-        // —— 第 4 层：键盘焦点在边栏里（KC-114、SB-139、SB-140；第二部分 FT10 填上 `handleSidebarKey`） ——
+        // —— 第 4 层：键盘焦点在边栏里（KC-114、SB-139、SB-140）；不在边栏时 ⇥ / ⇧⇥ 进入边栏（SB-130、SB-132），
+        // 边栏看不见时什么都不发生、交回系统（SB-133，和 0.7 一样） ——
+        if !sidebarHasKeyboardFocus, chord.key == .code(KeyCode.tab), chord.mods.subtracting(.shift).isEmpty {
+            return enterSidebarKeyboardFocus()
+        }
         if sidebarHasKeyboardFocus {
             if let handled = handleSidebarKey(chord, isRepeat: isRepeat) { return handled }
             if let match, Self.sidebarBlocks(match.action, mods: chord.mods) { return true }
+            // 不在查找表里的不带 ⌘ 的键（字母、空格、⌦ 等）也一律不处理，不交给下面的固定键和视频（SB-140、SB-141）
+            if !chord.mods.contains(.command) { return true }
         }
 
         // —— 第 5 层：筛选面板开着时的数字（KC-113）：主键盘和小键盘的 0–5 一律选星级，不管这些键现在分给了谁；
@@ -344,10 +350,13 @@ extension BrowserModel {
         case .copyPath: fileMenu(.menuBarFile).first { $0.action == .copyPath }?.enabled ?? false
         case .exportJPEG: fileMenu(.menuBarFile).first { $0.action == .exportJPEG }?.enabled ?? false
         case .copyFileNames: canCopyFileNames
-        // 第二部分做完后换成各自的 can…（canToggleSidebar、canGoEnclosing、canGoSibling、
-        // canGoBack、canGoForward、canNewFolder、canNewFolderWithSelection、canRefresh）；现在执行函数还没有，一律不能用
-        case .sidebarToggle, .folderEnclosing, .folderPrevious, .folderNext, .folderBack, .folderForward,
-             .folderNew, .folderNewWithSelection, .folderRefresh: false
+        // 第二部分（边栏、换文件夹、刷新）：和菜单项灰不灰同一个判断
+        case .sidebarToggle: canToggleSidebar
+        case .folderEnclosing: canGoEnclosing
+        case .folderPrevious, .folderNext: canGoSibling
+        case .folderRefresh: canRefresh
+        // 还没做完的（canGoBack、canGoForward、canNewFolder、canNewFolderWithSelection）：执行函数还没有，一律不能用
+        case .folderBack, .folderForward, .folderNew, .folderNewWithSelection: false
         default: true
         }
     }
@@ -409,9 +418,13 @@ extension BrowserModel {
         case .exportJPEG: perform(.exportJPEG)
         // 拷贝文件名（第三部分 SP1）：灰不灰已经在 runShortcut 里问过
         case .copyFileNames: copyFileNames()
-        // 第二部分的动作：执行函数做好后在这里转调（toggleSidebar()、goEnclosingFolder()、
-        // goSiblingFolder(forward:)、goBack() / goForward()、requestNewFolder()、requestNewFolderWithSelection()、refresh()）
-        case .sidebar, .enclosingFolder, .siblingFolder, .history, .newFolder, .newFolderWithSelection, .refresh:
+        // 第二部分：边栏、上一级、上一个 / 下一个文件夹、刷新（灰不灰已经在 runShortcut 里问过）
+        case .sidebar: toggleSidebar()
+        case .enclosingFolder: goEnclosingFolder()
+        case .siblingFolder(let forward): goSiblingFolder(forward: forward)
+        case .refresh: refresh()
+        // 还没做完的：执行函数做好后在这里转调（goBack() / goForward()、requestNewFolder()、requestNewFolderWithSelection()）
+        case .history, .newFolder, .newFolderWithSelection:
             break
         }
         return true
@@ -451,6 +464,8 @@ extension BrowserModel {
     /// 大图视图（KB-10）：一次 Esc 只做一件事（spec K-20）。
     /// 0b 只搬 0.6 现有的步骤，顺序不变；标「阶段 n」的注释是后面各家要加的那一行的位置
     func handleEscapeInGallery() -> Bool {
+        // 正在找上一个 / 下一个文件夹：只取消找，不退出铺满、全屏（v0.8 GO-20）
+        if cancelFolderSearch() { return true }
         // 「正在核对…」时只取消核对（PR-24）
         if pairCheckRunning { cancelPairCheck(); return true }
         // 倍速菜单开着时只关它（VX-56、VT-04）
@@ -474,6 +489,8 @@ extension BrowserModel {
 
     /// 图标视图（KB-11）：关面板 → 取消选中 → 退出全屏，每次只做一件（spec K-02）
     func handleEscapeInGrid() -> Bool {
+        // 正在找上一个 / 下一个文件夹：只取消找（v0.8 GO-20）
+        if cancelFolderSearch() { return true }
         // 「正在核对…」时只取消核对（PR-24）
         if pairCheckRunning { cancelPairCheck(); return true }
         if tagsPanelOpen { closeTagsPanel(); return true }
