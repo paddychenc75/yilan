@@ -1,6 +1,8 @@
+import AppKit
 import DiskArbitration
 import Foundation
 import IOKit
+import NetFS
 
 // v0.8 文件夹边栏、换文件夹、整理（技术方案第二部分做法 A5、A6、A13）。
 // 边栏、换文件夹、整理对话框里所有碰盘的调用只写在这个文件里，只在 DiskQueues 上执行，主线程一次都不碰。
@@ -140,6 +142,14 @@ struct DiskRecord: Equatable, Sendable {
 struct VolumeSnapshot: Equatable, Sendable {
     var volumes: [VolumeInfo] = []
     var boot: VolumeInfo?
+}
+
+/// 重新连接网络盘的结果（FT24）
+enum MountOutcome: Equatable, Sendable {
+    /// 连上了：挂载点
+    case mounted(String)
+    /// 没连上（取消、连不上、超时）：系统给的错误码
+    case failed(Int32)
 }
 
 // MARK: - FolderIO
@@ -518,6 +528,47 @@ enum FolderIO {
               let record = all.first(where: { $0.mountPoint == mp })
         else { return false }
         return VolumeTable.isNetwork(record)
+    }
+
+    // MARK: 重新连接网络盘（FT24，做法 A8，实验 X14）
+
+    /// 交给系统去连收藏里没连上的网络位置（SB-146）：需要时系统自己弹登录框，钥匙串里有密码就直接连上。
+    /// 回调给出挂载点（挂成了“studio-nas-1”也照实给，SB-147）；取消、连不上、超时都是 .failed（SB-148）。
+    /// 实验 X14：连不上的主机约 60 秒超时（ETIMEDOUT），主机名不存在、没开共享立即 EHOSTUNREACH；整个过程不占任何线程
+    static func mountServer(_ server: String) async -> MountOutcome {
+        guard let url = URL(string: server), url.scheme != nil else { return .failed(EINVAL) }
+        return await withCheckedContinuation { (cont: CheckedContinuation<MountOutcome, Never>) in
+            let once = ResumeOnce<MountOutcome>()
+            once.set(cont)
+            let options = NSMutableDictionary()
+            options[kNAUIOptionKey] = kNAUIOptionAllowUI
+            var request: AsyncRequestID?
+            let status = NetFSMountURLAsync(url as CFURL, nil, nil, nil, options, nil, &request, DispatchQueue.global(qos: .userInitiated)) { status, _, points in
+                let mountPoint = (points as? [String])?.first
+                if status == 0, let mountPoint {
+                    once.resume(.mounted(VolumeTable.normalized(mountPoint)))
+                } else {
+                    // 用户在登录框里点了取消：ECANCELED 或 userCanceledErr（-128），和连不上一样处理（SB-148）
+                    once.resume(.failed(status == 0 ? EIO : status))
+                }
+            }
+            if status != 0 { once.resume(.failed(status)) }
+        }
+    }
+
+    /// 退路（实验 X14 不通过时用）：交给访达去连（会多开一个访达窗口），然后等这个服务器的卷出现在挂载表里，最多等 timeout 秒
+    static func mountServerViaFinder(_ server: String, timeout: Duration = .seconds(120)) async -> MountOutcome {
+        guard let url = URL(string: server), url.scheme != nil else { return .failed(EINVAL) }
+        let opened = await MainActor.run { NSWorkspace.shared.open(url) }
+        guard opened else { return .failed(EIO) }
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if let v = volumes().first(where: { VolumeTable.sameServer($0.server, server) }) {
+                return .mounted(VolumeTable.normalized(v.mountPoint))
+            }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        return .failed(ETIMEDOUT)
     }
 
     private static func cString<T>(_ tuple: inout T) -> String {

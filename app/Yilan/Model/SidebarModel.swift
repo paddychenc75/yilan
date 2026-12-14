@@ -34,6 +34,8 @@ struct SidebarIO: Sendable {
     var resolveBookmark: @Sendable (Data) -> String? = { FolderIO.resolveBookmark($0) }
     /// 给收藏建书签
     var makeBookmark: @Sendable (URL) -> Data? = { FolderIO.makeBookmark($0) }
+    /// 交给系统去连网络盘（FT24，SB-146）：给出挂载点或错误。不在 DiskQueues 上：NetFS 自己异步，不占线程
+    var mountServer: @Sendable (String) async -> MountOutcome = { await FolderIO.mountServer($0) }
 
     static let live = SidebarIO()
 }
@@ -108,6 +110,8 @@ final class SidebarModel {
     /// 展开过、但这次启动没有展开的层（受保护的、卷还没接上的）：照样存着，下次还在（SB-79）
     @ObservationIgnored private var keptExpanded: Set<SidebarExpandedRecord> = []
     @ObservationIgnored private var mountObservers: [NSObjectProtocol] = []
+    /// 正在重新连接的收藏（收藏的 id，FT24）：连的期间再点不重复发起
+    @ObservationIgnored private(set) var connecting: Set<String> = []
 
     init(store: SidebarStore, io: SidebarIO = .live, home: String = NSHomeDirectory()) {
         self.store = store
@@ -175,7 +179,7 @@ final class SidebarModel {
         var roots: [SidebarRoot] = favorites.map { fav in
             let path = fav.resolvedPath(home: home)
             return SidebarRoot(id: SidebarRootID(kind: .favorite, key: fav.id), path: path, name: fav.displayName(home: home),
-                               symbol: fav.symbol, dimmed: favoriteDimmed(fav, path: path))
+                               symbol: fav.symbol, dimmed: favoriteDimmed(fav, path: path), hint: connectHint(fav, path: path))
         }
         roots += volumes.map { v in
             SidebarRoot(id: SidebarRootID(kind: .volume, key: v.mountPoint), path: VolumeTable.normalized(v.mountPoint), name: v.name,
@@ -195,6 +199,20 @@ final class SidebarModel {
         }
         // 在 /Volumes/ 下面、卷表里没有：盘没接上
         return volumesKnown && path.hasPrefix("/Volumes/")
+    }
+
+    /// 收藏里没连上的网络位置：盘没挂着、记着服务器地址（SB-145、SB-149）
+    private func isUnmountedNetworkFavorite(_ fav: SidebarFavorite, path: String) -> Bool {
+        fav.kind == .folder && fav.server != nil && volumesKnown && path.hasPrefix("/Volumes/")
+            && VolumeTable.mountPoint(for: path, in: volumes.map(\.mountPoint)) == nil
+    }
+
+    /// 悬停提示 SB-T17“点一下连接“studio-nas””：只有做了 FT24 才有（SB-150）。名字用它原来所在的盘的名字
+    private func connectHint(_ fav: SidebarFavorite, path: String) -> String? {
+        guard BuildFeature.reconnect.isBuilt, isUnmountedNetworkFavorite(fav, path: path),
+              let mount = VolumeTable.formerMountPoint(of: path) else { return nil }
+        let name = (mount as NSString).lastPathComponent
+        return String(localized: "点一下连接“\(name)”", comment: "边栏：收藏里没连上的网络位置，悬停提示（SB-T17）；%@ 是网络盘的名字")
     }
 
     // MARK: - 当前文件夹（做法 A4，SB-69 至 SB-78）
@@ -361,6 +379,11 @@ final class SidebarModel {
             && VolumeTable.mountPoint(for: id.path, in: volumes.map(\.mountPoint)) == nil
         if unmounted {
             let fav = favorites.first { $0.id == id.root.key }
+            // 收藏里没连上的网络位置：做了 FT24 交给系统去连（SB-146）；没做只说明连不上（SB-150）
+            if BuildFeature.reconnect.isBuilt, let fav, let server = fav.server {
+                reconnect(id, favorite: fav, server: server)
+                return
+            }
             tree.children[id] = fav?.server != nil ? .unreachable : .missing
             tree.userExpanded.insert(id)
             bump()
@@ -368,6 +391,61 @@ final class SidebarModel {
         }
         tree.userExpanded.insert(id)
         load(id)
+    }
+
+    // MARK: - 收藏里的网络位置重新连接（FT24，做法 A8，SB-145 至 SB-149）
+
+    /// 交给系统去连（需要时系统弹登录框），期间这一行下面显示“正在读取…”（SB-146）。
+    /// 连上：按新的挂载点重算路径，恢复、展开、打开，盘同时出现在“位置”里（SB-147）；取消或连不上：保持变淡，显示 SB-T15（SB-148）
+    private func reconnect(_ id: NodeID, favorite fav: SidebarFavorite, server: String) {
+        guard connecting.insert(fav.id).inserted else { return }
+        nextToken += 1
+        let token = nextToken
+        tree.beginLoading(id, token: token)
+        tree.revealLoadingNote(id, token: token)
+        tree.userExpanded.insert(id)
+        bump()
+        pendingReads += 1
+        let io = self.io
+        let known = volumes.first { VolumeTable.sameServer($0.server, server) }?.mountPoint
+        Log.app.info("重新连接网络位置 \(fav.displayName(home: self.home), privacy: .public)")
+        Task { [weak self] in
+            // 这个共享已经用别的名字挂着（例如用户在访达里连过）：不再去连，直接用它
+            let outcome: MountOutcome = if let known { .mounted(known) } else { await io.mountServer(server) }
+            let snapshot: VolumeSnapshot? = if case .mounted = outcome { await DiskQueues.shared.runSystem { io.volumes() } } else { nil }
+            self?.reconnected(id, favoriteID: fav.id, token: token, outcome, snapshot: snapshot)
+        }
+    }
+
+    private func reconnected(_ id: NodeID, favoriteID: String, token: Int, _ outcome: MountOutcome, snapshot: VolumeSnapshot?) {
+        pendingReads -= 1
+        connecting.remove(favoriteID)
+        guard case .mounted(let mountPoint) = outcome, let i = favorites.firstIndex(where: { $0.id == favoriteID }) else {
+            if case .failed(let code) = outcome { Log.app.info("重新连接没连上：\(code)") }
+            // 取消或连不上（SB-148）：保持变淡，下面说明连不上。用户已经收起了就不再展开
+            if case .loading(let t, _, _) = tree.state(id), t == token {
+                tree.children[id] = .unreachable
+                tree.userExpanded.insert(id)
+            }
+            bump()
+            return
+        }
+        // 挂成了别的名字也找得到（SB-147）
+        let path = VolumeTable.remap(favorites[i].path, toMountPoint: mountPoint)
+        if favorites[i].path != path {
+            favorites[i].path = path
+            store.saveFavorites(favorites)
+        }
+        tree.children[id] = nil
+        tree.userExpanded.remove(id)
+        missingFavorites.remove(favoriteID)
+        if let snapshot { adopt(snapshot) } else { rebuildRoots() }
+        // 恢复正常、展开、打开（和点一下普通的文件夹一样）
+        let newID = NodeID(root: id.root, path: path)
+        tree.userExpanded.insert(newID)
+        saveExpanded()
+        bump()
+        activate(newID, closeOverlay: false)
     }
 
     /// 从边栏点的文件夹读不了（BrowserModel.open 的 via: .sidebar 读失败时调，SB-88、SB-89）：右边不换，这一行下面说明原因

@@ -29,7 +29,7 @@ enum BuildFeature: CaseIterable, Sendable {
         case .eject: false
         case .dragToSidebar: false
         case .watchFolders: false
-        case .reconnect: false
+        case .reconnect: true
         }
     }
 }

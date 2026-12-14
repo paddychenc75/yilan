@@ -580,8 +580,9 @@ final class SidebarFolderCell: NSTableCellView {
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         icon.image?.isTemplate = true
         name.stringValue = row.name
-        toolTip = row.name
-        name.toolTip = row.name
+        // 悬停：全名（SB-15）；收藏里没连上的网络位置是“点一下连接…”（SB-T17，FT24）
+        toolTip = row.hint ?? row.name
+        name.toolTip = row.hint ?? row.name
         dimmed = row.dimmed
         // 右边：没有权限的小锁（SB-97）、连不上的警告（SB-110）
         switch state {

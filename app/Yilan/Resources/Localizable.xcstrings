@@ -16441,6 +16441,17 @@
           }
         }
       }
+    },
+    "点一下连接“%@”" : {
+      "comment" : "边栏：收藏里没连上的网络位置，悬停提示（SB-T17）；%@ 是网络盘的名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click to connect to “%@”"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

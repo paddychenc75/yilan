@@ -339,3 +339,148 @@ struct SidebarModelTests {
         #expect(!m.tree.rows().contains { $0.isCurrent })
     }
 }
+
+// MARK: - 收藏里的网络位置重新连接（FT24，SB-145 至 SB-150）
+
+/// 替身：交给系统去连的那一步。按表回答，连上时把卷加进挂载表
+final class FakeMounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _calls: [String] = []
+    var calls: [String] { lock.withLock { _calls } }
+    var outcome: MountOutcome = .failed(ECANCELED)
+    /// 连上后挂载表里多出来的卷
+    var mountedVolume: VolumeInfo?
+    let disk: FakeSidebarDisk
+    init(_ disk: FakeSidebarDisk) { self.disk = disk }
+
+    func mount(_ server: String) async -> MountOutcome {
+        lock.withLock { _calls.append(server) }
+        try? await Task.sleep(for: .milliseconds(30))
+        if case .mounted = outcome, let v = mountedVolume { disk.snapshot.volumes.append(v) }
+        return outcome
+    }
+}
+
+private let nasFavorite = SidebarFavorite(id: "nas", kind: .folder, path: "/Volumes/studio-nas/客户交付", name: "客户交付",
+                                          server: "smb://studio-nas.local/studio-nas")
+private let nasID = NodeID(root: SidebarRootID(kind: .favorite, key: "nas"), path: "/Volumes/studio-nas/客户交付")
+
+@MainActor
+private func nasSidebar(_ disk: FakeSidebarDisk, _ mounter: FakeMounter) -> SidebarModel {
+    let suite = "yilan.sidebar.test.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defaults.set(SidebarStore.encode(SidebarFavorite.defaults + [nasFavorite]), forKey: AppSettings.Key.sidebarFavorites)
+    var io = disk.io
+    io.mountServer = { await mounter.mount($0) }
+    let m = SidebarModel(store: SidebarStore(defaults: defaults), io: io, home: "/Users/t")
+    m.restoreDelay = .zero
+    return m
+}
+
+@MainActor
+private func nasRow(_ m: SidebarModel) -> SidebarRow? {
+    m.tree.rows().first { $0.nodeID?.root.key == "nas" && $0.isKeyboardSelectable }
+}
+
+@Suite("边栏：网络位置重新连接", .serialized)
+@MainActor
+struct SidebarReconnectTests {
+    @Test("SB-145：没连上时变淡，悬停“点一下连接“studio-nas””（SB-T17）；做了 FT24")
+    func dimmedWithHint() async {
+        #expect(BuildFeature.reconnect.isBuilt)
+        let disk = FakeSidebarDisk()
+        let m = nasSidebar(disk, FakeMounter(disk))
+        m.start()
+        await settle(m, extra: .milliseconds(40))
+        let row = nasRow(m)
+        #expect(row?.dimmed == true)
+        #expect(row?.hint == String(localized: "点一下连接“\("studio-nas")”"))
+        // 别的行悬停照旧是全名
+        #expect(m.tree.rows().filter { $0.nodeID?.root.key == "pictures" }.allSatisfy { $0.hint == nil })
+    }
+
+    @Test("SB-146、SB-147：点了交给系统去连，期间“正在读取…”；挂成了 studio-nas-1 也找得到，恢复、展开、打开，盘出现在“位置”")
+    func connects() async {
+        let disk = FakeSidebarDisk()
+        let mounter = FakeMounter(disk)
+        mounter.outcome = .mounted("/Volumes/studio-nas-1")
+        mounter.mountedVolume = VolumeInfo(mountPoint: "/Volumes/studio-nas-1", name: "studio-nas", kind: .network, readOnly: false,
+                                           ejectable: true, server: "smb://studio-nas.local/studio-nas")
+        disk.listings["/Volumes/studio-nas-1/客户交付"] = listed("初选", "精修")
+        let m = nasSidebar(disk, mounter)
+        var opened: [String] = []
+        m.openFolder = { opened.append($0.path) }
+        m.start()
+        await settle(m, extra: .milliseconds(40))
+        m.click(nasID)
+        #expect(m.tree.state(nasID) == .loading(token: m.tree.state(nasID).loadingToken ?? -1, noteVisible: true, previous: nil))
+        #expect(m.tree.rows().contains { $0.kind == .note(nasID, .loading) })
+        await settle(m, extra: .milliseconds(80))
+        #expect(mounter.calls == ["smb://studio-nas.local/studio-nas"])
+        #expect(m.favorites.first { $0.id == "nas" }?.path == "/Volumes/studio-nas-1/客户交付")
+        let row = nasRow(m)
+        #expect(row?.dimmed == false && row?.hint == nil)
+        #expect(row?.disclosure == .expanded)
+        #expect(opened == ["/Volumes/studio-nas-1/客户交付"])
+        #expect(m.tree.rows().contains { $0.nodeID?.root.kind == .volume && $0.name == "studio-nas" })
+        #expect(m.tree.rows().contains { $0.name == "精修" })
+    }
+
+    @Test("SB-148：在登录框里取消或连不上：保持变淡，下面显示 SB-T15，不打开")
+    func cancelled() async {
+        let disk = FakeSidebarDisk()
+        let mounter = FakeMounter(disk)
+        mounter.outcome = .failed(ECANCELED)
+        let m = nasSidebar(disk, mounter)
+        var opened = 0
+        m.openFolder = { _ in opened += 1 }
+        m.start()
+        await settle(m, extra: .milliseconds(40))
+        m.click(nasID)
+        await settle(m, extra: .milliseconds(80))
+        #expect(opened == 0)
+        #expect(nasRow(m)?.dimmed == true)
+        #expect(m.tree.rows().contains { $0.kind == .note(nasID, .unreachable) })
+        // 再点一次再去连
+        m.click(nasID)
+        await settle(m, extra: .milliseconds(80))
+        #expect(mounter.calls.count == 2)
+    }
+
+    @Test("这个共享已经用别的名字挂着（在访达里连过）：不再去连，直接换到那里打开")
+    func alreadyMounted() async {
+        let disk = FakeSidebarDisk()
+        disk.snapshot.volumes = [VolumeInfo(mountPoint: "/Volumes/studio-nas-1", name: "studio-nas", kind: .network, readOnly: false,
+                                            ejectable: true, server: "smb://Studio-NAS.local/studio-nas/")]
+        let mounter = FakeMounter(disk)
+        let m = nasSidebar(disk, mounter)
+        var opened: [String] = []
+        m.openFolder = { opened.append($0.path) }
+        m.start()
+        await settle(m, extra: .milliseconds(40))
+        #expect(nasRow(m)?.dimmed == true)
+        m.click(nasID)
+        await settle(m, extra: .milliseconds(80))
+        #expect(mounter.calls.isEmpty)
+        #expect(opened == ["/Volumes/studio-nas-1/客户交付"])
+    }
+
+    @Test("服务器地址比较、挂载点换名后的路径（纯函数）")
+    func pureHelpers() {
+        #expect(VolumeTable.sameServer("smb://Studio-NAS.local/share/", "smb://studio-nas.local/share"))
+        #expect(!VolumeTable.sameServer("smb://studio-nas.local/share", "smb://studio-nas.local/other"))
+        #expect(!VolumeTable.sameServer("smb://a/share", "afp://a/share"))
+        #expect(!VolumeTable.sameServer(nil, "smb://a/share"))
+        #expect(VolumeTable.formerMountPoint(of: "/Volumes/studio-nas/客户交付/2026") == "/Volumes/studio-nas")
+        #expect(VolumeTable.formerMountPoint(of: "/Users/t") == nil)
+        #expect(VolumeTable.remap("/Volumes/studio-nas/客户交付", toMountPoint: "/Volumes/studio-nas-1") == "/Volumes/studio-nas-1/客户交付")
+        #expect(VolumeTable.remap("/Volumes/studio-nas", toMountPoint: "/Volumes/studio-nas-1/") == "/Volumes/studio-nas-1")
+    }
+}
+
+private extension Children {
+    var loadingToken: Int? {
+        if case .loading(let t, _, _) = self { return t }
+        return nil
+    }
+}
