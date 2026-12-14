@@ -501,15 +501,17 @@ struct SettingsMenu<Value: Hashable>: View {
 
     var body: some View {
         Menu {
-            ForEach(options, id: \.0) { value, title in
-                Button { selection = value } label: {
-                    if value == selection {
-                        Label { Text(title) } icon: { Image(systemName: "checkmark") }
-                    } else {
-                        Text(title)
-                    }
+            // 用内嵌的 Picker 画选项：系统菜单自己在选中的那一项前面打勾、留出勾的一栏（设计稿 533 点开位置的种类）。
+            // 原来的 Label + checkmark 图标在 macOS 26 的菜单里不显示，选中的那一项看不出来
+            Picker(selection: $selection) {
+                ForEach(options, id: \.0) { value, title in
+                    Text(title).tag(value)
                 }
+            } label: {
+                EmptyView()
             }
+            .pickerStyle(.inline)
+            .labelsHidden()
         } label: {
             HStack(spacing: 8) {
                 selectedTitle
