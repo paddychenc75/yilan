@@ -386,7 +386,7 @@ final class SidebarModel {
     /// 包（.app、照片图库、Final Cut 资源库……）：按扩展名认，不碰盘（SB-57、SB-104）
     nonisolated static func isPackagePath(_ path: String) -> Bool {
         let ext = (path as NSString).pathExtension
-        guard !ext.isEmpty, let type = UTType(filenameExtension: ext) else { return false }
+        guard !ext.isEmpty, let type = UTType(tag: ext, tagClass: .filenameExtension, conformingTo: nil) else { return false }
         return type.conforms(to: .package)
     }
 

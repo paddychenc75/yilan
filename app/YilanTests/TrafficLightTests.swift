@@ -121,6 +121,25 @@ struct TrafficLightTests {
         w.close()
     }
 
+    @Test("v0.8 边栏停靠时红绿灯进边栏左上角（macOS 26 左 26 / macOS 15 左 18，中线不变），收起时回到 20（SB-03、SB-04、SB-24）")
+    func sidebarMove() async throws {
+        let w = makeWindow()
+        let keeper = TrafficLightKeeper(window: w)
+        await spin()
+        let close = try #require(w.standardWindowButton(.closeButton))
+        let left = Theme.sidebarTrafficLightLeft
+        if #available(macOS 26.0, *) { #expect(left == 26) } else { #expect(left == 18) }
+        keeper.move(left: left)
+        await spin()
+        #expect(close.frame.minX + (close.frame.width - 12) / 2 == left)
+        #expect(close.frame.midY == (close.superview?.frame.height ?? 0) / 2)
+        #expect(!WindowStyler.trafficLightsNeedPlacing(w, left: left))
+        keeper.move(left: 20)
+        await spin()
+        #expect(close.frame.minX + (close.frame.width - 12) / 2 == 20)
+        w.close()
+    }
+
     @Test("窗口大小变化后仍在原位")
     func resize() async throws {
         let w = makeWindow()
