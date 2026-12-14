@@ -11,7 +11,7 @@ import SwiftUI
 /// - 焦点：`focusToken` 每变一次（不是 0），把光标放进框里；`selectAllOnFocus` 时全选，否则光标放在最后。
 ///
 /// 焦点在框里时，会被菜单抢走的单键由 `KeyRouter` 直接交给输入框（第零部分 1.1 `KeyRouter` 的输入框规则），这里不用管
-struct FolderNameField: NSViewRepresentable {
+struct FolderNameField: View {
     @Binding var text: String
     /// 名字不合法：红色光圈
     var invalid: Bool = false
@@ -24,6 +24,25 @@ struct FolderNameField: NSViewRepresentable {
 
     /// 设计稿 .fin8 的高度
     static let height: CGFloat = 24
+
+    var body: some View {
+        // AppKit 那一层比框四边各大 3 点（画光圈），排版时收回去：外面看到的就是高 24 的框
+        FolderNameFieldBox(text: $text, invalid: invalid, onSubmit: onSubmit, focusToken: focusToken,
+                           selectAllOnFocus: selectAllOnFocus, accessibilityLabel: accessibilityLabel)
+            .padding(-FolderNameFieldView.ring)
+            .frame(height: Self.height)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+/// FolderNameField 里真正的 AppKit 视图
+struct FolderNameFieldBox: NSViewRepresentable {
+    @Binding var text: String
+    var invalid: Bool
+    var onSubmit: (() -> Void)?
+    var focusToken: Int
+    var selectAllOnFocus: Bool
+    var accessibilityLabel: String?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -58,15 +77,15 @@ struct FolderNameField: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: FolderNameFieldView, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? 160, height: Self.height)
+        CGSize(width: proposal.width ?? 160, height: FolderNameField.height + 2 * FolderNameFieldView.ring)
     }
 
     @MainActor
     final class Coordinator: NSObject, NSTextFieldDelegate {
-        var parent: FolderNameField
+        var parent: FolderNameFieldBox
         var lastFocusToken = 0
 
-        init(_ parent: FolderNameField) {
+        init(_ parent: FolderNameFieldBox) {
             self.parent = parent
         }
 
@@ -102,10 +121,14 @@ final class NameTextField: NSTextField {
     }
 }
 
-/// 名字框的外壳：画底、描边和光圈（光圈画在边界外 3 点，不裁切），里面放文字框
+/// 名字框的外壳：四边各留 3 点画光圈（不出自己的边界，不会被裁掉），里面是框（底、描边）和文字框
 final class FolderNameFieldView: NSView {
+    /// 光圈的宽
+    static let ring: CGFloat = 3
+
     let field = NameTextField()
-    private let ring = CALayer()
+    private let box = NSView()
+    private let ringLayer = CALayer()
 
     var focused = false { didSet { if focused != oldValue { updateRing() } } }
     var invalid = false { didSet { if invalid != oldValue { updateRing() } } }
@@ -113,17 +136,19 @@ final class FolderNameFieldView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.masksToBounds = false
-        layer?.cornerRadius = 6
-        layer?.cornerCurve = .continuous
-        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.3).cgColor
-        layer?.borderWidth = 1
-        layer?.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
-        ring.cornerRadius = 9
-        ring.cornerCurve = .continuous
-        ring.borderWidth = 3
-        ring.isHidden = true
-        layer?.addSublayer(ring)
+        ringLayer.cornerRadius = 6 + Self.ring
+        ringLayer.cornerCurve = .continuous
+        ringLayer.borderWidth = Self.ring
+        ringLayer.isHidden = true
+        layer?.addSublayer(ringLayer)
+
+        box.wantsLayer = true
+        box.layer?.cornerRadius = 6
+        box.layer?.cornerCurve = .continuous
+        box.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.3).cgColor
+        box.layer?.borderWidth = 1
+        box.layer?.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
+        addSubview(box)
 
         field.isBordered = false
         field.isBezeled = false
@@ -135,7 +160,7 @@ final class FolderNameFieldView: NSView {
         field.lineBreakMode = .byClipping
         field.cell?.isScrollable = true
         field.cell?.wraps = false
-        addSubview(field)
+        box.addSubview(field)
     }
 
     @available(*, unavailable)
@@ -143,15 +168,16 @@ final class FolderNameFieldView: NSView {
 
     override func layout() {
         super.layout()
+        box.frame = bounds.insetBy(dx: Self.ring, dy: Self.ring)
         let h = ceil(field.intrinsicContentSize.height)
-        field.frame = NSRect(x: 8, y: floor((bounds.height - h) / 2), width: max(0, bounds.width - 16), height: h)
+        field.frame = NSRect(x: 8, y: floor((box.bounds.height - h) / 2), width: max(0, box.bounds.width - 16), height: h)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        ring.frame = bounds.insetBy(dx: -3, dy: -3)
+        ringLayer.frame = bounds
         CATransaction.commit()
     }
 
-    /// 点外壳空白处也把光标放进去
+    /// 点框里空白处也把光标放进去
     override func mouseDown(with event: NSEvent) {
         takeFocus(selectAll: false)
     }
@@ -169,13 +195,13 @@ final class FolderNameFieldView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if invalid {
-            ring.borderColor = NSColor(red: 1, green: 69 / 255, blue: 58 / 255, alpha: 0.55).cgColor
-            ring.isHidden = false
+            ringLayer.borderColor = NSColor(red: 1, green: 69 / 255, blue: 58 / 255, alpha: 0.55).cgColor
+            ringLayer.isHidden = false
         } else if focused {
-            ring.borderColor = NSColor(red: 10 / 255, green: 132 / 255, blue: 1, alpha: 0.5).cgColor
-            ring.isHidden = false
+            ringLayer.borderColor = NSColor(red: 10 / 255, green: 132 / 255, blue: 1, alpha: 0.5).cgColor
+            ringLayer.isHidden = false
         } else {
-            ring.isHidden = true
+            ringLayer.isHidden = true
         }
         CATransaction.commit()
     }

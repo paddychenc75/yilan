@@ -125,6 +125,8 @@ enum ShotRunner {
             // 截图时一览不在最前面，主窗口不是 key：直接摆出开着的样子
             if ShotHooks.cheatSheet { model.cheatSheetOpen = true }
             if let favorite = ShotHooks.favorite { await showFavorite(favorite, model: model) }
+            // 拷贝文件名的提示条（v0.8 画板 529）：主窗口不是 key、菜单项是灰的，直接摆出提示条
+            if let count = ShotHooks.copyNames { model.showCopiedNamesToast(count) }
             // 实况播放中（v0.7 C13）：等后台验明出标记，播到约 1.2 秒停住，标记停在「1.2 / 总长」
             if ShotHooks.live == "play" {
                 for _ in 0..<100 where !model.showsLiveBadge { try? await Task.sleep(for: .milliseconds(100)) }

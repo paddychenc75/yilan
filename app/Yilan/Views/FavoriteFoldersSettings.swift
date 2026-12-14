@@ -86,6 +86,7 @@ struct FavoriteFoldersSettings: View {
         // 离开这一页：换到设置的别的页、关掉设置窗口（设置窗口是复用的，关窗时视图不会消失），FV-12、FV-32
         .onChange(of: nav.pane) { leavePage() }
         .onDisappear { leavePage() }
+        .onAppear { applyShotSeed() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
             if let window = note.object as? NSWindow, SettingsWindow.shared.owns(window) { leavePage() }
         }
@@ -118,8 +119,6 @@ struct FavoriteFoldersSettings: View {
                                         focusToken: focus.row == index ? focus.serial : 0,
                                         selectAllOnFocus: focus.selectAll,
                                         accessibilityLabel: String(localized: "名字", comment: "读屏：常用文件夹的名字框"))
-                            .frame(height: FolderNameField.height)
-                            .frame(maxWidth: .infinity)
                     }
                 }
                 // ①下 红字名字问题（FV-28 至 FV-30）、黄字找不到（FV-24）、黄字只读（0.7 TF-99）
@@ -426,6 +425,21 @@ struct FavoriteFoldersSettings: View {
         panel.allowsMultipleSelection = false
         return panel.runModal() == .OK ? panel.url : nil
     }
+
+    /// 截图：换成 `--shot-favorites-seed` 的几个，`--shot-favorites-edit` 在名字框里打字（技术方案第三部分 6.4）
+    private func applyShotSeed() {
+        guard !Self.shotSeeded else { return }
+        Self.shotSeeded = true
+        if let seeded = ShotHooks.seededFavorites(), seeded != list { settings.favoriteFolders = seeded }
+        guard let edit = ShotHooks.favoritesEdit, let colon = edit.firstIndex(of: ":"),
+              let index = Int(edit[..<colon]), index < list.count else { return }
+        var next = list
+        editor.type(String(edit[edit.index(after: colon)...]), at: index, in: &next)
+        if next != list { settings.favoriteFolders = next }
+        requestFocus(row: index, selectAll: false)
+    }
+
+    @MainActor private static var shotSeeded = false
 
     private func leavePage() {
         guard editor != FavoriteSettingsEditor() else { return }

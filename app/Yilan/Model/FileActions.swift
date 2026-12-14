@@ -552,7 +552,12 @@ extension BrowserModel {
         guard !lines.isEmpty else { return }
         pasteboard.clearContents()
         pasteboard.setString(lines.joined(separator: "\n"), forType: .string)
-        showToast(symbol: "doc", text: String(localized: "已拷贝 \(lines.count) 个文件名", comment: "拷贝文件名之后的提示条（SP-T03）；%lld 是行数"),
+        showCopiedNamesToast(lines.count)
+    }
+
+    /// 「已拷贝 N 个文件名」，2 秒（SP-25）
+    func showCopiedNamesToast(_ count: Int) {
+        showToast(symbol: "doc", text: String(localized: "已拷贝 \(count) 个文件名", comment: "拷贝文件名之后的提示条（SP-T03）；%lld 是行数"),
                   duration: 2)
     }
 

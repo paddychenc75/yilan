@@ -65,6 +65,13 @@ enum ShotHooks {
     /// 常用文件夹（v0.7 D4-1）：`confirm` / `copy` 对着当前选中的弹确认框；`missing` 最后一个常用文件夹不在的警告条；
     /// `unset` 没设下一个的提示条；`moved` 真的把当前这一张移到第一个常用文件夹（只对 /tmp 下的测试副本）
     static let favorite: String? = value("shot-favorite")
+    /// v0.8 常用文件夹设置页（画板 533、534）：`--shot-favorites-seed=精修:inside:copy,不要:inside:move,/tmp/…:fixed:copy`
+    /// 截图前换成这几个常用文件夹（只写进 `--defaults-suite` 指定的套件，不碰真实设置）；
+    /// `--shot-favorites-edit=0:交付/精修` 在第 1 块的名字框里打这些字（名字不合法的样子），光标放进去
+    static let favoritesSeed: String? = value("shot-favorites-seed")
+    static let favoritesEdit: String? = value("shot-favorites-edit")
+    /// v0.8 SP1（画板 529）：`--shot-copy-names=3` 摆出「已拷贝 3 个文件名」提示条
+    static let copyNames: Int? = value("shot-copy-names").flatMap(Int.init)
     static let edit: String? = value("shot-edit")
     /// `--shot-angle=20`：拉直到这个角度，刻度尺开着；加 `--shot-angle-drag` 是正在拖刻度尺的样子
     static let editAngle: Double? = value("shot-angle").flatMap(Double.init)
@@ -112,6 +119,9 @@ enum ShotHooks {
     static let funnel: String? = nil
     static let cheatSheet = false
     static let favorite: String? = nil
+    static let favoritesSeed: String? = nil
+    static let favoritesEdit: String? = nil
+    static let copyNames: Int? = nil
     static let edit: String? = nil
     static let editAngle: Double? = nil
     static let editAngleDragging = false
@@ -132,11 +142,25 @@ enum ShotHooks {
     static var keepsChrome: Bool { hoverFraction != nil || openInfo || deleteState != nil || showStars || edit != nil || peek != nil }
     static var anyRatingShot: Bool {
         rating != nil || showStars || hint != nil || stripHidden || seedRatings || filterSpec != nil || filterPanel || update != nil
-            || edit != nil || live != nil || peek != nil || cheatSheet || favorite != nil
+            || edit != nil || live != nil || peek != nil || cheatSheet || favorite != nil || copyNames != nil
     }
 }
 
 extension ShotHooks {
+    /// `--shot-favorites-seed` 写的常用文件夹（技术方案第三部分 6.4）；没有这个参数返回 nil。
+    /// 每一项“名字或路径:种类:方式”，种类 fixed / inside / beside，方式 move / copy；路径以“/”开头
+    static func seededFavorites() -> [FavoriteFolder]? {
+        guard let seed = favoritesSeed else { return nil }
+        return seed.split(separator: ",").compactMap { entry -> FavoriteFolder? in
+            let parts = entry.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 3, let place = FavoriteFolder.Place(rawValue: parts[1]),
+                  let mode = FavoriteFolder.Mode(rawValue: parts[2]) else { return nil }
+            var folder = place == .fixed ? FavoriteFolder(url: URL(fileURLWithPath: parts[0])) : FavoriteFolder(place: place, name: parts[0])
+            folder.mode = mode
+            return folder
+        }
+    }
+
     /// 截图时换成假的系统接口；平时返回 nil
     @MainActor
     static func formatsModel() -> DefaultHandlers? {
