@@ -13196,6 +13196,567 @@
           }
         }
       }
+    },
+    "%@ 是固定的键（%@），不能设成快捷键。" : {
+      "comment" : "录键：录到固定键（KC-T12），第一个是键，第二个是它的用途",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is a fixed key (%2$@) and can’t be used."
+          }
+        }
+      }
+    },
+    "%@ 是系统用的（%@），不能设成快捷键。" : {
+      "comment" : "录键：录到系统标准键（KC-T11），第一个是键，第二个是它原来的作用",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is a system shortcut (%2$@) and can’t be used."
+          }
+        }
+      }
+    },
+    "%@ 会被系统先拿走（%@），一览收不到，不能设成快捷键。" : {
+      "comment" : "录键：录到一定被系统拦走的键（KC-T13），第一个是键，第二个是系统拿它做什么",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is taken by macOS first (%2$@), so Yilan never receives it and it can’t be used."
+          }
+        }
+      }
+    },
+    "看大图、确认" : {
+      "comment" : "录键：回车是固定的键，括号里写的用途",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open, Confirm"
+          }
+        }
+      }
+    },
+    "进出边栏" : {
+      "comment" : "录键：⇥ 是固定的键，括号里写的用途",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move In and Out of the Sidebar"
+          }
+        }
+      }
+    },
+    "切换 App" : {
+      "comment" : "录键：⌘Tab 被系统拿去做什么",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "switching apps"
+          }
+        }
+      }
+    },
+    "强制退出" : {
+      "comment" : "录键：⌥⌘Esc 被系统拿去做什么",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Force Quit"
+          }
+        }
+      }
+    },
+    "切换到桌面%lld" : {
+      "comment" : "系统设置里的项目名，数字和“桌面”中间没有空格",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to Desktop %lld"
+          }
+        }
+      }
+    },
+    "选择上一个输入法" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select the previous input source"
+          }
+        }
+      }
+    },
+    "选择“输入法”菜单中的下一个输入法" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select next source in Input menu"
+          }
+        }
+      }
+    },
+    "显示“聚焦”搜索" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Spotlight search"
+          }
+        }
+      }
+    },
+    "显示“访达”搜索窗口" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Finder search window"
+          }
+        }
+      }
+    },
+    "调度中心" : {
+      "comment" : "系统设置里的项目名、分组名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mission Control"
+          }
+        }
+      }
+    },
+    "应用程序窗口" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Application windows"
+          }
+        }
+      }
+    },
+    "向左移动一个空间" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move left a Space"
+          }
+        }
+      }
+    },
+    "向右移动一个空间" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move right a Space"
+          }
+        }
+      }
+    },
+    "显示关联菜单" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show contextual menu"
+          }
+        }
+      }
+    },
+    "%@ 是系统用来在同一个 App 的窗口之间切换的，设成快捷键后在一览里就不能这样切换了。" : {
+      "comment" : "录键：⌘`（KC-83）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is what macOS uses to switch between an app’s windows. If you set it as a shortcut, it won’t switch between Yilan’s windows anymore."
+          }
+        }
+      }
+    },
+    "将屏幕图片保存为文件" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save picture of screen as a file"
+          }
+        }
+      }
+    },
+    "将所选区域的图片保存为文件" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save picture of selected area as a file"
+          }
+        }
+      }
+    },
+    "截屏和录制选项" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot and recording options"
+          }
+        }
+      }
+    },
+    "问问Siri有关所选区域的信息" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask Siri about selected area"
+          }
+        }
+      }
+    },
+    "将触控栏的图片保存为文件" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save picture of the Touch Bar as a file"
+          }
+        }
+      }
+    },
+    "将屏幕图片拷贝到剪贴板" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy picture of screen to the clipboard"
+          }
+        }
+      }
+    },
+    "将所选区域的图片拷贝到剪贴板" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy picture of selected area to the clipboard"
+          }
+        }
+      }
+    },
+    "将触控栏的图片拷贝到剪贴板" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy picture of the Touch Bar to the clipboard"
+          }
+        }
+      }
+    },
+    "打开/关闭隐藏程序坞" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn Dock hiding on/off"
+          }
+        }
+      }
+    },
+    "%@ 在多数 Mac 上默认是调亮度、音量这类媒体键，不按住 fn 时可能用不了。" : {
+      "comment" : "录键：F1–F12（KC-88）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is a media key (brightness, volume and so on) on most Macs and may not work unless you hold fn."
+          }
+        }
+      }
+    },
+    "%@ 在不少 Mac 上是调屏幕亮度，可能被系统先用掉。" : {
+      "comment" : "录键：F14、F15（KC-89）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ adjusts screen brightness on many Macs and may be used by macOS first."
+          }
+        }
+      }
+    },
+    "游戏叠层" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Game Overlay"
+          }
+        }
+      }
+    },
+    "问问Siri有关活跃窗口的信息" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask Siri about active window"
+          }
+        }
+      }
+    },
+    "表情与符号" : {
+      "comment" : "系统里的项目名（⌃⌘空格）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji & Symbols"
+          }
+        }
+      }
+    },
+    "查询" : {
+      "comment" : "系统里的项目名（⌃⌘D）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look Up"
+          }
+        }
+      }
+    },
+    "显示帮助菜单" : {
+      "comment" : "系统设置里的项目名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Help menu"
+          }
+        }
+      }
+    },
+    "退出一览" : {
+      "comment" : "录键：⌘Q 原来的作用",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit Yilan"
+          }
+        }
+      }
+    },
+    "关闭窗口" : {
+      "comment" : "录键：⌘W 原来的作用",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Window"
+          }
+        }
+      }
+    },
+    "隐藏一览" : {
+      "comment" : "录键：⌘H 原来的作用",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Yilan"
+          }
+        }
+      }
+    },
+    "最小化" : {
+      "comment" : "录键：⌘M 原来的作用",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimize"
+          }
+        }
+      }
+    },
+    "拷贝文件" : {
+      "comment" : "录键：⌘C 原来的作用",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy File"
+          }
+        }
+      }
+    },
+    "退出登录" : {
+      "comment" : "录键：⇧⌘Q 原来的作用（系统菜单）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log Out"
+          }
+        }
+      }
+    },
+    "立即退出登录" : {
+      "comment" : "录键：⌥⇧⌘Q 原来的作用（系统菜单）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log Out Immediately"
+          }
+        }
+      }
+    },
+    "锁定屏幕" : {
+      "comment" : "录键：⌃⌘Q 原来的作用（系统菜单）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lock Screen"
+          }
+        }
+      }
+    },
+    "隐藏其他 App" : {
+      "comment" : "录键：⌥⌘H 原来的作用",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Others"
+          }
+        }
+      }
+    },
+    "输入法" : {
+      "comment" : "系统设置 › 键盘 › 键盘快捷键…里的分组名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Input Sources"
+          }
+        }
+      }
+    },
+    "聚焦" : {
+      "comment" : "系统设置 › 键盘 › 键盘快捷键…里的分组名（Spotlight）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spotlight"
+          }
+        }
+      }
+    },
+    "截屏" : {
+      "comment" : "系统设置 › 键盘 › 键盘快捷键…里的分组名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshots"
+          }
+        }
+      }
+    },
+    "程序坞" : {
+      "comment" : "系统设置 › 键盘 › 键盘快捷键…里的分组名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock"
+          }
+        }
+      }
+    },
+    "键盘" : {
+      "comment" : "系统设置 › 键盘 › 键盘快捷键…里的分组名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keyboard"
+          }
+        }
+      }
+    },
+    "App快捷键" : {
+      "comment" : "系统设置 › 键盘 › 键盘快捷键…里的分组名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Shortcuts"
+          }
+        }
+      }
+    },
+    "%@ 可能被系统先用掉（“%@”）。要在一览里用，先到“系统设置 › 键盘 › 键盘快捷键… › %@”里关掉那一项。" : {
+      "comment" : "录键：可能被系统先用掉的键（KC-T14），依次是键、系统里这一项的名字、系统设置里的分组",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ may be used by macOS first (“%2$@”). To use it in Yilan, turn that off in System Settings › Keyboard › Keyboard Shortcuts… › %3$@."
+          }
+        }
+      }
+    },
+    "%@ 可能被系统先用掉（“%@”）。" : {
+      "comment" : "录键：可能被系统先用掉、系统设置里关不掉的键，依次是键、系统里这一项的名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ may be used by macOS first (“%2$@”)."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

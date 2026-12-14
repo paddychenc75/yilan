@@ -1,0 +1,178 @@
+import Foundation
+import Testing
+@testable import Yilan
+
+// v0.8 K3 按键数据的存取（技术方案第一部分 4.1 至 4.3、第 7 节 KeymapStorageTests）：独立的 UserDefaults 套件，
+// 只存差异、删光存空数组、挤掉的默认键存下、往返；坏数据 → 全默认；不认识的行原样写回；两个动作同一个键 → 用默认；
+// 新版本的默认键撞用户的键；systemOK 存取和全部恢复清空；换布局重算。对应 spec KC-125 至 KC-133、KC-193、KC-201、KC-203
+
+private let key = AppSettings.Key.shortcutOverrides
+private let P = KeyStroke.char("p", 35)
+
+@MainActor
+private func abc() throws -> KeyLayout { try #require(KeyLayout.load(id: "com.apple.keylayout.ABC")) }
+
+/// 一个空的独立套件
+private func suite() -> UserDefaults { T5.emptySuite().defaults }
+
+private func stored(_ d: UserDefaults) -> String? { d.data(forKey: key).map { String(decoding: $0, as: UTF8.self) } }
+
+@Suite("按键数据的存取（v0.8 K3）", .serialized)
+@MainActor
+struct KeymapStorageTests {
+    @Test("KC-129：没有存下的改动 = 全部默认；全默认时不写这个键")
+    func emptyIsDefault() throws {
+        let d = suite()
+        let store = KeymapStore(defaults: d, layout: try abc())
+        #expect(store.keymap == .standard)
+        store.apply(.standard)
+        #expect(d.object(forKey: key) == nil)
+    }
+
+    @Test("KC-126、KC-127：每次改动立即写，只写和默认不一样的那一行；JSON 按键名排序，同样的内容字节一样；退出再打开仍然有效")
+    func onlyDifferences() throws {
+        let d = suite()
+        let layout = try abc()
+        let store = KeymapStore(defaults: d, layout: layout)
+        let rev = store.revision
+        store.apply(Keymap.standard.assigning(P, to: .rate5, slot: .replace(0), layout: layout))
+        #expect(store.revision == rev + 1)
+        #expect(stored(d) == #"{"actions":{"rate.5":[{"char":"p","code":35}]},"version":1}"#)
+        let reopened = KeymapStore(defaults: d, layout: layout)
+        #expect(reopened.keymap == store.keymap)
+        #expect(reopened.match(35, [])?.action == .rate5 && reopened.match(23, []) == nil)
+    }
+
+    @Test("KC-127、KC-128：删光存空数组；冲突时被挤掉的默认键记成删掉了，下次启动不会又冒出来")
+    func removedAndSqueezed() throws {
+        let d = suite()
+        let layout = try abc()
+        let store = KeymapStore(defaults: d, layout: layout)
+        store.apply(Keymap.standard.removingKey(at: 0, from: .cheatSheet))
+        store.apply(store.keymap.assigning(.char("r", 15), to: .rate5, slot: .replace(0), layout: layout))
+        let json = try #require(stored(d))
+        #expect(json.contains(#""cheatSheet":[]"#) && json.contains(#""rotate.right":[]"#))
+        let reopened = KeymapStore(defaults: d, layout: layout)
+        #expect(reopened.keymap.keys(for: .rotateRight).isEmpty && reopened.keymap.keys(for: .cheatSheet).isEmpty)
+        #expect(reopened.match(15, [])?.action == .rate5)
+    }
+
+    @Test("附带按法的标记也存：小键盘那一份被拿走写 keypad 不写，⇧⌘ 那一份被拿走写 shiftCmd:false")
+    func flags() throws {
+        let d = suite()
+        let layout = try abc()
+        let store = KeymapStore(defaults: d, layout: layout)
+        var k = Keymap.standard.assigning(.code(83), to: .favorite1, slot: .add, layout: layout)
+        k = k.assigning(.digit(1, [.shift, .command]), to: .rate5, slot: .add, layout: layout)
+        store.apply(k)
+        let json = try #require(stored(d))
+        #expect(json.contains(#""rate.1":[{"code":18}]"#))
+        #expect(json.contains(#""type.all":[{"code":18,"keypad":true,"mods":["cmd"],"shiftCmd":false}]"#))
+        #expect(KeymapStore(defaults: d, layout: layout).keymap == k)
+    }
+
+    @Test("KC-132：读不出来（不是 JSON、actions 不是字典）按全部默认，不删坏数据；下次改键时覆盖")
+    func corrupt() throws {
+        let layout = try abc()
+        for bad in [Data("garbage".utf8), Data(#"{"version":1,"actions":[1,2]}"#.utf8), Data(#"[]"#.utf8)] {
+            let d = suite()
+            d.set(bad, forKey: key)
+            let store = KeymapStore(defaults: d, layout: layout)
+            #expect(store.keymap == .standard)
+            #expect(d.data(forKey: key) == bad)
+            store.apply(Keymap.standard.assigning(P, to: .rate5, slot: .replace(0), layout: layout))
+            #expect(stored(d) == #"{"actions":{"rate.5":[{"char":"p","code":35}]},"version":1}"#)
+        }
+        // 不是 Data（被别的程序写成了字符串）
+        let d = suite()
+        d.set("oops", forKey: key)
+        #expect(KeymapStore(defaults: d, layout: layout).keymap == .standard)
+    }
+
+    @Test("KC-132：认不出的行（以后版本的动作、没做的尽量做、不认识的键、超过两个键）不生效、原样留着，下次保存写回；其余照常")
+    func unknownRows() throws {
+        let d = suite()
+        let layout = try abc()
+        let json = #"{"actions":{"copyFileNames":[{"code":5}],"future.thing":[{"code":5,"mods":["hyper"]}],"rate.4":[{"code":200}],"#
+            + #""rate.3":[{"code":1},{"code":2},{"code":3}],"rate.5":[{"char":"p","code":35}]},"version":2,"whatever":true}"#
+        d.set(Data(json.utf8), forKey: key)
+        let store = KeymapStore(defaults: d, layout: layout)
+        #expect(store.keymap.keys(for: .rate5) == [P])
+        #expect(store.keymap.keys(for: .rate4) == ShortcutAction.rate4.defaults.keys)
+        #expect(store.keymap.keys(for: .rate3) == ShortcutAction.rate3.defaults.keys)
+        #expect(Set(store.keymap.unknown.keys) == ["copyFileNames", "future.thing", "rate.4", "rate.3"])
+        // 改别的键后保存：认不出的行原样写回
+        store.apply(store.keymap.assigning(.char("x", 7), to: .rotateRight, slot: .add, layout: layout))
+        let saved = try #require(stored(d))
+        #expect(saved.contains(#""future.thing":[{"code":5,"mods":["hyper"]}]"#))
+        #expect(saved.contains(#""rate.4":[{"code":200}]"#) && saved.contains(#""copyFileNames":[{"code":5}]"#))
+        #expect(saved.contains(#""rate.3":[{"code":1},{"code":2},{"code":3}]"#))
+        #expect(saved.contains(#""rotate.right":[{"char":"r","code":15},{"char":"x","code":7}]"#))
+        #expect(saved.contains(#""version":1"#))
+    }
+
+    @Test("KC-193：两个动作存了同一个键（手改坏了），这几行都当作认不出、用默认；别的行照常")
+    func duplicates() throws {
+        let d = suite()
+        let layout = try abc()
+        let json = #"{"actions":{"rate.4":[{"char":"p","code":35}],"rate.5":[{"char":"p","code":35}],"info":[{"char":"k","code":40}]},"version":1}"#
+        d.set(Data(json.utf8), forKey: key)
+        let k = KeymapStore(defaults: d, layout: layout).keymap
+        #expect(k.keys(for: .rate4) == ShortcutAction.rate4.defaults.keys && k.keys(for: .rate5) == ShortcutAction.rate5.defaults.keys)
+        #expect(k.keys(for: .info) == [.char("k", 40)])
+        #expect(Set(k.unknown.keys) == ["rate.4", "rate.5"])
+    }
+
+    @Test("KC-131：以后的版本加的默认键正好是用户设给别的动作的键：以用户的为准，这个动作没有键；不存这个结果")
+    func newDefaultYields() throws {
+        let d = suite()
+        let layout = try abc()
+        // 模拟：用户在“以前的版本”把 5 设给了送到第 1 个常用文件夹，而 5 是现在评 5 星的默认键
+        d.set(Data(#"{"actions":{"favorite.1":[{"code":23}]},"version":1}"#.utf8), forKey: key)
+        let store = KeymapStore(defaults: d, layout: layout)
+        #expect(store.keymap.keys(for: .rate5).isEmpty)
+        #expect(store.match(23, [])?.action == .favorite1)
+        #expect(store.keymap.overrides[.rate5] == nil)
+        store.apply(store.keymap)
+        #expect(stored(d) == #"{"actions":{"favorite.1":[{"code":23}]},"version":1}"#)
+    }
+
+    @Test("KC-69、KC-123：systemOK 存取；全部恢复把改动和 systemOK 一起清掉，不再写这个键")
+    func systemOKAndRestoreAll() throws {
+        let d = suite()
+        let layout = try abc()
+        let store = KeymapStore(defaults: d, layout: layout)
+        store.apply(Keymap.standard.assigning(.code(96), to: .info, slot: .add, layout: layout, systemConfirmed: true))
+        #expect(stored(d) == #"{"actions":{"info":[{"char":"i","code":34},{"code":96}]},"systemOK":[{"code":96}],"version":1}"#)
+        let reopened = KeymapStore(defaults: d, layout: layout)
+        #expect(reopened.keymap.systemOK == [.code(96)])
+        #expect(reopened.keymap.hasChanges)
+        reopened.apply(reopened.keymap.restoredAll)
+        #expect(d.object(forKey: key) == nil)
+        #expect(reopened.keymap == .standard && !reopened.keymap.hasChanges)
+    }
+
+    @Test("KC-100：换键盘布局后字符键落到新布局打出它的键，查找表重算、revision 加一；同一个布局不重算")
+    func layoutChange() throws {
+        let layout = try abc()
+        let french = try #require(KeyLayout.load(id: "com.apple.keylayout.French"))
+        let store = KeymapStore(keymap: .standard, layout: layout)
+        #expect(store.match(6, [])?.action == .zoomToggle)
+        let rev = store.revision
+        store.layoutChanged(to: layout)
+        #expect(store.revision == rev)
+        store.layoutChanged(to: french)
+        #expect(store.revision == rev + 1 && store.layout == french)
+        let z = try #require(french.locate("z"))
+        #expect(store.match(z.code, z.mods)?.action == .zoomToggle)
+    }
+
+    @Test("只在内存里的一份不写存储；测试里的 KeymapStore.shared 是默认数据、美式布局，不读本机设置")
+    func memoryOnly() throws {
+        let store = KeymapStore(keymap: .standard, layout: try abc())
+        store.apply(Keymap.standard.removingKey(at: 0, from: .rate5))
+        #expect(store.match(23, []) == nil)
+        #expect(KeymapStore.shared.keymap == .standard)
+        #expect(KeymapStore.shared.layout.id == "com.apple.keylayout.ABC")
+    }
+}

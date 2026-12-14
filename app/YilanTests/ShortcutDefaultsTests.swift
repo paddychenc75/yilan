@@ -167,14 +167,13 @@ struct ShortcutDefaultsTests {
                                      .folderNewWithSelection, .folderRefresh, .folderBack, .folderForward]
         for a in new {
             for s in a.defaults.keys {
-                let chord = Keymap.chord(for: s, in: layout)
-                #expect(!SystemList.contains(chord), "\(a.rawValue) \(s.label(in: layout))")
+                #expect(SystemShortcuts.check(s, in: layout) == nil, "\(a.rawValue) \(s.label(in: layout))")
             }
         }
         // 清单本身的抽查：⌃2、⌘Q、⇧⌘R 在里面
-        #expect(SystemList.contains(KeyChord(.code(19), [.control])))
-        #expect(SystemList.contains(KeyChord(.code(12), [.command])))
-        #expect(SystemList.contains(KeyChord(.code(15), [.command, .shift])))
+        #expect(SystemShortcuts.check(.digit(2, [.control]), in: layout)?.rule == "KC-75")
+        #expect(SystemShortcuts.check(.char("q", 12, [.command]), in: layout)?.rule == "KA-61")
+        #expect(SystemShortcuts.check(.char("r", 15, [.command, .shift]), in: layout)?.rule == "KA-76")
     }
 
     @Test("默认键彼此不撞（含附带的按法和派生键）：看得到的键各不相同，被盖住的只有规格写明的 ⇧F、⇧R（KC-54）")
@@ -383,36 +382,5 @@ enum Catalog {
     static func value(_ entry: [String: Any], _ language: String) -> String? {
         let unit = ((entry["localizations"] as? [String: Any])?[language] as? [String: Any])?["stringUnit"] as? [String: Any]
         return unit?["value"] as? String
-    }
-}
-
-/// 系统键清单（spec KC-75 至 KC-92、KA-61 至 KA-77）的物理按键，只给 KC-74 的检查用；正式的清单在 K3 的 `SystemShortcuts`
-enum SystemList {
-    static func contains(_ c: KeyChord) -> Bool {
-        guard case .code(let code) = c.key else { return false }
-        let m = c.mods
-        // 清单甲
-        if m == [.control], KeyCode.digitRow.contains(code) { return true }                          // ⌃1–⌃0
-        if code == KeyCode.space, ([[.control], [.control, .option], [.command], [.option, .command]] as [M]).contains(m) { return true }
-        if [KeyCode.up, KeyCode.down, KeyCode.left, KeyCode.right].contains(code), m == [.control] { return true }
-        if code == 50, m == [.command] { return true }                                                // ⌘`
-        if code == 3, m == [.control, .command] { return true }                                       // ⌃⌘F
-        if [20, 21, 23].contains(code), m == [.shift, .command] { return true }                       // ⇧⌘3/4/5
-        if [20, 21].contains(code), m == [.control, .shift, .command] { return true }                 // ⌃⇧⌘3/4
-        if code == 2, m == [.option, .command] { return true }                                        // ⌥⌘D
-        if KeyCode.functionKeys.prefix(12).contains(code) || [107, 113].contains(code) { return true } // F1–F12、F14、F15
-        // 清单乙
-        if code == KeyCode.tab, ([[.command], [.shift, .command]] as [M]).contains(m) { return true }
-        if code == KeyCode.escape, m == [.option, .command] { return true }
-        // 系统标准键、固定键
-        let standard: [(UInt16, M)] = [(12, [.command]), (13, [.command]), (4, [.command]), (46, [.command]), (43, [.command]),
-                                        (31, [.command]), (6, [.command]), (6, [.shift, .command]), (8, [.command]), (0, [.command]),
-                                        (0, [.option, .command]), (15, [.shift, .command]), (12, [.shift, .command]),
-                                        (12, [.option, .shift, .command]), (12, [.control, .command]), (4, [.option, .command])]
-        if standard.contains(where: { $0.0 == code && $0.1 == m }) { return true }
-        let fixed: [UInt16] = [KeyCode.escape, KeyCode.returnKey, KeyCode.keypadEnter, KeyCode.space, KeyCode.tab,
-                               KeyCode.left, KeyCode.right, KeyCode.up, KeyCode.down, KeyCode.home, KeyCode.end, KeyCode.pageUp, KeyCode.pageDown]
-        if fixed.contains(code), m.isEmpty || m == [.shift] { return true }
-        return false
     }
 }

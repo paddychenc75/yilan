@@ -226,12 +226,15 @@ enum ShortcutDefaults {
     }()
 
     /// “不能改的”一组（KC-12、KC-T04）：只给设置表画 5 行灰字，不是动作
+    /// Esc 的用途（“不能改的”一组那一行；录到 Esc 时红字括号里也写它，KA-79）
+    static let escapePurpose = LocalizedStringResource("shortcuts.unchangeable.escape", defaultValue: "关闭速查表、退出全屏等", comment: "设置 › 快捷键“不能改的”一组")
+
     static let unchangeable: [(name: LocalizedStringResource, keys: [String])] = [
         (LocalizedStringResource("shortcuts.unchangeable.selectAll", defaultValue: "全选 / 取消全选", comment: "设置 › 快捷键“不能改的”一组"), ["⌘A", "⌥⌘A"]),
         (LocalizedStringResource("shortcuts.unchangeable.copy", defaultValue: "拷贝文件", comment: "设置 › 快捷键“不能改的”一组"), ["⌘C"]),
         (LocalizedStringResource("shortcuts.unchangeable.undo", defaultValue: "撤销 / 重做", comment: "设置 › 快捷键“不能改的”一组"), ["⌘Z", "⇧⌘Z"]),
         (LocalizedStringResource("shortcuts.unchangeable.open", defaultValue: "打开…", comment: "设置 › 快捷键“不能改的”一组"), ["⌘O"]),
-        (LocalizedStringResource("shortcuts.unchangeable.escape", defaultValue: "关闭速查表、退出全屏等", comment: "设置 › 快捷键“不能改的”一组"), ["Esc"]),
+        (escapePurpose, ["Esc"]),
     ]
 
     /// 动作名（KA 表两列）。键是 `shortcuts.action.<ID>`，和菜单项同形的中文也另起一个键（英文是 Title Case 的动作名）

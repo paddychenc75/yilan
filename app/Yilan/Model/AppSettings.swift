@@ -8,6 +8,8 @@ final class AppSettings {
     static let shared = AppSettings(defaults: AppDefaults.store)
 
     enum Key {
+        /// 改过的快捷键（v0.8 第一部分 4.1）：JSON，只有 `KeymapStore` 读写
+        static let shortcutOverrides = "shortcutOverrides"
         static let loopVideo = "loopVideo"
         static let autoplayVideo = "autoplayVideo"
         static let rememberFilter = "rememberFilter"
