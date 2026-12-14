@@ -11848,6 +11848,1331 @@
           }
         }
       }
+    },
+    "shortcuts.action.rate.1" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rate 1 Star"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "评 1 星"
+          }
+        }
+      }
+    },
+    "shortcuts.action.rate.2" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rate 2 Stars"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "评 2 星"
+          }
+        }
+      }
+    },
+    "shortcuts.action.rate.3" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rate 3 Stars"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "评 3 星"
+          }
+        }
+      }
+    },
+    "shortcuts.action.rate.4" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rate 4 Stars"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "评 4 星"
+          }
+        }
+      }
+    },
+    "shortcuts.action.rate.5" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rate 5 Stars"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "评 5 星"
+          }
+        }
+      }
+    },
+    "shortcuts.action.rate.clear" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Rating"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除星级"
+          }
+        }
+      }
+    },
+    "shortcuts.action.tag.red" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add or Remove Red Tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加或移除红色标签"
+          }
+        }
+      }
+    },
+    "shortcuts.action.tag.orange" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add or Remove Orange Tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加或移除橙色标签"
+          }
+        }
+      }
+    },
+    "shortcuts.action.tag.yellow" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add or Remove Yellow Tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加或移除黄色标签"
+          }
+        }
+      }
+    },
+    "shortcuts.action.tag.green" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add or Remove Green Tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加或移除绿色标签"
+          }
+        }
+      }
+    },
+    "shortcuts.action.tag.blue" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add or Remove Blue Tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加或移除蓝色标签"
+          }
+        }
+      }
+    },
+    "shortcuts.action.tag.purple" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add or Remove Purple Tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加或移除紫色标签"
+          }
+        }
+      }
+    },
+    "shortcuts.action.tag.gray" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add or Remove Gray Tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加或移除灰色标签"
+          }
+        }
+      }
+    },
+    "shortcuts.action.tag.clearAll" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear All Tags"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除全部标签"
+          }
+        }
+      }
+    },
+    "shortcuts.action.go.previous" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一个"
+          }
+        }
+      }
+    },
+    "shortcuts.action.go.next" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一个"
+          }
+        }
+      }
+    },
+    "shortcuts.action.go.first" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第一个"
+          }
+        }
+      }
+    },
+    "shortcuts.action.go.last" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最后一个"
+          }
+        }
+      }
+    },
+    "shortcuts.action.view.toggleMode" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallery View ↔ Icon View"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画廊视图 ↔ 图标视图"
+          }
+        }
+      }
+    },
+    "shortcuts.action.type.all" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部"
+          }
+        }
+      }
+    },
+    "shortcuts.action.type.images" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos Only"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只看图片"
+          }
+        }
+      }
+    },
+    "shortcuts.action.type.videos" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videos Only"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只看视频"
+          }
+        }
+      }
+    },
+    "shortcuts.action.filter.panel" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show / Hide Filter Panel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 / 关闭筛选面板"
+          }
+        }
+      }
+    },
+    "shortcuts.action.filter.clear" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Filters"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除筛选"
+          }
+        }
+      }
+    },
+    "shortcuts.action.view.strip" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or Hide Thumbnail Strip"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示或隐藏缩略图栏"
+          }
+        }
+      }
+    },
+    "shortcuts.action.slideshow" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play Slideshow"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "幻灯片播放"
+          }
+        }
+      }
+    },
+    "shortcuts.action.sidebar.toggle" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or Hide Sidebar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示或隐藏边栏"
+          }
+        }
+      }
+    },
+    "shortcuts.action.folder.enclosing" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enclosing Folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一级文件夹"
+          }
+        }
+      }
+    },
+    "shortcuts.action.folder.previous" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一个文件夹"
+          }
+        }
+      }
+    },
+    "shortcuts.action.folder.next" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一个文件夹"
+          }
+        }
+      }
+    },
+    "shortcuts.action.folder.back" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后退"
+          }
+        }
+      }
+    },
+    "shortcuts.action.folder.forward" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forward"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前进"
+          }
+        }
+      }
+    },
+    "shortcuts.action.folder.new" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建文件夹"
+          }
+        }
+      }
+    },
+    "shortcuts.action.folder.newWithSelection" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Folder with Selection"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用所选项新建文件夹"
+          }
+        }
+      }
+    },
+    "shortcuts.action.folder.refresh" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刷新"
+          }
+        }
+      }
+    },
+    "shortcuts.action.zoom.fit" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit Window"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适应窗口"
+          }
+        }
+      }
+    },
+    "shortcuts.action.zoom.actual" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actual Size"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实际大小"
+          }
+        }
+      }
+    },
+    "shortcuts.action.zoom.toggle" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toggle Fit Window ↔ Actual Size"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适应窗口 ↔ 实际大小"
+          }
+        }
+      }
+    },
+    "shortcuts.action.zoom.in" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom In"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大"
+          }
+        }
+      }
+    },
+    "shortcuts.action.zoom.out" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom Out"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缩小"
+          }
+        }
+      }
+    },
+    "shortcuts.action.fullScreen" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter / Exit Full Screen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "进入 / 退出全屏"
+          }
+        }
+      }
+    },
+    "shortcuts.action.fillWindow" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill Window"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "铺满窗口"
+          }
+        }
+      }
+    },
+    "shortcuts.action.info" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or Hide Info Panel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示或隐藏信息面板"
+          }
+        }
+      }
+    },
+    "shortcuts.action.rotate.right" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rotate Right"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向右旋转"
+          }
+        }
+      }
+    },
+    "shortcuts.action.rotate.left" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rotate Left"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向左旋转"
+          }
+        }
+      }
+    },
+    "shortcuts.action.cheatSheet" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keyboard Shortcuts"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快捷键速查"
+          }
+        }
+      }
+    },
+    "shortcuts.action.edit" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑"
+          }
+        }
+      }
+    },
+    "shortcuts.action.exportJPEG" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export RAW as JPEG"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把 RAW 导出为 JPEG"
+          }
+        }
+      }
+    },
+    "shortcuts.action.favorite.1" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to Favorite Folder 1"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "送到第 1 个常用文件夹"
+          }
+        }
+      }
+    },
+    "shortcuts.action.favorite.2" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to Favorite Folder 2"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "送到第 2 个常用文件夹"
+          }
+        }
+      }
+    },
+    "shortcuts.action.favorite.3" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to Favorite Folder 3"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "送到第 3 个常用文件夹"
+          }
+        }
+      }
+    },
+    "shortcuts.action.trash" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Trash"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移到废纸篓"
+          }
+        }
+      }
+    },
+    "shortcuts.action.copyPath" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy File Path"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝文件路径"
+          }
+        }
+      }
+    },
+    "shortcuts.action.copyFileNames" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy File Names"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝文件名"
+          }
+        }
+      }
+    },
+    "shortcuts.action.video.back5" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back 5 Seconds"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快退 5 秒"
+          }
+        }
+      }
+    },
+    "shortcuts.action.video.forward5" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forward 5 Seconds"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快进 5 秒"
+          }
+        }
+      }
+    },
+    "shortcuts.action.video.frameBack" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back One Frame"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后退一帧"
+          }
+        }
+      }
+    },
+    "shortcuts.action.video.frameForward" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forward One Frame"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前进一帧"
+          }
+        }
+      }
+    },
+    "shortcuts.action.video.mute" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mute"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "静音"
+          }
+        }
+      }
+    },
+    "shortcuts.action.video.playPause" : {
+      "comment" : "设置 › 快捷键的动作名（v0.8 KA 表）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play / Pause"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放 / 暂停"
+          }
+        }
+      }
+    },
+    "shortcuts.group.rating" : {
+      "comment" : "设置 › 快捷键的组名（v0.8 KC-T03）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rating"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "评星"
+          }
+        }
+      }
+    },
+    "shortcuts.group.tags" : {
+      "comment" : "设置 › 快捷键的组名（v0.8 KC-T03）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tags"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标签"
+          }
+        }
+      }
+    },
+    "shortcuts.group.browsing" : {
+      "comment" : "设置 › 快捷键的组名（v0.8 KC-T03）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browsing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浏览"
+          }
+        }
+      }
+    },
+    "shortcuts.group.folders" : {
+      "comment" : "设置 › 快捷键的组名（v0.8 KC-T03）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folders"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件夹"
+          }
+        }
+      }
+    },
+    "shortcuts.group.viewing" : {
+      "comment" : "设置 › 快捷键的组名（v0.8 KC-T03）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viewing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看"
+          }
+        }
+      }
+    },
+    "shortcuts.group.files" : {
+      "comment" : "设置 › 快捷键的组名（v0.8 KC-T03）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件"
+          }
+        }
+      }
+    },
+    "shortcuts.group.video" : {
+      "comment" : "设置 › 快捷键的组名（v0.8 KC-T03）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频"
+          }
+        }
+      }
+    },
+    "shortcuts.group.unchangeable" : {
+      "comment" : "设置 › 快捷键的组名（v0.8 KC-T03）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t Be Changed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不能改的"
+          }
+        }
+      }
+    },
+    "shortcuts.unchangeable.selectAll" : {
+      "comment" : "设置 › 快捷键“不能改的”一组（v0.8 KC-T04）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select All / Deselect All"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全选 / 取消全选"
+          }
+        }
+      }
+    },
+    "shortcuts.unchangeable.copy" : {
+      "comment" : "设置 › 快捷键“不能改的”一组（v0.8 KC-T04）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Files"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝文件"
+          }
+        }
+      }
+    },
+    "shortcuts.unchangeable.undo" : {
+      "comment" : "设置 › 快捷键“不能改的”一组（v0.8 KC-T04）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo / Redo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撤销 / 重做"
+          }
+        }
+      }
+    },
+    "shortcuts.unchangeable.open" : {
+      "comment" : "设置 › 快捷键“不能改的”一组（v0.8 KC-T04）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开…"
+          }
+        }
+      }
+    },
+    "shortcuts.unchangeable.escape" : {
+      "comment" : "设置 › 快捷键“不能改的”一组（v0.8 KC-T04）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close, Exit Full Screen, etc."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭速查表、退出全屏等"
+          }
+        }
+      }
+    },
+    "小键盘 %@" : {
+      "comment" : "键帽：小键盘的键，%@ 是键上的字（v0.8 KC-T38）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keypad %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

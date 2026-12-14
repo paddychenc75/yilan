@@ -125,6 +125,14 @@ enum KeyCommand: Hashable, Sendable {
     case selectAll, deselectAll, gridMove(GridSelection.Direction, extend: Bool), gridEdge(first: Bool), gridPage(down: Bool), gridOpen
     /// 认领但什么都不做（不交回系统、不发提示音）：图标视图里的 Z、T、R、E、J、L、M、⌘0、⌘9
     case swallow
+    // v0.8 新动作（第零部分 1.1、第一部分 3.5）：K1 只定义，判定表里还没有它们；K2 接到查找表、各部分做完执行函数后接上
+    /// ⌥⌘C 拷贝文件路径、⇧⌘E 导出为 JPEG：0.7 由菜单执行，v0.8 起分发也认
+    case copyPath, exportJPEG
+    /// 拷贝文件名（SP1，第三部分）
+    case copyFileNames
+    /// 显示或隐藏边栏、上一级文件夹、上一个 / 下一个文件夹、后退 / 前进、新建文件夹、用所选项新建文件夹、刷新（第二部分）
+    case sidebar, enclosingFolder, siblingFolder(forward: Bool), history(back: Bool)
+    case newFolder, newFolderWithSelection, refresh
 }
 
 /// 判定表的范围：图标视图先查 `.grid`，再查 `.shared`；大图视图先查 `.shared`，再查 `.gallery`
@@ -429,6 +437,10 @@ extension BrowserModel {
         case .swallow: break
         case .selectAll, .deselectAll, .gridMove, .gridEdge, .gridPage, .gridOpen:
             // 只在 `.grid` 范围里出现，由 handleGridKey 执行
+            return false
+        case .copyPath, .exportJPEG, .copyFileNames, .sidebar, .enclosingFolder, .siblingFolder, .history,
+             .newFolder, .newFolderWithSelection, .refresh:
+            // v0.8 K1：判定表里还没有这些命令，走不到这里；K2 接查找表时换成真的执行（先问 isShortcutEnabled）
             return false
         }
         return true

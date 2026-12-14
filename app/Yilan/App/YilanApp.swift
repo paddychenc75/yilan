@@ -352,15 +352,4 @@ private extension FileMenuCommandItems {
     }
 }
 
-private extension MenuShortcut {
-    /// 换成 SwiftUI 的菜单快捷键
-    var keyboardShortcut: KeyboardShortcut {
-        var modifiers: EventModifiers = []
-        if command { modifiers.insert(.command) }
-        if shift { modifiers.insert(.shift) }
-        if option { modifiers.insert(.option) }
-        if control { modifiers.insert(.control) }
-        let keyEquivalent = self == .delete ? KeyEquivalent.delete : KeyEquivalent(Character(key))
-        return KeyboardShortcut(keyEquivalent, modifiers: modifiers)
-    }
-}
+// `MenuShortcut.keyboardShortcut`（换成 SwiftUI 的菜单快捷键）挪到了 Model/KeyStroke.swift，和右键菜单的转换放在一处（v0.8 第一部分 3.12）
