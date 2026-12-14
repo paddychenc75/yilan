@@ -102,11 +102,20 @@ final class FolderWatcher {
     private let folderPath: String
     private let onChange: @MainActor (FolderEvents) -> Void
 
-    init?(folder: URL, onChange: @escaping @MainActor (FolderEvents) -> Void) {
-        // FSEvents 报的是真实路径（/tmp → /private/tmp），这里也取真实路径来比较
+    /// FSEvents 报的是真实路径（/tmp → /private/tmp），监视和比较都用真实路径。realpath 会碰盘：在后台调（v0.8 A5）
+    nonisolated static func realPath(of folder: URL) -> String? {
         guard let real = realpath(folder.path, nil) else { return nil }
-        let realPath = String(cString: real)
-        free(real)
+        defer { free(real) }
+        return String(cString: real)
+    }
+
+    convenience init?(folder: URL, onChange: @escaping @MainActor (FolderEvents) -> Void) {
+        guard let real = Self.realPath(of: folder) else { return nil }
+        self.init(realPath: real, onChange: onChange)
+    }
+
+    /// realPath：已经在后台算好的真实路径（FolderWatcher.realPath(of:)）
+    init?(realPath: String, onChange: @escaping @MainActor (FolderEvents) -> Void) {
         folderPath = realPath.lowercased()
         self.onChange = onChange
         var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),

@@ -16,6 +16,8 @@ enum FolderScanner {
         /// 打开的是文件夹本身（不是其中某个文件）：停在哪一张按记住的位置（v0.7 RM1）。
         /// 这时 initialIndex 仍是 0（0.6 的约定），apply 不把它当成「打开了第一个文件」
         var openedFolder = false
+        /// 这个文件夹能不能写（v0.8：在后台扫描时一起算，apply 不在主线程碰盘）。nil = 没算过（测试里直接造的结果），apply 自己算
+        var writable: Bool? = nil
     }
 
     /// 打开文件或文件夹。传入文件时扫描它所在的文件夹并选中它；传入文件夹时从第一个开始
@@ -26,7 +28,7 @@ enum FolderScanner {
             SafeReplace.cleanStaleTemps(in: url)
             return Result(folder: url, items: items, initialIndex: items.isEmpty ? nil : 0,
                           sidecars: SidecarIndex.scan(folder: url, media: items), companions: companions,
-                          openedFolder: true)
+                          openedFolder: true, writable: SafeReplace.isWritable(folder: url))
         }
         let folder = url.deletingLastPathComponent()
         let items: [MediaItem], companions: [String]
@@ -38,13 +40,15 @@ enum FolderScanner {
             let v = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
             let single = MediaItem(url: url, format: format, fileSize: Int64(v?.fileSize ?? 0),
                                    modificationDate: v?.contentModificationDate ?? .distantPast)
-            return Result(folder: folder, items: [single], initialIndex: 0, folderUnreadable: true)
+            return Result(folder: folder, items: [single], initialIndex: 0, folderUnreadable: true,
+                          writable: SafeReplace.isWritable(folder: folder))
         }
         let target = url.standardizedFileURL.resolvingSymlinksInPath().path
         let index = items.firstIndex { $0.url.standardizedFileURL.resolvingSymlinksInPath().path == target }
         SafeReplace.cleanStaleTemps(in: folder)
         return Result(folder: folder, items: items, initialIndex: index ?? (items.isEmpty ? nil : 0),
-                      sidecars: SidecarIndex.scan(folder: folder, media: items), companions: companions)
+                      sidecars: SidecarIndex.scan(folder: folder, media: items), companions: companions,
+                      writable: SafeReplace.isWritable(folder: folder))
     }
 
     private static let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .fileSizeKey,

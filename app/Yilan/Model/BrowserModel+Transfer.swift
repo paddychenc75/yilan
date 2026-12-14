@@ -1,6 +1,20 @@
 import AppKit
 import SwiftUI
 
+/// performTransfer 动手前后要额外做的事（v0.8 技术方案第零部分 1.2）。
+/// createdFolder：调用方这一步自己先建好的目标文件夹（用所选项新建文件夹）。不论谁建的，一项都没放进去就删掉它（NF-45、FV-62），
+/// 移动的撤销记录里带上它，撤销后空了也删掉（NF-43、FV-68）。
+/// createIfMissing、displayName、skipExisting、countAfter 由第三部分（常用文件夹）处理
+struct TransferPrepare: Sendable {
+    var createdFolder: CreatedFolder? = nil
+    var createIfMissing = false
+    var displayName: String? = nil
+    var skipExisting = false
+    var countAfter = false
+
+    static let none = TransferPrepare()
+}
+
 /// 复制到文件夹… / 移动到文件夹…（spec R9）。进度、停止、结束提示框沿用批量删除的一套（BrowserModel+Batch）
 extension BrowserModel {
     /// 要复制 / 移动的文件：图标视图里是选中的（按列表顺序），画廊视图里是当前这一张
@@ -68,24 +82,51 @@ extension BrowserModel {
     /// 复制 / 移动到 folder（技术方案第四部分 3.8）：「已经在这个文件夹里」→ planUnits → 有 confirm 就先问（拿到的就是随后执行的那一份计划，
     /// 返回 false 什么都不动）→ BatchTransfer.run → 结束提示。
     /// origin：.favorite 是常用文件夹（D 的 TF1），只影响提示条：重名的半句（TF-82）、补充说明前面不画圆点（设计稿 464）。disk：测试里换成会在某一步失败的版本。
-    /// skippedProtected：调用方自己先筛掉的受保护的项（0.6 的写法），和 planUnits 排除的一起算
+    /// skippedProtected：调用方自己先筛掉的受保护的项（0.6 的写法），和 planUnits 排除的一起算。
+    /// prepare：v0.8 这一步自己建的文件夹等（见 TransferPrepare）
     func performTransfer(_ mode: BatchTransfer.Mode, _ targets: [MediaItem], to folder: URL,
                          origin: TransferOrigin = .panel,
                          confirm: ((OpPlan) async -> Bool)? = nil,
+                         prepare: TransferPrepare = .none,
                          disk: BatchTransfer.Disk = .live,
                          skippedProtected: [MediaItem] = []) async {
-        guard !batchRunning, !trashBusy, !targets.isEmpty else { return }
+        let placedAny = await transfer(mode, targets, to: folder, origin: origin, confirm: confirm, prepare: prepare,
+                                       disk: disk, skippedProtected: skippedProtected)
+        // 一项都没放进去（全部失败、停在第一项之前、计划为空、全是受保护的、取消了确认框、当时不能做）：
+        // 删掉这一步自己建的文件夹，磁盘上什么都不多（NF-45、FV-62）。复制和移动都算；部分成功的不删（NF-46、NF-47）
+        if !placedAny, let created = prepare.createdFolder { await removeCreatedFolderIfEmpty(created) }
+    }
+
+    /// 删掉这一步自己建、现在已经空了的文件夹（第四部分第 1 条决定）。在那个卷的读盘队上做，主线程不碰盘
+    func removeCreatedFolderIfEmpty(_ created: CreatedFolder) async {
+        let outcome = await DiskQueues.shared.run(for: created.url) { FolderIO.removeIfEmpty(created) }
+        switch outcome {
+        case .removed:
+            // 边栏展开着上一级时去掉这一行（NF-24、FV-65）：边栏做好后在这里调 sidebar.folderRemoved
+            break
+        case .keptNotEmpty, .keptReplaced:
+            break
+        case .failed(let reason):
+            Log.app.error("删空文件夹失败 \(created.url.lastPathComponent, privacy: .public)：\(reason, privacy: .public)")
+        }
+    }
+
+    /// performTransfer 的本体。返回 true = 至少放进去了一项
+    private func transfer(_ mode: BatchTransfer.Mode, _ targets: [MediaItem], to folder: URL, origin: TransferOrigin,
+                          confirm: ((OpPlan) async -> Bool)?, prepare: TransferPrepare, disk: BatchTransfer.Disk,
+                          skippedProtected: [MediaItem]) async -> Bool {
+        guard !batchRunning, !trashBusy, !targets.isEmpty else { return false }
         // 移动到它们本来就在的文件夹：提示一句，不做任何事（spec R9-03）。复制照常进行，得到带序号的副本
         if mode == .move, targets.allSatisfy({ Self.sameFolder($0.url.deletingLastPathComponent(), folder) }) {
             showToast(symbol: "folder", text: String(localized: "这些文件已经在这个文件夹里"), duration: 3)
-            return
+            return false
         }
         // 经 planUnits 展开成项（v0.7 C3）：小文件跟着走，共用小文件的规则同批量删除（spec R9-04、X3-06）；
         // 没验明的一对先当场验（C7）；移动时受保护的由它排除，和调用方传进来的一起算
         trashBusy = true
         var plan = await planUnits(for: targets, action: mode == .move ? .move : .copy)
         trashBusy = false
-        guard !plan.cancelled else { return }
+        guard !plan.cancelled else { return false }
         plan.protected = skippedProtected + plan.protected.filter { p in !skippedProtected.contains { $0.url == p.url } }
         guard !plan.units.isEmpty else {
             if !plan.protected.isEmpty {
@@ -93,17 +134,17 @@ extension BrowserModel {
                 let text = plan.protected.count == 1 ? protectedNotMovedText(plan.protected[0]) : Self.protectedMoveHint
                 showToast(symbol: "lock", text: text, tone: .warning, solid: true, duration: 4)
             }
-            return
+            return false
         }
         // 先问（常用文件夹一次超过 20 项，TF-59 至 TF-62）：确认框里的数字就是这份计划的；取消时已经拆开的保持拆开
-        if let confirm, !(await confirm(plan)) { return }
-        guard !batchRunning, !trashBusy else { return }
+        if let confirm, !(await confirm(plan)) { return false }
+        guard !batchRunning, !trashBusy else { return false }
         if confirm != nil {
             // 确认框开着期间文件可能被换了：过时就重新计划（C7–C12 审查第 4 条）
             trashBusy = true
             plan = await refreshedPlan(plan, action: mode == .move ? .move : .copy)
             trashBusy = false
-            guard !plan.cancelled, !plan.units.isEmpty else { return }
+            guard !plan.cancelled, !plan.units.isEmpty else { return false }
         }
         let units = plan.units
         let stop = BatchTrash.StopFlag()
@@ -137,9 +178,10 @@ extension BrowserModel {
         localChangeSerial += 1
         switch mode {
         case .copy: finishCopy(outcome.0, added: outcome.1, to: folder, plan: plan, origin: origin)
-        case .move: finishMove(outcome.0, to: folder, plan: plan, origin: origin)
+        case .move: finishMove(outcome.0, to: folder, plan: plan, origin: origin, created: prepare.createdFolder)
         }
         batchDidEnd()
+        return !outcome.0.placed.isEmpty
     }
 
     /// 放到了眼前这个文件夹里的新文件：加进列表，选择不变
@@ -221,10 +263,13 @@ extension BrowserModel {
         }
     }
 
-    private func finishMove(_ result: BatchTransfer.Result, to folder: URL, plan: OpPlan, origin: TransferOrigin) {
+    private func finishMove(_ result: BatchTransfer.Result, to folder: URL, plan: OpPlan, origin: TransferOrigin,
+                            created: CreatedFolder?) {
         let moved = result.placed
         if !moved.isEmpty {
-            undoHistory.push(.moveBatch(moved))
+            // 这一步自己建的文件夹记进撤销记录：撤销后空了就删（NF-43、FV-68）
+            let info = MoveUndoInfo(createdFolder: created, title: origin == .newFolder ? .newFolderWithSelection : .moveToFolder)
+            undoHistory.push(.moveBatch(moved, info))
             for side in moved.flatMap(\.files).compactMap(\.sidecar) { sidecars.noteRemoved(side.source) }
             let gone = Set(moved.flatMap(\.files).map(\.item.url))
             var target: MediaItem?
@@ -273,8 +318,9 @@ extension BrowserModel {
     }
 
     /// ⌘Z：把移走的文件全部移回原位并选中；移不回的列出来（spec R9-08，样子同 X3-16、X3-17）。这条记录用完。
-    /// 幻灯片进行中：移回来的按排序回到列表里，当前放的这一张不变（SL-77）
-    func undoMoveBatch(_ placed: [PlacedUnit], disk: BatchTransfer.Disk = .live) async {
+    /// 幻灯片进行中：移回来的按排序回到列表里，当前放的这一张不变（SL-77）。
+    /// info.createdFolder：这一步自己建的文件夹，移回之后空了就删掉（v0.8 NF-43、FV-68）；里面还有东西就留着
+    func undoMoveBatch(_ placed: [PlacedUnit], info: MoveUndoInfo = .init(), disk: BatchTransfer.Disk = .live) async {
         guard !trashBusy, !batchRunning, pendingDelete == nil else { return }
         trashBusy = true
         localChangeSerial += 1
@@ -286,6 +332,7 @@ extension BrowserModel {
         localChangeSerial += 1
         undoHistory.pop()
         hideToast()
+        if let created = info.createdFolder { await removeCreatedFolderIfEmpty(created) }
         let (restore, found) = result
         for entry in restore.restored.flatMap(\.files) {
             if let side = entry.sidecar, FileManager.default.fileExists(atPath: side.source.path) { sidecars.noteWritten(side.source) }

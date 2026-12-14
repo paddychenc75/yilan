@@ -224,7 +224,8 @@ final class BrowserModel {
     @ObservationIgnored let video: VideoPlayerController
 
     @ObservationIgnored private let pipeline: ImagePipeline
-    @ObservationIgnored private var scanTask: Task<Void, Never>?
+    /// 打开文件夹的那一次扫描（测试里等它做完）
+    @ObservationIgnored private(set) var scanTask: Task<Void, Never>?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var fullResTask: Task<Void, Never>?
     @ObservationIgnored private var ambientTask: Task<Void, Never>?
@@ -341,6 +342,8 @@ final class BrowserModel {
     /// 刚新增的文件：缩略图高亮 2 秒
     var freshURLs: Set<URL> = []
     @ObservationIgnored var watcher: FolderWatcher?
+    /// 在后台算真实路径、随后建监视的那一步（v0.8：realpath 不在主线程上做）
+    @ObservationIgnored var watchTask: Task<Void, Never>?
     @ObservationIgnored var syncTask: Task<Void, Never>?
     @ObservationIgnored var freshTask: Task<Void, Never>?
 
@@ -567,29 +570,36 @@ final class BrowserModel {
     /// 已经要求打开过文件（启动时用来判断要不要自动打开上次的文件夹）
     private(set) var openRequested = false
 
-    /// asFolder：这次打开算「打开文件夹」（启动时回到上次的文件夹，传进来的是上次停留的文件），视图按设置来
-    func open(_ url: URL, asFolder: Bool = false) {
+    /// asFolder：这次打开算「打开文件夹」（启动时回到上次的文件夹，传进来的是上次停留的文件），视图按设置来。
+    /// via：从哪来（v0.8 技术方案 A9）。边栏、上一级、上一个 / 下一个、后退 / 前进都走这里，规则和 ⌘O 一样（需求 4.4）；
+    /// 只有读不了时怎么办、要不要记进后退记录按 via 分
+    func open(_ url: URL, asFolder: Bool = false, via: OpenRoute = .other) {
         // 批量操作进行中不能切换文件夹（spec X3-08）
         guard !batchRunning else { return }
         stopSlideshow(.auto)   // 打开别的文件夹：先退出幻灯片（SL-103）
         openRequested = true
         scanTask?.cancel()
-        openError = nil
+        // 从边栏点的读不了时保持原样（SB-88、SB-89）：读成功了再清
+        if via != .sidebar { openError = nil }
         saveRecentCover()
         rememberPosition()   // 离开这个文件夹：记下停在哪一张（RM-01）
         Perf.mark("open")
-        NSDocumentController.shared.noteNewRecentDocumentURL(url)
         let pipeline = self.pipeline
         scanTask = Task {
             // 重新打开文件夹：之前记住的“打不开”可能已经过时（文件被修好或换掉）
             await pipeline.clearFailures()
-            let result = await Task.detached(priority: .userInitiated) {
-                Result { try FolderScanner.open(url) }
-            }.value
-            let isDirectory = await Task.detached { (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }.value
+            // 扫描和“是不是文件夹”都在这个卷自己的读盘队上（v0.8 A5）：换文件夹变成高频动作，点到断线的网络盘只卡它自己那条队，
+            // 不占 Swift 并发的公共线程
+            let (result, isDirectory) = await DiskQueues.shared.run(for: url) { () -> (Result<FolderScanner.Result, Error>, Bool) in
+                let result = Result { try FolderScanner.open(url) }
+                return (result, (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true)
+            }
             guard !Task.isCancelled else { return }
             switch result {
             case .success(let r):
+                if via == .sidebar { openError = nil }
+                // 记进系统的“最近使用”（系统会为它取书签，要碰盘）：v0.8 挪到扫描成功之后，读不了的位置不去碰
+                NSDocumentController.shared.noteNewRecentDocumentURL(url)
                 // 打开的是一个具体文件：始终先用画廊视图看它；打开文件夹：按设置（spec V6-03、V6-04）
                 prepareView(forFolder: asFolder || isDirectory)
                 // 换了文件夹：之前的删除不能再撤销（文件夹已经不在眼前）
@@ -607,6 +617,14 @@ final class BrowserModel {
                 }
             case .failure(let error):
                 Log.app.error("打开失败 \(error.localizedDescription, privacy: .public)")
+                // 从边栏点的、没有权限或连不上：不换右边、不出“无法打开”，只让边栏把这一行标出来（SB-88、SB-89）
+                if via == .sidebar {
+                    let problem = FolderIO.problem(for: error, onNetworkVolume: FolderIO.isOnNetworkVolume(url.path))
+                    if problem == .denied || problem == .unreachable {
+                        sidebarOpenFailed(url, problem: problem)
+                        return
+                    }
+                }
                 openError = String(localized: "无法打开：\(error.localizedDescription)", comment: "%@ 是系统给出的错误说明")
             }
         }
@@ -617,6 +635,9 @@ final class BrowserModel {
         Perf.mark("folder scanned")
         let folderChanged = result.folder.standardizedFileURL.path != folderURL?.standardizedFileURL.path
         if folderChanged {
+            // 上一个文件夹里还在显示的“已清除筛选 · 恢复”“⌘Z 撤销”提示条立即消失（v0.8 GO-45、GO-59）：
+            // 撤销记录已经清空，筛选已经换了，点了也没有意义
+            if let action = toast?.action, Self.folderBoundToastActions.contains(action) { hideToast() }
             resetRatings()
             resetCapture()
             resetTags()
@@ -628,7 +649,8 @@ final class BrowserModel {
         folderURL = result.folder
         adoptScannedFiles(result.items, companions: result.companions)
         sidecars = result.sidecars
-        folderWritable = SafeReplace.isWritable(folder: result.folder)
+        // v0.8：读扫描时在后台算好的值，不在主线程碰盘；测试里直接造的结果没有这一项，才当场算
+        folderWritable = result.writable ?? SafeReplace.isWritable(folder: result.folder)
         hasOpenedFolder = true
         recount()
         // 打开的是合成一项里藏起来的那个文件（从访达双击 RAW、实况的小视频）：停在这一项上（PR-284）。
@@ -652,6 +674,36 @@ final class BrowserModel {
         loadTags()
         loadProtection()
         loadCapture()
+    }
+
+    /// 回到欢迎页（v0.8 技术方案 A9，SB-155：推出了当前文件夹所在的盘之后用）。不弹报错框；离开前照常记位置
+    func closeFolder() {
+        scanTask?.cancel()
+        scanTask = nil
+        guard hasOpenedFolder || folderURL != nil else { return }
+        stopSlideshow(.auto)
+        rememberPosition()
+        stopWatching()
+        suspendStage()
+        if let action = toast?.action, Self.folderBoundToastActions.contains(action) { hideToast() }
+        resetRatings()
+        resetCapture()
+        resetTags()
+        resetProtection()
+        resetBrowseFilter()
+        resetGridSelection()
+        resetPairs()
+        undoHistory.removeAll()
+        folderURL = nil
+        sidecars = .empty
+        adoptScannedFiles([])
+        items = []
+        currentIndex = nil
+        recount()
+        openError = nil
+        folderUnreadable = false
+        hasOpenedFolder = false
+        // 边栏做好后在这里调 sidebar.currentFolderDidChange(nil)（SB-78：没有高亮的行）
     }
 
     /// 按 allItems 重新数“全部 / 图片 / 视频”

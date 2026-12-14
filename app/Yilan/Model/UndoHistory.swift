@@ -37,6 +37,21 @@ struct RatingBatchUndo: Equatable, Sendable {
     var changes: [RatingChange]
 }
 
+/// 一次移动的撤销记录里附带的东西（v0.8 技术方案第零部分 1.2）
+struct MoveUndoInfo: Equatable, Sendable {
+    /// 撤销菜单的叫法
+    enum Title: Equatable, Sendable {
+        /// 撤销“移动到文件夹”
+        case moveToFolder
+        /// 撤销“用所选项新建文件夹”（NF-44、NF-T28）
+        case newFolderWithSelection
+    }
+
+    /// 这一步自己建的文件夹（用所选项新建、常用文件夹自动新建）：撤销后空了就删掉（NF-43、FV-68）
+    var createdFolder: CreatedFolder? = nil
+    var title: Title = .moveToFolder
+}
+
 /// 删除、评星和编辑共用的撤销记录（spec R7-01）：按时间先后，⌘Z 撤销最近的一条，最多 100 条
 struct UndoHistory: Equatable {
     enum Entry: Equatable {
@@ -47,8 +62,8 @@ struct UndoHistory: Equatable {
         case rating(RatingChange)
         /// 批量评星：整批是一条记录（spec X7-03）
         case ratingBatch(RatingBatchUndo)
-        /// 移动到文件夹：整批是一条记录（spec R9-08）
-        case moveBatch([PlacedUnit])
+        /// 移动到文件夹：整批是一条记录（spec R9-08）。info：这一步自己建的文件夹、撤销菜单的叫法（v0.8 NF-43、NF-44）
+        case moveBatch([PlacedUnit], MoveUndoInfo = .init())
         case edit(EditUndo)
         /// 打标签、去标签、清除标签（单张、多选各一条，spec TG5-01）
         case tags(TagUndo)

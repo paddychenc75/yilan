@@ -513,5 +513,6 @@ enum OpSummary {
     }
 }
 
-/// 送走的入口（技术方案第四部分 3.8）：panel = 「移动到文件夹…」「复制到文件夹…」和拖放；favorite = 常用文件夹（D 的 TF1）
-enum TransferOrigin: Sendable, Equatable { case panel, favorite }
+/// 送走的入口（技术方案第四部分 3.8）：panel = 「移动到文件夹…」「复制到文件夹…」；favorite = 常用文件夹（D 的 TF1）；
+/// v0.8 加 drag = 拖到边栏（DR）、newFolder = 用所选项新建文件夹（NF，撤销菜单写 NF-T28）
+enum TransferOrigin: Sendable, Equatable { case panel, favorite, drag, newFolder }

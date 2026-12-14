@@ -20,6 +20,10 @@ targets:
     platform: macOS
     sources:
       - path: Yilan
+    # v0.8：边栏“位置”组取卷信息（DiskArbitration）、读 APFS 卷的角色（IOKit）
+    dependencies:
+      - sdk: DiskArbitration.framework
+      - sdk: IOKit.framework
     settings:
       base:
         PRODUCT_NAME: Yilan
