@@ -237,7 +237,7 @@ struct AppCommands: Commands {
                 get: { model.sidebarShown },
                 set: { _ in model.toggleSidebar() }
             ))
-            .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .sidebarToggle))
+            .keyboardShortcut(key(.sidebarToggle))
             .disabled(!model.canToggleSidebar)
             Toggle("缩略图栏", isOn: Binding(
                 get: { model.stripVisible },
@@ -254,7 +254,7 @@ struct AppCommands: Commands {
             Divider()
             // 刷新（v0.8 MN-07、SB-116）：单独一组
             Button(String(localized: "刷新", comment: "“显示”菜单（SB-T02）")) { model.refresh() }
-                .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderRefresh))
+                .keyboardShortcut(key(.folderRefresh))
                 .disabled(!model.canRefresh)
             Divider()
             // 铺满窗口 ⇧F、幻灯片播放 ⇧⌘F，和「进入全屏幕」同一组（MN-16、VX-46、SL-03）
@@ -272,7 +272,7 @@ struct AppCommands: Commands {
                 .disabled(!model.canToggleCheatSheet)
         }
         CommandMenu("前往") {
-            // 编辑中不切图（spec ED-08）
+            // 编辑中不切图（spec ED-08）；欢迎页没有可切的（v0.8 MN-17）
             Group {
                 // 图标视图里上一个 / 下一个是 ←、→；没有选中时置灰（spec MB-06）
                 Button("上一个") { model.goPrevious() }.keyboardShortcut(model.isGrid ? .leftArrow : .upArrow, modifiers: [])
@@ -282,18 +282,29 @@ struct AppCommands: Commands {
                 Button("第一个") { model.goEdge(first: true) }.keyboardShortcut(.home, modifiers: [])
                 Button("最后一个") { model.goEdge(first: false) }.keyboardShortcut(.end, modifiers: [])
             }
-            .disabled(model.isEditing)
-            // 换文件夹（v0.8 GO-01、MN-09、MN-10）：上一级、上一个 / 下一个文件夹。后退 / 前进（FT17）做好前不出现（MN-11）
+            .disabled(model.isEditing || !model.hasOpenedFolder)
+            // 换文件夹（v0.8 GO-01、MN-09、MN-10）：上一级、上一个 / 下一个文件夹；后退 / 前进单独一组（尽量做）
             Divider()
             Button(String(localized: "上一级文件夹", comment: "“前往”菜单（GO-T01）")) { model.goEnclosingFolder() }
-                .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderEnclosing))
+                .keyboardShortcut(key(.folderEnclosing))
                 .disabled(!model.canGoEnclosing)
             Button(String(localized: "上一个文件夹", comment: "“前往”菜单（GO-T02）")) { model.goSiblingFolder(forward: false) }
-                .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderPrevious))
+                .keyboardShortcut(key(.folderPrevious))
                 .disabled(!model.canGoSibling)
             Button(String(localized: "下一个文件夹", comment: "“前往”菜单（GO-T03）")) { model.goSiblingFolder(forward: true) }
-                .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderNext))
+                .keyboardShortcut(key(.folderNext))
                 .disabled(!model.canGoSibling)
+            // 后退 ⌘[、前进 ⌘]（MN-09 至 MN-11、FT17）：没做时两项和上面的分隔线都不出现。
+            // 第二部分做好后：动作换成 model.goBack() / model.goForward()，灰不灰换成 !model.canGoBack / !model.canGoForward
+            if BuildFeature.backForward.isBuilt {
+                Divider()
+                Button(String(localized: "后退", comment: "“前往”菜单（MN-T06）")) {}
+                    .keyboardShortcut(key(.folderBack))
+                    .disabled(true)
+                Button(String(localized: "前进", comment: "“前往”菜单（MN-T06）")) {}
+                    .keyboardShortcut(key(.folderForward))
+                    .disabled(true)
+            }
         }
     }
 
@@ -361,7 +372,12 @@ private extension FileMenuCommandItems {
     @ViewBuilder
     func label(_ entry: FileMenuItem, _ action: FileAction) -> some View {
         let title = entry.mark == .some ? "– " + entry.title : entry.title
-        if let app = entry.appIcon {
+        if let note = entry.note {
+            // 名字后面的小灰字（v0.8 FV-83）：Text + Text，SwiftUI 自己转成 attributedTitle，右边的键照常（实验 X17 退路 ①）。
+            // 空用名字最后一个字的字距撑开，和右键菜单一样（名字以”结尾时系统会吞掉后面的空格）
+            Text(verbatim: String(title.dropLast())) + Text(verbatim: String(title.suffix(1))).kerning(ContextMenuPresenter.noteGap)
+                + Text(verbatim: note).font(.system(size: 10.5)).foregroundColor(Color(nsColor: .tertiaryLabelColor))
+        } else if let app = entry.appIcon {
             Label { Text(verbatim: title) } icon: { Image(nsImage: Self.icon(app)) }
         } else if case .tag(.color(let color)) = action {
             Label { Text(verbatim: title) } icon: { Image(nsImage: Self.dot(color)) }

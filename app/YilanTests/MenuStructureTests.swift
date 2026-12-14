@@ -157,6 +157,7 @@ struct MenuStructureTests {
         let items = designed(m, .menuBarFile)
         // v0.8 NF-01、MN-01：最上面一组「新建文件夹…」「用所选项新建文件夹…」
         #expect(tokens(items) == [
+            // v0.8 MN-01：「打开最近使用」下面单独一组新建文件夹的两项（菜单栏自己加的分隔线在它们上面）
             "newFolder", "newFolderWithSelection", "—",
             "▸" + String(localized: "评星"), "▸" + String(localized: "标签"), "—",
             "reveal", "copyPath", "copyFileNames", "—",
@@ -174,6 +175,72 @@ struct MenuStructureTests {
         #expect(tags.prefix(7).map(\.title) == TagColor.displayOrder.map(m.colorTagName))
         #expect(tags.first?.shortcut == MenuShortcut(key: "1", control: true))
         #expect(tags.first { $0.action == .clearTags }?.shortcut == MenuShortcut(key: "0", control: true))
+    }
+
+    @Test("MN-01 至 MN-03、MN-14：「新建文件夹… ⇧⌘N」「用所选项新建文件夹… ⌃⌘N」在「文件」最前面，键读按键数据；右键菜单里没有（MN-21）")
+    @MainActor
+    func newFolderItems() async throws {
+        let m = try await galleryModel("aurora.jpg")
+        let items = m.fileMenu(.menuBarFile)
+        #expect(items.prefix(2).map(\.title) == [String(localized: "新建文件夹…"), String(localized: "用所选项新建文件夹…")])
+        #expect(items[0].shortcut == MenuShortcut(key: "n", command: true, shift: true))
+        #expect(items[1].shortcut == MenuShortcut(key: "n", command: true, control: true))
+        for context in [FileMenuContext.single, .gridItem, .more] {
+            #expect(!m.fileMenu(context).contains { $0.action == .newFolder || $0.action == .newFolderWithSelection })
+        }
+    }
+
+    @Test("FV-80 至 FV-85：常用文件夹一组先三个移动、再三个复制；键在每块选的方式那一项上；相对位置的后面跟小灰字，固定的没有；检查期间灰")
+    @MainActor
+    func favoriteGroup() async throws {
+        let inbox = FileManager.default.temporaryDirectory.appendingPathComponent("修图师收件箱")
+        let m = try FV.model(try MetaFixtures.copy(["aurora.jpg", "IMG_2034.jpg"]),
+                             [FV.inside("精修", .copy), FV.beside("不要", .move), FV.fixed(inbox, .copy)])
+        for context in [FileMenuContext.single, .gridItem, .menuBarFile] {
+            if context == .gridItem {
+                m.setViewMode(.grid)
+                m.gridClick(try #require(m.items.first).url, command: false, shift: false)
+            }
+            let all = m.fileMenu(context)
+            let start = try #require(all.firstIndex { $0.action == .moveToFavorite(0) })
+            let group = Array(all[start..<(start + 6)])
+            #expect(all[start - 1].isSeparator && all[start + 6].isSeparator, "\(context)")
+            #expect(group.map(\.title) == [
+                String(localized: "移动到“\("精修")”"), String(localized: "移动到“\("不要")”"), String(localized: "移动到“\("修图师收件箱")”"),
+                String(localized: "复制到“\("精修")”"), String(localized: "复制到“\("不要")”"), String(localized: "复制到“\("修图师收件箱")”"),
+            ])
+            let inside = String(localized: "当前文件夹里"), beside = String(localized: "当前文件夹旁边")
+            #expect(group.map(\.note) == [inside, beside, nil, inside, beside, nil])
+            // ⌥1 在“复制到“精修””、⌥2 在“移动到“不要””、⌥3 在“复制到“修图师收件箱””（FV-82）
+            #expect(group.map { $0.shortcut?.key } == [nil, "2", nil, "1", nil, "3"])
+            #expect(group.compactMap(\.shortcut).allSatisfy { $0.modifierMask == .option })
+        }
+        // 检查还没回来时整组灰（FV-85、FV-57）
+        m.favoriteSending = true
+        #expect(m.favoriteMenuItems(.gridItem).allSatisfy { !$0.enabled })
+        m.favoriteSending = false
+        #expect(m.favoriteMenuItems(.gridItem).allSatisfy { $0.enabled })
+    }
+
+    @Test("FV-83：右键菜单把小灰字画进 attributedTitle（名字用菜单字体，小灰字 10.5 号、tertiaryLabel 色），右边的键照常")
+    @MainActor
+    func noteInContextMenu() throws {
+        let item = FileMenuItem(kind: .action(.copyToFavorite(0)), title: "复制到“精修”", shortcut: MenuShortcut(key: "1", option: true),
+                                note: "当前文件夹里")
+        let menu = ContextMenuPresenter.make([item, FileMenuItem(kind: .action(.moveToFavorite(2)), title: "移动到“收件箱”")]) { _ in }
+        let first = try #require(menu.items.first)
+        let title = try #require(first.attributedTitle)
+        #expect(title.string.hasPrefix("复制到“精修”") && title.string.hasSuffix("当前文件夹里"))
+        #expect((title.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize == NSFont.menuFont(ofSize: 0).pointSize)
+        #expect((title.attribute(.font, at: title.length - 1, effectiveRange: nil) as? NSFont)?.pointSize == 10.5)
+        #expect(title.attribute(.foregroundColor, at: title.length - 1, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
+        // 名字和小灰字之间的空加在名字最后一个字（”）的字距上：名字以”结尾时系统会吞掉后面的空格
+        let quote = ("复制到“精修”" as NSString).length - 1
+        #expect(title.attribute(.kern, at: quote, effectiveRange: nil) as? CGFloat == ContextMenuPresenter.noteGap)
+        #expect(title.size().width > NSAttributedString(string: title.string).size().width)
+        #expect(first.keyEquivalent == "1" && first.keyEquivalentModifierMask == .option)
+        // 没有小灰字的照旧是普通文字
+        #expect(menu.items[1].attributedTitle == nil || menu.items[1].attributedTitle?.string == "移动到“收件箱”")
     }
 
     @Test("用户看到的菜单：分隔线不连续、不在首尾（CM-16）")
@@ -274,6 +341,15 @@ private func snapshotLines(_ items: [FileMenuItem], indent: String = "") -> [Str
     return out
 }
 
+/// 菜单键在快照里的写法：⌫ 和功能键字符（方向键、Home、End，v0.8 ⌘↑、⌥⌘↓ 等）写成看得见的符号
+private func keyName(_ key: String) -> String {
+    if key == "\u{8}" { return "⌫" }
+    guard let scalar = key.unicodeScalars.first, key.unicodeScalars.count == 1 else { return key }
+    let names: [Int: String] = [NSUpArrowFunctionKey: "↑", NSDownArrowFunctionKey: "↓", NSLeftArrowFunctionKey: "←",
+                                NSRightArrowFunctionKey: "→", NSHomeFunctionKey: "Home", NSEndFunctionKey: "End"]
+    return names[Int(scalar.value)] ?? key
+}
+
 @MainActor
 private func snapshotLines(_ menu: NSMenu, indent: String = "") -> [String] {
     var out: [String] = []
@@ -283,7 +359,7 @@ private func snapshotLines(_ menu: NSMenu, indent: String = "") -> [String] {
         if !item.keyEquivalent.isEmpty {
             let m = item.keyEquivalentModifierMask
             let mods = (m.contains(.control) ? "⌃" : "") + (m.contains(.option) ? "⌥" : "") + (m.contains(.shift) ? "⇧" : "") + (m.contains(.command) ? "⌘" : "")
-            s += "  [\(mods)\(item.keyEquivalent == "\u{8}" ? "⌫" : item.keyEquivalent)]"
+            s += "  [\(mods)\(keyName(item.keyEquivalent))]"
         }
         if item.state == .on { s += "  [✓]" }
         if !item.isEnabled { s += "  [灰]" }
@@ -359,7 +435,7 @@ struct MenuSnapshotTests {
         try compareSnapshot("snapshot-context-full", out)
     }
 
-    @Test("菜单栏「文件」「显示」（没有打开文件夹时）")
+    @Test("菜单栏「文件」「显示」「前往」（没有打开文件夹时；v0.8 MN-01、MN-05、MN-09）")
     @MainActor
     func menuBar() async throws {
         guard chineseUI else { return }
@@ -375,6 +451,7 @@ struct MenuSnapshotTests {
         try? await Task.sleep(for: .milliseconds(600))
         let lines = ["## 文件"] + snapshotLines(try top(String(localized: "文件")))
             + ["", "## 显示"] + snapshotLines(try top(String(localized: "显示")))
+            + ["", "## 前往"] + snapshotLines(try top(String(localized: "前往")))
         try compareSnapshot("snapshot-menubar-full", lines)
     }
 }

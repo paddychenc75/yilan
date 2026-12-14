@@ -543,6 +543,10 @@ final class BrowserModel {
     internal(set) var pendingFavoriteTransfer: FavoriteTransferRequest?
     /// 常用文件夹动手之前的检查还没回来（v0.8 FV-57、FV-124）：期间常用文件夹的键、菜单项没有反应，别的操作照常（不再占 trashBusy）
     @ObservationIgnored var favoriteSending = false
+    /// 最近一次摆出边栏“设为常用文件夹 ›”时那一行的状态（v0.8 FV-96）：选了一行后按它知道的“能不能写”决定要不要在后台查
+    @ObservationIgnored var favoriteSlotFacts: SidebarFolderFacts?
+    /// 设为常用文件夹时怎么探磁盘（取卷标识、能不能写、是不是同一个文件夹；测试里换成假的）
+    @ObservationIgnored var favoriteSlotProbe = FavoriteFolders.Probe.live
     /// 检查时怎么看磁盘（测试里换成卷只读、连不上、慢的假的）
     @ObservationIgnored var favoriteLook = FavoriteFolders.Look.live
     /// 送完数「那里现在有 N 项」（测试里换成慢的假的，FV-102）

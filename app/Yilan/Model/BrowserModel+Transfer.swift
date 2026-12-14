@@ -75,7 +75,15 @@ extension BrowserModel {
         panel.title = title
         panel.message = title
         panel.prompt = mode == .copy ? String(localized: "复制到这里") : String(localized: "移动到这里")
-        if let last = settings.lastTransferFolder, FileManager.default.fileExists(atPath: last.path) { panel.directoryURL = last }
+        // 上次选的文件夹还在不在改在读盘队上查，点菜单不等它（v0.8 MN-30）：查到了面板换到那里；查不到（断开的 NAS 上）
+        // 就不设，面板停在系统默认的位置。面板开着时主线程照样处理排进来的事，结果回来时面板已经关了就不管
+        if let last = settings.lastTransferFolder {
+            Task { @MainActor [weak panel] in
+                let exists = await DiskQueues.shared.run(for: last) { FileManager.default.fileExists(atPath: last.path) }
+                guard exists, let panel, panel.isVisible else { return }
+                panel.directoryURL = last
+            }
+        }
         return panel.runModal() == .OK ? panel.url : nil
     }
 

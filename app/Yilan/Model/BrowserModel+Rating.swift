@@ -548,6 +548,7 @@ extension BrowserModel {
             case .remove: String(localized: "撤销“移除标签”", comment: "编辑菜单（TX-U02）")
             case .clear: String(localized: "撤销“清除标签”", comment: "编辑菜单（TX-U03）")
             }
+        case .favoriteSlot?: String(localized: "撤销“设为常用文件夹”", comment: "编辑菜单第一项（FV-T44、MN-12）")
         case nil: String(localized: "撤销")
         }
     }
@@ -569,6 +570,9 @@ extension BrowserModel {
         case .tags(let u)?:
             undoHistory.pop()
             await undoTags(u)
+        case .favoriteSlot(let change)?:
+            undoHistory.pop()
+            undoFavoriteSlot(change)
         case nil: break
         }
     }

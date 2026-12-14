@@ -49,7 +49,7 @@ enum ShotRunner {
         #if DEBUG
         guard ShotHooks.openInfo || ShotHooks.deleteState != nil || ShotHooks.fullScreenState != nil || ShotHooks.fillState != nil
                 || ShotHooks.dumpMenus
-                || ShotHooks.windowSize != nil || ShotHooks.anyRatingShot || ShotHooks.view != nil
+                || ShotHooks.windowSize != nil || ShotHooks.anyRatingShot || ShotHooks.view != nil || ShotHooks.contextMenu != nil
         else { return }
         Task { @MainActor in
             // 等文件夹打开、当前文件显示出来（最多 40 秒：几万个文件的文件夹扫描要十几秒）
@@ -125,6 +125,20 @@ enum ShotRunner {
             // 截图时一览不在最前面，主窗口不是 key：直接摆出开着的样子
             if ShotHooks.cheatSheet { model.cheatSheetOpen = true }
             if let favorite = ShotHooks.favorite { await showFavorite(favorite, model: model) }
+            // 右键菜单（v0.8 画板 534、536）：菜单弹出后会一直开着（系统的菜单循环），截完图按 Esc 关掉
+            if let which = ShotHooks.contextMenu, let window = model.window {
+                try? await Task.sleep(for: .milliseconds(800))
+                let id = model.sidebar.tree.rows().first { $0.isCurrent }?.nodeID
+                let menu: NSMenu? = switch which {
+                case "sidebar": id.map { SidebarPanel.contextMenu(model, $0) }
+                case "slots": id.flatMap { SidebarPanel.contextMenu(model, $0).items.last?.submenu }
+                default: ContextMenuPresenter.make(model.fileMenu(.single), perform: { _ in })
+                }
+                if let menu {
+                    let frame = window.frame
+                    menu.popUp(positioning: nil, at: NSPoint(x: frame.minX + 300, y: frame.maxY - 120), in: nil)
+                }
+            }
             // 拷贝文件名的提示条（v0.8 画板 529）：主窗口不是 key、菜单项是灰的，直接摆出提示条
             if let count = ShotHooks.copyNames { model.showCopiedNamesToast(count) }
             // 新建文件夹的对话框（v0.8 画板 525、526）：主窗口不是 key、菜单项是灰的，直接摆出来
@@ -441,6 +455,17 @@ enum ShotRunner {
             if let sub = item.submenu { out += describe(sub, depth: depth + 1) }
         }
         return out
+    }
+
+    /// `--shot-favorites-seed=` 启动时就换成这几个常用文件夹（v0.8 画板 534、536 的菜单和边栏子菜单要用；设置页另有一处在打开时换）。
+    /// 只在给了单独的设置域时才写，免得写进本机的设置
+    static func seedFavorites(model: BrowserModel) {
+        #if DEBUG
+        guard let seeded = ShotHooks.seededFavorites(),
+              CommandLine.arguments.contains(where: { $0.hasPrefix("--defaults-suite=") }),
+              seeded != model.settings.favoriteFolders else { return }
+        model.settings.favoriteFolders = seeded
+        #endif
     }
 
     /// 快捷键设置页的截图状态（`--shot-keys=`，v0.8 K5）。只在给了单独的设置域时才改按键数据，免得写进本机的设置

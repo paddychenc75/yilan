@@ -84,6 +84,8 @@ enum ContextMenuPresenter {
             case .action(let action):
                 let item = menuItem(entry.title, entry.shortcut, entry.enabled) { perform(action) }
                 item.toolTip = entry.help
+                // 名字后面的小灰字（v0.8 FV-83、FV-89）。高亮时系统把整项画成白的（实验 X17），不另换色
+                if let note = entry.note { item.attributedTitle = noteTitle(entry.title, note) }
                 // 打勾（排序方式子菜单里当前的方式和方向，v0.7 ST-13）
                 if let mark = entry.mark { item.state = mark == .all ? .on : mark == .some ? .mixed : .off }
                 if let app = entry.appIcon {
@@ -132,6 +134,21 @@ enum ContextMenuPresenter {
             }
         }
         return menu
+    }
+
+    /// 菜单项名字和后面小灰字之间的空（点），按画板 534、536 的观感定（X17：按真机效果微调）
+    static let noteGap: CGFloat = 15
+
+    /// 标题 + 空 + 小灰字（10.5 号、tertiaryLabel 色；画板 534、536，实验 X17 的写法）。
+    /// 标题那段要写菜单字体，不写系统会用 Helvetica 12 画
+    static func noteTitle(_ title: String, _ note: String) -> NSAttributedString {
+        let menuFont = NSFont.menuFont(ofSize: 0)
+        let s = NSMutableAttributedString(string: title, attributes: [.font: menuFont])
+        // 空用名字最后一个字的字距撑开：名字以右引号”结尾时，系统会把后面的空格吞掉，加在空格上的字距也就没了
+        if s.length > 0 { s.addAttribute(.kern, value: noteGap, range: NSRange(location: s.length - 1, length: 1)) }
+        s.append(NSAttributedString(string: note, attributes: [.font: NSFont.systemFont(ofSize: 10.5),
+                                                               .foregroundColor: NSColor.tertiaryLabelColor]))
+        return s
     }
 
     private static func menuItem(_ title: String, _ shortcut: MenuShortcut?, _ enabled: Bool, run: @escaping @MainActor () -> Void) -> NSMenuItem {
