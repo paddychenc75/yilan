@@ -123,6 +123,11 @@ struct SidebarOutline: NSViewRepresentable {
             outline.reloadData()
             syncExpansion(top, in: outline)
             syncing = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak outline] in
+                guard let outline, let sv = outline.enclosingScrollView else { return }
+                print("DBGOUT row0", outline.rect(ofRow: 0), "row1", outline.rect(ofRow: 1), "frame", outline.frame, "clip", sv.contentView.bounds, "insets", sv.contentInsets, sv.contentView.contentInsets, "svInWin", sv.convert(sv.bounds, to: nil), "outlineInWin", outline.convert(outline.bounds, to: nil), "rowH", outline.rowHeight, "outlineCell0", outline.frameOfOutlineCell(atRow: 1), "cell", outline.frameOfCell(atColumn: 0, row: 1), "spacing", outline.intercellSpacing)
+                fflush(stdout)
+            }
         }
 
         /// 把拍平的行按层级接回一棵树：组标题和根在最上层，说明行挂在它说明的那一行下面
@@ -282,9 +287,10 @@ struct SidebarOutline: NSViewRepresentable {
             case .header: return max(24, base - 4)
             case .folder: return base
             case .note:
-                // 说明行可以折行（找不到的那一句长）：按此刻的宽量
-                let level = CGFloat(outlineView.level(forItem: item))
-                let width = max(60, outlineView.bounds.width - level * outlineView.indentationPerLevel - 34)
+                // 说明行可以折行（找不到的那一句长）：按此刻的宽量。字从上一层图标的左边开始、离行右边 6（设计稿 .fr8.note），
+                // 说明行比它说明的那一行深一层，所以按 level - 1 算缩进
+                let level = CGFloat(max(0, outlineView.level(forItem: item) - 1))
+                let width = max(60, outlineView.bounds.width - level * outlineView.indentationPerLevel - SidebarNoteCell.textInset - 6)
                 let text = SidebarNoteCell.plainText(item.row.kind)
                 let rect = (text as NSString).boundingRect(with: NSSize(width: width, height: 200), options: [.usesLineFragmentOrigin],
                                                            attributes: [.font: SidebarNoteCell.font])
@@ -440,8 +446,11 @@ final class SidebarOutlineView: NSOutlineView {
 
     override var acceptsFirstResponder: Bool { false }
 
-    /// source list 给最上层的行也留了一层缩进；设计稿（.fr8）里三角紧贴行的左边。整体往左挪这么多，层与层之间的缩进照系统
-    static let leadingShift: CGFloat = 11
+    /// source list 给最上层的行也留了一层缩进；设计稿（.fr8）里三角的中线离行背景左边 15（画板 513：行 18、三角 28–38）。
+    /// 整体往左挪这么多，层与层之间的缩进照系统
+    static let leadingShift: CGFloat = 4
+    /// source list 在第一行上面自带的空白（macOS 11 起是 10）
+    static let sourceListTopPadding: CGFloat = 10
 
     override func frameOfOutlineCell(atRow row: Int) -> NSRect {
         var r = super.frameOfOutlineCell(atRow: row)
@@ -628,7 +637,8 @@ final class SidebarHeaderCell: NSTableCellView {
         addSubview(label)
         // 不交给 textField：source list 会把它的字号按行高改大
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: -6),
+            // 字的左边和第一层三角的左边对齐（画板 513 .gh：离行背景左边 8）
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: -13),
             label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
             label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
         ])
@@ -649,6 +659,9 @@ final class SidebarHeaderCell: NSTableCellView {
 /// 右边的小锁 / 警告 / 转圈。变淡的行图标和名字 45%（SB-62、SB-110）
 final class SidebarFolderCell: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("sidebar.folder")
+    /// 图标中线、名字左边离格子左边多少（格子左边 = 三角中线 + 6）
+    static let iconCenter: CGFloat = 15.5
+    static let nameLeading: CGFloat = 30
 
     private let icon = NSImageView()
     private let name = NSTextField(labelWithString: "")
@@ -662,6 +675,8 @@ final class SidebarFolderCell: NSTableCellView {
     var onEject: ((String) -> Void)?
     private var ejectMountPoint: String?
     private var accessoryToEject: NSLayoutConstraint?
+    private var nameToEject: NSLayoutConstraint?
+    private var ejectWidth: NSLayoutConstraint?
     private var accessoryToEdge: NSLayoutConstraint?
 
     init() {
@@ -690,21 +705,32 @@ final class SidebarFolderCell: NSTableCellView {
         textField = name
         // 推出按钮在最右（设计稿 .fr8 .aux：行的右内边距 6，和小锁、警告之间 4）
         let toEject = accessory.trailingAnchor.constraint(equalTo: eject.leadingAnchor, constant: -4)
-        let toEdge = accessory.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6)
+        // 没有推出按钮时：小锁、警告图形的中线离行右边约 15（画板 517 ⑤ ⑥）
+        let toEdge = accessory.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -9)
         accessoryToEject = toEject
         accessoryToEdge = toEdge
+        // 没有推出按钮的行，名字一直可以写到行右边 6 处（不给看不见的推出按钮留位置）
+        let nameToEject = name.trailingAnchor.constraint(lessThanOrEqualTo: eject.leadingAnchor, constant: 0)
+        let ejectWidth = eject.widthAnchor.constraint(equalToConstant: 0)
+        self.nameToEject = nameToEject
+        self.ejectWidth = ejectWidth
+        let nameLead = name.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.nameLeading)
+        nameLead.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            // 图标中线、名字左边按设计稿 .fr8 放（画板 513：三角中线 33、图标中线 54.5、名字 69），不随各个图标的宽窄变；
+            // 系统边栏图标调大时名字不压图标（图标框本身比图形宽一圈）
+            icon.centerXAnchor.constraint(equalTo: leadingAnchor, constant: Self.iconCenter),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            name.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
+            nameLead,
+            name.leadingAnchor.constraint(greaterThanOrEqualTo: icon.trailingAnchor),
             name.centerYAnchor.constraint(equalTo: centerYAnchor),
-            name.trailingAnchor.constraint(lessThanOrEqualTo: eject.leadingAnchor, constant: -4),
+            nameToEject,
             accessory.leadingAnchor.constraint(greaterThanOrEqualTo: name.trailingAnchor, constant: 4),
             toEdge,
             accessory.centerYAnchor.constraint(equalTo: centerYAnchor),
             eject.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             eject.centerYAnchor.constraint(equalTo: centerYAnchor),
-            eject.widthAnchor.constraint(equalToConstant: SidebarEjectButton.side),
+            ejectWidth,
             eject.heightAnchor.constraint(equalToConstant: SidebarEjectButton.side),
         ])
     }
@@ -720,6 +746,8 @@ final class SidebarFolderCell: NSTableCellView {
         eject.isHidden = !shown
         accessoryToEdge?.isActive = !shown
         accessoryToEject?.isActive = shown
+        ejectWidth?.constant = shown ? SidebarEjectButton.side : 0
+        nameToEject?.constant = shown ? -4 : 0
         let title = BrowserModel.ejectTitle(name)
         eject.toolTip = shown ? title : nil
         eject.setAccessibilityLabel(shown ? title : nil)
@@ -823,6 +851,8 @@ final class SidebarEjectButton: NSButton {
 final class SidebarNoteCell: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("sidebar.note")
     static let font = NSFont.systemFont(ofSize: 11.5)
+    /// 第一层的说明行，字离大纲左边多远（行背景左边 0，字 28：画板 517 ⑤ 行 18、字 46）
+    static let textInset: CGFloat = 28
 
     private let label = NSTextField(wrappingLabelWithString: "")
     private let spinner = NSProgressIndicator()
@@ -849,9 +879,10 @@ final class SidebarNoteCell: NSTableCellView {
         addSubview(spinner)
         addSubview(link)
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            // 和上一层的图标左边对齐（画板 517 ⑤：行 18、字 46）：格子比上一层深一层（14），图标左边在上一层格子 +7
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarFolderCell.iconCenter - 8.5 - 14),
             label.topAnchor.constraint(equalTo: topAnchor, constant: 3),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -4),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -6),
             spinner.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 6),
             spinner.centerYAnchor.constraint(equalTo: label.centerYAnchor),
             spinner.widthAnchor.constraint(equalToConstant: 12),

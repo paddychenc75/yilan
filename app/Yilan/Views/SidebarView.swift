@@ -12,8 +12,8 @@ struct SidebarPanel: View {
     @State private var dragStart: CGFloat?
 
     /// 面板上边到第一个组标题：上内边距 14 + 红绿灯 12 + 16（设计稿 .sbp8 > .lights）。macOS 15 面板贴着窗口上边，
-    /// 红绿灯中线仍在 28，所以上面多留 8
-    private var lightsArea: CGFloat { Theme.sidebarFloats ? 42 : 50 }
+    /// 红绿灯中线仍在 28，所以上面多留 8。source list 自己在第一行上面留了 10 点，从这里扣掉，组标题才落在设计稿的位置
+    private var lightsArea: CGFloat { (Theme.sidebarFloats ? 42 : 50) - SidebarOutlineView.sourceListTopPadding }
 
     var body: some View {
         let sidebar = model.sidebar
