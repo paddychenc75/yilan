@@ -344,3 +344,197 @@ struct BrowseFilterBrowserTests {
         #expect(m.current?.name == "b.jpg")
     }
 }
+
+// MARK: - 标签筛选「没有颜色标签」（v0.8 SP7，spec SP-01 至 SP-17、SP-40 至 SP-42）
+
+private func tagItem(_ name: String) -> MediaItem { item(name) }
+private let grayTag = FinderTag(name: "灰色", color: .gray)
+private let greenTag = FinderTag(name: "绿色", color: .green)
+private let redTag = FinderTag(name: "红色", color: .red)
+
+private func noColor(_ also: Set<TagKey> = []) -> BrowseFilter {
+    var f = BrowseFilter()
+    f.tags.noColorTag = true
+    f.tags.selected = also
+    return f
+}
+
+@Suite("标签筛选：没有颜色标签")
+struct NoColorTagTests {
+    // PRD 第 5 节 SP7：5 张里 2 张灰、1 张绿，选「没有颜色标签」→ 剩 2 张、写「符合 2 个」
+    @Test("5 张里 2 灰 1 绿：选它后结果 2 张，胶囊数量 2（SP-05、SP-15 的例子）")
+    func prdExample() {
+        let items = ["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"].map(tagItem)
+        let tags: [URL: [FinderTag]] = [items[0].url: [grayTag], items[1].url: [grayTag], items[2].url: [greenTag]]
+        let before = FilterFacets.compute(items: items, ratings: [:], tags: tags, type: .all, filter: BrowseFilter())
+        #expect(before.noColorTagCount == 2)
+        let after = FilterFacets.compute(items: items, ratings: [:], tags: tags, type: .all, filter: noColor())
+        #expect(after.resultCount == 2)
+        #expect(after.noColorTagCount == 2)       // 数量不看标签条件本身
+        #expect(after.tagCounts[.color(.gray)] == 2 && after.tagCounts[.color(.green)] == 1)
+    }
+
+    @Test("颜色标签：七种颜色都算，不管名字（带颜色的自定义标签也算）；无色的自定义标签不算（SP-03）")
+    func whatCounts() {
+        let it = tagItem("a.jpg")
+        let c = noColor().tags
+        #expect(c.matches(ItemFacts(item: it, rating: nil, tags: [])))
+        #expect(c.matches(ItemFacts(item: it, rating: nil, tags: [FinderTag(name: "书籍")])))
+        #expect(c.matches(ItemFacts(item: it, rating: nil, tags: [FinderTag(name: "书籍"), FinderTag(name: "代码")])))
+        #expect(!c.matches(ItemFacts(item: it, rating: nil, tags: [redTag])))
+        #expect(!c.matches(ItemFacts(item: it, rating: nil, tags: [FinderTag(name: "Red", color: .red)])))
+        #expect(!c.matches(ItemFacts(item: it, rating: nil, tags: [FinderTag(name: "代码", color: .blue)])))   // 带色的自定义标签
+        #expect(!c.matches(ItemFacts(item: it, rating: nil, tags: [FinderTag(name: "Rouge", color: .red), FinderTag(name: "书籍")])))
+        for color in TagColor.allCases {
+            #expect(!c.matches(ItemFacts(item: it, rating: nil, tags: [FinderTag(name: "x", color: color)])))
+        }
+    }
+
+    @Test("标签还没读出来的项按没有标签算（SP-16）；视频也算（SP-14）")
+    func unreadAndVideo() {
+        let photo = tagItem("a.jpg"), video = tagItem("b.mov")
+        #expect(noColor().tags.matches(ItemFacts(item: photo, rating: nil, tags: nil)))
+        let facets = FilterFacets.compute(items: [photo, video], ratings: [:], tags: [:], type: .all, filter: noColor())
+        #expect(facets.resultCount == 2 && facets.noColorTagCount == 2)
+        #expect(facets.typeCounts[.videos] == 1)
+        let videos = FilterFacets.compute(items: [photo, video], ratings: [:], tags: [:], type: .videos, filter: noColor())
+        #expect(videos.noColorTagCount == 1 && videos.resultCount == 1)
+    }
+
+    @Test("和红色一起选是「或」：没有颜色标签的加上带红色的（SP-08）")
+    func orWithTags() {
+        let items = ["a.jpg", "b.jpg", "c.jpg", "d.jpg"].map(tagItem)
+        let tags: [URL: [FinderTag]] = [items[0].url: [redTag], items[1].url: [greenTag], items[2].url: [FinderTag(name: "书籍")]]
+        let f = noColor([.color(.red)])
+        let table = FactsTable.make(items: items, ratings: [:], tags: tags, protected: [])
+        let result = table.facts.filter { f.matches($0) }.map(\.item.name)
+        #expect(result == ["a.jpg", "c.jpg", "d.jpg"])
+        let facets = FilterFacets.compute(table: table, type: .all, filter: f)
+        #expect(facets.resultCount == 3)
+        // failMask 和 matches 是同一个判断
+        for (row, facts) in table.facts.enumerated() {
+            #expect((f.failMask(facts, tagKeys: table.tagKeys[row]) == 0) == f.matches(facts))
+        }
+    }
+
+    @Test("数量看其他分区条件：类型、星级、格式、保护（SP-05、SP-09）；星级等分区的数量也把它算进去")
+    func otherPartitions() {
+        let items = ["a.jpg", "b.jpg", "c.png", "d.jpg"].map(tagItem)
+        let tags: [URL: [FinderTag]] = [items[3].url: [redTag]]
+        let ratings: [URL: Int] = [items[0].url: 4, items[1].url: 2, items[2].url: 4, items[3].url: 4]
+        var f = noColor()
+        f.rating = RatingCriterion(mode: .stars(3))
+        let facets = FilterFacets.compute(items: items, ratings: ratings, tags: tags, type: .all, filter: f)
+        #expect(facets.resultCount == 2)                     // a、c
+        #expect(facets.noColorTagCount == 2)                 // ≥3 星里没有颜色标签的：a、c（d 有红色）
+        #expect(facets.exactCounts[2] == 1 && facets.exactCounts[4] == 2)   // 星级的数量按「没有颜色标签」算：b、a、c
+        f.format.selected = [.jpeg]
+        let jpeg = FilterFacets.compute(items: items, ratings: ratings, tags: tags, type: .all, filter: f)
+        #expect(jpeg.noColorTagCount == 1 && jpeg.resultCount == 1)
+        #expect(jpeg.formatCounts[.png] == 1)
+    }
+
+    @Test("文件夹里只有无色的自定义标签：数量等于全部项数；全部都有颜色标签：数量 0（SP-40、SP-41）")
+    func edges() {
+        let items = ["a.jpg", "b.jpg", "c.jpg"].map(tagItem)
+        let onlyCustom = Dictionary(uniqueKeysWithValues: items.map { ($0.url, [FinderTag(name: "书籍")]) })
+        #expect(FilterFacets.compute(items: items, ratings: [:], tags: onlyCustom, type: .all, filter: BrowseFilter()).noColorTagCount == 3)
+        let allColored = Dictionary(uniqueKeysWithValues: items.map { ($0.url, [greenTag]) })
+        let facets = FilterFacets.compute(items: items, ratings: [:], tags: allColored, type: .all, filter: BrowseFilter())
+        #expect(facets.noColorTagCount == 0)
+        #expect(FilterFacets.compute(items: items, ratings: [:], tags: allColored, type: .all, filter: noColor()).resultCount == 0)
+    }
+
+    @Test("选了它算选了 1 个；比较时算进去（清除、恢复、缓存不漏，SP-10、SP-13）")
+    func countAndEquality() {
+        var a = BrowseFilter()
+        #expect(!a.isActive && a.tags.selectedCount == 0)
+        a.tags.noColorTag = true
+        #expect(a.isActive && a.tags.isActive && a.tags.selectedCount == 1 && a.activeKinds == 1)
+        #expect(a != BrowseFilter())
+        a.tags.selected = [.color(.red)]
+        #expect(a.tags.selectedCount == 2 && a.activeKinds == 1)
+    }
+
+    @Test("摘要：只有它写「没有颜色标签」，和别的一起写「N 个标签」（N 含它）；条件列表的值写「没有颜色标签」（SP-11、SP-12）")
+    func summary() {
+        let title = String(localized: "没有颜色标签", comment: "筛选面板标签分区的胶囊、按钮摘要、条件列表（v0.8 SP-T01）")
+        let only = noColor()
+        #expect(only.summaryParts == [title])
+        let s = FilterSummary.make(only, table: .empty)
+        #expect(s.parts == [title] && s.buttonText == title)
+        #expect(s.lines.first?.values == [title] && s.lines.first?.total == 1)
+        #expect(s.writtenInFull)
+        var both = noColor([.color(.red)])
+        both.tags.names[.color(.red)] = "红色"
+        let two = String(localized: "\(2) 个标签", comment: "筛选按钮摘要：选了几个标签（TX-F02）")
+        #expect(both.summaryParts == [two])
+        let s2 = FilterSummary.make(both, table: .empty)
+        #expect(s2.parts == [two])
+        #expect(s2.lines.first?.values == [title, "红色"] && s2.lines.first?.total == 2)
+    }
+}
+
+@Suite("标签筛选：没有颜色标签（浏览模型）", .serialized)
+@MainActor
+struct NoColorTagModelTests {
+    private func folder() throws -> URL {
+        let dir = try MetaFixtures.copy(["aurora.jpg", "IMG_2034.jpg", "harbor_night.png", "river.mp4", "gears.gif"])
+        try writeTagAttribute(dir.appendingPathComponent("aurora.jpg"), entries: ["灰色\n1"])
+        try writeTagAttribute(dir.appendingPathComponent("IMG_2034.jpg"), entries: ["灰色\n1"])
+        try writeTagAttribute(dir.appendingPathComponent("harbor_night.png"), entries: ["绿色\n2"])
+        try writeTagAttribute(dir.appendingPathComponent("gears.gif"), entries: ["书籍"])
+        return dir
+    }
+
+    @Test("点一下选中、再点取消；结果和数量；清除筛选一并清掉、「恢复」能恢复；换文件夹清空（SP-07、SP-13、SP-15）")
+    func toggleClearRestore() async throws {
+        let dir = try folder()
+        let m = try T5.model(dir)
+        _ = await T5.waitFor { m.tagsLoaded }
+        #expect(m.filterFacets.noColorTagCount == 2)        // river.mp4（视频）、gears.gif（只有无色标签）
+        m.toggleNoColorTagFilter()
+        #expect(Set(m.items.map(\.name)) == ["river.mp4", "gears.gif"])
+        #expect(m.filterFacets.resultCount == 2)
+        #expect(m.filterSummary.buttonText == String(localized: "没有颜色标签", comment: "筛选面板标签分区的胶囊、按钮摘要、条件列表（v0.8 SP-T01）"))
+        m.clearFilterWithToast()
+        #expect(!m.browseFilter.tags.noColorTag && m.items.count == 5)
+        m.restoreClearedFilter()
+        #expect(m.browseFilter.tags.noColorTag && m.items.count == 2)
+        m.toggleNoColorTagFilter()
+        #expect(!m.browseFilter.isActive && m.items.count == 5)
+        m.toggleNoColorTagFilter()
+        let other = try MetaFixtures.copy(["aurora.jpg"])
+        m.apply(FolderScanner.Result(folder: other, items: try FolderScanner.scan(folder: other), initialIndex: 0,
+                                     sidecars: SidecarIndex.scan(folder: other, media: [])))
+        #expect(!m.browseFilter.isActive)
+    }
+
+    @Test("合成的一项按两个文件标签的合集算：RAW 灰、JPEG 没有 → 有颜色标签（SP-04）")
+    func pairUnion() async throws {
+        let dir = try pairTmpFolder("notag-pair", ["A.ARW", "A.JPG", "B.JPG"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try writeTagAttribute(dir.appendingPathComponent("A.ARW"), entries: ["灰色\n1"])
+        let m = try pairModel(dir, reader: PairTestReader(["A.JPG": pcCam, "A.ARW": pcCam]))
+        #expect(await T5.waitFor { m.tagsLoaded })
+        #expect(m.items.count == 2)
+        #expect(await T5.waitFor { m.filterFacets.noColorTagCount == 1 })
+        m.toggleNoColorTagFilter()
+        #expect(m.items.map(\.name) == ["B.JPG"])
+    }
+
+    @Test("生效时给当前这一张打上颜色标签：暂留，数量立即减 1（SP-15）")
+    func stickyAfterTagging() async throws {
+        let dir = try folder()
+        let m = try T5.model(dir)
+        _ = await T5.waitFor { m.tagsLoaded }
+        m.toggleNoColorTagFilter()
+        let cur = try #require(m.current)
+        #expect(m.filterFacets.noColorTagCount == 2)
+        m.toggleTag(.color(.gray), source: .menu)
+        _ = await T5.waitFor { !m.tagWriteBusy }
+        #expect(await T5.waitFor { m.filterFacets.noColorTagCount == 1 })
+        #expect(m.current == cur)                   // 当前这一张暂留
+        #expect(m.items.contains(cur))
+    }
+}

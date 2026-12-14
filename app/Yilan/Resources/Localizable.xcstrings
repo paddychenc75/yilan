@@ -3740,6 +3740,17 @@
         }
       }
     },
+    "没有颜色标签" : {
+      "comment" : "筛选面板标签分区的胶囊、按钮摘要、条件列表（v0.8 SP-T01）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No color tag"
+          }
+        }
+      }
+    },
     "评星后自动跳到下一张" : {
       "localizations" : {
         "en" : {

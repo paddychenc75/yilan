@@ -184,13 +184,23 @@ private struct TagsPanelRowStyle: ButtonStyle {
 
 /// 有颜色的是实心色点，没颜色的是空心圆圈
 struct TagMark: View {
+    enum Style: Equatable {
+        case tag
+        /// 筛选面板的「没有颜色标签」（v0.8 SP-01）：空心圆圈，1.5 描边白 55%，选中时白 90%
+        case noColorTag(selected: Bool)
+    }
+
     let color: TagColor?
     var size: CGFloat = 10
     /// 选中的筛选胶囊上：色点外加一圈白边（设计稿 324）
     var ring = false
+    var style: Style = .tag
 
     var body: some View {
-        if let color {
+        if case .noColorTag(let selected) = style {
+            Circle().strokeBorder(Color.white.opacity(selected ? 0.9 : 0.55), lineWidth: 1.5).frame(width: size, height: size)
+                .overlay { if ring { Circle().strokeBorder(.white, lineWidth: 1.5).padding(-2) } }
+        } else if let color {
             Circle().fill(color.color).frame(width: size, height: size)
                 .overlay { if ring { Circle().strokeBorder(.white, lineWidth: 1.5).padding(-2) } }
         } else {

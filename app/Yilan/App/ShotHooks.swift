@@ -16,7 +16,7 @@ import Foundation
 /// `--shot-hint=shortcuts|xmp` 显示提示卡片；`--shot-strip=hidden` 隐藏缩略图栏；
 /// `--shot-seed-ratings` 给 /tmp 下的副本按固定规律评星；`--shot-filter=t:videos,r4,ru,f:jpeg+heic` 设筛选
 /// （t: 类型，r4 不低于 4 星，e3 等于 3 星，ru 未评星，f: 格式；v0.7 加 b:3+4 焦段序号、o:0+1 方向序号、
-/// c:名字+名字 相机、dn / cn / ln / bn 各分区的「无记录」、dall 选上全部拍摄日期）；`--shot-filter-panel` 打开筛选面板；
+/// c:名字+名字 相机、dn / cn / ln / bn 各分区的「无记录」、dall 选上全部拍摄日期；v0.8 加 tn 没有颜色标签）；`--shot-filter-panel` 打开筛选面板；
 /// `--shot-capture-open=1` 筛选面板里展开拍摄信息的第几个分区（0 拍摄日期 … 4 方向）；
 /// `--shot-filter-hover` 摆成鼠标停在筛选按钮上（出条件列表）；`--shot-filter-clear` 启动后点一次小叉（出「已清除筛选 · 恢复」）。
 /// 编辑模式（spec 21）：`--shot-edit=default|ratio|rotated|resize|savemenu|replace|saved|rotation|failed`，

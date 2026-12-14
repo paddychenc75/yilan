@@ -630,6 +630,7 @@ struct RootView: View {
                     onComparison: { model.setRatingComparison($0) },
                     onToggleFormat: { model.toggleFormat($0) },
                     onToggleTag: { model.toggleTagFilter($0) },
+                    onToggleNoColorTag: { model.toggleNoColorTagFilter() },
                     onToggleProtection: { model.toggleProtectionFilter() },
                     onClear: { model.clearFilterWithToast() },
                     canClear: model.canClearFilter,
