@@ -101,12 +101,22 @@ enum ShotHooks {
     }
     /// v0.8 `--shot-sidebar=overlay` 窗口窄、边栏自动收起时摆出临时浮出的样子（等窗口按 --shot-window 改好大小之后）
     static let sidebar: String? = value("shot-sidebar")
-    /// v0.8 `--shot-context-menu=single|sidebar|slots` 启动后弹出右键菜单（画板 534、536）：大图的右键菜单、
-    /// 边栏当前文件夹那一行的右键菜单、它的“设为常用文件夹 ›”子菜单。截图时程序不在前，合成的右键点不出菜单，所以直接弹
+    /// v0.8 `--shot-context-menu=single|sidebar|slots|grid|rating` 启动后弹出右键菜单（画板 534、536、538）：大图的右键菜单、
+    /// 边栏当前文件夹那一行的右键菜单、它的“设为常用文件夹 ›”子菜单、图标视图选中项的右键菜单、大图右键菜单的“评星 ›”子菜单。截图时程序不在前，合成的右键点不出菜单，所以直接弹
     static let contextMenu: String? = value("shot-context-menu")
     /// v0.8 `--shot-eject-hover` 边栏里推出按钮摆成鼠标停在上面的样子（画板 517 ⑨）
     static let sidebarEjectHover = CommandLine.arguments.contains("--shot-eject-hover")
+    /// v0.8 送到常用文件夹之后的提示条（画板 535）：`--shot-fav-send=0` 启动后按一次第 1 个常用文件夹的键（从 0 数），
+    /// `--shot-fav-send=0,0` 按两次（第二次出「已经有这张了」）。走真的送出流程，只对 /tmp 下的测试副本生效；
+    /// 配合 `--shot-hold-flash` 让提示条一直留着。`--shot-fav-nocount` 摆成「那里现在有 N 项」半秒内没数完（网络盘慢）
+    static let favoriteSend: [Int]? = value("shot-fav-send").map { $0.split(separator: ",").compactMap { Int($0) } }
+    static let favoriteNoCount = CommandLine.arguments.contains("--shot-fav-nocount")
+    /// v0.8 边栏“设为常用文件夹 ›”选了之后的提示条（画板 536）：`--shot-fav-set=2` 把当前文件夹设成第 3 个（从 0 数），走真的流程
+    static let favoriteSet: Int? = value("shot-fav-set").flatMap(Int.init)
     #else
+    static let favoriteSend: [Int]? = nil
+    static let favoriteNoCount = false
+    static let favoriteSet: Int? = nil
     static let sidebar: String? = nil
     static let contextMenu: String? = nil
     static let sidebarEjectHover = false
@@ -169,6 +179,7 @@ enum ShotHooks {
     static var anyRatingShot: Bool {
         rating != nil || showStars || hint != nil || stripHidden || seedRatings || filterSpec != nil || filterPanel || update != nil
             || edit != nil || live != nil || peek != nil || cheatSheet || favorite != nil || copyNames != nil || newFolder != nil
+            || favoriteSend != nil || favoriteSet != nil
     }
 }
 

@@ -98,6 +98,7 @@ struct FavoriteSlotMenuTests {
         #expect(m.toast?.text == String(localized: "第 \(2) 个常用文件夹改成了“\("修图师-小王")”"))
         #expect(m.toast?.action == .undo)
         #expect(m.toast?.detail == String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"))
+        #expect(m.toast?.dotless == true)                 // 「⌘Z 撤销」前面不画圆点（画板 536）
         #expect(m.undoMenuTitle == String(localized: "撤销“设为常用文件夹”"))
         // 撤销：变回替换前的样子，提示条消失，不另出提示（FV-93）
         await m.undoLast()

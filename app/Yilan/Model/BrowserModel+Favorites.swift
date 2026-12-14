@@ -352,8 +352,9 @@ extension BrowserModel {
             let text = before == nil
                 ? String(localized: "第 \(index + 1) 个常用文件夹设成了“\(name)”", comment: "提示条：边栏里设到空位之后（FV-92、FV-T43）；第几个、文件夹名")
                 : String(localized: "第 \(index + 1) 个常用文件夹改成了“\(name)”", comment: "提示条：边栏里替换之后（FV-92、FV-T42）；第几个、文件夹名")
+            // 「⌘Z 撤销」前面不画圆点（画板 536 “替换之后”，和送到常用文件夹的提示条一样）
             showToast(symbol: "folder", text: text, detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
-                      action: .undo, duration: 4)
+                      action: .undo, duration: 4, dotless: true)
         case .readOnly(let name):
             showToast(symbol: "exclamationmark.triangle",
                       text: String(localized: "“\(name)”是只读的，不能设为常用文件夹", comment: "设置：选的文件夹不能写（TF-T28）；%@ 是文件夹名"),

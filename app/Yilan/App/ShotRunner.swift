@@ -132,12 +132,20 @@ enum ShotRunner {
                 let menu: NSMenu? = switch which {
                 case "sidebar": id.map { SidebarPanel.contextMenu(model, $0) }
                 case "slots": id.flatMap { SidebarPanel.contextMenu(model, $0).items.last?.submenu }
+                // 画板 538：图标视图里选中几项的右键菜单；大图右键菜单里“评星 ›”的子菜单
+                case "grid": ContextMenuPresenter.make(model.fileMenu(.gridItem), perform: { _ in })
+                case "rating": ContextMenuPresenter.make(model.fileMenu(.single), perform: { _ in }).items.first { $0.submenu != nil && $0.title == String(localized: "评星") }?.submenu
                 default: ContextMenuPresenter.make(model.fileMenu(.single), perform: { _ in })
                 }
                 if let menu {
                     let frame = window.frame
                     menu.popUp(positioning: nil, at: NSPoint(x: frame.minX + 300, y: frame.maxY - 120), in: nil)
                 }
+            }
+            // 送到常用文件夹之后的提示条（v0.8 画板 535）、边栏设为常用文件夹之后的提示条（画板 536）：走真的流程
+            if let sends = ShotHooks.favoriteSend { await sendFavorites(sends, model: model) }
+            if let slot = ShotHooks.favoriteSet, let folder = model.folderURL, isTemporary(folder) {
+                model.setFavoriteSlot(slot, folder: folder, knownWritable: nil)
             }
             // 拷贝文件名的提示条（v0.8 画板 529）：主窗口不是 key、菜单项是灰的，直接摆出提示条
             if let count = ShotHooks.copyNames { model.showCopiedNamesToast(count) }
@@ -394,6 +402,20 @@ enum ShotRunner {
         }
     }
     #endif
+
+    /// 按顺序按几次常用文件夹的键（画板 535）：和按 ⌥1–⌥3 走同一个入口，每次等上一次送完（含数「那里现在有 N 项」的半秒）。
+    /// 只在当前文件夹是 /tmp 下的测试副本时做，免得在真的文件夹里建出“精修”
+    private static func sendFavorites(_ indices: [Int], model: BrowserModel) async {
+        guard let folder = model.folderURL, isTemporary(folder) else { return }
+        if ShotHooks.favoriteNoCount { model.favoriteCounter = { _, _ in nil } }
+        for index in indices {
+            for _ in 0..<100 where model.favoriteSending || model.batchRunning { try? await Task.sleep(for: .milliseconds(50)) }
+            model.sendToFavorite(index, source: .key)
+            try? await Task.sleep(for: .milliseconds(200))
+            for _ in 0..<200 where model.favoriteSending || model.batchRunning { try? await Task.sleep(for: .milliseconds(50)) }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+    }
 
     /// 新建文件夹对话框的各个状态（画板 525、526）
     private static func showNewFolder(_ state: String, model: BrowserModel) async {
