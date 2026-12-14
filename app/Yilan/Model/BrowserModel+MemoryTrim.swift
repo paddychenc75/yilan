@@ -16,14 +16,16 @@ extension BrowserModel {
         memoryTrimTask = Task { [weak self] in
             try? await Task.sleep(for: Self.memoryTrimDelay)
             guard !Task.isCancelled, let self, self.folderURL?.standardizedFileURL.path == current else { return }
-            Self.trimMemory(keepingFolder: current, previous: keepPrevious, memo: self.captureMemo)
+            Self.trimMemory(keepingFolder: current, previous: keepPrevious, memo: self.captureMemo, ambient: self.ambientCache)
         }
     }
 
-    /// 缩略图只留当前文件夹的；拍摄信息留当前和上一个文件夹的
-    static func trimMemory(keepingFolder current: String, previous: String?, memo: CaptureMemo) {
+    /// 缩略图、环境光小图只留当前文件夹的；拍摄信息留当前和上一个文件夹的；Core Image 的缓存清掉
+    static func trimMemory(keepingFolder current: String, previous: String?, memo: CaptureMemo, ambient: AmbientCache) {
         ThumbnailStore.shared.retainOnly(folder: current)
         ThumbnailStore.large.retainOnly(folder: current)
+        ambient.retainOnly(folder: current)
+        AmbientRenderer.clearCaches()
         memo.retain(folders: [current] + (previous.map { [$0] } ?? []))
     }
 }

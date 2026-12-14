@@ -422,8 +422,31 @@ final class SidebarOutlineView: NSOutlineView {
 
     override func reloadData() {
         hoveredRow = -1
+        disclosureHandedOut.removeAll()
         super.reloadData()
     }
+
+    // MARK: 展开三角按钮复用（v0.8 内存）
+
+    /// 要过的展开三角按钮。NSOutlineView 每次 reloadData 都给有三角的行新建按钮，旧按钮被系统的通知观察者留着、
+    /// 一直不放（macOS 27 实测；单独的 NSOutlineView 也一样）。边栏换一次文件夹整个重载一次，13 行有三角就多 13 个，
+    /// 换 20 次多 260 个，内存跟着换的次数一直涨。这里把已经从行上摘下来的旧按钮拿回来用，按钮总数不再增长
+    private var disclosureButtons: [NSView] = []
+    /// 刚给出去、还没装到行上的按钮（不能马上再给一次）。装上了就划掉；整个重载时全部划掉
+    private var disclosureHandedOut: Set<ObjectIdentifier> = []
+
+    override func makeView(withIdentifier identifier: NSUserInterfaceItemIdentifier, owner: Any?) -> NSView? {
+        guard identifier == NSOutlineView.disclosureButtonIdentifier else { return super.makeView(withIdentifier: identifier, owner: owner) }
+        for button in disclosureButtons where button.superview != nil { disclosureHandedOut.remove(ObjectIdentifier(button)) }
+        let reused = disclosureButtons.first { $0.superview == nil && !disclosureHandedOut.contains(ObjectIdentifier($0)) }
+        guard let button = reused ?? super.makeView(withIdentifier: identifier, owner: owner) else { return nil }
+        if reused == nil { disclosureButtons.append(button) }
+        disclosureHandedOut.insert(ObjectIdentifier(button))
+        return button
+    }
+
+    /// 要过的展开三角按钮个数（测试用）
+    var disclosureButtonCount: Int { disclosureButtons.count }
 
     /// 右键：这一版边栏的右键菜单还没接（第 5 行），什么都不弹，也不把事件交给看图区
     override func rightMouseDown(with event: NSEvent) {}
