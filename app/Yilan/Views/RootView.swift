@@ -88,20 +88,22 @@ struct RootView: View {
                     conditionList(size: size)
                         .offset(y: layout.fullScreen ? menuBarHeight : 0)
                 }
-                // 快捷键速查（KH1）：盖住顶部栏、卡片、提示条、筛选面板，在拖入遮罩下面。
-                // 出现和消失 0.12 秒淡入淡出，只作用在这一层；减弱动态效果时不动画
-                ZStack {
-                    if model.cheatSheetOpen {
-                        CheatSheetLayer(size: size) { model.closeCheatSheet() }
-                            .transition(.opacity)
-                    }
-                }
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.12), value: model.cheatSheetOpen)
             }
             .frame(width: size.width, height: size.height)
             .padding(.leading, inset)
             // 边栏（停靠、或自动收起时临时浮出）：画在看图区上面，拖入遮罩、速查表下面
             sidebarLayer(presentation, size: full)
+            // 快捷键速查（KH1）：盖住顶部栏、卡片、提示条、筛选面板和边栏，在整个窗口里居中，栏数按整个窗口的宽算
+            // （v0.8 画板 508：边栏开着时压暗也盖住边栏）；在拖入遮罩下面。
+            // 出现和消失 0.12 秒淡入淡出，只作用在这一层；减弱动态效果时不动画
+            ZStack {
+                if model.cheatSheetOpen {
+                    CheatSheetLayer(size: full) { model.closeCheatSheet() }
+                        .transition(.opacity)
+                }
+            }
+            .frame(width: full.width, height: full.height)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.12), value: model.cheatSheetOpen)
             // 新建文件夹的对话框和失败提示框：盖住整个窗口，包括边栏（v0.8 NF-06、画板 525、526）
             folderDialogLayer(full)
             ZStack {

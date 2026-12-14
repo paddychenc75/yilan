@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 速查表的分栏（KH-07、KH-08、KH-11；设计稿 465、467）。纯函数，方便测试
+/// 速查表的分栏（KH-07、KH-08、KH-11；设计稿 465、467；v0.8 三栏每栏 318，画板 508）。纯函数，方便测试
 enum CheatSheetLayout {
     /// 窗口宽度到这个数就排三栏
     static let threeColumnWidth: CGFloat = 1200
@@ -18,7 +18,7 @@ enum CheatSheetLayout {
     }
 
     static func columnWidth(width: CGFloat) -> CGFloat {
-        width >= threeColumnWidth ? 336 : 268
+        width >= threeColumnWidth ? 318 : 268
     }
 
     /// 几栏合起来的宽度（不含内边距）
@@ -123,7 +123,8 @@ struct CheatSheetLayer: View {
             .font(.system(size: 11))
             .foregroundStyle(Theme.text3)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // 设计稿 .mz-sf：11pt 一行高 16（网页里中文的行高），上面空 10
+            .frame(maxWidth: .infinity, minHeight: 16, alignment: .leading)
             .padding(.top, 10)
             .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1) }
     }
@@ -139,6 +140,7 @@ private struct CheatSheetGroup: View {
                 .font(.system(size: 10.5, weight: .semibold))
                 .tracking(0.6)
                 .foregroundStyle(Theme.text3)
+                .frame(height: 15)   // 设计稿 .mz-kg h6：10.5pt 一行高 15
                 .padding(.bottom, 3)
             ForEach(Array(section.rows.enumerated()), id: \.offset) { index, row in
                 HStack(spacing: 12) {
@@ -152,8 +154,10 @@ private struct CheatSheetGroup: View {
                     CatalogKeyCaps(items: row.items)
                         .fixedSize()
                 }
-                .padding(.vertical, 3)
-                .frame(minHeight: 28)
+                // 设计稿 .mz-kr：上 3 下 3、键帽 22，上面的分隔线另占 1 点（第二行起每行 29 高）
+                .padding(.top, index > 0 ? 4 : 3)
+                .padding(.bottom, 3)
+                .frame(minHeight: index > 0 ? 29 : 28)
                 .overlay(alignment: .top) {
                     if index > 0 { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
                 }
