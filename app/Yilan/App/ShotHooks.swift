@@ -101,10 +101,13 @@ enum ShotHooks {
     static let contextMenu: String? = value("shot-context-menu")
     /// v0.8 `--shot-eject-hover` 边栏里推出按钮摆成鼠标停在上面的样子（画板 517 ⑨）
     static let sidebarEjectHover = CommandLine.arguments.contains("--shot-eject-hover")
+    /// v0.8 `--shot-folder-search=next|prev` 摆出底部“正在找下一个 / 上一个文件夹…”（画板 523，GO-19）
+    static let folderSearch: String? = value("shot-folder-search")
     #else
     static let sidebar: String? = nil
     static let contextMenu: String? = nil
     static let sidebarEjectHover = false
+    static let folderSearch: String? = nil
     static let view: String? = nil
     static let select: String? = nil
     static let gridSize: Int? = nil
