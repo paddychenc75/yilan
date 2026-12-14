@@ -16419,6 +16419,138 @@
           }
         }
       }
+    },
+    "用所选项新建文件夹…" : {
+      "comment" : "“文件”菜单（MN-T02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Folder with Selection…"
+          }
+        }
+      }
+    },
+    "后退" : {
+      "comment" : "“前往”菜单（MN-T06）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
+          }
+        }
+      }
+    },
+    "前进" : {
+      "comment" : "“前往”菜单（MN-T06）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forward"
+          }
+        }
+      }
+    },
+    "当前文件夹里" : {
+      "comment" : "菜单项后面的小灰字：常用文件夹在当前文件夹里（FV-T19）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in current folder"
+          }
+        }
+      }
+    },
+    "当前文件夹旁边" : {
+      "comment" : "菜单项后面的小灰字：常用文件夹在当前文件夹旁边（FV-T20）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "next to current folder"
+          }
+        }
+      }
+    },
+    "现在是当前文件夹里的“%@”" : {
+      "comment" : "设为常用文件夹子菜单的小灰字（FV-T38）；%@ 是名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "now “%@” in current folder"
+          }
+        }
+      }
+    },
+    "现在是当前文件夹旁边的“%@”" : {
+      "comment" : "设为常用文件夹子菜单的小灰字（FV-T39）；%@ 是名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "now “%@” next to current folder"
+          }
+        }
+      }
+    },
+    "现在是“%@”" : {
+      "comment" : "设为常用文件夹子菜单的小灰字（FV-T40）；%@ 是文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "now “%@”"
+          }
+        }
+      }
+    },
+    "现在空着" : {
+      "comment" : "设为常用文件夹子菜单的小灰字：这个位置还没设（FV-T41）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not set"
+          }
+        }
+      }
+    },
+    "第 %lld 个常用文件夹改成了“%@”" : {
+      "comment" : "提示条：边栏里替换之后（FV-92、FV-T42）；第几个、文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorite folder %lld is now “%@”"
+          }
+        }
+      }
+    },
+    "第 %lld 个常用文件夹设成了“%@”" : {
+      "comment" : "提示条：边栏里设到空位之后（FV-92、FV-T43）；第几个、文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorite folder %lld is set to “%@”"
+          }
+        }
+      }
+    },
+    "撤销“设为常用文件夹”" : {
+      "comment" : "编辑菜单第一项（FV-T44、MN-12）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo Set as Favorite Folder"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

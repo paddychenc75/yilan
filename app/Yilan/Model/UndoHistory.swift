@@ -52,6 +52,14 @@ struct MoveUndoInfo: Equatable, Sendable {
     var title: Title = .moveToFolder
 }
 
+/// 边栏里“设为常用文件夹”的一次替换（v0.8 FV-93、FV-94）：撤销时第 index 个变回 before；before 为 nil（原来是空位）时去掉 after
+struct FavoriteSlotChange: Equatable, Sendable {
+    /// 第几个（从 0 数）
+    let index: Int
+    let before: FavoriteFolder?
+    let after: FavoriteFolder
+}
+
 /// 删除、评星和编辑共用的撤销记录（spec R7-01）：按时间先后，⌘Z 撤销最近的一条，最多 100 条
 struct UndoHistory: Equatable {
     enum Entry: Equatable {
@@ -67,6 +75,8 @@ struct UndoHistory: Equatable {
         case edit(EditUndo)
         /// 打标签、去标签、清除标签（单张、多选各一条，spec TG5-01）
         case tags(TagUndo)
+        /// 边栏里设为常用文件夹（v0.8 FV-93、FV-94，MN-12）
+        case favoriteSlot(FavoriteSlotChange)
     }
 
     private(set) var entries: [Entry] = []

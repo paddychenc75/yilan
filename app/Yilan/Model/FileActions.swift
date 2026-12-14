@@ -51,8 +51,11 @@ enum FileAction: Hashable, Sendable {
     case cheatSheet
     /// 移动到 / 复制到第几个常用文件夹（v0.7 TF1，从 0 数；MN-03）
     case moveToFavorite(Int), copyToFavorite(Int)
-    /// 边栏右键菜单“设为常用文件夹 ›”里的第几个（从 0 数）设成这个文件夹（v0.8 SP9、FV-91；执行由第三部分填，第零部分 1.4）
+    /// 边栏右键菜单“设为常用文件夹 ›”里的第几个（从 0 数）设成这个文件夹（v0.8 SP9、FV-91）
     case setFavoriteSlot(Int, URL)
+    /// “文件 › 新建文件夹…”“用所选项新建文件夹…”（v0.8 MN-01、FT21、FT23）：执行由第二部分接（requestNewFolder()、
+    /// requestNewFolderWithSelection()），接上之前菜单项是灰的
+    case newFolder, newFolderWithSelection
 }
 
 /// 合成的一项里的哪一个文件（「只删除 …」用）
@@ -109,6 +112,9 @@ struct FileMenuItem: Equatable, Sendable {
     /// 菜单项前面画这个应用的图标（打开方式子菜单）
     var appIcon: URL? = nil
     var alternate: Alternate? = nil
+    /// 名字后面的小灰字（v0.8 FV-83、FV-89）：常用文件夹一组的“当前文件夹里”、边栏子菜单的“现在是……”。
+    /// 右键菜单用 attributedTitle 画（10.5 号、tertiaryLabel 色），菜单栏用 Text + Text（实验 X17）
+    var note: String? = nil
 
     static let separator = FileMenuItem(kind: .separator)
 
@@ -326,13 +332,14 @@ extension BrowserModel {
                    .separator, item(.tagsPanel, String(localized: "标签…"), nil, canTag)]),
             title: String(localized: "标签"), enabled: hasFile && !isEditing)
         let gallery = current != nil && !isGrid
-        // 「打开最近使用」后面的分隔线由菜单栏自己加
-        return [
+        // 「打开最近使用」后面的分隔线由菜单栏自己加。v0.8 MN-01、MN-02：最前面单独一组「新建文件夹…」「用所选项新建文件夹…」
+        return newFolderMenuItems() + [.separator] + [
             rating,
             tags,
             .separator,
-            item(.reveal, String(localized: "在访达中显示"), revealKey, !noneSelected),
-            item(.copyPath, pathTitle, pathKey, !noneSelected),
+            // 欢迎页、空文件夹没有作用对象：灰（v0.8 MN-17）
+            item(.reveal, String(localized: "在访达中显示"), revealKey, hasFile && !noneSelected),
+            item(.copyPath, pathTitle, pathKey, hasFile && !noneSelected),
         ]
             // v0.8 SP1：「拷贝文件路径」下面一行「拷贝文件名」，默认没有键（SP-18、MN-01）；没做时没有这一项（SP-27、MN-15）
             + (BuildFeature.copyFileNames.isBuilt
@@ -353,6 +360,20 @@ extension BrowserModel {
         ]
             // 「移到废纸篓」下面紧接「只删除 …」，和右键菜单出自同一份（MN-07、MN-32，PR-276）
             + trashOnlyMenuItems(.menuBarFile)
+    }
+
+    /// 「文件」菜单最前面的「新建文件夹… ⇧⌘N」「用所选项新建文件夹… ⌃⌘N」（v0.8 MN-01 至 MN-03、MN-16、MN-17、MN-28）。
+    /// 键读按键数据（MN-14）。对话框由第二部分做（FT21、FT23）：接上时 enabled 换成 `canNewFolder`、`canNewFolderWithSelection`
+    /// （它们自己带上批量、确认框、编辑中、欢迎页、主窗口不在前的判断），perform 里转调 `requestNewFolder()`、
+    /// `requestNewFolderWithSelection()`。现在先挂上、置灰
+    func newFolderMenuItems() -> [FileMenuItem] {
+        [
+            FileMenuItem(kind: .action(.newFolder), title: String(localized: "新建文件夹…", comment: "边栏右键菜单（SB-T22）"),
+                         shortcut: menuShortcut(.folderNew), enabled: false),
+            FileMenuItem(kind: .action(.newFolderWithSelection),
+                         title: String(localized: "用所选项新建文件夹…", comment: "“文件”菜单（MN-T02）"),
+                         shortcut: menuShortcut(.folderNewWithSelection), enabled: false),
+        ]
     }
 
     // MARK: - 「显示」菜单里从各家函数出的项（v0.7 MN-12 至 MN-18，技术方案第五部分 3.8）
@@ -440,9 +461,14 @@ extension BrowserModel {
         case .copyToFavorite(let index): sendToFavorite(index, source: .menu, mode: .copy); return
         // 拷贝文件名（v0.8 SP1）：作用于 transferTargets，多选、单张一样（SP-19）
         case .copyFileNames: copyFileNames(); return
-        // 边栏右键菜单“设为常用文件夹 ›”（FV-91 至 FV-93）：第三部分的 setFavoriteSlot(_:folder:knownWritable:) 做好后在这里转调；
-        // 现在子菜单的行是灰的，到不了这里
-        case .setFavoriteSlot: return
+        // 边栏右键菜单“设为常用文件夹 ›”（FV-91 至 FV-93）：不针对文件，多选时也一样。
+        // 能不能写用摆出子菜单时边栏已经知道的（favoriteSlotFacts）；不知道的在后台查（FV-96）
+        case .setFavoriteSlot(let index, let url):
+            let facts = favoriteSlotFacts.flatMap { $0.url.standardizedFileURL == url.standardizedFileURL ? $0 : nil }
+            setFavoriteSlot(index, folder: url, knownWritable: facts?.writable)
+            return
+        // 新建文件夹、用所选项新建（MN-01）：第二部分接上 requestNewFolder()、requestNewFolderWithSelection()；现在菜单项是灰的
+        case .newFolder, .newFolderWithSelection: return
         // 焦点在边栏时“在访达中显示”（⇧⌘R）显示的是边栏里选中的文件夹（SB-142）
         case .reveal where sidebarHasKeyboardFocus: revealSidebarSelection(); return
         default: break
@@ -461,7 +487,7 @@ extension BrowserModel {
             case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
             case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
                  .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet,
-                 .moveToFavorite, .copyToFavorite, .copyFileNames, .setFavoriteSlot: break
+                 .moveToFavorite, .copyToFavorite, .copyFileNames, .setFavoriteSlot, .newFolder, .newFolderWithSelection: break
             }
             return
         }
@@ -480,7 +506,7 @@ extension BrowserModel {
         case .open: showOpenPanel()
         case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
                  .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet,
-                 .moveToFavorite, .copyToFavorite, .copyFileNames, .setFavoriteSlot: break
+                 .moveToFavorite, .copyToFavorite, .copyFileNames, .setFavoriteSlot, .newFolder, .newFolderWithSelection: break
         }
     }
 

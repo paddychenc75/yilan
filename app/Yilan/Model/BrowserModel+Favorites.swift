@@ -242,24 +242,141 @@ extension BrowserModel {
                   tone: .warning, solid: true, duration: 4)
     }
 
-    /// 右键菜单和「文件」菜单里的那一组（MN-03 至 MN-06、MN-29）：先全部「移动到“名字” ⌥N」，再全部「复制到“名字”」。
-    /// 一个都没设时返回空（菜单和 0.6 一样）。文件夹在不在不查（菜单不碰磁盘，MN-06）；多选时文字也不带数量
+    /// 右键菜单和「文件」菜单里的那一组（FV-80 至 FV-86、MN-01、MN-19、MN-20）：先全部「移动到“名字”」，再全部「复制到“名字”」。
+    /// 一个都没设时返回空（菜单和 0.6 一样）。文件夹在不在不查（菜单不碰磁盘，FV-85）；多选时文字也不带数量
     func favoriteMenuItems(_ context: FileMenuContext) -> [FileMenuItem] {
         let list = settings.favoriteFolders
         guard !list.isEmpty, context != .more, context != .menuBarView else { return [] }
-        // 和「移动到文件夹…」「复制到文件夹…」完全相同的可用条件（MN-05）；因为受保护变灰时悬停说明原因（TF-27）
+        // 和「移动到文件夹…」「复制到文件夹…」完全相同的可用条件（0.7 MN-05、TF-27）；上一次的检查还没回来时也是灰的（FV-85、FV-57）。
+        // 不因为“旁边没有位置”“正看着的就是它”“只读”变灰：点了按 FV-52 至 FV-58 提示。因为受保护变灰时悬停说明原因
         let moveHelp = canTransfer && !canMove ? moveProtectedHint : nil
-        // “送到第 N 个常用文件夹”的键写在这个文件夹选的方式那一项上（KC-145、SP8），读按键数据
+        // “送到第 N 个常用文件夹”的键只写在这一块选的方式那一项上（FV-82、KC-145），读按键数据；没有键时两项都不写
         let moves = list.enumerated().map { index, folder in
             FileMenuItem(kind: .action(.moveToFavorite(index)),
-                         title: String(localized: "移动到“\(FavoriteFolders.menuName(folder.name))”", comment: "菜单：移动到常用文件夹（TF-T09）；%@ 是文件夹名"),
-                         shortcut: folder.mode == .move ? menuShortcut(.favorite(index)) : nil, enabled: canMove, help: moveHelp)
+                         title: String(localized: "移动到“\(FavoriteFolders.menuName(folder.displayName))”", comment: "菜单：移动到常用文件夹（TF-T09）；%@ 是文件夹名"),
+                         shortcut: folder.mode == .move ? menuShortcut(.favorite(index)) : nil, enabled: canMove && !favoriteSending,
+                         help: moveHelp, note: Self.favoritePlaceNote(folder.place))
         }
         let copies = list.enumerated().map { index, folder in
             FileMenuItem(kind: .action(.copyToFavorite(index)),
-                         title: String(localized: "复制到“\(FavoriteFolders.menuName(folder.name))”", comment: "菜单：复制到常用文件夹（TF-T10）；%@ 是文件夹名"),
-                         shortcut: folder.mode == .copy ? menuShortcut(.favorite(index)) : nil, enabled: canTransfer)
+                         title: String(localized: "复制到“\(FavoriteFolders.menuName(folder.displayName))”", comment: "菜单：复制到常用文件夹（TF-T10）；%@ 是文件夹名"),
+                         shortcut: folder.mode == .copy ? menuShortcut(.favorite(index)) : nil, enabled: canTransfer && !favoriteSending,
+                         note: Self.favoritePlaceNote(folder.place))
         }
         return moves + copies
+    }
+
+    /// 菜单项名字后面的小灰字（FV-83、FV-121）：相对位置写在哪，固定的没有
+    static func favoritePlaceNote(_ place: FavoriteFolder.Place) -> String? {
+        switch place {
+        case .fixed: nil
+        case .inside: String(localized: "当前文件夹里", comment: "菜单项后面的小灰字：常用文件夹在当前文件夹里（FV-T19）")
+        case .beside: String(localized: "当前文件夹旁边", comment: "菜单项后面的小灰字：常用文件夹在当前文件夹旁边（FV-T20）")
+        }
+    }
+
+    // MARK: - 边栏里设为常用文件夹（v0.8 SP9，FV-88 至 FV-99，技术方案第三部分 2.10）
+
+    /// 边栏右键菜单的“设为常用文件夹 ›”（第零部分 1.4）：子菜单列已设的每一个“第 N 个”，后面小灰字写它现在是什么、右边写它的键；
+    /// 没设满时再加下一个空位（FV-89、FV-90）。facts 是边栏这一行已经知道的状态，打开菜单不碰磁盘（FV-95）
+    func favoriteSlotSubmenu(for facts: SidebarFolderFacts) -> FileMenuItem {
+        favoriteSlotFacts = facts
+        let list = Array(settings.favoriteFolders.prefix(FavoriteFolders.limit))
+        // 已经是第 K 个（FV-97）：只比固定的文件夹的标准化路径（不解析替身，同 0.7 TF-12 的“同一个”在选了之后由 setting 再认一次）
+        let path = facts.url.standardizedFileURL.path
+        let already = list.firstIndex { $0.place == .fixed && $0.path.map { URL(fileURLWithPath: $0).standardizedFileURL.path } == path }
+        var rows = list.enumerated().map { index, folder in
+            FileMenuItem(kind: .action(.setFavoriteSlot(index, facts.url)), title: Self.favoriteSlotTitle(index),
+                         shortcut: menuShortcut(.favorite(index)), enabled: already == nil,
+                         mark: already == index ? .all : nil, note: Self.favoriteSlotNote(folder))
+        }
+        if list.count < FavoriteFolders.limit {
+            let index = list.count
+            rows.append(FileMenuItem(kind: .action(.setFavoriteSlot(index, facts.url)), title: Self.favoriteSlotTitle(index),
+                                     shortcut: menuShortcut(.favorite(index)), enabled: already == nil,
+                                     note: String(localized: "现在空着", comment: "设为常用文件夹子菜单的小灰字：这个位置还没设（FV-T41）")))
+        }
+        // 整项变灰、子菜单打不开（FV-95、SB-168、SB-169）：不能写、连不上、没有权限访问、找不到；批量进行中、确认框开着
+        let gray = facts.volumeReadOnly || facts.writable == false || facts.unreachable || facts.denied || facts.missing
+            || batchRunning || batchModalOpen
+        return FileMenuItem(kind: .submenu(rows), title: String(localized: "设为常用文件夹", comment: "边栏右键菜单（SB-T27）"),
+                            enabled: !gray)
+    }
+
+    /// 子菜单的行：“第 N 个”（FV-T37）
+    static func favoriteSlotTitle(_ index: Int) -> String {
+        String(localized: "第 \(index + 1) 个", comment: "FV-T37：设为常用文件夹子菜单的行；%lld 是第几个")
+    }
+
+    /// 子菜单的小灰字：这个位置现在是什么（FV-89、FV-T38 至 FV-T40）
+    static func favoriteSlotNote(_ folder: FavoriteFolder) -> String {
+        let name = FavoriteFolders.menuName(folder.displayName)
+        return switch folder.place {
+        case .inside: String(localized: "现在是当前文件夹里的“\(name)”", comment: "设为常用文件夹子菜单的小灰字（FV-T38）；%@ 是名字")
+        case .beside: String(localized: "现在是当前文件夹旁边的“\(name)”", comment: "设为常用文件夹子菜单的小灰字（FV-T39）；%@ 是名字")
+        case .fixed: String(localized: "现在是“\(name)”", comment: "设为常用文件夹子菜单的小灰字（FV-T40）；%@ 是文件夹名")
+        }
+    }
+
+    /// 把第 index 个（从 0 数）换成 folder 这个固定的文件夹（FV-91 至 FV-93、FV-96、FV-98）。
+    /// 取卷标识、认“同一个文件夹”、knownWritable 为 nil 时查能不能写都在读盘队上做（本机盘几毫秒，看起来是立即）。
+    /// 种类变成固定的，记着的相对位置的名字保留，方式沿用这个位置原来的（空位是移动）——都由 FavoriteFolders.setting 做。
+    /// 不能写：什么都不变，出 0.7 TF-T28 的警告条；结果是重复（经过替身才认出是同一个）：什么都不变、不提示（同 0.7 TF-12）
+    func setFavoriteSlot(_ index: Int, folder url: URL, knownWritable: Bool?) {
+        guard (0..<FavoriteFolders.limit).contains(index), index <= settings.favoriteFolders.count,
+              !batchRunning, !batchModalOpen else { return }
+        var probe = favoriteSlotProbe
+        if knownWritable == true { probe.isWritable = { _ in true } }
+        Task {
+            // 查的这一会儿设置页里可能又改了：以改完的列表为准再算一次（最多三次，正常一次就过）
+            for _ in 0..<3 {
+                let list = settings.favoriteFolders
+                guard index <= list.count else { return }
+                let result = await DiskQueues.shared.run(for: url) { [probe] in FavoriteFolders.setting(url, at: index, in: list, probe: probe) }
+                guard settings.favoriteFolders == list else { continue }
+                applyFavoriteSlot(result, index: index, list: list)
+                return
+            }
+        }
+    }
+
+    private func applyFavoriteSlot(_ result: FavoriteFolders.AddResult, index: Int, list: [FavoriteFolder]) {
+        switch result {
+        case .added(let next):
+            guard next != list, next.indices.contains(index) else { return }
+            let before = list.indices.contains(index) ? list[index] : nil
+            let after = next[index]
+            settings.favoriteFolders = next
+            undoHistory.push(.favoriteSlot(FavoriteSlotChange(index: index, before: before, after: after)))
+            let name = after.displayName
+            let text = before == nil
+                ? String(localized: "第 \(index + 1) 个常用文件夹设成了“\(name)”", comment: "提示条：边栏里设到空位之后（FV-92、FV-T43）；第几个、文件夹名")
+                : String(localized: "第 \(index + 1) 个常用文件夹改成了“\(name)”", comment: "提示条：边栏里替换之后（FV-92、FV-T42）；第几个、文件夹名")
+            showToast(symbol: "folder", text: text, detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
+                      action: .undo, duration: 4)
+        case .readOnly(let name):
+            showToast(symbol: "exclamationmark.triangle",
+                      text: String(localized: "“\(name)”是只读的，不能设为常用文件夹", comment: "设置：选的文件夹不能写（TF-T28）；%@ 是文件夹名"),
+                      tone: .warning, solid: true, duration: 4)
+        case .duplicate, .full:
+            return
+        }
+    }
+
+    /// 撤销“设为常用文件夹”（FV-93）：这个位置变回替换前的样子；原来是空位的，去掉和替换后一样的那一块（找不到就什么都不做）。
+    /// 设置页在这期间又改过这个位置也照样恢复（以撤销记录为准）。提示条消失，不另出提示
+    func undoFavoriteSlot(_ change: FavoriteSlotChange) {
+        var list = settings.favoriteFolders
+        if let before = change.before {
+            if list.indices.contains(change.index) {
+                list[change.index] = before
+            } else if list.count < FavoriteFolders.limit {
+                list.append(before)
+            }
+        } else if let i = list.firstIndex(of: change.after) {
+            list.remove(at: i)
+        }
+        if list != settings.favoriteFolders { settings.favoriteFolders = list }
+        if toast?.action == .undo { hideToast() }
     }
 }
