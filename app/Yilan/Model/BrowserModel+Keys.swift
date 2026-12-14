@@ -327,9 +327,10 @@ extension BrowserModel {
         switch a {
         case .copyPath: fileMenu(.menuBarFile).first { $0.action == .copyPath }?.enabled ?? false
         case .exportJPEG: fileMenu(.menuBarFile).first { $0.action == .exportJPEG }?.enabled ?? false
-        // 第二、三部分做完后换成各自的 can…（canCopyFileNames、canToggleSidebar、canGoEnclosing、canGoSibling、
+        case .copyFileNames: canCopyFileNames
+        // 第二部分做完后换成各自的 can…（canToggleSidebar、canGoEnclosing、canGoSibling、
         // canGoBack、canGoForward、canNewFolder、canNewFolderWithSelection、canRefresh）；现在执行函数还没有，一律不能用
-        case .copyFileNames, .sidebarToggle, .folderEnclosing, .folderPrevious, .folderNext, .folderBack, .folderForward,
+        case .sidebarToggle, .folderEnclosing, .folderPrevious, .folderNext, .folderBack, .folderForward,
              .folderNew, .folderNewWithSelection, .folderRefresh: false
         default: true
         }
@@ -390,9 +391,11 @@ extension BrowserModel {
         // 0.7 由菜单执行的两个：执行菜单那一项（灰不灰已经在 runShortcut 里问过）
         case .copyPath: perform(.copyPath)
         case .exportJPEG: perform(.exportJPEG)
-        // 第二、三部分的动作：执行函数做好后在这里转调（copyFileNames()、toggleSidebar()、goEnclosingFolder()、
+        // 拷贝文件名（第三部分 SP1）：灰不灰已经在 runShortcut 里问过
+        case .copyFileNames: copyFileNames()
+        // 第二部分的动作：执行函数做好后在这里转调（toggleSidebar()、goEnclosingFolder()、
         // goSiblingFolder(forward:)、goBack() / goForward()、requestNewFolder()、requestNewFolderWithSelection()、refresh()）
-        case .copyFileNames, .sidebar, .enclosingFolder, .siblingFolder, .history, .newFolder, .newFolderWithSelection, .refresh:
+        case .sidebar, .enclosingFolder, .siblingFolder, .history, .newFolder, .newFolderWithSelection, .refresh:
             break
         }
         return true

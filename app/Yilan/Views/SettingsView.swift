@@ -193,7 +193,7 @@ struct SettingsView: View {
     @ViewBuilder
     private var generalPane: some View {
         languageGroup
-        FavoriteFoldersSettings(settings: settings)
+        FavoriteFoldersSettings(settings: settings, browser: BrowserModel.shared)
         if UpdateChecker.isAvailable {
             SettingsGroup {
                 SettingsRow("自动检查更新", note: "一览只在检查更新时联网，不会上传任何信息。") {

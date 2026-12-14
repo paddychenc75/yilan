@@ -93,19 +93,23 @@ struct KeymapStorageTests {
     func unknownRows() throws {
         let d = suite()
         let layout = try abc()
-        let json = #"{"actions":{"copyFileNames":[{"code":5}],"future.thing":[{"code":5,"mods":["hyper"]}],"rate.4":[{"code":200}],"#
+        // “没做的尽量做”取当前还没打开的一项（各部分做完一项就把它打开，写死某一项会跟着失效）
+        let unbuilt = ShortcutAction.allCases.first { !$0.isBuilt }?.rawValue
+        let unbuiltRow = unbuilt.map { #"""# + $0 + #"":[{"code":5}],"# } ?? ""
+        let json = #"{"actions":{"# + unbuiltRow + #""future.thing":[{"code":5,"mods":["hyper"]}],"rate.4":[{"code":200}],"#
             + #""rate.3":[{"code":1},{"code":2},{"code":3}],"rate.5":[{"char":"p","code":35}]},"version":2,"whatever":true}"#
         d.set(Data(json.utf8), forKey: key)
         let store = KeymapStore(defaults: d, layout: layout)
         #expect(store.keymap.keys(for: .rate5) == [P])
         #expect(store.keymap.keys(for: .rate4) == ShortcutAction.rate4.defaults.keys)
         #expect(store.keymap.keys(for: .rate3) == ShortcutAction.rate3.defaults.keys)
-        #expect(Set(store.keymap.unknown.keys) == ["copyFileNames", "future.thing", "rate.4", "rate.3"])
+        #expect(Set(store.keymap.unknown.keys) == Set(["future.thing", "rate.4", "rate.3"] + (unbuilt.map { [$0] } ?? [])))
         // 改别的键后保存：认不出的行原样写回
         store.apply(store.keymap.assigning(.char("x", 7), to: .rotateRight, slot: .add, layout: layout))
         let saved = try #require(stored(d))
         #expect(saved.contains(#""future.thing":[{"code":5,"mods":["hyper"]}]"#))
-        #expect(saved.contains(#""rate.4":[{"code":200}]"#) && saved.contains(#""copyFileNames":[{"code":5}]"#))
+        #expect(saved.contains(#""rate.4":[{"code":200}]"#))
+        if let unbuilt { #expect(saved.contains(#"""# + unbuilt + #"":[{"code":5}]"#)) }
         #expect(saved.contains(#""rate.3":[{"code":1},{"code":2},{"code":3}]"#))
         #expect(saved.contains(#""rotate.right":[{"char":"r","code":15},{"char":"x","code":7}]"#))
         #expect(saved.contains(#""version":1"#))

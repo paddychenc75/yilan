@@ -157,12 +157,14 @@ struct MenuStructureTests {
         let items = designed(m, .menuBarFile)
         #expect(tokens(items) == [
             "▸" + String(localized: "评星"), "▸" + String(localized: "标签"), "—",
-            "reveal", "copyPath", "—",
+            "reveal", "copyPath", "copyFileNames", "—",
             "setWallpaper", "share", openWith, "—",
             "rotateRight", "rotateLeft", "edit", "exportJPEG", "—",
             "copyTo", "moveTo", "—",
             "trash",
         ])
+        // v0.8 SP1：「拷贝文件名」默认没有键（SP-18）
+        #expect(items.first { $0.action == .copyFileNames }?.shortcut == nil)
         #expect(items.first { $0.action == .copyPath }?.shortcut == MenuShortcut(key: "c", command: true, option: true))
         // 标签子菜单：⌃1–⌃7、清除全部标签 ⌃0、标签…（MB-02）
         let tags = try #require(items.first { $0.title == String(localized: "标签") }?.submenu)
