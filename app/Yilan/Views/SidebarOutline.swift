@@ -242,7 +242,9 @@ struct SidebarOutline: NSViewRepresentable {
             if isDragExpansion {
                 // 拖着停在收起的行上约 1 秒，系统来展开（DR-10）：只展开、不来回切；系统会反复问。
                 // 这个版本的一览还没读成功过的受保护位置停多久都不展开，拖动途中不弹授权框（DR-11）
-                if sidebar.grantedForDrag(id.path), !sidebar.tree.isExpanded(id) { sidebar.expand(id) }
+                // 只展开鼠标停了约 1 秒的那一行：路过的行不展开（系统在拖动中也会问到刚划过的行）
+                if dragHover?.id == id, let since = dragHover?.since, Date().timeIntervalSince(since) >= Self.springDelay,
+                   sidebar.grantedForDrag(id.path), !sidebar.tree.isExpanded(id) { sidebar.expand(id) }
                 return false
             }
             sidebar.toggleDisclosure(id)
@@ -251,6 +253,9 @@ struct SidebarOutline: NSViewRepresentable {
 
         /// 最近一次 validateDrop 的时间：之后不久系统来问展开、而且不是鼠标按在三角上，就是拖动中的自动展开
         private var lastDropValidation: Date?
+        /// 拖动中鼠标下面的那一行和停上去的时刻（DR-10：停约 1 秒才展开）
+        private var dragHover: (id: NodeID, since: Date)?
+        static let springDelay: TimeInterval = 0.9
         private var isDragExpansion: Bool {
             guard let last = lastDropValidation, Date().timeIntervalSince(last) < 0.5 else { return false }
             return NSApp.currentEvent?.type != .leftMouseDown
@@ -360,6 +365,9 @@ struct SidebarOutline: NSViewRepresentable {
         func outlineView(_ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?,
                          proposedChildIndex index: Int) -> NSDragOperation {
             lastDropValidation = Date()
+            let hovered = outlineView.row(at: outlineView.convert(info.draggingLocation, from: nil))
+            let hoveredID = hovered >= 0 ? (outlineView.item(atRow: hovered) as? SidebarItem)?.nodeID : nil
+            if hoveredID != dragHover?.id { dragHover = hoveredID.map { ($0, Date()) } }
             if let paths = internalPaths(info) {
                 guard let target = photoDropTarget(info, in: outlineView) else { return [] }
                 outlineView.setDropItem(target.item, dropChildIndex: NSOutlineViewDropOnItemIndex)
@@ -374,6 +382,7 @@ struct SidebarOutline: NSViewRepresentable {
 
         func outlineView(_ outlineView: NSOutlineView, acceptDrop info: NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
             lastDropValidation = nil
+            dragHover = nil
             if let paths = internalPaths(info) {
                 guard let id = (item as? SidebarItem)?.nodeID, index == NSOutlineViewDropOnItemIndex,
                       sidebar.acceptsPhotoDrop(id) else { return false }
@@ -445,6 +454,10 @@ final class SidebarOutlineView: NSOutlineView {
         var r = super.frameOfCell(atColumn: column, row: row)
         r.origin.x -= Self.leadingShift
         r.size.width += Self.leadingShift
+        // 右边也拉到行背景的右边：推出按钮、小锁 / 警告图标离行背景右边 6 点（画板 517 ⑥ ⑨）
+        if let rowView = rowView(atRow: row, makeIfNecessary: false) {
+            r.size.width = max(r.width, rowView.frame.maxX - r.minX)
+        }
         return r
     }
 
