@@ -248,6 +248,19 @@ struct SidebarTree: Equatable, Sendable {
         base == "/" ? p.hasPrefix("/") : (p == base || p.hasPrefix(base + "/"))
     }
 
+    // MARK: 磁盘上变了（FT22）
+
+    /// 当前文件夹（或它路径上的某一层）在访达里被改名（SB-127）：换成新路径，照样只展开这一条、高亮
+    mutating func currentPathRenamed(from old: String, to new: String) {
+        guard let path = current, Self.isInside(path, old) else { return }
+        setCurrent(new + String(path.dropFirst(old.count)))
+    }
+
+    /// 路径上必须显示的这一层被删了（SB-188）：它和它下面的不再硬画出来
+    mutating func unpin(inside path: String) {
+        pinnedPaths = pinnedPaths.filter { !Self.isInside($0, path) }
+    }
+
     // MARK: 展开、收起
 
     /// 点三角（SB-74、SB-75）。返回 true = 要读这一层

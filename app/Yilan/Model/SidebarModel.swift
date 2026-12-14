@@ -113,6 +113,21 @@ final class SidebarModel {
     /// 正在重新连接的收藏（收藏的 id，FT24）：连的期间再点不重复发起
     @ObservationIgnored private(set) var connecting: Set<String> = []
 
+    // MARK: 自己跟着变（FT22，做法 A8）
+
+    /// 目录监视；没做 FT22 时没有（SB-129：要按 ⌘R）
+    @ObservationIgnored private var watchers: FolderWatchers?
+    /// 想监视的层按展开的先后排（最早的在前），超过上限时最早的让出来
+    @ObservationIgnored private var watchOrder: [String] = []
+    /// 现在监视着的层（已按上限裁过）
+    @ObservationIgnored private(set) var watchedPaths: Set<String> = []
+    /// 刚读完的层：开始监视时不用再读一次
+    @ObservationIgnored private var justLoaded: Set<String> = []
+    /// 暂停监视的卷（挂载点）：推出前、系统说要卸载时（SB-153）
+    @ObservationIgnored private var suspendedVolumes: Set<String> = []
+    /// 列目录时顺带记下的文件编号（路径 → 编号）：当前文件夹在访达里被改名时靠它认出来（SB-127）
+    @ObservationIgnored private var fileIDs: [String: UInt64] = [:]
+
     init(store: SidebarStore, io: SidebarIO = .live, home: String = NSHomeDirectory()) {
         self.store = store
         self.io = io
@@ -122,6 +137,11 @@ final class SidebarModel {
         favorites = store.favorites()
         grants = store.grants()
         rebuildRoots()
+        if BuildFeature.watchFolders.isBuilt {
+            watchers = FolderWatchers { [weak self] paths in
+                Task { @MainActor in self?.watchedFoldersChanged(paths) }
+            }
+        }
     }
 
     // MARK: - 启动
@@ -138,6 +158,19 @@ final class SidebarModel {
                 MainActor.assumeIsolated { self?.refreshVolumes(restoreAfter: false) }
             })
         }
+        // 系统要卸载一个卷（访达里推出、拔卡前）：先关掉这个卷上的监视（SB-153）；10 秒后还挂着（推不出去）就恢复
+        mountObservers.append(center.addObserver(forName: NSWorkspace.willUnmountNotification, object: nil, queue: .main) { [weak self] note in
+            let path = (note.userInfo?["NSDevicePath"] as? String) ?? (note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL)?.path
+            MainActor.assumeIsolated {
+                guard let self, let path else { return }
+                self.suspendWatching(volume: path)
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(10))
+                    guard let self, self.volumes.contains(where: { VolumeTable.normalized($0.mountPoint) == VolumeTable.normalized(path) }) else { return }
+                    self.resumeWatching(volume: path)
+                }
+            }
+        })
     }
 
     // MARK: - 卷（“位置”组，做法 A6）
@@ -169,6 +202,7 @@ final class SidebarModel {
         if let boot = snapshot.boot { tree.bootName = boot.name }
         let mounted = Set(volumes.map(\.mountPoint))
         unreachableVolumes.formIntersection(mounted)
+        suspendedVolumes.formIntersection(Set(volumes.map { VolumeTable.normalized($0.mountPoint) }))
         rebuildRoots()
     }
 
@@ -314,6 +348,8 @@ final class SidebarModel {
         let isRoot = tree.root(id.root).map { VolumeTable.normalized($0.path) == id.path } ?? false
         switch state {
         case .loaded:
+            if case .listed(let folders) = outcome { rememberFileIDs(id.path, folders) }
+            justLoaded.insert(id.path)
             recordGrant(for: id.path)
             // 连不上的盘、找不到的收藏再点一次读到了：恢复（SB-112、SB-62）
             var rebuild = false
@@ -343,7 +379,7 @@ final class SidebarModel {
         if grants.record(kind) { store.saveGrants(grants) }
     }
 
-    static func childPath(_ parent: String, _ name: String) -> String {
+    nonisolated static func childPath(_ parent: String, _ name: String) -> String {
         parent == "/" ? "/" + name : parent + "/" + name
     }
 
@@ -798,5 +834,115 @@ final class SidebarModel {
         store.width = width
     }
 
-    private func bump() { revision &+= 1 }
+    private func bump() {
+        revision &+= 1
+        syncWatchers()
+    }
+
+    // MARK: - 自己跟着变（FT22，做法 A8，SB-124 至 SB-129、SB-188）
+
+    /// 推出前先停下对这个盘的监视（SB-153，第二部分 FT11 调）；推不出去时 resumeWatching
+    func suspendWatching(volume mountPoint: String) {
+        guard suspendedVolumes.insert(VolumeTable.normalized(mountPoint)).inserted else { return }
+        syncWatchers()
+    }
+
+    /// 推不出去：恢复对这个盘的监视（SB-157）。停的期间错过的变化重读一次
+    func resumeWatching(volume mountPoint: String) {
+        guard suspendedVolumes.remove(VolumeTable.normalized(mountPoint)) != nil else { return }
+        syncWatchers()
+    }
+
+    /// 这一层在不在本机盘或外接盘上（网络盘不监视，SB-126：远端的改动系统本来就不通知，靠 ⌘R）。只看卷表，不碰盘
+    private func watchable(_ path: String) -> Bool {
+        if let mp = VolumeTable.mountPoint(for: path, in: volumes.map(\.mountPoint)) {
+            let key = VolumeTable.normalized(mp)
+            guard let v = volumes.first(where: { VolumeTable.normalized($0.mountPoint) == key }) else { return false }
+            return !v.isNetwork && !suspendedVolumes.contains(key)
+        }
+        // 卷表里没有：启动盘上的才算；/Volumes 下面没认出来的不碰
+        return !path.hasPrefix("/Volumes/")
+    }
+
+    /// 树变了：重新算要监视哪些层（读成功过、展开着、看得见的；收起的不监视，SB-125），开新的、关不要的。
+    /// 新开始监视、又不是刚读完的层（收起后再展开、自动展开到它），这时悄悄重读一次，把没监视期间的变化补上
+    private func syncWatchers() {
+        guard let watchers else { return }
+        var wanted: [String] = []
+        var seen = Set<String>()
+        for row in tree.rows() {
+            guard case .folder(let id) = row.kind, row.disclosure == .expanded, case .loaded = tree.state(id),
+                  seen.insert(id.path).inserted, watchable(id.path) else { continue }
+            wanted.append(id.path)
+        }
+        let wantedSet = Set(wanted)
+        watchOrder.removeAll { !wantedSet.contains($0) }
+        let ordered = Set(watchOrder)
+        watchOrder += wanted.filter { !ordered.contains($0) }
+        let kept = FolderWatchers.kept(watchOrder)
+        let fresh = justLoaded
+        justLoaded = []
+        guard kept != watchedPaths else { return }
+        let started = kept.subtracting(watchedPaths)
+        watchedPaths = kept
+        watchers.update(kept)
+        for path in started where !fresh.contains(path) { reloadQuietly(path) }
+    }
+
+    /// 监视着的层有变化（0.3 秒合并过）
+    func watchedFoldersChanged(_ paths: [String]) {
+        for path in paths where watchedPaths.contains(path) { reloadQuietly(path) }
+    }
+
+    /// 在后台重列这一层、和旧的比，只刷这一层；不出“正在读取…”。路径上必须显示的那一层（当前文件夹、它的上级）不在列表里时，
+    /// 顺带看它还在不在：改名了按文件编号认出新名字（SB-127），删掉了就不再显示（SB-188）
+    private func reloadQuietly(_ path: String) {
+        let pinned = tree.pinnedPaths.filter { ($0 as NSString).deletingLastPathComponent == path }
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        let io = self.io
+        pendingReads += 1
+        Task { [weak self] in
+            let (outcome, gone) = await DiskQueues.shared.run(for: url, priority: .utility) { () -> (ListOutcome, [String]) in
+                let outcome = io.listSubfolders(url)
+                guard case .listed(let folders) = outcome else { return (outcome, []) }
+                let listed = Set(folders.map { SidebarModel.childPath(path, $0.name) })
+                // 隐藏文件夹、包本来就不列：还在的照样显示（SB-77）
+                return (outcome, pinned.filter { !listed.contains($0) && !io.folderExists($0) })
+            }
+            self?.reloadedQuietly(path, outcome, gone: gone)
+        }
+    }
+
+    private func reloadedQuietly(_ path: String, _ outcome: ListOutcome, gone: [String]) {
+        pendingReads -= 1
+        guard case .listed(let folders) = outcome else { return }
+        let paths = SidebarTree.sortedPaths(folders.map { Self.childPath(path, $0.name) })
+        var changed = false
+        for old in gone {
+            if let id = fileIDs[old], let match = folders.first(where: { $0.fileID == id }) {
+                // 改名了：这一行显示新名字，仍然高亮（SB-127）。右边照 0.7
+                tree.currentPathRenamed(from: old, to: Self.childPath(path, match.name))
+            } else {
+                // 删掉了：这一行消失（SB-188）。右边照 0.7
+                tree.unpin(inside: old)
+            }
+            changed = true
+        }
+        rememberFileIDs(path, folders)
+        for (id, state) in tree.children where id.path == path {
+            if case .loaded(let list) = state, list != paths {
+                tree.children[id] = .loaded(paths)
+                changed = true
+            }
+        }
+        if changed {
+            Log.app.info("边栏跟着磁盘变了：\((path as NSString).lastPathComponent, privacy: .public)")
+            bump()
+        }
+    }
+
+    private func rememberFileIDs(_ parent: String, _ folders: [Subfolder]) {
+        guard watchers != nil else { return }
+        for f in folders { fileIDs[Self.childPath(parent, f.name)] = f.fileID }
+    }
 }
