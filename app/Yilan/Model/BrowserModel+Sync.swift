@@ -6,14 +6,21 @@ extension BrowserModel {
         stopWatching()
         // 跑单元测试时一览是宿主程序：测试自己会直接调用 applySync
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-        watcher = FolderWatcher(folder: folder) { [weak self] events in
-            guard let self else { return }
-            if events.contentChanged { self.folderDidChange() }
-            if !events.attributeOnly.isEmpty { self.folderAttributesDidChange(realPaths: events.attributeOnly) }
+        // 真实路径（realpath）要碰盘：在这个卷的读盘队上算好再建监视，主线程不碰（v0.8 技术方案 A5）
+        watchTask = Task {
+            let real = await DiskQueues.shared.run(for: folder) { FolderWatcher.realPath(of: folder) }
+            guard !Task.isCancelled, let real else { return }
+            watcher = FolderWatcher(realPath: real) { [weak self] events in
+                guard let self else { return }
+                if events.contentChanged { self.folderDidChange() }
+                if !events.attributeOnly.isEmpty { self.folderAttributesDidChange(realPaths: events.attributeOnly) }
+            }
         }
     }
 
     func stopWatching() {
+        watchTask?.cancel()
+        watchTask = nil
         watcher?.stop()
         watcher = nil
         syncTask?.cancel()
