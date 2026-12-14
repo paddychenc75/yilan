@@ -34,6 +34,17 @@ enum BatchTransfer {
         var companionIssues: [CompanionIssue] = []
         /// 点了「停止」之后没有处理的（显示文件）
         var untouched: [MediaItem] = []
+        /// 复制到常用文件夹时那边已经有了、没有复制的项（显示文件，v0.8 FV-72、FV-73）
+        var alreadyThere: [MediaItem] = []
+    }
+
+    /// 一个文件此刻的大小和修改时间（lstat，不跟进符号链接）。修改时间用整数纳秒，比较时不经浮点数（实验 X16）
+    struct FileStamp: Equatable, Sendable {
+        var size: Int64
+        /// st_mtimespec 换成纳秒
+        var modified: Int64
+        /// 是普通文件（S_ISREG）：文件夹、符号链接都不算
+        var isRegular: Bool
     }
 
     /// 磁盘操作：测试里可以换成会在某一步失败的版本（模拟跨磁盘、磁盘满、改名失败、删不掉）
@@ -46,6 +57,8 @@ enum BatchTransfer {
         var rename: @Sendable (URL, URL) throws -> Void = { try BatchTransfer.renameExclusive($0, to: $1) }
         /// 删除：只用在一览这一次自己刚复制出来的副本，和跨盘移动时已经核对过副本的原件上（见 removeOwnCopy、removeMovedOriginal）
         var remove: @Sendable (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }
+        /// 读大小和修改时间（v0.8「已经有这张了」用，只读）；读不到返回 nil
+        var stamp: @Sendable (URL) -> FileStamp? = { BatchTransfer.liveStamp($0) }
 
         static let live = Disk()
     }
@@ -60,14 +73,21 @@ enum BatchTransfer {
 
     // MARK: - 整批
 
-    /// 按顺序逐项复制或移动到 folder。一项失败不影响其余的（spec R9-10）；小文件由 planUnits 定好（规则同 X3-06）
+    /// 按顺序逐项复制或移动到 folder。一项失败不影响其余的（spec R9-10）；小文件由 planUnits 定好（规则同 X3-06）。
+    /// skipExisting：只有复制到常用文件夹时传 true（v0.8 FV-78）——每一项复制之前当场看那边是不是已经有了，有了就跳过、记进
+    /// alreadyThere，进度照样加一；判断错的后果只会是少复制一项，绝不覆盖（覆盖由 transferUnit 只往空着的名字上放来保证）
     static func run(_ units: [OpUnit], to folder: URL, mode: Mode, stop: BatchTrash.StopFlag, disk: Disk = .live,
-                    progress: @Sendable (Int) -> Void = { _ in }) -> Result {
+                    skipExisting: Bool = false, progress: @Sendable (Int) -> Void = { _ in }) -> Result {
         var result = Result()
         for (index, unit) in units.enumerated() {
             if stop.isStopped {
                 result.untouched = units[index...].map(\.shown)
                 break
+            }
+            if skipExisting, mode == .copy, isAlreadyThere(unit, in: folder, stamp: disk.stamp) {
+                result.alreadyThere.append(unit.shown)
+                progress(index + 1)
+                continue
             }
             switch transferUnit(unit, to: folder, mode: mode, disk: disk) {
             case .placed(let placed, let issues):
@@ -413,6 +433,39 @@ enum BatchTransfer {
         guard let va = try? a.resourceValues(forKeys: key).volumeIdentifier as? NSObject,
               let vb = try? folder.resourceValues(forKeys: key).volumeIdentifier as? NSObject else { return false }
         return va.isEqual(vb)
+    }
+
+    // MARK: - 已经有这张了（v0.8 FV-72 至 FV-74，技术方案第三部分 2.4）
+
+    /// 修改时间相差不超过 2 秒算一样，正好差 2 秒也算（负责人 2026-12-14 按实验 X16 定：FAT32 只存偶数秒，向下截断后最多差
+    /// 1.999999999 秒；向上取整的驱动会正好差 2 秒）。单位纳秒
+    static let sameTimeTolerance: Int64 = 2_000_000_000
+
+    /// 当场读一个文件的大小和修改时间（lstat）
+    static func liveStamp(_ url: URL) -> FileStamp? {
+        var st = stat()
+        guard lstat(url.path, &st) == 0 else { return nil }
+        let seconds = Int64(st.st_mtimespec.tv_sec)
+        let (nanos, overflow) = seconds.multipliedReportingOverflow(by: 1_000_000_000)
+        guard !overflow else { return nil }
+        return FileStamp(size: Int64(st.st_size), modified: nanos &+ Int64(st.st_mtimespec.tv_nsec),
+                         isRegular: (st.st_mode & S_IFMT) == S_IFREG)
+    }
+
+    /// 目标里的 dest 和 source 是不是同一个文件（FV-72）：两边都是普通文件、字节数相同、修改时间相差不超过 2 秒。
+    /// 两边都当场读（不用扫描时缓存的大小和时间，扫描之后可能被改过）
+    static func isSameFile(_ source: URL, as dest: URL, stamp: (URL) -> FileStamp?) -> Bool {
+        guard let a = stamp(source), let b = stamp(dest), a.isRegular, b.isRegular, a.size == b.size else { return false }
+        let (diff, overflow) = a.modified.subtractingReportingOverflow(b.modified)
+        return !overflow && diff.magnitude <= UInt64(sameTimeTolerance)
+    }
+
+    /// 这一项那边是不是已经有了（FV-73、FV-74）：这一项的每个照片 / 视频文件在目标里都有同名的同一个文件才算；
+    /// .xmp 小文件、相机附带文件不看。同名按目标所在盘自己的规则找（lstat 由系统按盘的大小写规则查，FV-72）
+    static func isAlreadyThere(_ unit: OpUnit, in folder: URL, stamp: (URL) -> FileStamp?) -> Bool {
+        !unit.files.isEmpty && unit.files.allSatisfy { file in
+            isSameFile(file.item.url, as: folder.appendingPathComponent(file.item.url.lastPathComponent), stamp: stamp)
+        }
     }
 
     // MARK: - 名字
