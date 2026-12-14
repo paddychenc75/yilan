@@ -38,6 +38,8 @@ enum ShotHooks {
     static let fillState: String? = value("shot-fill")
     static let dumpMenus = CommandLine.arguments.contains("--shot-menus")
     static let rating: Int? = value("shot-rating").flatMap(Int.init)
+    /// v0.8 KC10（画板 511）：`--shot-shift-rate` 配合 `--shot-rating=5`，当作按住 ⇧ 再按评星键（这一次和“评星后自动跳到下一张”反过来）
+    static let shiftRate = CommandLine.arguments.contains("--shot-shift-rate")
     static let showStars = CommandLine.arguments.contains("--shot-stars")
     static let hint: String? = value("shot-hint")
     static let stripHidden = value("shot-strip") == "hidden"
@@ -62,10 +64,13 @@ enum ShotHooks {
     static let funnel: String? = value("shot-funnel")
     /// `--shot-cheatsheet` 启动后打开快捷键速查（v0.7 KH1）
     static let cheatSheet = CommandLine.arguments.contains("--shot-cheatsheet")
-    /// 快捷键设置页（v0.8 K5）：`--shot-keys=changed|recording|add|rejected|warning|conflict|restore|restoreall|unset`
-    /// 摆出改过 7 个键、录键、红字、黄字、冲突框、恢复框、全部恢复框、有动作没键（配合 `--shot-settings=shortcuts`）。
+    /// 快捷键设置页（v0.8 K5）：`--shot-keys=changed|recording|add|rejected|warning|conflict|conflict4|restore|restoreall|unset`
+    /// 摆出改过 7 个键、录键、红字、黄字、冲突框（R 一个不剩 / ⌃4 原动作还剩 8）、恢复框、全部恢复框、有动作没键（配合 `--shot-settings=shortcuts`）。
     /// 会改按键数据：一定要同时给 `--defaults-suite=` 用单独的设置域
     static let keys: String? = value("shot-keys")
+    /// `--shot-keys-scroll=folders` 快捷键设置页的表滚到这一组（rating / tags / browsing / folders / viewing / files / video / unchangeable，画板 507）；
+    /// 配合 `--shot-settings=browsing` 时写 `pairs`，浏览页滚到“同名文件”一组（画板 511）
+    static let keysScroll: String? = value("shot-keys-scroll")
     /// 常用文件夹（v0.7 D4-1）：`confirm` / `copy` 对着当前选中的弹确认框；`missing` 最后一个常用文件夹不在的警告条；
     /// `unset` 没设下一个的提示条；`moved` 真的把当前这一张移到第一个常用文件夹（只对 /tmp 下的测试副本）
     static let favorite: String? = value("shot-favorite")
@@ -136,6 +141,8 @@ enum ShotHooks {
     static let funnel: String? = nil
     static let cheatSheet = false
     static let keys: String? = nil
+    static let shiftRate = false
+    static let keysScroll: String? = nil
     static let favorite: String? = nil
     static let favoritesSeed: String? = nil
     static let favoritesEdit: String? = nil

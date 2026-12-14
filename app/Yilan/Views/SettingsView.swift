@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// 设置窗口（设计稿 05 · 设置 · 浏览，820 × 700）：左边悬浮侧边栏，右边分组列表。
+/// 设置窗口（设计稿 05 · 设置 · 浏览，820 宽；v0.8 画板 502、533 起高 760）：左边悬浮侧边栏，右边分组列表。
 /// 只放真正起作用的选项；还没做的页面显示一句说明。
 /// 英文比中文长：控件不改尺寸，放不下时用更短的英文说法
 struct SettingsView: View {
@@ -44,7 +44,7 @@ struct SettingsView: View {
     /// 侧边栏和搜索里出现的页。「缓存与性能」还没有选项，先不显示（v0.3.1 F1-05，代码保留，有内容后加回来）
     static let shownPanes: [Pane] = Pane.allCases.filter { $0 != .cache }
 
-    static let size = CGSize(width: 820, height: 700)
+    static let size = CGSize(width: 820, height: 760)
     /// 文件格式页 20 个格式要一屏放下，窗口加高（屏幕不够高时内容区滚动）
     static func size(for pane: Pane) -> CGSize {
         pane == .formats ? CGSize(width: 820, height: max(size.height, formatsHeight)) : size
@@ -181,7 +181,11 @@ struct SettingsView: View {
         .scrollIndicators(.never)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // 「设置…」从提示条打开时滚到「同名文件」一组（PR-268）；滚完清掉
-        .onAppear { scrollToTarget(proxy) }
+        .onAppear {
+            // 截图用：`--shot-keys-scroll=pairs` 浏览页滚到“同名文件”一组，下面就是评星的两行（画板 511）
+            if ShotHooks.keysScroll == "pairs", pane == .browsing { nav.scrollTarget = SettingsNavigation.pairSection }
+            scrollToTarget(proxy)
+        }
         .onChange(of: nav.scrollTarget) { scrollToTarget(proxy) }
         .onChange(of: pane) { scrollToTarget(proxy) }
         }
@@ -763,7 +767,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             container.addSubview(hosting)
             w.contentView = container
             w.delegate = self
-            // 内容伸到标题栏下面：整个窗口就是 820 × 700（按内容区创建会多出标题栏的高度）
+            // 内容伸到标题栏下面：整个窗口就是 820 × 760（按内容区创建会多出标题栏的高度）
             w.setFrame(NSRect(origin: .zero, size: Self.clamped(size, on: NSScreen.main)), display: false)
             w.center()
             window = w

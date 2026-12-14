@@ -40,10 +40,10 @@ struct CheatSheetLayoutTests {
         #expect(Set(hits) == ["Views/CheatSheet.swift"], "\(hits)")
     }
 
-    @Test("宽 ≥ 1200 三栏 336（KC-149）：评星 标签 选择 / 浏览 文件夹 视频 / 查看 文件；否则两栏 268；最窄 640 时四周仍至少留 16（KH-09、KH-36）")
+    @Test("宽 ≥ 1200 三栏 318（KC-149，画板 508）：评星 标签 选择 / 浏览 文件夹 视频 / 查看 文件；否则两栏 268；最窄 640 时四周仍至少留 16（KH-09、KH-36）")
     func columns() {
         #expect(CheatSheetLayout.columns(width: 1200) == [["评星", "标签", "选择"], ["浏览", "文件夹", "视频"], ["查看", "文件"]])
-        #expect(CheatSheetLayout.columnWidth(width: 1200) == 336)
+        #expect(CheatSheetLayout.columnWidth(width: 1200) == 318)
         #expect(CheatSheetLayout.columns(width: 1199) == [["评星", "标签", "选择", "浏览"], ["文件夹", "视频", "查看", "文件"]])
         #expect(CheatSheetLayout.columnWidth(width: 1199) == 268)
         #expect(!CheatSheetLayout.compact(width: 1200) && !CheatSheetLayout.compact(width: 1199))

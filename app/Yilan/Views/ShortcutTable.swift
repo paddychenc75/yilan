@@ -273,6 +273,8 @@ enum ShortcutTableModel {
 struct ShortcutRowView: View {
     let row: ShortcutTableModel.Row
     let recorder: ShortcutRecorder
+    /// 上边画分隔线（不是一组的第一行，上一行下面也没有说明行）
+    var separated = false
     @State private var hovering = false
     @State private var hoveredCap: Int?
     @State private var hoveringAdd = false
@@ -324,13 +326,17 @@ struct ShortcutRowView: View {
                     .accessibilityLabel(Text("添加按键", comment: "读屏：+（KC-T35）"))
                 }
             }
-            .padding(EdgeInsets(top: 3, leading: 14, bottom: 3, trailing: 10))
+            .padding(EdgeInsets(top: separated ? 4 : 3, leading: 14, bottom: 3, trailing: 10))
             .frame(minHeight: 32)
+            .overlay(alignment: .top) { if separated { Self.separator } }
             if let line = row.line { lineView(line) }
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
     }
+
+    /// 行之间的分隔线（设计稿 .row+.row：白 7%）
+    static var separator: some View { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
 
     @ViewBuilder private func capView(_ cap: ShortcutTableModel.Cap) -> some View {
         let key = KeyCap(text: cap.text, style: cap.style, hovering: hoveredCap == cap.id && cap.slot != nil, minWidth: 24)
@@ -406,19 +412,24 @@ struct ShortcutDialog: View {
     let onConfirm: () -> Void
 
     var body: some View {
+        // 设计稿 .alert.k8a：图标和标题之间 8 + 6，标题行高 13.5 × 1.4，正文行高 12 × 1.55。
+        // 带键帽的那一行被 18 高的键帽撑高约 4 点，正文里有键帽时行距相应减掉，行与行的间隔仍和设计稿一样
+        let bodyHasCap = text.body.contains(ShortcutTableModel.capOpen)
         VStack(spacing: 8) {
             Image(nsImage: NSApp.applicationIconImage ?? NSImage())
                 .resizable()
                 .frame(width: 56, height: 56)
-                .padding(.bottom, 4)
+                .padding(.bottom, 6)
             MarkedKeycapText(source: text.title)
                 .font(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 1.5)
             MarkedKeycapText(source: text.body)
                 .font(.system(size: 12))
-                .lineSpacing(12 * 0.5 - 2)
+                .lineSpacing(bodyHasCap ? 0 : 12 * 0.55 - 2.3)
+                .padding(.vertical, 2)
                 .foregroundStyle(Theme.text2)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
