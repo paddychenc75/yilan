@@ -30,6 +30,8 @@ extension BrowserModel {
             stopWatching()
             suspendStage()
         }
+        // 边栏对这个盘上展开的层的监视（FT22）也先停（SB-153），推不出去时恢复
+        sidebar.suspendWatching(volume: mountPoint)
         let ejector = volumeEjector
         let retryDelay = ejectRetryDelay
         let isNetwork = volume.isNetwork
@@ -54,6 +56,7 @@ extension BrowserModel {
             if stillHere { closeFolder() }
         case .busy, .failed:
             // 推不出去：恢复监视、重新显示正在看的那一张（SB-153、SB-157）
+            sidebar.resumeWatching(volume: volume.mountPoint)
             let stillHere = folderURL.map { VolumeTable.mountPoint(for: $0.standardizedFileURL.path, in: [volume.mountPoint]) != nil } ?? false
             if wasCurrent, stillHere, let folder = folderURL {
                 startWatching(folder)

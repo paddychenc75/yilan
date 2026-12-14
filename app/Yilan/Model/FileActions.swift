@@ -368,7 +368,8 @@ extension BrowserModel {
     func newFolderMenuItems() -> [FileMenuItem] {
         // 用所选项新建全是受保护的时灰着，悬停写原因（NF-31，同「移动到文件夹…」）
         [
-            item(.newFolder, String(localized: "新建文件夹…", comment: "“文件”菜单（NF-T01）"), menuShortcut(.folderNew), canNewFolder),
+            FileMenuItem(kind: .action(.newFolder), title: String(localized: "新建文件夹…", comment: "“文件”菜单（NF-T01）"),
+                         shortcut: menuShortcut(.folderNew), enabled: canNewFolder),
             FileMenuItem(kind: .action(.newFolderWithSelection),
                          title: String(localized: "用所选项新建文件夹…", comment: "“文件”菜单（NF-T02）"),
                          shortcut: menuShortcut(.folderNewWithSelection), enabled: canNewFolderWithSelection,

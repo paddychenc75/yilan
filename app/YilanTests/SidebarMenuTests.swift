@@ -30,8 +30,8 @@ struct SidebarMenuTests {
             return
         }
         #expect(slots.submenu != nil)
-        // 新建文件夹对话框（第 8 步）还没做：先挂上、灰着
-        #expect(!entries[0].enabled)
+        // 新建文件夹：当前文件夹能写，能点（SB-168 至 SB-170；对话框已接上，NF-03）
+        #expect(entries[0].enabled)
         #expect(entries[2].enabled && entries[3].enabled && entries[5].enabled)
     }
 

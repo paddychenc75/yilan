@@ -46,17 +46,17 @@ struct TopBarLayoutTests {
         #expect(enTier.fits(width: 1215, widths: en, hasZoom: true))
     }
 
-    @Test("v0.8 边栏按钮占的宽度：停靠时左边 70、收起时 134，筛选组靠左时从这里开始（SB-24）")
+    @Test("v0.8 边栏按钮占的宽度：停靠时左边 58（负责人 2026-12-14 定）、收起时 134，筛选组靠左时从这里开始（SB-24）")
     func sidebarButton() {
         var docked = zh
         docked.sidebarDocked = true
-        #expect(TopBarTier.leftEdge(docked) == 70)
+        #expect(TopBarTier.leftEdge(docked) == 58)
         #expect(TopBarTier.leftEdge(zh) == 134)
-        // 同样宽的看图区，停靠时左边省出 64，靠左那一档更放得下
+        // 同样宽的看图区，停靠时左边省出 76，靠左那一档更放得下
         let left = TopBarTier.steps[6]
         let w: CGFloat = 640
         let rightStart = w - left.rightWidth(zh, hasZoom: true)
-        #expect(left.fits(width: w, widths: docked, hasZoom: true) == (70 + left.centerWidth(zh) + TopBarTier.gap <= rightStart))
+        #expect(left.fits(width: w, widths: docked, hasZoom: true) == (58 + left.centerWidth(zh) + TopBarTier.gap <= rightStart))
         #expect(left.fits(width: w, widths: zh, hasZoom: true) == (134 + left.centerWidth(zh) + TopBarTier.gap <= rightStart))
     }
 

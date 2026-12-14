@@ -39,9 +39,6 @@ struct SidebarMenuEntry: Equatable, Sendable {
 }
 
 extension BrowserModel {
-    /// “新建文件夹…”的对话框（第 10 节第 8 步）还没做：菜单项先挂上、先置灰
-    static let sidebarNewFolderReady = false
-
     /// 这一行已经知道的状态。当前文件夹能不能写打开时已经在后台读过（folderWritable），右键它时用上；别的行不知道（nil）
     func sidebarFolderFacts(_ id: NodeID) -> SidebarFolderFacts {
         let isCurrent = folderURL.map { VolumeTable.normalized($0.standardizedFileURL.path) == id.path } ?? false
@@ -60,7 +57,7 @@ extension BrowserModel {
         let reachable = !facts.unreachable && !facts.missing
         var entries: [SidebarMenuEntry] = [
             SidebarMenuEntry(kind: .command(.newFolder(facts.url)), title: String(localized: "新建文件夹…", comment: "边栏右键菜单（SB-T22）"),
-                             enabled: Self.sidebarNewFolderReady && sidebarCanNewFolder(facts)),
+                             enabled: sidebarCanNewFolder(facts)),
             .separator,
             SidebarMenuEntry(kind: .command(.reveal(id)), title: String(localized: "在访达中显示"),
                              shortcut: MenuShortcut(key: "r", command: true, shift: true), enabled: reachable),
@@ -88,9 +85,9 @@ extension BrowserModel {
 
     func performSidebarMenu(_ command: SidebarMenuCommand) {
         switch command {
-        case .newFolder:
-            // 对话框做好后：requestNewFolder(in: url)（SB-162）。现在这一项是灰的
-            break
+        case .newFolder(let url):
+            // 在右键的这个文件夹里新建（SB-162、NF-03）；没打开文件夹（欢迎页）时也能用
+            requestNewFolder(in: url)
         case .reveal(let id):
             revealSidebarFolder(id)
         case .copyPath(let path):

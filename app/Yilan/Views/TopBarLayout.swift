@@ -51,12 +51,15 @@ struct TopBarTier: Equatable {
     static let trafficLightsEdge: CGFloat = 84
     /// 顶部栏左边距（边栏停靠时边栏按钮就从这里开始）
     static let barLeading: CGFloat = 20
+    /// 边栏停靠时顶部栏左边距：边栏玻璃自己右边留了 8，再加 8，边栏按钮离玻璃边 16，和右边顶部栏离窗口边一样
+    /// （负责人 2026-12-14 看真机后定，原设计稿 513 是 20，即离玻璃边 28；左箭头跟着左移 12，和边栏按钮对齐）
+    static let dockedLeading: CGFloat = 8
     /// v0.8 边栏按钮（36 宽）和它后面的间距（SB-24）
     static let sidebarButtonWidth: CGFloat = 36
 
-    /// 左边固定部分（红绿灯占位、边栏按钮）的右边：停靠时 20 + 36 + 14 = 70；收起时 84 + 36 + 14 = 134（技术方案第二部分第 8 节）
+    /// 左边固定部分（红绿灯占位、边栏按钮）的右边：停靠时 8 + 36 + 14 = 58；收起时 84 + 36 + 14 = 134（技术方案第二部分第 8 节）
     static func leftEdge(sidebarDocked: Bool) -> CGFloat {
-        (sidebarDocked ? barLeading : trafficLightsEdge) + sidebarButtonWidth + gap
+        (sidebarDocked ? dockedLeading : trafficLightsEdge) + sidebarButtonWidth + gap
     }
     /// 边栏收起时的左缘
     static let leftEdge: CGFloat = leftEdge(sidebarDocked: false)

@@ -518,7 +518,7 @@ struct RootView: View {
                 }
                 .onHover { model.setHovering("tools", $0) }
             }
-            .padding(.leading, 20)
+            .padding(.leading, widths.sidebarDocked ? TopBarTier.dockedLeading : TopBarTier.barLeading)
             .padding(.trailing, 16)
             .frame(height: Theme.titleBarHeight)
 
@@ -956,7 +956,7 @@ struct RootView: View {
         // 同时淡出并且不接收点击，免得透过玻璃面板隐约看到它（跟面板一起动画，见 setInfoVisible 里的 withAnimation）
         return ZStack {
             NavArrow(isNext: false, enabled: model.canGoPrevious) { model.previous() }
-                .position(x: layout.leftArrowX, y: y)
+                .position(x: layout.leftArrowX - (model.sidebarInset > 0 ? TopBarTier.barLeading - TopBarTier.dockedLeading : 0), y: y)
             NavArrow(isNext: true, enabled: model.canGoNext) { model.next() }
                 .position(x: layout.rightArrowX, y: y)
                 .opacity(layout.panelOpen ? 0 : 1)

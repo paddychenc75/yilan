@@ -82,15 +82,16 @@ struct SidebarLayoutTests {
         #expect(decide(1600, user: false, suppressed: false).state == .hiddenByUser)
     }
 
-    @Test("顶部栏左边：停靠 70 = 20 + 36 + 14，收起 134 = 84 + 36 + 14（SB-24，技术方案第 8 节）")
+    @Test("顶部栏左边：停靠 58 = 8 + 36 + 14（边栏按钮离边栏玻璃 16，负责人 2026-12-14 定），收起 134 = 84 + 36 + 14（SB-24）")
     func leftEdge() {
-        #expect(TopBarTier.leftEdge(sidebarDocked: true) == 70)
+        #expect(TopBarTier.leftEdge(sidebarDocked: true) == 58)
+        #expect(Theme.sidebarMargin + TopBarTier.dockedLeading == 16)
         #expect(TopBarTier.leftEdge(sidebarDocked: false) == 134)
         #expect(TopBarTier.leftEdge == 134)
         var w = TopBarWidths()
         w.sidebarDocked = true
-        #expect(TopBarTier.leftEdge(w) == 70)
+        #expect(TopBarTier.leftEdge(w) == 58)
         w.viewSwitch = 72
-        #expect(TopBarTier.leftEdge(w) == 70 + 2 + 72 + TopBarTier.switchGap)
+        #expect(TopBarTier.leftEdge(w) == 58 + 2 + 72 + TopBarTier.switchGap)
     }
 }
