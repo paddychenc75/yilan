@@ -7,16 +7,19 @@ extension BrowserModel {
         let key: TagKey
         let name: String
         let color: TagColor?
-        /// ⌃1–⌃7（只有七种颜色有）
+        /// 第几种颜色（1–7，只有七种颜色有）
         let shortcut: Int?
         let mark: TagDotState.Mark
+        /// 右边写的键：这种颜色的标签现在排在前面的键（默认 ⌃1–⌃7）；没有键不写（KC-139）
+        var keyText: String? = nil
         var id: TagKey { key }
     }
 
     /// 七个颜色标签（系统语言默认名）+ 当前文件夹里用到过的自定义标签（按名字自然排序，TG9-02、TG9-03）
     var tagsPanelRows: [TagsPanelRow] {
         var rows = TagColor.displayOrder.enumerated().map { i, c in
-            TagsPanelRow(key: .color(c), name: colorTagName(c), color: c, shortcut: i + 1, mark: tagMark(.color(c)))
+            TagsPanelRow(key: .color(c), name: colorTagName(c), color: c, shortcut: i + 1, mark: tagMark(.color(c)),
+                         keyText: keymapStore.keymap.primaryKey(for: .tag(i + 1))?.label(in: keymapStore.layout))
         }
         // 其余标签 = 自定义标签（带色的带它的色点，无色的空心圆圈）
         var others: [String: TagColor?] = [:]

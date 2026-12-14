@@ -138,6 +138,7 @@ struct RootView: View {
             // 打开窗口时铺满的开关已经是开的：出 2 秒短提示（VX-40）
             model.fillWindowOpened()
             if ShotHooks.openSettings { SettingsWindow.shared.show() }
+            ShotRunner.keys()
             if let path = ShotHooks.dropPath { drop = DropSummary.describe(URL(fileURLWithPath: path)) }
             ShotRunner.run(model: model)
         }

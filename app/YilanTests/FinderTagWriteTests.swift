@@ -495,14 +495,17 @@ struct TagEntryPointTests {
         #expect(!m.tagsPanelOpen && m.tagsPanelTargets == nil)
     }
 
-    @Test("快捷键页：「评星」后面是「标签」一组和那句小字（TG8-10、KB-04a）")
+    @Test("速查表：「评星」后面是「标签」一组（TG8-10）；v0.8 标签下面的两句小字不再显示（KC-04），设置表“标签”一组每个颜色一行（KC-03）")
     @MainActor
-    func shortcutsPane() {
-        let full = ShortcutCatalog.sections
+    func shortcutsPane() throws {
+        let full = ShortcutCatalog.current
         #expect(full.map(\.id).prefix(2) == ["评星", "标签"])
-        #expect(full[1].rows.count == 2 && full[1].notes.count == 2)
-        // 快捷键页的「清除全部标签」和同页其他行一样句首大写（英文 Clear all tags），不和菜单项共用
-        #expect(full[1].rows[1].id == "shortcuts.clearAllTags")
+        #expect(full[1].rows.map(\.id) == ["添加或移除颜色标签（红、橙、黄、绿、蓝、紫、灰）", "清除全部标签"])
+        // 速查表的「清除全部标签」是句子写法（英文 Clear all tags），不和菜单项共用
+        #expect(full[1].rows[1].title == Bundle.main.localizedString(forKey: "cheatSheet.row.tagClearAll", value: nil, table: nil))
+        let layout = try #require(KeyLayout.load(id: "com.apple.keylayout.ABC"))
+        let tags = try #require(ShortcutTableModel.groups(.standard, layout: layout).first { $0.id == .tags })
+        #expect(tags.rows.map(\.action) == [.tagRed, .tagOrange, .tagYellow, .tagGreen, .tagBlue, .tagPurple, .tagGray, .tagClearAll])
     }
 
     @Test("菜单栏「文件 › 标签」：七种颜色带名字和 ⌃ 快捷键，作用对象都有的打勾、一部分有的横线（MB-02）")

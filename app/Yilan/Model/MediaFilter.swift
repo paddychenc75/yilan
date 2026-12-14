@@ -17,12 +17,13 @@ enum MediaFilter: String, CaseIterable, Sendable, Identifiable {
         }
     }
 
-    /// 分段控件的悬停提示（带快捷键）
-    var help: LocalizedStringResource {
+    /// 分段控件的悬停提示：“全部（⌘1）”，键跟着按键数据变（KC-166）
+    @MainActor
+    var help: String {
         switch self {
-        case .all: "全部（⌘1）"
-        case .images: "图片（⌘2）"
-        case .videos: "视频（⌘3）"
+        case .all: Shortcuts.help(String(localized: "全部"), .typeAll)
+        case .images: Shortcuts.help(String(localized: "图片"), .typeImages)
+        case .videos: Shortcuts.help(String(localized: "视频"), .typeVideos)
         }
     }
 

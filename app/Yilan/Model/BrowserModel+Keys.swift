@@ -277,6 +277,11 @@ extension BrowserModel {
                 if !isRepeat, canToggleCheatSheet { toggleCheatSheet() }
                 return true
             }
+            // ⇧ 加评星键（KC10）：评完跳到下一张，开着“评星后自动跳到下一张”时反过来（KC-172 至 KC-184）
+            if match.via == .derived, case .rate(let value)? = match.action.defaults.command {
+                if !isRepeat { rateAndAdvance(value, keyCode: event.keyCode) }
+                return true
+            }
             if let handled = runShortcut(match, isRepeat: isRepeat) { return handled }
         }
         if let binding = KeyBindings.command(for: chord, in: .shared) {
@@ -314,6 +319,17 @@ extension BrowserModel {
             return true
         }
         return run(command)
+    }
+
+    /// ⇧ 加评星键（KC10，技术方案 3.6）。派生键只在做了 KC10 时进查找表，所以到这里一定是做了的。
+    /// 要按 ⇧ 才打得出数字的布局（法文等）上，⇧ 加数字行照旧只评星（KC-178）；图标视图多选时只批量评星、不跳（KC-179）
+    private func rateAndAdvance(_ value: Int, keyCode: UInt16) {
+        if viewMode == .grid, isMultiSelection {
+            rateSelection(value)
+            return
+        }
+        let digitRow = KeyCode.digitRow.contains(keyCode) && keymapStore.layout.digitRowNeedsShift
+        rateCurrent(value, fromKeyboard: true, invertAdvance: !digitRow)
     }
 
     /// 由菜单那一项执行、按键能不能用跟着菜单项灰不灰的动作

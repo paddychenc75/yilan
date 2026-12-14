@@ -399,4 +399,55 @@ enum ShotRunner {
         }
         return out
     }
+
+    /// 快捷键设置页的截图状态（`--shot-keys=`，v0.8 K5）。只在给了单独的设置域时才改按键数据，免得写进本机的设置
+    static func keys() {
+        #if DEBUG
+        guard let state = ShotHooks.keys,
+              CommandLine.arguments.contains(where: { $0.hasPrefix("--defaults-suite=") }) else { return }
+        let store = KeymapStore.shared, layout = store.layout, recorder = ShortcutRecorder.shared
+        var k = Keymap.standard
+        if state != "unset" {
+            // 设计稿画板 502：小周改过 7 个键
+            k = k.assigning(.char("p", 35), to: .rate5, slot: .replace(0), layout: layout)
+            for (a, d) in [(ShortcutAction.tagRed, 6), (.tagYellow, 7), (.tagGreen, 8), (.tagBlue, 9)] {
+                k = k.assigning(.digit(d), to: a, slot: .add, layout: layout)
+            }
+            k = k.assigning(.char("a", 0), to: .goPrevious, slot: .add, layout: layout)
+            k = k.assigning(.char("d", 2), to: .goNext, slot: .add, layout: layout)
+        } else {
+            // 画板 509：快进 5 秒、拷贝路径没有键
+            k.setKeys([], for: .videoForward5)
+            k.setKeys([], for: .rateClear)
+        }
+        if state == "recording" || state == "rejected" || state == "warning" || state == "conflict" || state == "add" {
+            k = k.restoring(.rate5, layout: layout)
+        }
+        store.apply(k)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            switch state {
+            case "recording": recorder.start(.rate5, slot: .replace(0))
+            case "add": recorder.start(.rate5, slot: .add)
+            case "rejected":
+                recorder.noticeDuration = .seconds(600)
+                recorder.start(.rate5, slot: .replace(0))
+                recorder.handle(stroke: .code(KeyCode.escape))
+            case "warning":
+                recorder.start(.rate5, slot: .replace(0))
+                recorder.handle(stroke: .code(19, [.control]))
+            case "conflict":
+                recorder.start(.rate5, slot: .replace(0))
+                recorder.handle(stroke: .char("r", 15))
+            case "restore":
+                var more = store.keymap
+                more = more.assigning(.digit(5), to: .info, slot: .replace(0), layout: layout)
+                store.apply(more)
+                recorder.restore(.rate5)
+            case "restoreall": recorder.askRestoreAll()
+            default: break
+            }
+        }
+        #endif
+    }
 }

@@ -10,11 +10,11 @@ enum CheatSheetLayout {
     /// 表四周离窗口边至少这么多（KH-09）
     static let windowMargin: CGFloat = 16
 
-    /// 每一栏放哪几组（组的 id 就是组名的中文键，和 `ShortcutCatalog.Section.id` 相同）
+    /// 每一栏放哪几组（组的 id 是组名的中文，和 `ShortcutCatalog.Section.id` 相同；v0.8 KC-149，画板 508）
     static func columns(width: CGFloat) -> [[String]] {
         width >= threeColumnWidth
-            ? [["评星", "标签", "浏览"], ["查看", "选择"], ["文件", "视频"]]
-            : [["评星", "标签", "浏览", "查看"], ["选择", "文件", "视频"]]
+            ? [["评星", "标签", "选择"], ["浏览", "文件夹", "视频"], ["查看", "文件"]]
+            : [["评星", "标签", "选择", "浏览"], ["文件夹", "视频", "查看", "文件"]]
     }
 
     static func columnWidth(width: CGFloat) -> CGFloat {
@@ -33,8 +33,8 @@ enum CheatSheetLayout {
     }
 }
 
-/// 快捷键速查（KH1，设计稿 465、467）：盖在主窗口上，后面压暗 45%；点表以外的地方关掉（KH-12、KH-16）。
-/// 内容只画 `ShortcutCatalog.sections`，和「设置 › 快捷键」是同一份（KH-06、KH-32）；组下面的小字（notes）这里不画
+/// 快捷键速查（KH1，设计稿 465、467；v0.8 画板 508、509）：盖在主窗口上，后面压暗 45%；点表以外的地方关掉（KH-12、KH-16）。
+/// 内容是 `ShortcutCatalog.current`，从按键数据算出来，和“设置 › 快捷键”读同一份（KC-148）；改了键开着的速查表也马上变
 struct CheatSheetLayer: View {
     let size: CGSize
     let onClose: () -> Void
@@ -57,7 +57,7 @@ struct CheatSheetLayer: View {
     private var card: some View {
         let compact = CheatSheetLayout.compact(width: size.width)
         let columnWidth = CheatSheetLayout.columnWidth(width: size.width)
-        let sections = Dictionary(ShortcutCatalog.sections.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let sections = Dictionary(ShortcutCatalog.current.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let spacing: CGFloat = compact ? 10 : 14
         let top: CGFloat = compact ? 16 : 20, bottom: CGFloat = compact ? 12 : 14
         // 中间最多多高：卡片最高 = 窗口高 − 32（KH-09），减去内边距、表头、最下面一行和两道间距
@@ -92,17 +92,22 @@ struct CheatSheetLayer: View {
         .onTapGesture {}   // 点在表上不关（KH-12）
     }
 
-    /// 表头：左边「快捷键」，右边「按 ? 或 Esc 关闭」，? 和 Esc 是键帽（KH-04）
+    /// 表头：左边「快捷键」，右边「按 ? 或 Esc 关闭」，? 和 Esc 是键帽（KH-04）。
+    /// ? 写“快捷键速查”现在排在前面的键；它没有键时写「按 Esc 关闭」（KC-162）
     private var header: some View {
-        HStack(spacing: 12) {
+        let store = KeymapStore.shared
+        let key = store.keymap.primaryKey(for: .cheatSheet)
+        return HStack(spacing: 12) {
             Text("快捷键")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white)
             Spacer(minLength: 0)
             HStack(spacing: 6) {
                 Text(LocalizedStringResource("cheatSheet.press", defaultValue: "按", comment: "速查表表头右边「按 ? 或 Esc 关闭」的第一段，后面是 ? 的键帽（KH-T02）"))
-                KeyCap(key: .text("?"))
-                Text(LocalizedStringResource("cheatSheet.or", defaultValue: "或", comment: "速查表表头右边「按 ? 或 Esc 关闭」的中间一段，前后是 ? 和 Esc 的键帽（KH-T02）"))
+                if let key {
+                    KeyCap(text: key.label(in: store.layout), style: ShortcutAction.cheatSheet.defaults.keys.contains(key) ? .normal : .changed)
+                    Text(LocalizedStringResource("cheatSheet.or", defaultValue: "或", comment: "速查表表头右边「按 ? 或 Esc 关闭」的中间一段，前后是 ? 和 Esc 的键帽（KH-T02）"))
+                }
                 KeyCap(key: .text("Esc"))
                 Text(LocalizedStringResource("cheatSheet.toClose", defaultValue: "关闭", comment: "速查表表头右边「按 ? 或 Esc 关闭」的最后一段，前面是 Esc 的键帽（KH-T02）"))
             }
@@ -112,9 +117,9 @@ struct CheatSheetLayer: View {
         }
     }
 
-    /// 最下面一行（KH-05）
+    /// 最下面一行（KC-163）：一个都没改过时也这样写
     private var footer: some View {
-        Text("这些按键是固定的。同一张表也在“设置 › 快捷键”里。")
+        Text("蓝色的是改过的键。在“设置 › 快捷键”里可以改。", comment: "速查表最下面一行（KC-T40）")
             .font(.system(size: 11))
             .foregroundStyle(Theme.text3)
             .fixedSize(horizontal: false, vertical: true)
@@ -130,21 +135,21 @@ private struct CheatSheetGroup: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(section.title)
+            Text(verbatim: section.title)
                 .font(.system(size: 10.5, weight: .semibold))
                 .tracking(0.6)
                 .foregroundStyle(Theme.text3)
                 .padding(.bottom, 3)
-            ForEach(Array(section.rows.enumerated()), id: \.element.id) { index, row in
+            ForEach(Array(section.rows.enumerated()), id: \.offset) { index, row in
                 HStack(spacing: 12) {
                     // 说明太长时折成两行，键帽不折（KH-10）
-                    Text(row.action)
+                    Text(verbatim: row.title)
                         .font(.system(size: 12.5))
                         .foregroundStyle(Color.white.opacity(0.92))
                         .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    KeyCaps(keys: row.keys, separator: row.separator)
+                    CatalogKeyCaps(items: row.items)
                         .fixedSize()
                 }
                 .padding(.vertical, 3)
@@ -154,5 +159,30 @@ private struct CheatSheetGroup: View {
                 }
             }
         }
+    }
+}
+
+/// 速查表一行右边的键帽（间距 4，范围里的“–”白 44% 11pt）
+struct CatalogKeyCaps: View {
+    let items: [ShortcutCatalog.Item]
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                switch item {
+                case .dash:
+                    Text(verbatim: "–").font(.system(size: 11)).foregroundStyle(Theme.text3)
+                case .cap(let text, let style):
+                    KeyCap(text: text, style: style == .changed ? .changed : style == .unset ? .unset : .normal)
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: items.map { item in
+            switch item {
+            case .dash: "–"
+            case .cap(let text, _): text
+            }
+        }.joined(separator: " ")))
     }
 }

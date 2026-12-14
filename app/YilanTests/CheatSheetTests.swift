@@ -4,7 +4,7 @@ import Testing
 @testable import Yilan
 
 // v0.7 D4-2 快捷键速查（技术方案第五部分 3.7、第 7 节 CheatSheetTests；spec KH-01 至 KH-22、KH-29、KH-32、KH-40）：
-// 内容就是 ShortcutCatalog.sections；分栏；? 开关（键位或字符）；开着时第 2 层只认 Esc 和 ?、⌘Q 等放行；
+// 内容从按键数据算（v0.8 ShortcutCatalog.current）；分栏；? 开关（键位或字符）；开着时第 2 层只认 Esc 和 ?、⌘Q 等放行；
 // Esc 的顺序；幻灯片暂停（.cheatSheet）；菜单栏选一项先关表；「帮助 › 快捷键」
 
 private let samples = ["aurora.jpg", "harbor_night.png", "IMG_2034.jpg", "IMG_2052.jpg"]
@@ -18,31 +18,33 @@ private func question(_ chars: String = "?", repeat isRepeat: Bool = false, mods
 
 @Suite("快捷键速查：内容和分栏（D4-2）")
 struct CheatSheetLayoutTests {
-    @Test("表里画的就是「设置 › 快捷键」那一份（KH-06、KH-32）：分栏把七组各放一次、组的先后不变；「查看」最后一行是「快捷键速查 ?」（KH-29）")
+    @Test("表从按键数据算出来（KC-148）：分栏把八组各放一次（KC-149）；「查看」最后一行是「快捷键速查 ?」（KH-29）")
     @MainActor
     func sameCatalog() throws {
-        let ids = ShortcutCatalog.sections.map(\.id)
-        #expect(ids == ["评星", "标签", "浏览", "查看", "选择", "文件", "视频"])
+        let sections = ShortcutCatalog.current
+        let ids = sections.map(\.id)
+        #expect(ids == ["评星", "标签", "选择", "浏览", "文件夹", "视频", "查看", "文件"])
         for width: CGFloat in [640, 1199, 1200, 1440] {
-            #expect(CheatSheetLayout.columns(width: width).flatMap { $0 } == ids, "\(width)")
+            #expect(Set(CheatSheetLayout.columns(width: width).flatMap { $0 }) == Set(ids), "\(width)")
+            #expect(CheatSheetLayout.columns(width: width).flatMap { $0 }.count == ids.count, "\(width)")
         }
-        let view = try #require(ShortcutCatalog.sections.first { $0.id == "查看" })
+        let view = try #require(sections.first { $0.id == "查看" })
         #expect(view.rows.last?.id == "快捷键速查")
-        #expect(view.rows.last?.keys == [[.text("?")]])
-        // 只在一处：设置页和速查表都读 ShortcutCatalog.sections，源码里没有第二份
+        #expect(view.rows.last?.items == [.cap("?", .normal)])
+        // 只在一处：速查表读 ShortcutCatalog（设置表读 ShortcutTableModel），源码里没有第二份
         let hits = try T5.sources().filter { file in
             file.lines.contains { line in
-                !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") && line.contains("ShortcutCatalog.sections")
+                !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") && line.contains("ShortcutCatalog.current")
             }
         }.map(\.path)
-        #expect(Set(hits) == ["Views/ShortcutsPane.swift", "Views/CheatSheet.swift"], "\(hits)")
+        #expect(Set(hits) == ["Views/CheatSheet.swift"], "\(hits)")
     }
 
-    @Test("宽 ≥ 1200 三栏 336（KH-07），否则两栏 268（KH-08）；最窄 640 时四周仍至少留 16（KH-09、KH-36）")
+    @Test("宽 ≥ 1200 三栏 336（KC-149）：评星 标签 选择 / 浏览 文件夹 视频 / 查看 文件；否则两栏 268；最窄 640 时四周仍至少留 16（KH-09、KH-36）")
     func columns() {
-        #expect(CheatSheetLayout.columns(width: 1200) == [["评星", "标签", "浏览"], ["查看", "选择"], ["文件", "视频"]])
+        #expect(CheatSheetLayout.columns(width: 1200) == [["评星", "标签", "选择"], ["浏览", "文件夹", "视频"], ["查看", "文件"]])
         #expect(CheatSheetLayout.columnWidth(width: 1200) == 336)
-        #expect(CheatSheetLayout.columns(width: 1199) == [["评星", "标签", "浏览", "查看"], ["选择", "文件", "视频"]])
+        #expect(CheatSheetLayout.columns(width: 1199) == [["评星", "标签", "选择", "浏览"], ["文件夹", "视频", "查看", "文件"]])
         #expect(CheatSheetLayout.columnWidth(width: 1199) == 268)
         #expect(!CheatSheetLayout.compact(width: 1200) && !CheatSheetLayout.compact(width: 1199))
         // 最窄的窗口：改用紧凑的左右内边距 20，卡片 606 宽，离窗口边 17

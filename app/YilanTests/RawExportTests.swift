@@ -463,12 +463,12 @@ struct RawExportMiscTests {
     @Test("快捷键页：「编辑」那一行下面加一行「把 RAW 导出为 JPEG ⇧⌘E」（spec C6-13）")
     @MainActor
     func shortcuts() throws {
-        let all = ShortcutCatalog.sections
+        let all = ShortcutCatalog.current
         let section = try #require(all.first { $0.rows.contains { $0.id == "编辑" } })
         let ids = section.rows.map(\.id)
         let i = try #require(ids.firstIndex(of: "编辑"))
         #expect(ids[i + 1] == "把 RAW 导出为 JPEG")
-        #expect(section.rows[i + 1].keys == [[.text("⇧⌘E")]])
+        #expect(section.rows[i + 1].items == [.cap("⇧⌘E", .normal)])
     }
 
     @Test("v0.3 存过的「RAW 另存选 HEIF」设置不影响启动")

@@ -9,11 +9,12 @@ enum FillButtonState: Equatable {
     /// 全屏：灰的，点了没有反应
     case disabled
 
-    /// 鼠标停在上面的提示（设计稿 433）
+    /// 鼠标停在上面的提示（设计稿 433）；键跟着按键数据变（KC-166）
+    @MainActor
     var help: String {
         switch self {
-        case .off: String(localized: "铺满窗口（⇧F）")
-        case .on: String(localized: "退出铺满窗口（⇧F）")
+        case .off: Shortcuts.help(String(localized: "铺满窗口"), .fillWindow)
+        case .on: Shortcuts.help(String(localized: "退出铺满窗口"), .fillWindow)
         case .disabled: String(localized: "全屏时画面已经占满")
         }
     }
@@ -143,7 +144,7 @@ struct VideoControlBar: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(video.isMuted ? "取消静音（M）" : "静音（M）")
+            .help(Text(verbatim: Shortcuts.help(video.isMuted ? String(localized: "取消静音") : String(localized: "静音"), .videoMute)))
             .accessibilityLabel(video.isMuted ? "取消静音" : "静音")
             if showsVolume {
                 VolumeSlider(video: video, onHold: onHold)

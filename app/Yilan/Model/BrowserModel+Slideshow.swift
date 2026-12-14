@@ -38,7 +38,7 @@ extension BrowserModel {
     func slideshowMenuItem() -> FileMenuItem {
         FileMenuItem(kind: .action(.toggleSlideshow),
                      title: slideshow != nil ? String(localized: "退出幻灯片") : String(localized: "幻灯片播放"),
-                     shortcut: MenuShortcut(key: "f", command: true, shift: true),
+                     shortcut: menuShortcut(.slideshow),
                      enabled: canToggleSlideshow)
     }
 
