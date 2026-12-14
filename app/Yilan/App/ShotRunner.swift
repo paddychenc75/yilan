@@ -172,6 +172,7 @@ enum ShotRunner {
                     if token == "cn" { f.camera.none = true }
                     if token == "ln" { f.lens.none = true }
                     if token == "bn" { f.focal.none = true }
+                    if token == "tn" { f.tags.noColorTag = true }   // v0.8 SP7「没有颜色标签」（画板 528）
                 }
                 model.setBrowseFilter(f)
                 if spec.split(separator: ",").contains("dall") {
@@ -360,8 +361,8 @@ enum ShotRunner {
         case "unset":
             model.showFavoriteUnsetToast(list.count)
         case "moved":
-            guard let item = model.current, isTemporary(item.url), isTemporary(first.url) else { return }
-            await model.performTransfer(.move, [item], to: first.url, origin: .favorite)
+            guard let item = model.current, let target = first.url, isTemporary(item.url), isTemporary(target) else { return }
+            await model.performTransfer(.move, [item], to: target, origin: .favorite)
         default: break
         }
     }

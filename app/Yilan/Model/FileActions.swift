@@ -11,7 +11,7 @@ enum FileAction: Hashable, Sendable {
     case copyTo, moveTo
     case trash
     case open
-    /// 菜单栏「文件 › 评星」：1–5 星，0 = 清除星级（spec MN-02）
+    /// 「评星 ›」子菜单里的一项：1–5 星，0 = 清除星级（0.7 MN-02；v0.8 SP-36 右键菜单也有）
     case rate(Int)
     /// 设为桌面壁纸（WP1）
     case setWallpaper
@@ -212,8 +212,9 @@ extension BrowserModel {
                          help: canTransfer && !canMove ? moveProtectedHint : nil),
             .separator,
         ]
-        // 标记：色点一排、标签…（spec CM-01、TG2、TG9）
+        // 标记：评星 ›、色点一排、标签…（spec CM-01、TG2、TG9；v0.8 SP-36、MN-19、MN-20：评星在色点一排上面）
         let markGroup: [FileMenuItem] = [
+            ratingMenuItem(context),
             FileMenuItem(kind: .tagRow(tagDotStates), enabled: canEditTags,
                          help: tagTargetsAllProtected ? Self.protectedTagHint : nil),
             FileMenuItem(kind: .action(.tagsPanel), title: String(localized: "标签…"), enabled: canEditTags,
@@ -298,13 +299,8 @@ extension BrowserModel {
             FileMenuItem(kind: .action(action), title: title, shortcut: shortcut, enabled: enabled)
         }
         let noneSelected = isGrid && selectionCount == 0
-        // 评星（spec MN-02）：快捷键 1–5、0
-        let rating = FileMenuItem(
-            kind: .submenu((1...5).map { n in
-                item(.rate(n), String(localized: "\(n) 星", comment: "文件 › 评星 子菜单"), MenuShortcut(key: "\(n)"), true)
-            } + [.separator, item(.rate(0), String(localized: "清除星级"), MenuShortcut(key: "0"), true)]),
-            title: String(localized: "评星"),
-            enabled: currentIsRatable && mainWindowIsKey && pendingDelete == nil && !isEditing && !batchRunning)
+        // 评星（spec MN-02）：和右键菜单的「评星 ›」是同一份（v0.8 MN-22）
+        let rating = ratingMenuItem(.menuBarFile)
         // 标签子菜单（spec MB-02）：七种颜色 ⌃1–⌃7（红、橙、黄、绿、蓝、紫、灰）、清除全部标签 ⌃0、标签…；
         // 都有的打勾，一部分有的横线
         let canTag = canEditTags && mainWindowIsKey
@@ -360,6 +356,30 @@ extension BrowserModel {
         return fillMenuItems(.menuBarView) + [slideshow]
     }
 
+    /// 「评星 ›」子菜单（v0.8 SP-36、MN-22）：菜单栏「文件 › 评星」和大图、图标视图的右键菜单共用这一份。
+    /// 「1 星」到「5 星」、分隔线、「清除星级」，右边写评星的键。
+    /// 键暂时照 0.7 写 1–5、0；按键数据（第一部分）好了以后改读 `MenuShortcut.for(.rate(n))`（KC-137）
+    func ratingMenuItem(_ context: FileMenuContext) -> FileMenuItem {
+        let rows = (1...5).map { n in
+            FileMenuItem(kind: .action(.rate(n)), title: String(localized: "\(n) 星", comment: "文件 › 评星 子菜单"),
+                         shortcut: MenuShortcut(key: "\(n)"))
+        } + [.separator, FileMenuItem(kind: .action(.rate(0)), title: String(localized: "清除星级"), shortcut: MenuShortcut(key: "0"))]
+        // 菜单栏的键是真的快捷键：设置窗口在前时是灰的（0.7 MN-02）
+        let enabled = canRateTargets && (context != .menuBarFile || mainWindowIsKey)
+        return FileMenuItem(kind: .submenu(rows), title: String(localized: "评星"), enabled: enabled)
+    }
+
+    /// 「评星 ›」能不能用（SP-36）：和按数字键「没有反应」的情况对齐。
+    /// 图标视图多选：作用于选中的全部，至少一项能评星、没有批量进行中和确认框；否则作用于当前这一张。
+    /// 出错卡片、位置不可写时按数字键会出提示，所以这里是亮的，点了出同样的提示
+    var canRateTargets: Bool {
+        guard pendingDelete == nil, edit == nil, !batchRunning else { return false }
+        if isMultiSelection {
+            return !batchModalOpen && !pairCheckRunning && selectedItems.contains(where: RatingFileIO.isRatable)
+        }
+        return currentIsRatable
+    }
+
     /// 菜单栏里同名项目的文字（多选时带数量，spec MB-05）
     func menuTitle(_ action: FileAction) -> String {
         fileMenu(.more).first { $0.action == action }?.title ?? ""
@@ -370,8 +390,11 @@ extension BrowserModel {
         if action == .cheatSheet { toggleCheatSheet(); return }
         closeCheatSheet()
         switch action {
-        // 菜单栏「文件 › 评星」：和 v0.5 一样只作用于当前这一张
-        case .rate(let n): rateCurrent(n, fromKeyboard: false); return
+        // 「评星 ›」（菜单栏和右键菜单）：作用对象和按数字键一样，图标视图多选时是选中的全部（v0.8 SP-36、第四部分第 3 条）。
+        // 菜单是明确的评星动作，不走筛选面板的「数字选星级」
+        case .rate(let n):
+            if isMultiSelection { rateSelection(n) } else { rateCurrent(n, fromKeyboard: false) }
+            return
         // 设壁纸只作用于一张（多选时菜单项是灰的）
         case .setWallpaper: setCurrentAsWallpaper(); return
         // 共享、打开方式：多选时作用于全部选中的文件

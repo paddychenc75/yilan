@@ -299,20 +299,39 @@ struct FormatCriterion: FilterCriterion {
 }
 
 /// 标签分区（v0.6 TG4）：多选，同一分区里是「带其中任何一个」；颜色标签按颜色号认，无色标签按名字认。
-/// 不排除视频（视频也能有标签，TG4-10）
+/// 不排除视频（视频也能有标签，TG4-10）。
+/// v0.8 SP7：多一个「没有颜色标签」，和所选标签之间也是「或」（SP-08）
 struct TagCriterion: FilterCriterion {
     var selected: Set<TagKey> = []
     /// 选中项的显示名（按钮摘要用，选中时记下来），不参与比较
     var names: [TagKey: String] = [:]
+    /// 「没有颜色标签」选中了（SP-01）
+    var noColorTag = false
 
-    var isActive: Bool { !selected.isEmpty }
+    var isActive: Bool { !selected.isEmpty || noColorTag }
+
+    /// 选了几个（分区标题右边的「已选 N 个」、摘要的「N 个标签」，「没有颜色标签」算 1 个，SP-10、SP-11）
+    var selectedCount: Int { selected.count + (noColorTag ? 1 : 0) }
 
     func matches(_ facts: ItemFacts) -> Bool {
         guard isActive else { return true }
+        if noColorTag, !Self.hasColorTag(facts) { return true }
         return (facts.tags ?? []).contains { selected.contains($0.key) }
     }
 
-    static func == (a: TagCriterion, b: TagCriterion) -> Bool { a.selected == b.selected }
+    /// 这一项带不带颜色标签（SP-03）：七种颜色的任何一个都算，不管名字（带颜色的自定义标签也算），无色的不算。
+    /// facts.tags 是按项合并好的（合成的一项是两个文件的合集，SP-04）；还没读出来是 nil，按「没有」算（SP-16）
+    static func hasColorTag(_ facts: ItemFacts) -> Bool {
+        (facts.tags ?? []).contains { $0.color != nil }
+    }
+
+    // 「没有颜色标签」也算进比较：清除 / 恢复、缓存比较不漏（SP-13）
+    static func == (a: TagCriterion, b: TagCriterion) -> Bool { a.selected == b.selected && a.noColorTag == b.noColorTag }
+
+    /// 「没有颜色标签」（SP-T01）：筛选面板的胶囊、按钮摘要、条件列表、空结果卡片都用这一句
+    static var noColorTagTitle: String {
+        String(localized: "没有颜色标签", comment: "筛选面板标签分区的胶囊、按钮摘要、条件列表（v0.8 SP-T01）")
+    }
 }
 
 /// 保护分区（v0.6 LK2）：不限 / 只看已保护
@@ -378,11 +397,13 @@ struct BrowseFilter: Equatable, Sendable {
         case .unrated: parts.append(String(localized: "未评星"))
         case .any: break
         }
-        // 标签：一个写显示名，两个及以上写「N 个标签」（spec TG4-11）
-        if tags.selected.count == 1, let only = tags.selected.first {
+        // 标签：一个写显示名，两个及以上写「N 个标签」（spec TG4-11）；「没有颜色标签」算一个（v0.8 SP-11）
+        if tags.selectedCount == 1, tags.noColorTag {
+            parts.append(TagCriterion.noColorTagTitle)
+        } else if tags.selectedCount == 1, let only = tags.selected.first {
             parts.append(tags.names[only] ?? TagFacet.fallbackName(only))
-        } else if tags.selected.count > 1 {
-            parts.append(String(localized: "\(tags.selected.count) 个标签", comment: "筛选按钮摘要：选了几个标签（TX-F02）"))
+        } else if tags.selectedCount > 1 {
+            parts.append(String(localized: "\(tags.selectedCount) 个标签", comment: "筛选按钮摘要：选了几个标签（TX-F02）"))
         }
         // 保护（LK2-03）
         if protection.isActive { parts.append(String(localized: "已保护", comment: "筛选胶囊、按钮摘要（TX-L03）")) }
@@ -480,6 +501,8 @@ struct FilterFacets: Equatable {
     var presentTags: [TagFacet] = []
     /// 每个标签在「类型 + 其他分区条件」下的文件数（spec TG4-05）
     var tagCounts: [TagKey: Int] = [:]
+    /// 没有颜色标签、并且满足其他分区条件的项数（v0.8 SP-05，数法同 tagCounts）
+    var noColorTagCount = 0
     /// 文件夹里有受保护的文件（不看类型和筛选，LK2-01）
     var hasProtected = false
     /// 受保护、并且满足其他条件的文件数（LK2-02）
@@ -549,8 +572,9 @@ struct FilterFacets: Equatable {
             guard mask & (mask &- 1) == 0 else { continue }   // 两个及以上不符合：跳过
             if mask == 0 { facets.resultCount += 1 }
             if facts.protected, mask & ~protectionBit == 0 { facets.protectedCount += 1 }
-            if !keys.isEmpty, mask & ~tagsBit == 0 {
+            if mask & ~tagsBit == 0 {
                 for key in keys { facets.tagCounts[key, default: 0] += 1 }
+                if !TagCriterion.hasColorTag(facts) { facets.noColorTagCount += 1 }   // 视频照算（SP-14）
             }
             if mask & ~ratingBit == 0 {
                 if unrated.matches(facts) { facets.unratedCount += 1 }   // 图片和视频都算（v0.7 VR-20）
@@ -622,7 +646,9 @@ extension BrowseFilter {
     func baseFailMask(_ facts: ItemFacts, tagKeys: [TagKey]) -> UInt32 {
         var mask: UInt32 = 0
         if rating.isActive, !rating.matches(facts) { mask |= FilterPartition.rating.bit }
-        if tags.isActive, !tagKeys.contains(where: tags.selected.contains) { mask |= FilterPartition.tags.bit }
+        if tags.isActive, !(tags.noColorTag && !TagCriterion.hasColorTag(facts)), !tagKeys.contains(where: tags.selected.contains) {
+            mask |= FilterPartition.tags.bit
+        }
         if protection.isActive, !protection.matches(facts) { mask |= FilterPartition.protection.bit }
         if format.isActive, !format.matches(facts) { mask |= FilterPartition.format.bit }
         return mask

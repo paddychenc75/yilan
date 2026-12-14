@@ -27,6 +27,8 @@ private func designed(_ m: BrowserModel, _ context: FileMenuContext) -> [FileMen
 }
 
 private let openWith = "▸" + String(localized: "打开方式")
+/// v0.8 SP-36、MN-19、MN-20：右键菜单在色点一排上面多「评星 ›」（负责人 2026-12-14 定）
+private let rateMenu = "▸" + String(localized: "评星")
 
 @MainActor
 private func galleryModel(_ name: String) async throws -> BrowserModel {
@@ -51,7 +53,7 @@ struct MenuStructureTests {
             // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：「显示信息」下面插入铺满窗口、幻灯片播放
             "rotateLeft", "rotateRight", "edit", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
             "copyTo", "moveTo", "—",
-            "色点", "tagsPanel", "—",
+            rateMenu, "色点", "tagsPanel", "—",
             "trash",
         ])
         // 快捷键只是显示（CM-18）：新项目没有快捷键
@@ -74,7 +76,7 @@ struct MenuStructureTests {
             // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：「显示信息」下面插入铺满窗口、幻灯片播放
             "rotateLeft", "rotateRight", "exportJPEG", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
             "copyTo", "moveTo", "—",
-            "色点", "tagsPanel", "—",
+            rateMenu, "色点", "tagsPanel", "—",
             "trash",
         ])
         #expect(items.first { $0.action == .exportJPEG }?.shortcut == MenuShortcut(key: "e", command: true, shift: true))
@@ -94,7 +96,7 @@ struct MenuStructureTests {
             "rotateLeft", "rotateRight", "edit", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
             "saveFrame", "copyFrame", "—",
             "copyTo", "moveTo", "—",
-            "色点", "tagsPanel", "—",
+            rateMenu, "色点", "tagsPanel", "—",
             "trash",
         ])
         #expect(items.first { $0.action == .setWallpaper }?.enabled == false)
@@ -115,7 +117,7 @@ struct MenuStructureTests {
             // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：单张时「显示信息」下面插入幻灯片播放
             "toggleInfo", "toggleSlideshow", "—",
             "copyTo", "moveTo", "—",
-            "色点", "tagsPanel", "—",
+            rateMenu, "色点", "tagsPanel", "—",
             "trash",
         ])
         m.gridClick(try #require(m.items.first { $0.name == "DSC_0001.x3f" }).url, command: false, shift: false)
@@ -128,7 +130,7 @@ struct MenuStructureTests {
             "reveal", "copy/⌥copyPath", "—",
             "setWallpaper", "share", openWith, "—",
             "copyTo", "moveTo", "—",
-            "色点", "tagsPanel", "—",
+            rateMenu, "色点", "tagsPanel", "—",
             "trash",
         ])
         let n = m.grid.selection.count
@@ -177,13 +179,45 @@ struct MenuStructureTests {
         #expect(tokens(m.fileMenu(.single)) == [
             "reveal", "copy/⌥copyPath", "—", "setWallpaper", "share", openWith, "—",
             // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：「显示信息」下面插入铺满窗口、幻灯片播放
-            "rotateLeft", "rotateRight", "edit", "toggleInfo", "toggleFill", "toggleSlideshow", "—", "copyTo", "moveTo", "—", "色点", "tagsPanel", "—", "trash",
+            "rotateLeft", "rotateRight", "edit", "toggleInfo", "toggleFill", "toggleSlideshow", "—", "copyTo", "moveTo", "—", rateMenu, "色点", "tagsPanel", "—", "trash",
         ])
         for context in [FileMenuContext.single, .more, .gridItem, .menuBarFile] {
             let t = tokens(m.fileMenu(context))
             #expect(t.first != "—" && t.last != "—")
             #expect(!zip(t, t.dropFirst()).contains { $0 == "—" && $1 == "—" })
         }
+    }
+
+    @Test("右键「评星 ›」（SP-36、MN-19、MN-20、MN-22）：在色点一排上面；和「文件 › 评星」是同一份：1 星到 5 星、分隔线、清除星级，右边写键")
+    @MainActor
+    func ratingSubmenu() async throws {
+        let m = try await galleryModel("aurora.jpg")
+        func rating(_ context: FileMenuContext) throws -> FileMenuItem {
+            try #require(m.fileMenu(context).first { $0.title == String(localized: "评星") })
+        }
+        let bar = try rating(.menuBarFile)
+        let rows = try #require(bar.submenu)
+        #expect(tokens(rows) == ["rate(1)", "rate(2)", "rate(3)", "rate(4)", "rate(5)", "—", "rate(0)"])
+        #expect(rows.prefix(5).map(\.title) == (1...5).map { String(localized: "\($0) 星", comment: "文件 › 评星 子菜单") })
+        #expect(rows.last?.title == String(localized: "清除星级"))
+        #expect(rows.compactMap(\.shortcut).map(\.key) == ["1", "2", "3", "4", "5", "0"])
+        #expect(rows.compactMap(\.shortcut).allSatisfy { $0.modifierMask.isEmpty })
+        func checkContext(_ context: FileMenuContext) throws {
+            let items = m.fileMenu(context)
+            let t = tokens(items)
+            let i = try #require(t.firstIndex(of: rateMenu))
+            #expect(t[i + 1] == "色点", "\(context)")
+            #expect(try rating(context).submenu == rows, "\(context)")
+            #expect(try rating(context).enabled)
+        }
+        try checkContext(.single)
+        m.setViewMode(.grid)
+        m.gridClick(try #require(m.items.first { $0.name == "aurora.jpg" }).url, command: false, shift: false)
+        try checkContext(.gridItem)
+        m.selectAllInGrid()
+        try checkContext(.gridItem)
+        // 「⋯」菜单不变，没有评星（CM-17）
+        #expect(!m.fileMenu(.more).contains { $0.title == String(localized: "评星") })
     }
 
     @Test("分隔线整理：去掉开头、结尾和连续的分隔线，子菜单里同样")

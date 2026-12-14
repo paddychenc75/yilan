@@ -158,10 +158,6 @@ struct GridInfoBar: View {
     }
 
     let left: Left
-    /// 中间的五颗星：nil 不显示（视频、多选、没有选中、评星关掉）
-    var rating: Int? = nil
-    var canRate = true
-    var onRate: ((Int) -> Void)? = nil
     /// 右边：尺寸（先让位）、其余（「3.9 MB · HEIF」或「共 86.4 MB」）
     var dims: String? = nil
     var trailing: String = ""
@@ -177,25 +173,20 @@ struct GridInfoBar: View {
     @State private var leftWidth: CGFloat = 0
     @State private var dimsWidth: CGFloat = 0
     @State private var trailingWidth: CGFloat = 0
-    @State private var hovering = false
 
     nonisolated static let height: CGFloat = 40
     nonisolated static let sliderBlock: CGFloat = 12 + 8 + 92 + 8 + 16     // 小图标、滑块、大图标
-    nonisolated static let starsWidth: CGFloat = 110
 
     var body: some View {
         GeometryReader { geo in
             let inner = geo.size.width - 16 - 14
-            let plan = GridBarLayout.decide(width: inner, left: leftWidth, stars: onRate != nil, dims: dims == nil ? nil : dimsWidth,
+            let plan = GridBarLayout.decide(width: inner, left: leftWidth, dims: dims == nil ? nil : dimsWidth,
                                             trailing: trailing.isEmpty ? nil : trailingWidth)
             ZStack {
                 HStack(spacing: 14) {
-                    // 有星时左边只能用到星的左沿：文件名很长（再加「相机预览图」标签）时自己截断，不伸到星下面
+                    // v0.8 SP-33：底栏不再有星，左边文件名和标记、右边尺寸 · 大小 · 格式
                     leftView(interactive: true)
                         .modifier(TagsPanelAnchor(hook: tagsPanel))
-                        .frame(maxWidth: plan.showStars && onRate != nil
-                               ? max(GridBarLayout.minLeft, plan.starsCenter(in: geo.size.width) - Self.starsWidth / 2 - GridBarLayout.gap - 16)
-                               : .infinity, alignment: .leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if plan.showDims || plan.showTrailing {
                         HStack(spacing: 6) {
@@ -210,11 +201,6 @@ struct GridInfoBar: View {
                 }
                 .padding(.leading, 16)
                 .padding(.trailing, 14)
-                if plan.showStars, let onRate {
-                    InfoRowStars(rating: rating ?? 0, enabled: canRate, stripHovered: hovering, onRate: onRate)
-                        .frame(width: Self.starsWidth)
-                        .position(x: plan.starsCenter(in: geo.size.width), y: geo.size.height / 2)
-                }
                 ZStack {
                     leftView(interactive: false).fixedSize().measure { leftWidth = $0 }
                     if let dims { mono(dims).fixedSize().measure { dimsWidth = $0 } }
@@ -229,7 +215,6 @@ struct GridInfoBar: View {
         }
         .frame(height: Self.height)
         .regularGlass(Capsule())
-        .onHover { hovering = $0 }
     }
 
     /// 右边「大小 · 格式」；实况照片在格式段前面带实况图标
@@ -282,11 +267,10 @@ struct GridInfoBar: View {
     }
 }
 
-/// 信息条窗口变窄时谁先让位（spec V1-13）：尺寸 → 「大小 · 格式」 → 星；文件名和滑块保留
+/// 信息条窗口变窄时谁先让位（v0.8 SP-33）：尺寸 → 「大小 · 格式」；文件名和滑块保留
 struct GridBarLayout: Equatable {
     var showDims: Bool
     var showTrailing: Bool
-    var showStars: Bool
     /// 右边一组（文字、分隔线、滑块）占的宽度
     var rightWidth: CGFloat
     var leftWidth: CGFloat
@@ -297,14 +281,7 @@ struct GridBarLayout: Equatable {
     /// 左边文件名至少留这么宽
     static let minLeft: CGFloat = 90
 
-    /// 星放在窗口正中；右边一组太宽、正中放不下时往左挪，不压住右边的文字
-    func starsCenter(in barWidth: CGFloat) -> CGFloat {
-        let half = GridInfoBar.starsWidth / 2
-        let limit = barWidth - 14 - rightWidth - Self.gap - half
-        return min(barWidth / 2, limit)
-    }
-
-    static func decide(width: CGFloat, left: CGFloat, stars: Bool, dims: CGFloat?, trailing: CGFloat?) -> GridBarLayout {
+    static func decide(width: CGFloat, left: CGFloat, dims: CGFloat?, trailing: CGFloat?) -> GridBarLayout {
         func right(_ d: Bool, _ t: Bool) -> CGFloat {
             var w = fixedRight
             var text: CGFloat = 0
@@ -315,20 +292,15 @@ struct GridBarLayout: Equatable {
             return w
         }
         let need = min(left, 220)       // 文件名很长时截断，不为它挤掉别的
-        func fits(_ d: Bool, _ t: Bool, _ s: Bool) -> Bool {
-            let r = right(d, t)
-            if s {
-                // 星居中时左右对称地占位；不够就看能不能挤在左右之间
-                return max(need, minLeft) + gap + GridInfoBar.starsWidth + gap + r <= width
-            }
-            return max(min(need, minLeft), 40) + gap + r <= width
+        func fits(_ d: Bool, _ t: Bool) -> Bool {
+            max(min(need, minLeft), 40) + gap + right(d, t) <= width
         }
-        let options: [(Bool, Bool, Bool)] = [(true, true, stars), (false, true, stars), (false, false, stars), (false, false, false)]
-        for (d, t, s) in options where fits(d && dims != nil, t && trailing != nil, s) {
-            return GridBarLayout(showDims: d && dims != nil, showTrailing: t && trailing != nil, showStars: s,
+        let options: [(Bool, Bool)] = [(true, true), (false, true)]
+        for (d, t) in options where fits(d && dims != nil, t && trailing != nil) {
+            return GridBarLayout(showDims: d && dims != nil, showTrailing: t && trailing != nil,
                                  rightWidth: right(d, t), leftWidth: left)
         }
-        return GridBarLayout(showDims: false, showTrailing: false, showStars: false, rightWidth: right(false, false), leftWidth: left)
+        return GridBarLayout(showDims: false, showTrailing: false, rightWidth: right(false, false), leftWidth: left)
     }
 }
 

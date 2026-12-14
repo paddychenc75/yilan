@@ -23,8 +23,9 @@ struct FileMenuTests {
         #expect(menu.first { $0.action == .copy }?.alternate
                 == FileMenuItem.Alternate(action: .copyPath, title: String(localized: "拷贝文件路径"), shortcut: MenuShortcut(key: "c", command: true, option: true)))
         #expect(menu.filter(\.isSeparator).count == 5)
-        #expect(Array(titles(menu).suffix(7)) == [String(localized: "复制到文件夹…"), String(localized: "移动到文件夹…"), "—",
-                                                  "", String(localized: "标签…"), "—", String(localized: "移到废纸篓")])
+        // v0.8 SP-36、MN-19：色点一排上面多「评星 ›」，负责人 2026-12-14 定
+        #expect(Array(titles(menu).suffix(8)) == [String(localized: "复制到文件夹…"), String(localized: "移动到文件夹…"), "—",
+                                                  String(localized: "评星"), "", String(localized: "标签…"), "—", String(localized: "移到废纸篓")])
         #expect(menu.allSatisfy { $0.action == nil || $0.enabled })
         #expect(menu.first { $0.action == .copy }?.shortcut == MenuShortcut(key: "c", command: true))
         #expect(menu.first { $0.action == .trash }?.shortcut == .delete)

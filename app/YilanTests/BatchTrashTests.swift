@@ -329,7 +329,8 @@ struct MultiSelectionMenuTests {
             String(localized: "在访达中显示"), String(localized: "拷贝 \(3) 项"), "—",
             String(localized: "设为桌面壁纸"), String(localized: "共享…"), String(localized: "打开方式"), "—",
             String(localized: "复制到文件夹…"), String(localized: "移动到文件夹…"), "—",
-            "", String(localized: "标签…"), "—",
+            // v0.8 SP-36、MN-20：色点一排上面多「评星 ›」，负责人 2026-12-14 定
+            String(localized: "评星"), "", String(localized: "标签…"), "—",
             String(localized: "将 \(3) 项移到废纸篓"),
         ])
         let alt = menu.first { $0.action == .copy }?.alternate

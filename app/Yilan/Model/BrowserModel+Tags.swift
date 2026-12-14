@@ -124,4 +124,11 @@ extension BrowserModel {
         }
         setBrowseFilter(f)
     }
+
+    /// 「没有颜色标签」点了：选中 / 取消（v0.8 SP-07）。没有快捷键（SP-17）
+    func toggleNoColorTagFilter() {
+        var f = browseFilter
+        f.tags.noColorTag.toggle()
+        setBrowseFilter(f)
+    }
 }

@@ -470,7 +470,8 @@ struct FavoriteTransferTests {
             #expect(group.count == 6 && group[5].isSeparator, "\(label)")
             if let after = menu[(start + 7)...].first { #expect(next(after), "\(label)") }
         }
-        let isTagRow: (FileMenuItem) -> Bool = { if case .tagRow = $0.kind { return true } else { return false } }
+        // v0.8 SP-36、MN-19、MN-20：右键菜单的色点一排上面多了「评星 ›」，常用文件夹一组下面先是它（负责人 2026-12-14 定）
+        let isTagRow: (FileMenuItem) -> Bool = { $0.title == String(localized: "评星") && $0.submenu != nil }
         check(m.fileMenu(.single), after: .moveTo, next: isTagRow, "大图")
         check(m.fileMenu(.menuBarFile), after: .moveTo, next: { $0.action == .trash }, "文件菜单")
         m.setViewMode(.grid)

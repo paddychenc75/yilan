@@ -68,8 +68,10 @@ struct FilterSummary: Equatable {
         case .any: break
         }
         if f.tags.isActive {
-            let names = f.tags.selected.map { f.tags.names[$0] ?? TagFacet.fallbackName($0) }
-                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            // 「没有颜色标签」排在最前，算一个（v0.8 SP-11）
+            let names = (f.tags.noColorTag ? [TagCriterion.noColorTagTitle] : [])
+                + f.tags.selected.map { f.tags.names[$0] ?? TagFacet.fallbackName($0) }
+                    .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
             let part = names.count == 1 ? names[0] : String(localized: "\(names.count) 个标签", comment: "筛选按钮摘要：选了几个标签（TX-F02）")
             add(String(localized: "标签"), part, full: names.count == 1, names)
         }

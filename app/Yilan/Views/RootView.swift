@@ -630,6 +630,7 @@ struct RootView: View {
                     onComparison: { model.setRatingComparison($0) },
                     onToggleFormat: { model.toggleFormat($0) },
                     onToggleTag: { model.toggleTagFilter($0) },
+                    onToggleNoColorTag: { model.toggleNoColorTagFilter() },
                     onToggleProtection: { model.toggleProtectionFilter() },
                     onClear: { model.clearFilterWithToast() },
                     canClear: model.canClearFilter,
@@ -845,10 +846,6 @@ struct RootView: View {
         return ZStack(alignment: .bottom) {
             if model.stripVisible {
                 ThumbnailDock(
-                    rating: model.currentRating,
-                    canRate: model.canRateCurrent,
-                    // 视频：信息行中间不放星
-                    onRate: model.currentIsRatable ? { model.rateCurrent($0, fromKeyboard: false) } : nil,
                     items: model.items,
                     current: model.current,
                     meta: dockMeta,
@@ -1208,13 +1205,10 @@ struct RootView: View {
                                size: model.gridSize, onSize: { model.setGridSize($0) })
         }
         let trailing = model.gridItemTrailing
-        let ratable = model.currentIsRatable
         let tags = model.currentTags
         return GridInfoBar(left: .file(name: item.name, tag: model.cameraPreviewSeen.contains(item.url) || model.gridCameraPreviewSize != nil ? Self.previewTagText : nil,
                                        tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags),
                                        locked: model.currentShowsProtected, lockHelp: model.currentProtectionText),
-                           rating: model.currentRating, canRate: model.canRateCurrent,
-                           onRate: ratable ? { model.rateCurrent($0, fromKeyboard: false) } : nil,
                            dims: trailing?.dims, trailing: trailing?.rest ?? "", liveFormat: trailing?.live,
                            size: model.gridSize, onSize: { model.setGridSize($0) },
                            previewPopover: previewPopoverHook, tagsPanel: tagsPanelHook)

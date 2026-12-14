@@ -107,6 +107,9 @@ extension BrowserModel {
             return
         }
         let folder = list[index]
+        // v0.8 的相对位置（当前文件夹里 / 旁边的）怎么算目标、建文件夹在送出那一步做（技术方案第三部分 2.3）；
+        // 数据层先只认固定的文件夹，别的种类没有反应（设置页还加不出这种块）
+        guard let folderURL = folder.url else { return }
         let targets = transferTargets
         // ④ 后台查常用文件夹在不在（盘断开时可能慢，不在主线程上碰）。查的这一会儿占住，连按不会叠出第二次
         trashBusy = true
@@ -120,7 +123,7 @@ extension BrowserModel {
             }
             // ⑤「全部已经在这个文件夹里」和 ⑥ 计划、确认、执行都在 performTransfer 里（TF-51）；
             // 不写「复制到 / 移动到文件夹…」记住的上次的文件夹（TF-37）
-            await performTransfer(mode, targets, to: folder.url, origin: .favorite, confirm: { plan in
+            await performTransfer(mode, targets, to: folderURL, origin: .favorite, confirm: { plan in
                 // 按项数算，移动时已去掉受保护的，复制不去（TF-53 至 TF-57）
                 guard plan.units.count > Self.favoriteConfirmThreshold else { return true }
                 guard await self.askFavoriteConfirm(mode, folder: folder, plan: plan, selectedCount: targets.count) else { return false }

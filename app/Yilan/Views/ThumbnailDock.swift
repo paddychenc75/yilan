@@ -2,12 +2,6 @@ import SwiftUI
 
 /// 底部缩略图栏（设计稿 .dock）：上面一行文件信息，下面横向缩略图
 struct ThumbnailDock: View {
-    /// 信息行中间的五颗星（spec R2）：当前文件的星级（没读出来时 nil）、能不能评、点击
-    var rating: Int? = nil
-    var canRate = false
-    var onRate: ((Int) -> Void)? = nil
-    /// 信息行给五颗星留位置
-    var reservesStars = true
     let items: [MediaItem]
     let current: MediaItem?
     let meta: DockMeta
@@ -37,12 +31,11 @@ struct ThumbnailDock: View {
     var onStripScroller: (@escaping (CGFloat, Bool) -> Void) -> Void = { _ in }
     /// 点信息行的「RAW + JPEG」或「正在看 RAW ×」小标：临时查看 RAW / 回到 JPEG（v0.7 PR-225、PR-231）
     var onPeek: (() -> Void)? = nil
-    @State private var hovered = ShotHooks.stripHover
 
     var body: some View {
         VStack(spacing: 6) {
-            MetaLine(meta: meta, rating: rating, canRate: canRate, onRate: onRate, stripHovered: hovered, reservesStars: reservesStars,
-                     previewPopover: previewPopover, tagsPanel: tagsPanel, onPeek: onPeek)
+            // v0.8 SP11：信息行不再有能点的星（SP-28、SP-34）
+            MetaLine(meta: meta, previewPopover: previewPopover, tagsPanel: tagsPanel, onPeek: onPeek)
             ThumbnailStrip(items: items, current: current, fresh: fresh, ratings: ratings, previewSeen: previewSeen,
                            tags: tags, protectedURLs: protectedURLs, pairBadges: pairBadges, onSelect: onSelect, onContext: onContext,
                            onScrollView: onStripScrollView, onScroller: onStripScroller)
@@ -51,7 +44,6 @@ struct ThumbnailDock: View {
         .padding(EdgeInsets(top: 9, leading: 12, bottom: 10, trailing: 12))
         .frame(width: width)
         .regularGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .onHover { inside in if !ShotHooks.stripHover { hovered = inside } }
     }
 }
 
@@ -201,7 +193,8 @@ struct PreviewTag: View {
 
 /// 信息行让位规则（spec R2-06，2026-11-18 改定）：左边只放名称，尺寸永远在右边一组
 /// 「4032 × 3024 · 2.3 MB · JPEG」。右边放不下时先隐藏「大小 · 格式」，再隐藏尺寸；
-/// 名称放不下就中间截断（悬停显示全名），和星之间至少 16。左右两半互不影响；视频中间留空，两边位置不变
+/// 名称放不下就中间截断（悬停显示全名）。左右两半互不影响。
+/// v0.8 SP-29：中间不再给星留位置，左右两半各占整行宽的一半减 8（两半之间至少 16）
 struct InfoRowLayout: Equatable {
     var showDims: Bool
     var showTrailing: Bool
@@ -216,17 +209,16 @@ struct InfoRowLayout: Equatable {
     /// 标签显示时文件名至少留多宽，不够就不显示标签
     static let minNameWithTag: CGFloat = 72
 
-    static let starsWidth: CGFloat = 110       // 5 颗 × 22
+    /// 左右两半之间至少留的空
     static let gap: CGFloat = 16
     static let spacing: CGFloat = 8
     /// 尺寸和「大小 · 格式」之间的「·」多占的宽度
     static let separator: CGFloat = 14
 
-    /// stars：中间要不要给五颗星留位置。不留时两半各多出一些宽度
     /// keepsTrailing：合成的一项（v0.7 PR-56、设计稿 443）：「大小 · RAW + JPEG」留着，尺寸先让位
     static func decide(width: CGFloat, dims: CGFloat?, trailing: CGFloat, tag: CGFloat = 0, name: CGFloat = 0,
-                       stars: Bool = true, keepsTrailing: Bool = false) -> InfoRowLayout {
-        let side = max(0, (width - (stars ? starsWidth : 0)) / 2 - (stars ? gap : gap / 2))
+                       keepsTrailing: Bool = false) -> InfoRowLayout {
+        let side = max(0, width / 2 - gap / 2)
         var layout: InfoRowLayout
         if let d = dims {
             if d + separator + spacing + trailing <= side {
@@ -249,16 +241,9 @@ struct InfoRowLayout: Equatable {
     }
 }
 
-/// 缩略图栏上方一行：左（名称 + 尺寸）、中（星，永远居中）、右（尺寸 · 时长 · 大小 · 格式）
+/// 缩略图栏上方一行：左（名称和标记）、右（尺寸 · 时长 · 大小 · 格式）
 struct MetaLine: View {
     let meta: DockMeta
-    var rating: Int? = nil
-    var canRate = false
-    var onRate: ((Int) -> Void)? = nil
-    /// 鼠标在缩略图栏里（没评的星描边变亮）
-    var stripHovered = false
-    /// 中间给星留位置
-    var reservesStars = true
     /// 黄色标签可以点（PV2）
     var previewPopover: PreviewPopoverHook? = nil
     var tagsPanel: TagsPanelHook? = nil
@@ -278,7 +263,7 @@ struct MetaLine: View {
         GeometryReader { geo in
             let hasDims = meta.failed || meta.dimensions != nil
             let layout = InfoRowLayout.decide(width: geo.size.width, dims: hasDims ? dimsWidth : nil, trailing: trailingWidth,
-                                              tag: marksWidth, name: nameWidth, stars: reservesStars, keepsTrailing: meta.keepsTrailing)
+                                              tag: marksWidth, name: nameWidth, keepsTrailing: meta.keepsTrailing)
             ZStack {
                 HStack(spacing: 0) {
                     HStack(spacing: InfoRowLayout.spacing) {
@@ -310,12 +295,6 @@ struct MetaLine: View {
                         }
                         if layout.showTrailing { trailing.fixedSize() }
                     }
-                }
-                if let onRate {
-                    InfoRowStars(rating: rating ?? 0, enabled: canRate, stripHovered: stripHovered,
-                                 tipRoomRight: layout.side - (layout.showTrailing ? trailingWidth : 0)
-                                     - (layout.showDims ? dimsWidth + InfoRowLayout.spacing + InfoRowLayout.separator : 0),
-                                 onRate: onRate)
                 }
                 // 测量用，不显示
                 ZStack {

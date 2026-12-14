@@ -180,6 +180,8 @@ struct FilterPanel: View {
     let onToggleFormat: (FormatGroup) -> Void
     /// 访达标签分区（spec TG4）
     var onToggleTag: (TagFacet) -> Void = { _ in }
+    /// 「没有颜色标签」（v0.8 SP7）
+    var onToggleNoColorTag: () -> Void = {}
     /// 保护分区（LK2）
     var onToggleProtection: () -> Void = {}
     let onClear: () -> Void
@@ -212,7 +214,8 @@ struct FilterPanel: View {
                 VStack(alignment: .leading, spacing: 14) {
                     // 分区顺序：星级 → 标签 → 保护 → 格式 →「拍摄信息」一组（FL-24）
                     ratingSection
-                    if !tagFacets.isEmpty { tagSection }
+                    // 「没有颜色标签」生效时分区也留着，直到取消（SP-02）
+                    if !tagFacets.isEmpty || filter.tags.noColorTag { tagSection }
                     // 文件夹里有受保护的文件才出现；条件生效时保留到取消（LK2-01）
                     if facets.hasProtected || filter.protection.isActive { protectionSection }
                     if !formatGroups.isEmpty || pairChips != nil { formatSection }
@@ -322,8 +325,14 @@ struct FilterPanel: View {
 
     private var tagSection: some View {
         VStack(alignment: .leading, spacing: 8) {
+            // 「没有颜色标签」选中算 1 个（SP-10）
             sectionTitle(Text("标签"), value: filter.tags.isActive
-                ? Text("已选 \(filter.tags.selected.count) 个", comment: "筛选面板标签分区的当前值（TX-F01）") : Text("不限"))
+                ? Text("已选 \(filter.tags.selectedCount) 个", comment: "筛选面板标签分区的当前值（TX-F01）") : Text("不限"))
+            // 「没有颜色标签」单独占第一行（SP-01、设计稿 528）：和下面的标签胶囊之间 12（6 + 换行 + 6）
+            let noTagCount = facets.noColorTagCount
+            NoColorTagChip(count: Formatting.count(noTagCount), selected: filter.tags.noColorTag,
+                           enabled: noTagCount > 0 || filter.tags.noColorTag, action: onToggleNoColorTag)
+                .padding(.bottom, tagFacets.isEmpty ? 0 : 4)
             FlowLayout(spacing: 6) {
                 ForEach(tagFacets) { facet in
                     let count = facets.tagCounts[facet.key] ?? 0
@@ -472,6 +481,35 @@ struct TagFilterChip: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
+        .fixedSize()
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// 标签分区第一行的「没有颜色标签」（v0.8 SP-01、SP-06、SP-07，设计稿 528）：样子同标签胶囊，前面一个空心圆圈
+struct NoColorTagChip: View {
+    let count: String
+    let selected: Bool
+    let enabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                TagMark(color: nil, size: 10, ring: selected, style: .noColorTag(selected: selected))
+                Text(verbatim: TagCriterion.noColorTagTitle).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1)
+                Text(verbatim: count).font(Theme.mono(10.5)).foregroundStyle(selected ? Color.white.opacity(0.8) : Theme.text3)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(Capsule().fill(selected ? Theme.accent : Color.white.opacity(0.09)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(selected ? 0 : 0.08), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        // 数量为 0 且没选中时变灰、不能点；已选中的变成 0 仍能点，用来取消（SP-06）
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.35)
         .fixedSize()

@@ -4,28 +4,36 @@ import Testing
 
 @Suite("图标视图：信息条、顶部栏、升级提示")
 struct GridChromeTests {
-    @Test("信息条变窄时让位顺序：尺寸 → 大小和格式 → 星；滑块始终在（spec V1-13）")
+    @Test("信息条变窄时让位顺序：尺寸 → 大小和格式；没有星，滑块始终在（v0.8 SP-33）")
     func barGivesWay() {
         func plan(_ width: CGFloat) -> GridBarLayout {
-            GridBarLayout.decide(width: width, left: 120, stars: true, dims: 80, trailing: 90)
+            GridBarLayout.decide(width: width, left: 120, dims: 80, trailing: 90)
         }
         let wide = plan(860)
-        #expect(wide.showDims && wide.showTrailing && wide.showStars)
+        #expect(wide.showDims && wide.showTrailing)
         var seen: [String] = []
-        for width in stride(from: CGFloat(860), through: 200, by: -10) {
+        for width in stride(from: CGFloat(860), through: 100, by: -10) {
             let p = plan(width)
-            let state = "\(p.showDims)\(p.showTrailing)\(p.showStars)"
+            let state = "\(p.showDims)\(p.showTrailing)"
             if seen.last != state { seen.append(state) }
-            // 尺寸在的时候其余一定都在；星在的时候不要求别的
+            // 尺寸在的时候「大小 · 格式」一定在
             if p.showDims { #expect(p.showTrailing) }
         }
-        #expect(seen == ["truetruetrue", "falsetruetrue", "falsefalsetrue", "falsefalsefalse"])
+        #expect(seen == ["truetrue", "falsetrue", "falsefalse"])
     }
 
-    @Test("没有星（视频、多选）时不为它留位置")
-    func barWithoutStars() {
-        let p = GridBarLayout.decide(width: 420, left: 120, stars: false, dims: nil, trailing: 90)
-        #expect(!p.showStars && p.showTrailing && !p.showDims)
+    @Test("文件名至少留 90（名字比 90 短时按名字本身的宽度），右边放不下才让位（SP-33）")
+    func barKeepsName() {
+        // 右边一组全显示时宽 fixedRight + 80 + 90 + 16 + 14
+        let full = GridBarLayout.fixedRight + 80 + 90 + 16 + GridBarLayout.gap
+        #expect(GridBarLayout.decide(width: 90 + GridBarLayout.gap + full, left: 300, dims: 80, trailing: 90).showDims)
+        #expect(!GridBarLayout.decide(width: 89 + GridBarLayout.gap + full, left: 300, dims: 80, trailing: 90).showDims)
+    }
+
+    @Test("视频、多选（没有尺寸）时只看「大小 · 格式」")
+    func barWithoutDims() {
+        let p = GridBarLayout.decide(width: 420, left: 120, dims: nil, trailing: 90)
+        #expect(p.showTrailing && !p.showDims)
     }
 
     @Test("顶部栏：有视图切换时中间一组靠左的位置往右让（spec TB-03）")

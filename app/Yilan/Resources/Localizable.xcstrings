@@ -1557,16 +1557,6 @@
         }
       }
     },
-    "再点一次 = 清除星级" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Click again to clear the rating"
-          }
-        }
-      }
-    },
     "写入图片文件内部" : {
       "localizations" : {
         "en" : {
@@ -6902,16 +6892,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "When on, rating with 0–5 shows the next item right away."
-          }
-        }
-      }
-    },
-    "按 0–5 评星后，画面上闪现约 1 秒星级。关掉后只在缩略图栏的信息行里显示；铺满窗口时照样闪现。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "After rating with 0–5, the rating flashes on screen for about a second. When off, it shows only in the thumbnail strip’s info row, but it still flashes in Fill Window."
           }
         }
       }
@@ -13192,6 +13172,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keypad %@"
+          }
+        }
+      }
+    },
+    "按 0–5 评星后，画面上闪现约 1 秒星级。关掉后只在缩略图角上的星级小标里显示；铺满窗口时照样闪现。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After rating with 0–5, the rating flashes on screen for about a second. When off, it shows only in the star badge on the thumbnail, but it still flashes in Fill Window."
+          }
+        }
+      }
+    },
+    "没有颜色标签" : {
+      "comment" : "筛选面板标签分区的胶囊、按钮摘要、条件列表（v0.8 SP-T01）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No color tag"
           }
         }
       }

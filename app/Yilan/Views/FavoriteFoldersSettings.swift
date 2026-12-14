@@ -32,7 +32,8 @@ struct FavoriteFoldersSettings: View {
             }
             .padding(.horizontal, 4)
             SettingsGroup {
-                ForEach(Array(settings.favoriteFolders.enumerated()), id: \.element.id) { index, folder in
+                // v0.8：相对位置的块没有路径，按下标画（下标就是键帽的位置，FV-06、FV-46）
+                ForEach(Array(settings.favoriteFolders.enumerated()), id: \.offset) { index, folder in
                     folderRow(index, folder)
                 }
                 if settings.favoriteFolders.count < FavoriteFolders.limit {
@@ -54,7 +55,7 @@ struct FavoriteFoldersSettings: View {
 
     /// 一个文件夹一行（TF-05 至 TF-08、TF-15）
     private func folderRow(_ index: Int, _ folder: FavoriteFolder) -> some View {
-        let gone = missing.contains(folder.path)
+        let gone = folder.path.map(missing.contains) ?? false
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
                 Image(systemName: "folder")
@@ -195,6 +196,6 @@ struct FavoriteFoldersSettings: View {
         let list = settings.favoriteFolders
         let states = await Task.detached(priority: .utility) { list.map { FavoriteFolders.state(of: $0) } }.value
         guard list == settings.favoriteFolders else { return }
-        missing = Set(zip(list, states).filter { $0.1 == .missing }.map(\.0.path))
+        missing = Set(zip(list, states).filter { $0.1 == .missing }.compactMap(\.0.path))
     }
 }

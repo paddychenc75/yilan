@@ -99,6 +99,8 @@ private enum LegacyFacets {
             if let itemTags, !itemTags.isEmpty, noTags.matches(facts) {
                 for key in Set(itemTags.map(\.key)) { facets.tagCounts[key, default: 0] += 1 }
             }
+            // v0.8 SP7 新加的数量：「没有颜色标签」在其他分区条件下的项数，参照算法同样逐个文件比
+            if noTags.matches(facts), !(itemTags ?? []).contains(where: { $0.color != nil }) { facets.noColorTagCount += 1 }
             if filter.matches(facts) { facets.resultCount += 1 }
             if unratedOnly.matches(facts) { facets.unratedCount += 1 }
             if let group, noFormat.matches(facts) { facets.formatCounts[group, default: 0] += 1 }
@@ -150,8 +152,10 @@ struct FactsTableTests {
         for round in 0..<10 {
             let folder = RandomFolder(count: round == 0 ? 0 : 1000, rng: &rng)
             let table = FactsTable.make(items: folder.items, ratings: folder.ratings, tags: folder.tags, protected: folder.protected)
-            for _ in 0..<20 {
-                let f = randomFilter(&rng)
+            for k in 0..<20 {
+                var f = randomFilter(&rng)
+                // v0.8 SP7：三组里一组带「没有颜色标签」（不从随机数里取，0.7 的随机序列不变）
+                f.tags.noColorTag = k % 3 == 0
                 for type in MediaFilter.allCases {
                     let mine = FilterFacets.compute(table: table, type: type, filter: f)
                     let reference = LegacyFacets.compute(items: folder.items, ratings: folder.ratings, tags: folder.tags,
