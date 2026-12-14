@@ -34,3 +34,44 @@ enum AmbientRenderer {
         return context.createCGImage(output, from: extent)
     }
 }
+
+extension AmbientRenderer {
+    /// 换文件夹后清掉 Core Image 留着的中间结果和渲染缓存（v0.8 内存：换 20 个文件夹后这一类多约 2 MB）
+    static func clearCaches() {
+        context.clearCaches()
+    }
+}
+
+/// 环境光小图的内存缓存（每张 96 像素宽，约 27 KB）。记下放过的路径，换文件夹后可以只留当前文件夹的
+@MainActor
+final class AmbientCache {
+    private let memory = NSCache<NSURL, CGImageBox>()
+    private var keys: Set<URL> = []
+
+    init(countLimit: Int = 200) {
+        memory.countLimit = countLimit
+    }
+
+    func image(for url: URL) -> CGImage? {
+        memory.object(forKey: url as NSURL)?.image
+    }
+
+    func store(_ image: CGImage, for url: URL) {
+        memory.setObject(CGImageBox(image), forKey: url as NSURL)
+        keys.insert(url)
+    }
+
+    func forget(_ urls: Set<URL>) {
+        for url in urls { memory.removeObject(forKey: url as NSURL) }
+        keys.subtract(urls)
+    }
+
+    /// 只留这个文件夹里的（换文件夹 2 秒后，和缩略图内存缓存一起清）
+    func retainOnly(folder: String) {
+        let drop = keys.filter { $0.deletingLastPathComponent().standardizedFileURL.path != folder }
+        forget(drop)
+    }
+
+    /// 记着的路径数（测试用）
+    var keyCount: Int { keys.count }
+}

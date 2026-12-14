@@ -239,7 +239,7 @@ final class BrowserModel {
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var hoveredControls: Set<String> = []
     @ObservationIgnored var serial = 0
-    @ObservationIgnored private let ambientCache = NSCache<NSURL, CGImageBox>()
+    @ObservationIgnored let ambientCache = AmbientCache()
     /// 大图区所在屏幕的长边物理像素（由大图区报告；没报告前按当前屏幕估算）
     @ObservationIgnored var screenMaxPixel: Int?
     /// 播放器报告放不了的视频：它的静帧解码好了也不显示，保持出错卡片
@@ -619,7 +619,6 @@ final class BrowserModel {
             autoplay: { settings.autoplayVideo }
         )
         filter = settings.initialFilter()
-        ambientCache.countLimit = 200
         video.onPlaybackFailed = { [weak self] item, message in self?.videoPlaybackFailed(item, message: message) }
         wireSidebar()
     }
@@ -1314,7 +1313,7 @@ final class BrowserModel {
         Task { await pipeline.forget(urls) }
         ThumbnailStore.shared.forget(urls)
         ThumbnailStore.large.forget(urls)
-        for url in urls { ambientCache.removeObject(forKey: url as NSURL) }
+        ambientCache.forget(urls)
         forgetMetadata(for: urls)
     }
 
@@ -1322,8 +1321,8 @@ final class BrowserModel {
 
     private func updateAmbient(for item: MediaItem) {
         ambientTask?.cancel()
-        if let hit = ambientCache.object(forKey: item.url as NSURL) {
-            ambient = hit.image
+        if let hit = ambientCache.image(for: item.url) {
+            ambient = hit
             ambientItemURL = item.url
             return
         }
@@ -1336,14 +1335,14 @@ final class BrowserModel {
     }
 
     private func prefetchAmbient(for item: MediaItem) {
-        guard ambientCache.object(forKey: item.url as NSURL) == nil else { return }
+        guard ambientCache.image(for: item.url) == nil else { return }
         Task { _ = await makeAmbient(for: item) }
     }
 
     private func makeAmbient(for item: MediaItem) async -> CGImage? {
         guard let thumb = await ThumbnailStore.shared.thumbnail(for: item)?.image else { return nil }
         let rendered = await Task.detached(priority: .userInitiated) { AmbientRenderer.render(thumb) }.value
-        if let rendered { ambientCache.setObject(CGImageBox(rendered), forKey: item.url as NSURL) }
+        if let rendered { ambientCache.store(rendered, for: item.url) }
         return rendered
     }
 
