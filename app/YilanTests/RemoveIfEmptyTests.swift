@@ -61,16 +61,28 @@ struct RemoveIfEmptyTests {
         }
     }
 
-    @Test("exFAT、FAT32 上撤销后多出的 ._.DS_Store：负责人还没定算不算空，现在照规格留着（实验 X18）")
+    @Test("exFAT、FAT32 上撤销后多出的 ._.DS_Store 也算空，删掉（实验 X18，负责人 2026-12-14 定）；别的 ._ 文件不算空")
     func appleDoubleDSStore() throws {
-        #expect(FolderIO.leftoversCountedAsEmpty == [".DS_Store"])
+        #expect(FolderIO.leftoversCountedAsEmpty == [".DS_Store", "._.DS_Store"])
         let parent = try tempDir()
         defer { try? FileManager.default.removeItem(at: parent) }
         let c = try created(in: parent)
         try write(c.url.appendingPathComponent(".DS_Store"))
         try write(c.url.appendingPathComponent("._.DS_Store"))
-        #expect(FolderIO.removeIfEmpty(c) == .keptNotEmpty)
-        #expect(exists(c.url.appendingPathComponent(".DS_Store")))
+        #expect(FolderIO.removeIfEmpty(c) == .removed)
+        #expect(!exists(c.url))
+        // 只剩 ._.DS_Store 也删
+        let c2 = try created(in: parent)
+        try write(c2.url.appendingPathComponent("._.DS_Store"))
+        #expect(FolderIO.removeIfEmpty(c2) == .removed)
+        #expect(!exists(c2.url))
+        // 还有别的 ._ 文件：留着
+        let c3 = try created(in: parent)
+        try write(c3.url.appendingPathComponent(".DS_Store"))
+        try write(c3.url.appendingPathComponent("._.DS_Store"))
+        try write(c3.url.appendingPathComponent("._IMG_0001.JPG"))
+        #expect(FolderIO.removeIfEmpty(c3) == .keptNotEmpty)
+        #expect(exists(c3.url.appendingPathComponent("._IMG_0001.JPG")))
     }
 
     @Test("原文件夹被删、同名新建了一个 → 留（已经不是当初那个）；已经不在了 → 不动")

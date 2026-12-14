@@ -321,9 +321,9 @@ enum FolderIO {
     // MARK: 删空文件夹
 
     /// 撤销后（或一项都没放进去时）里面还剩这些就算“空”，先删掉它们再删文件夹（NF-43、FV-68，第四部分第 1 条）。
-    /// 规格现在是“只剩访达生成的 .DS_Store”。实验 X18：exFAT、FAT32 上还会多一个 `._.DS_Store`，要不要也算空负责人还没定；
-    /// 定了就加在这里（删 .DS_Store 时系统通常会把 `._.DS_Store` 一起删掉，删不到时 ENOENT 当成功）
-    static let leftoversCountedAsEmpty: Set<String> = [".DS_Store"]
+    /// 实验 X18：exFAT、FAT32 上撤销后还会多一个 `._.DS_Store`，负责人 2026-12-14 定为也算空（规格 NF-43、FV-68）。
+    /// 删 .DS_Store 时系统通常会把 `._.DS_Store` 一起删掉，删不到时 ENOENT 当成功；别的 `._文件名` 不算空
+    static let leftoversCountedAsEmpty: Set<String> = [".DS_Store", "._.DS_Store"]
 
     /// 文件夹里的全部名字（不含“.”“..”），用 readdir 读。
     /// 不用 FileManager.contentsOfDirectory(atPath:)：它不列 `._` 开头的 AppleDouble 文件（2026-12-14 本机实测），
