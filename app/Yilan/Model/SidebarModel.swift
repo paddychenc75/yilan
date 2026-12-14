@@ -34,6 +34,8 @@ struct SidebarIO: Sendable {
     var resolveBookmark: @Sendable (Data) -> String? = { FolderIO.resolveBookmark($0) }
     /// 给收藏建书签
     var makeBookmark: @Sendable (URL) -> Data? = { FolderIO.makeBookmark($0) }
+    /// 交给系统去连网络盘（FT24，SB-146）：给出挂载点或错误。不在 DiskQueues 上：NetFS 自己异步，不占线程
+    var mountServer: @Sendable (String) async -> MountOutcome = { await FolderIO.mountServer($0) }
 
     static let live = SidebarIO()
 }
@@ -108,6 +110,23 @@ final class SidebarModel {
     /// 展开过、但这次启动没有展开的层（受保护的、卷还没接上的）：照样存着，下次还在（SB-79）
     @ObservationIgnored private var keptExpanded: Set<SidebarExpandedRecord> = []
     @ObservationIgnored private var mountObservers: [NSObjectProtocol] = []
+    /// 正在重新连接的收藏（收藏的 id，FT24）：连的期间再点不重复发起
+    @ObservationIgnored private(set) var connecting: Set<String> = []
+
+    // MARK: 自己跟着变（FT22，做法 A8）
+
+    /// 目录监视；没做 FT22 时没有（SB-129：要按 ⌘R）
+    @ObservationIgnored private var watchers: FolderWatchers?
+    /// 想监视的层按展开的先后排（最早的在前），超过上限时最早的让出来
+    @ObservationIgnored private var watchOrder: [String] = []
+    /// 现在监视着的层（已按上限裁过）
+    @ObservationIgnored private(set) var watchedPaths: Set<String> = []
+    /// 刚读完的层：开始监视时不用再读一次
+    @ObservationIgnored private var justLoaded: Set<String> = []
+    /// 暂停监视的卷（挂载点）：推出前、系统说要卸载时（SB-153）
+    @ObservationIgnored private var suspendedVolumes: Set<String> = []
+    /// 列目录时顺带记下的文件编号（路径 → 编号）：当前文件夹在访达里被改名时靠它认出来（SB-127）
+    @ObservationIgnored private var fileIDs: [String: UInt64] = [:]
 
     init(store: SidebarStore, io: SidebarIO = .live, home: String = NSHomeDirectory()) {
         self.store = store
@@ -118,6 +137,11 @@ final class SidebarModel {
         favorites = store.favorites()
         grants = store.grants()
         rebuildRoots()
+        if BuildFeature.watchFolders.isBuilt {
+            watchers = FolderWatchers { [weak self] paths in
+                Task { @MainActor in self?.watchedFoldersChanged(paths) }
+            }
+        }
     }
 
     // MARK: - 启动
@@ -134,6 +158,19 @@ final class SidebarModel {
                 MainActor.assumeIsolated { self?.refreshVolumes(restoreAfter: false) }
             })
         }
+        // 系统要卸载一个卷（访达里推出、拔卡前）：先关掉这个卷上的监视（SB-153）；10 秒后还挂着（推不出去）就恢复
+        mountObservers.append(center.addObserver(forName: NSWorkspace.willUnmountNotification, object: nil, queue: .main) { [weak self] note in
+            let path = (note.userInfo?["NSDevicePath"] as? String) ?? (note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL)?.path
+            MainActor.assumeIsolated {
+                guard let self, let path else { return }
+                self.suspendWatching(volume: path)
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(10))
+                    guard let self, self.volumes.contains(where: { VolumeTable.normalized($0.mountPoint) == VolumeTable.normalized(path) }) else { return }
+                    self.resumeWatching(volume: path)
+                }
+            }
+        })
     }
 
     // MARK: - 卷（“位置”组，做法 A6）
@@ -165,6 +202,7 @@ final class SidebarModel {
         if let boot = snapshot.boot { tree.bootName = boot.name }
         let mounted = Set(volumes.map(\.mountPoint))
         unreachableVolumes.formIntersection(mounted)
+        suspendedVolumes.formIntersection(Set(volumes.map { VolumeTable.normalized($0.mountPoint) }))
         rebuildRoots()
     }
 
@@ -175,7 +213,7 @@ final class SidebarModel {
         var roots: [SidebarRoot] = favorites.map { fav in
             let path = fav.resolvedPath(home: home)
             return SidebarRoot(id: SidebarRootID(kind: .favorite, key: fav.id), path: path, name: fav.displayName(home: home),
-                               symbol: fav.symbol, dimmed: favoriteDimmed(fav, path: path))
+                               symbol: fav.symbol, dimmed: favoriteDimmed(fav, path: path), hint: connectHint(fav, path: path))
         }
         roots += volumes.map { v in
             SidebarRoot(id: SidebarRootID(kind: .volume, key: v.mountPoint), path: VolumeTable.normalized(v.mountPoint), name: v.name,
@@ -195,6 +233,20 @@ final class SidebarModel {
         }
         // 在 /Volumes/ 下面、卷表里没有：盘没接上
         return volumesKnown && path.hasPrefix("/Volumes/")
+    }
+
+    /// 收藏里没连上的网络位置：盘没挂着、记着服务器地址（SB-145、SB-149）
+    private func isUnmountedNetworkFavorite(_ fav: SidebarFavorite, path: String) -> Bool {
+        fav.kind == .folder && fav.server != nil && volumesKnown && path.hasPrefix("/Volumes/")
+            && VolumeTable.mountPoint(for: path, in: volumes.map(\.mountPoint)) == nil
+    }
+
+    /// 悬停提示 SB-T17“点一下连接“studio-nas””：只有做了 FT24 才有（SB-150）。名字用它原来所在的盘的名字
+    private func connectHint(_ fav: SidebarFavorite, path: String) -> String? {
+        guard BuildFeature.reconnect.isBuilt, isUnmountedNetworkFavorite(fav, path: path),
+              let mount = VolumeTable.formerMountPoint(of: path) else { return nil }
+        let name = (mount as NSString).lastPathComponent
+        return String(localized: "点一下连接“\(name)”", comment: "边栏：收藏里没连上的网络位置，悬停提示（SB-T17）；%@ 是网络盘的名字")
     }
 
     // MARK: - 当前文件夹（做法 A4，SB-69 至 SB-78）
@@ -296,6 +348,8 @@ final class SidebarModel {
         let isRoot = tree.root(id.root).map { VolumeTable.normalized($0.path) == id.path } ?? false
         switch state {
         case .loaded:
+            if case .listed(let folders) = outcome { rememberFileIDs(id.path, folders) }
+            justLoaded.insert(id.path)
             recordGrant(for: id.path)
             // 连不上的盘、找不到的收藏再点一次读到了：恢复（SB-112、SB-62）
             var rebuild = false
@@ -325,7 +379,7 @@ final class SidebarModel {
         if grants.record(kind) { store.saveGrants(grants) }
     }
 
-    static func childPath(_ parent: String, _ name: String) -> String {
+    nonisolated static func childPath(_ parent: String, _ name: String) -> String {
         parent == "/" ? "/" + name : parent + "/" + name
     }
 
@@ -361,6 +415,11 @@ final class SidebarModel {
             && VolumeTable.mountPoint(for: id.path, in: volumes.map(\.mountPoint)) == nil
         if unmounted {
             let fav = favorites.first { $0.id == id.root.key }
+            // 收藏里没连上的网络位置：做了 FT24 交给系统去连（SB-146）；没做只说明连不上（SB-150）
+            if BuildFeature.reconnect.isBuilt, let fav, let server = fav.server {
+                reconnect(id, favorite: fav, server: server)
+                return
+            }
             tree.children[id] = fav?.server != nil ? .unreachable : .missing
             tree.userExpanded.insert(id)
             bump()
@@ -368,6 +427,61 @@ final class SidebarModel {
         }
         tree.userExpanded.insert(id)
         load(id)
+    }
+
+    // MARK: - 收藏里的网络位置重新连接（FT24，做法 A8，SB-145 至 SB-149）
+
+    /// 交给系统去连（需要时系统弹登录框），期间这一行下面显示“正在读取…”（SB-146）。
+    /// 连上：按新的挂载点重算路径，恢复、展开、打开，盘同时出现在“位置”里（SB-147）；取消或连不上：保持变淡，显示 SB-T15（SB-148）
+    private func reconnect(_ id: NodeID, favorite fav: SidebarFavorite, server: String) {
+        guard connecting.insert(fav.id).inserted else { return }
+        nextToken += 1
+        let token = nextToken
+        tree.beginLoading(id, token: token)
+        tree.revealLoadingNote(id, token: token)
+        tree.userExpanded.insert(id)
+        bump()
+        pendingReads += 1
+        let io = self.io
+        let known = volumes.first { VolumeTable.sameServer($0.server, server) }?.mountPoint
+        Log.app.info("重新连接网络位置 \(fav.displayName(home: self.home), privacy: .public)")
+        Task { [weak self] in
+            // 这个共享已经用别的名字挂着（例如用户在访达里连过）：不再去连，直接用它
+            let outcome: MountOutcome = if let known { .mounted(known) } else { await io.mountServer(server) }
+            let snapshot: VolumeSnapshot? = if case .mounted = outcome { await DiskQueues.shared.runSystem { io.volumes() } } else { nil }
+            self?.reconnected(id, favoriteID: fav.id, token: token, outcome, snapshot: snapshot)
+        }
+    }
+
+    private func reconnected(_ id: NodeID, favoriteID: String, token: Int, _ outcome: MountOutcome, snapshot: VolumeSnapshot?) {
+        pendingReads -= 1
+        connecting.remove(favoriteID)
+        guard case .mounted(let mountPoint) = outcome, let i = favorites.firstIndex(where: { $0.id == favoriteID }) else {
+            if case .failed(let code) = outcome { Log.app.info("重新连接没连上：\(code)") }
+            // 取消或连不上（SB-148）：保持变淡，下面说明连不上。用户已经收起了就不再展开
+            if case .loading(let t, _, _) = tree.state(id), t == token {
+                tree.children[id] = .unreachable
+                tree.userExpanded.insert(id)
+            }
+            bump()
+            return
+        }
+        // 挂成了别的名字也找得到（SB-147）
+        let path = VolumeTable.remap(favorites[i].path, toMountPoint: mountPoint)
+        if favorites[i].path != path {
+            favorites[i].path = path
+            store.saveFavorites(favorites)
+        }
+        tree.children[id] = nil
+        tree.userExpanded.remove(id)
+        missingFavorites.remove(favoriteID)
+        if let snapshot { adopt(snapshot) } else { rebuildRoots() }
+        // 恢复正常、展开、打开（和点一下普通的文件夹一样）
+        let newID = NodeID(root: id.root, path: path)
+        tree.userExpanded.insert(newID)
+        saveExpanded()
+        bump()
+        activate(newID, closeOverlay: false)
     }
 
     /// 从边栏点的文件夹读不了（BrowserModel.open 的 via: .sidebar 读失败时调，SB-88、SB-89）：右边不换，这一行下面说明原因
@@ -739,5 +853,115 @@ final class SidebarModel {
         store.width = width
     }
 
-    private func bump() { revision &+= 1 }
+    private func bump() {
+        revision &+= 1
+        syncWatchers()
+    }
+
+    // MARK: - 自己跟着变（FT22，做法 A8，SB-124 至 SB-129、SB-188）
+
+    /// 推出前先停下对这个盘的监视（SB-153，第二部分 FT11 调）；推不出去时 resumeWatching
+    func suspendWatching(volume mountPoint: String) {
+        guard suspendedVolumes.insert(VolumeTable.normalized(mountPoint)).inserted else { return }
+        syncWatchers()
+    }
+
+    /// 推不出去：恢复对这个盘的监视（SB-157）。停的期间错过的变化重读一次
+    func resumeWatching(volume mountPoint: String) {
+        guard suspendedVolumes.remove(VolumeTable.normalized(mountPoint)) != nil else { return }
+        syncWatchers()
+    }
+
+    /// 这一层在不在本机盘或外接盘上（网络盘不监视，SB-126：远端的改动系统本来就不通知，靠 ⌘R）。只看卷表，不碰盘
+    private func watchable(_ path: String) -> Bool {
+        if let mp = VolumeTable.mountPoint(for: path, in: volumes.map(\.mountPoint)) {
+            let key = VolumeTable.normalized(mp)
+            guard let v = volumes.first(where: { VolumeTable.normalized($0.mountPoint) == key }) else { return false }
+            return !v.isNetwork && !suspendedVolumes.contains(key)
+        }
+        // 卷表里没有：启动盘上的才算；/Volumes 下面没认出来的不碰
+        return !path.hasPrefix("/Volumes/")
+    }
+
+    /// 树变了：重新算要监视哪些层（读成功过、展开着、看得见的；收起的不监视，SB-125），开新的、关不要的。
+    /// 新开始监视、又不是刚读完的层（收起后再展开、自动展开到它），这时悄悄重读一次，把没监视期间的变化补上
+    private func syncWatchers() {
+        guard let watchers else { return }
+        var wanted: [String] = []
+        var seen = Set<String>()
+        for row in tree.rows() {
+            guard case .folder(let id) = row.kind, row.disclosure == .expanded, case .loaded = tree.state(id),
+                  seen.insert(id.path).inserted, watchable(id.path) else { continue }
+            wanted.append(id.path)
+        }
+        let wantedSet = Set(wanted)
+        watchOrder.removeAll { !wantedSet.contains($0) }
+        let ordered = Set(watchOrder)
+        watchOrder += wanted.filter { !ordered.contains($0) }
+        let kept = FolderWatchers.kept(watchOrder)
+        let fresh = justLoaded
+        justLoaded = []
+        guard kept != watchedPaths else { return }
+        let started = kept.subtracting(watchedPaths)
+        watchedPaths = kept
+        watchers.update(kept)
+        for path in started where !fresh.contains(path) { reloadQuietly(path) }
+    }
+
+    /// 监视着的层有变化（0.3 秒合并过）
+    func watchedFoldersChanged(_ paths: [String]) {
+        for path in paths where watchedPaths.contains(path) { reloadQuietly(path) }
+    }
+
+    /// 在后台重列这一层、和旧的比，只刷这一层；不出“正在读取…”。路径上必须显示的那一层（当前文件夹、它的上级）不在列表里时，
+    /// 顺带看它还在不在：改名了按文件编号认出新名字（SB-127），删掉了就不再显示（SB-188）
+    private func reloadQuietly(_ path: String) {
+        let pinned = tree.pinnedPaths.filter { ($0 as NSString).deletingLastPathComponent == path }
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        let io = self.io
+        pendingReads += 1
+        Task { [weak self] in
+            let (outcome, gone) = await DiskQueues.shared.run(for: url, priority: .utility) { () -> (ListOutcome, [String]) in
+                let outcome = io.listSubfolders(url)
+                guard case .listed(let folders) = outcome else { return (outcome, []) }
+                let listed = Set(folders.map { SidebarModel.childPath(path, $0.name) })
+                // 隐藏文件夹、包本来就不列：还在的照样显示（SB-77）
+                return (outcome, pinned.filter { !listed.contains($0) && !io.folderExists($0) })
+            }
+            self?.reloadedQuietly(path, outcome, gone: gone)
+        }
+    }
+
+    private func reloadedQuietly(_ path: String, _ outcome: ListOutcome, gone: [String]) {
+        pendingReads -= 1
+        guard case .listed(let folders) = outcome else { return }
+        let paths = SidebarTree.sortedPaths(folders.map { Self.childPath(path, $0.name) })
+        var changed = false
+        for old in gone {
+            if let id = fileIDs[old], let match = folders.first(where: { $0.fileID == id }) {
+                // 改名了：这一行显示新名字，仍然高亮（SB-127）。右边照 0.7
+                tree.currentPathRenamed(from: old, to: Self.childPath(path, match.name))
+            } else {
+                // 删掉了：这一行消失（SB-188）。右边照 0.7
+                tree.unpin(inside: old)
+            }
+            changed = true
+        }
+        rememberFileIDs(path, folders)
+        for (id, state) in tree.children where id.path == path {
+            if case .loaded(let list) = state, list != paths {
+                tree.children[id] = .loaded(paths)
+                changed = true
+            }
+        }
+        if changed {
+            Log.app.info("边栏跟着磁盘变了：\((path as NSString).lastPathComponent, privacy: .public)")
+            bump()
+        }
+    }
+
+    private func rememberFileIDs(_ parent: String, _ folders: [Subfolder]) {
+        guard watchers != nil else { return }
+        for f in folders { fileIDs[Self.childPath(parent, f.name)] = f.fileID }
+    }
 }

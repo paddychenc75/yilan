@@ -4382,7 +4382,7 @@
       }
     },
     "用所选项新建文件夹…" : {
-      "comment" : "“文件”菜单（NF-T02）",
+      "comment" : "“文件”菜单（MN-T02）",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -16686,19 +16686,8 @@
         }
       }
     },
-    "用所选项新建文件夹…" : {
-      "comment" : "“文件”菜单（MN-T02）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New Folder with Selection…"
-          }
-        }
-      }
-    },
     "后退" : {
-      "comment" : "“前往”菜单（MN-T06）",
+      "comment" : "“前往”菜单（GO-T04）",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -16709,7 +16698,7 @@
       }
     },
     "前进" : {
-      "comment" : "“前往”菜单（MN-T06）",
+      "comment" : "“前往”菜单（GO-T05）",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -16814,6 +16803,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Undo Set as Favorite Folder"
+          }
+        }
+      }
+    },
+    "点一下连接“%@”" : {
+      "comment" : "边栏：收藏里没连上的网络位置，悬停提示（SB-T17）；%@ 是网络盘的名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click to connect to “%@”"
           }
         }
       }

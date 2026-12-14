@@ -32,6 +32,8 @@ struct SidebarRoot: Equatable, Sendable {
     var dimmed = false
     /// 有推出按钮（SB-151）
     var ejectable = false
+    /// 悬停提示（不是名字时才有）：收藏里没连上的网络位置写 SB-T17（FT24）
+    var hint: String?
 
     var group: SidebarGroup { id.kind == .favorite ? .favorites : .locations }
     var nodeID: NodeID { NodeID(root: id, path: path) }
@@ -92,6 +94,8 @@ struct SidebarRow: Equatable, Sendable {
     var isCurrent = false
     var dimmed = false
     var ejectable = false
+    /// 悬停提示；nil 时悬停显示全名
+    var hint: String?
 
     /// 键盘能走到的行：跳过组标题和说明行
     var isKeyboardSelectable: Bool {
@@ -244,6 +248,19 @@ struct SidebarTree: Equatable, Sendable {
         base == "/" ? p.hasPrefix("/") : (p == base || p.hasPrefix(base + "/"))
     }
 
+    // MARK: 磁盘上变了（FT22）
+
+    /// 当前文件夹（或它路径上的某一层）在访达里被改名（SB-127）：换成新路径，照样只展开这一条、高亮
+    mutating func currentPathRenamed(from old: String, to new: String) {
+        guard let path = current, Self.isInside(path, old) else { return }
+        setCurrent(new + String(path.dropFirst(old.count)))
+    }
+
+    /// 路径上必须显示的这一层被删了（SB-188）：它和它下面的不再硬画出来
+    mutating func unpin(inside path: String) {
+        pinnedPaths = pinnedPaths.filter { !Self.isInside($0, path) }
+    }
+
     // MARK: 展开、收起
 
     /// 点三角（SB-74、SB-75）。返回 true = 要读这一层
@@ -344,7 +361,7 @@ struct SidebarTree: Equatable, Sendable {
         }
         out.append(SidebarRow(kind: .folder(id), depth: depth, name: root?.name ?? (id.path as NSString).lastPathComponent,
                               symbol: root?.symbol, disclosure: disclosure, isCurrent: current == id.path,
-                              dimmed: root?.dimmed ?? false, ejectable: root?.ejectable ?? false))
+                              dimmed: root?.dimmed ?? false, ejectable: root?.ejectable ?? false, hint: root?.hint))
         guard disclosure == .expanded else { return }
         func emitChildren(_ list: [String]) {
             for child in Self.sortedPaths(Array(Set(list).union(pinned))) {

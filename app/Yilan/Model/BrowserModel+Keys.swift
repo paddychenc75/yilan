@@ -361,8 +361,9 @@ extension BrowserModel {
         // 新建文件夹（NF-05）；用所选项新建全是受保护的时也接，出警告条（NF-31）
         case .folderNew: canNewFolder
         case .folderNewWithSelection: canNewFolderWithSelection || newFolderWithSelectionAllProtected
-        // 还没做完的（canGoBack、canGoForward）：执行函数还没有，一律不能用
-        case .folderBack, .folderForward: false
+        // 后退 / 前进（FT17）
+        case .folderBack: canGoBack
+        case .folderForward: canGoForward
         default: true
         }
     }
@@ -431,8 +432,8 @@ extension BrowserModel {
         case .refresh: refresh()
         case .newFolder: requestNewFolder()
         case .newFolderWithSelection: requestNewFolderWithSelection()
-        // 还没做完的：执行函数做好后在这里转调（goBack() / goForward()）
-        case .history:
+        // 后退 / 前进（FT17）：灰不灰已经在 runShortcut 里问过
+        case .history(let back): if back { goBack() } else { goForward() }
             break
         }
         return true

@@ -167,6 +167,33 @@ enum VolumeTable {
         return p == "/" || mountPoints.contains { normalized($0) == p }
     }
 
+    // MARK: 收藏里的网络位置（FT24，纯字符串）
+
+    /// 两个服务器地址是不是同一个共享（smb://Studio-NAS.local/share/ 和 smb://studio-nas.local/share 算同一个）：
+    /// 协议和主机名不分大小写，共享名按原样比，末尾的“/”不算
+    static func sameServer(_ a: String?, _ b: String?) -> Bool {
+        guard let a, let b, let ua = URL(string: a), let ub = URL(string: b) else { return false }
+        func key(_ u: URL) -> String {
+            let path = u.path.hasSuffix("/") ? String(u.path.dropLast()) : u.path
+            return "\(u.scheme?.lowercased() ?? "")://\(u.host?.lowercased() ?? "")\(u.port.map { ":\($0)" } ?? "")\(path)"
+        }
+        return key(ua) == key(ub)
+    }
+
+    /// 网络位置原来所在的挂载点：/Volumes/<名字>（收藏只记了路径，盘没挂着时只能按路径的前两段算）
+    static func formerMountPoint(of path: String) -> String? {
+        let parts = normalized(path).split(separator: "/", omittingEmptySubsequences: true)
+        guard parts.count >= 2, parts[0] == "Volumes" else { return nil }
+        return "/Volumes/" + parts[1]
+    }
+
+    /// 重新连上后挂载点变了（挂成了“studio-nas-1”）：把收藏的路径换到新的挂载点下面（SB-147）
+    static func remap(_ path: String, toMountPoint newMount: String) -> String {
+        let p = normalized(path)
+        guard let old = formerMountPoint(of: p) else { return p }
+        return normalized(newMount) + String(p.dropFirst(old.count))
+    }
+
     /// 去掉末尾的“/”（“/”本身保留）
     static func normalized(_ path: String) -> String {
         var p = path

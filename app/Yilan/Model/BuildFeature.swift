@@ -24,12 +24,12 @@ enum BuildFeature: CaseIterable, Sendable {
     var isBuilt: Bool {
         switch self {
         case .shiftRateAdvance: true
-        case .backForward: false
+        case .backForward: true
         case .copyFileNames: true
         case .eject: false
         case .dragToSidebar: false
-        case .watchFolders: false
-        case .reconnect: false
+        case .watchFolders: true
+        case .reconnect: true
         }
     }
 }

@@ -589,6 +589,15 @@ final class BrowserModel {
     /// 同级文件夹“有没有照片”的结果，按文件夹路径记，带着当时的修改时间（变了就重看）；刷新时清掉
     @ObservationIgnored var mediaProbeCache: [String: (modified: Date, probe: MediaProbe)] = [:]
 
+    // MARK: 后退 / 前进（v0.8 第二部分做法 A10，FT17，BrowserModel+FolderNav）
+
+    /// 这个窗口里依次打开过的文件夹（只在内存，GO-40）。菜单项灰不灰读它，所以要被观察
+    var folderHistory = FolderHistory()
+    /// 后退 / 前进正在打开、还没打开完的那个文件夹：连按时从它接着往前（往后）退
+    @ObservationIgnored var historyCursor: URL?
+    /// 上一次后退 / 前进之前的记录和位置：取出的文件夹已经不在时退回去、丢掉它再取下一个（GO-41）
+    @ObservationIgnored var historyStep: (back: Bool, before: FolderHistory, cursor: URL?)?
+
     init(settings: AppSettings = .shared, recents: RecentFolders = .shared, pipeline: ImagePipeline = .shared) {
         self.settings = settings
         self.recents = recents
@@ -634,6 +643,11 @@ final class BrowserModel {
         scanTask?.cancel()
         // 用别的方式换了文件夹：正在找的上一个 / 下一个文件夹取消（GO-23）
         if via != .sibling { cancelFolderSearch() }
+        // 用别的方式换了文件夹：后退 / 前进连按的那一串到此为止
+        if via != .history {
+            historyCursor = nil
+            historyStep = nil
+        }
         // 从边栏点的读不了时保持原样（SB-88、SB-89）：读成功了再清
         if via != .sidebar { openError = nil }
         saveRecentCover()
@@ -659,7 +673,15 @@ final class BrowserModel {
                 prepareView(forFolder: asFolder || isDirectory)
                 // 换了文件夹：之前的删除不能再撤销（文件夹已经不在眼前）
                 if r.folder.standardizedFileURL.path != folderURL?.standardizedFileURL.path { undoHistory.removeAll() }
+                let previous = folderURL
                 apply(r)
+                // 后退记录（GO-36、GO-38）：后退 / 前进打开的不记；别的方式打开了新文件夹，离开的那个进后退记录、能前进的清掉
+                if via == .history {
+                    historyCursor = nil
+                    historyStep = nil
+                } else {
+                    folderHistory.visit(previous, to: r.folder)
+                }
                 if !r.folderUnreadable {
                     recents.record(folder: r.folder, cover: current?.url, itemCount: r.items.count)
                     startWatching(r.folder)
@@ -672,6 +694,16 @@ final class BrowserModel {
                 }
             case .failure(let error):
                 Log.app.error("打开失败 \(error.localizedDescription, privacy: .public)")
+                // 后退 / 前进取出的文件夹已经不在了：跳过它，接着取再前（再后）一个；都不在时不换（GO-41）
+                if via == .history, FolderIO.problem(for: error, onNetworkVolume: FolderIO.isOnNetworkVolume(url.path)) == .missing {
+                    historyTargetMissing(url)
+                    return
+                }
+                if via == .history {
+                    // 读不了（没有权限、连不上）：照 0.7 出“无法打开”，记录已经挪到它，从当前文件夹接着算
+                    historyCursor = nil
+                    historyStep = nil
+                }
                 // 从边栏点的、没有权限或连不上：不换右边、不出“无法打开”，只让边栏把这一行标出来（SB-88、SB-89）
                 if via == .sidebar {
                     let problem = FolderIO.problem(for: error, onNetworkVolume: FolderIO.isOnNetworkVolume(url.path))
