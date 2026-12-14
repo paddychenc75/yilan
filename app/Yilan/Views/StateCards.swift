@@ -128,6 +128,13 @@ struct ToastView: View {
     private var twoLines: some View {
         var body = AttributedString(toast.text)
         body.font = .system(size: 12, weight: .medium)
+        if let note = toast.note {
+            // 「· 那里现在有 N 项」：次要文字色（v0.8 FV-100，画板 535）
+            var tail = AttributedString("  " + note)
+            tail.font = .system(size: 12, weight: .regular)
+            tail.foregroundColor = Theme.text2
+            body += tail
+        }
         if let detail = toast.detail {
             if !toast.dotless, toast.action != .copyFrame, toast.action != .openSettings {
                 var dot = AttributedString("  ·  ")
@@ -212,6 +219,12 @@ struct ToastView: View {
             // 放不下时只截短这一段（尾部省略号）；后面的「·」和「⌘Z 撤销」等始终完整
             Text(verbatim: toast.text).font(.system(size: 12, weight: .medium))
                 .truncationMode(.tail)
+            if let note = toast.note {
+                // 「· 那里现在有 N 项」：接在正文后面，次要文字色（v0.8 FV-100，画板 535）；放不下时先截短正文，这半句完整
+                Text(verbatim: note).font(.system(size: 12, weight: .regular)).foregroundStyle(Theme.text2)
+                    .fixedSize()
+                    .layoutPriority(1)
+            }
             if let detail = toast.detail {
                 // 设计稿：圆点白 44%，补充说明白 68%；可以点的是蓝色链接（#64B5FF，600 字重）
                 Group {

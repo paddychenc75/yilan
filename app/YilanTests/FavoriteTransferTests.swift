@@ -249,8 +249,9 @@ struct FavoriteTransferTests {
         #expect(await settle(m))
         #expect(try listing(a) == ["aurora 2.jpg", "aurora.jpg"])
         #expect(try T5.snapshot(a)["aurora.jpg"] == theirs["aurora.jpg"])
-        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
-        #expect(m.toast?.text == String(localized: "已移动 \(1) 项到“\(a.lastPathComponent)”") + OpSummary.renamedClause(1) + "。")
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意。v0.8 FV-103：后面接“· 那里现在有 N 项”，先去掉句号
+        #expect(m.toast?.text == String(localized: "已移动 \(1) 项到“\(a.lastPathComponent)”") + OpSummary.renamedClause(1))
+        #expect(m.toast?.note == OpSummary.countNote(2))
         // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
         #expect(OpSummary.moved(units: 1, files: 2, folder: "F", renamed: 1, origin: .favorite)
                 == String(localized: "已移动 \(1) 项到“\("F")”") + OpSummary.renamedClause(1) + OpSummary.parenthetical(units: 1, files: 2) + "。")
@@ -348,8 +349,9 @@ struct FavoriteTransferTests {
         m.perform(.moveToFavorite(0))
         #expect(await settle(m))
         #expect(try listing(a).count == 20 && m.pendingFavoriteTransfer == nil)
-        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
-        #expect(m.toast?.text.hasSuffix(String(localized: "，\(2) 张受保护的没有移动") + "。") == true)
+        // v0.7 CW-33 文案统一，负责人 2026-12-08 同意。v0.8 FV-103：后面接“· 那里现在有 N 项”，先去掉句号
+        #expect(m.toast?.text.hasSuffix(String(localized: "，\(2) 张受保护的没有移动")) == true)
+        #expect(m.toast?.note == OpSummary.countNote(20))
         // 受保护的留在原处、仍然选中
         #expect(Set(m.grid.selection.map(\.lastPathComponent)) == ["p01.jpg", "p02.jpg"])
 

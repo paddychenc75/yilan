@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// 常用文件夹（v0.7 TF1，技术方案第五部分 3.6；v0.8 FV，技术方案第三部分 2.2）：设置里最多 3 个，菜单项和 ⌥1–⌥3 把文件直接送过去。
@@ -350,5 +351,205 @@ enum FavoriteFolders {
         let name = URL(fileURLWithPath: path).standardizedFileURL.lastPathComponent
         guard name != "." && name != ".." else { return nil }
         return path
+    }
+}
+
+
+// MARK: - 送出：目标怎么算、动手前的检查（v0.8 技术方案第三部分 2.3；spec FV-48 至 FV-65、FV-116 至 FV-118、FV-127）
+
+/// 按键（或点菜单）那一刻算出的目标（FV-50、FV-51、FV-53）。纯函数，只看路径文字，不碰磁盘，在主线程上算
+enum FavoriteTarget: Equatable, Sendable {
+    /// 固定的文件夹（和 0.7 一样）
+    case fixed(URL)
+    /// 相对位置：destination = parent / name；parent 是当前文件夹（里的）或它的上一级（旁边的）。只算一层（FV-51）
+    case relative(destination: URL, parent: URL, place: FavoriteFolder.Place, name: String)
+    /// 正在看的就是目标（FV-53）：不送，提示「已经在“精修”里了」
+    case alreadyHere(name: String)
+
+    /// 算目标。current 是按键那一刻的当前文件夹；没有打开文件夹、固定的没有路径、相对位置没有名字时返回 nil（不送）
+    static func resolve(_ slot: FavoriteFolder, current: URL?) -> FavoriteTarget? {
+        switch slot.place {
+        case .fixed:
+            return slot.url.map { .fixed($0) }
+        case .inside, .beside:
+            guard let current, let name = slot.relativeName, !name.isEmpty else { return nil }
+            let here = current.standardizedFileURL
+            // 「里的」且当前文件夹自己就叫这个名字，或「旁边的」且当前文件夹自己就叫这个名字（目标就是它自己）。
+            // 名字按 Unicode 规范化后、不分大小写比（FV-53；区分大小写的盘上也这样比，FV-120）
+            if FavoriteFolders.sameName(here.lastPathComponent, name) { return .alreadyHere(name: name) }
+            let parent = slot.place == .inside ? here : here.deletingLastPathComponent()
+            return .relative(destination: parent.appendingPathComponent(name, isDirectory: true), parent: parent,
+                             place: slot.place, name: name)
+        }
+    }
+
+    /// 要送去的文件夹；alreadyHere 没有
+    var destination: URL? {
+        switch self {
+        case .fixed(let url): url
+        case .relative(let destination, _, _, _): destination
+        case .alreadyHere: nil
+        }
+    }
+
+    var isRelative: Bool { if case .relative = self { true } else { false } }
+}
+
+/// 一个位置此刻的样子（只看不写：lstat、access(W_OK)、statfs 的只读标志、isVolumeKey）
+struct FavoritePathFacts: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case directory
+        /// 不是文件夹：普通文件、符号链接（lstat 不跟进去）、访达替身（是普通文件）都算（FV-56 ②）
+        case file
+        /// 不在，或者读不到：按 FolderIO.problem 分好类
+        case absent(FolderIOProblem)
+    }
+
+    var kind: Kind
+    /// access(W_OK)：只读盘、权限、ACL、锁定都认得出（实验 X20）。只对文件夹有意义
+    var writable = false
+    /// 所在的卷挂成只读（写保护的存储卡、只读的磁盘映像）。启动盘最上层「/」的只读标志不算（实验 X9、X20）
+    var volumeReadOnly = false
+    /// 是一个盘的最上层（外接盘、存储卡、网络盘挂上来的那一层，或「/」，FV-52）
+    var isVolumeRoot = false
+    /// 所在盘的名字（警告条里写，FV-T27、FV-T31）
+    var volumeName: String?
+}
+
+/// 动手之前后台检查的结果（FV-55 至 FV-58、FV-116、FV-118）
+enum FavoriteCheck: Equatable, Sendable {
+    /// 能送：固定的文件夹在（能不能写交给磁盘那一层，FV-122），或相对位置已有、是文件夹、能写（FV-56 ①）
+    case ready
+    /// 相对位置还没有、要建的地方能写：建好再送（FV-60）
+    case willCreate
+    /// 固定的文件夹不在、卷标识对不上（0.7 TF-77、TF-78）
+    case fixedMissing
+    /// 当前文件夹不见了（FV-118）
+    case currentMissing
+    /// 当前文件夹所在的网络盘连不上（FV-58），写盘名
+    case unreachable(volume: String)
+    /// 「旁边的」、当前文件夹是盘的最上层（FV-52），写盘名
+    case topLevel(volume: String)
+    /// ② 名字被一个文件占着（FV-56 ②），写目标所在的文件夹名
+    case occupied(parent: String)
+    /// ③ 要建的地方所在的盘是只读的（FV-56 ③），写盘名
+    case readOnlyVolume(volume: String)
+    /// ④ 要建的地方没有写入权限（FV-56 ④、FV-116），写要建在的文件夹名
+    case noPermission(parent: String)
+    /// ⑤ 目标已有但不能写（FV-56 ⑤）
+    case notWritable
+
+    /// 检查通过、可以往下送
+    var passes: Bool { self == .ready || self == .willCreate }
+}
+
+extension FavoriteFolders {
+    /// 检查时怎么看磁盘：测试里换成假的（卷只读、是盘的最上层、连不上、慢）
+    struct Look: Sendable {
+        var facts: @Sendable (URL) -> FavoritePathFacts = { FavoriteFolders.liveFacts($0) }
+        /// 固定文件夹所在卷的标识（同 state(of:volume:)）
+        var volume: @Sendable (URL) -> String? = { FavoriteFolders.liveVolume($0) }
+
+        static let live = Look()
+    }
+
+    /// 动手之前的检查（FV-55 至 FV-58）：只看不写，不在任何地方留下文件、不改任何文件夹的修改时间。
+    /// 碰磁盘，在 DiskQueues 上调（断开的网络盘可能卡几十秒）。target 是 alreadyHere 的不会走到这里
+    nonisolated static func check(_ slot: FavoriteFolder, target: FavoriteTarget, current here: URL, look: Look = .live) -> FavoriteCheck {
+        switch target {
+        case .alreadyHere:
+            return .ready
+        case .fixed:
+            // 固定的：0.7 的查法（在不在、卷标识）。只读的照 0.7 往下走，磁盘那一层每个文件失败（FV-122）
+            return state(of: slot, volume: look.volume) == .missing ? .fixedMissing : .ready
+        case .relative(let destination, let parent, let place, _):
+            let current = look.facts(here)
+            switch current.kind {
+            case .directory: break
+            case .absent(.unreachable): return .unreachable(volume: volumeLabel(here, facts: current))
+            case .absent, .file: return .currentMissing
+            }
+            // 旁边的、当前文件夹是盘的最上层：旁边没有地方放（FV-52）
+            if place == .beside, current.isVolumeRoot || here.standardizedFileURL.path == "/" {
+                return .topLevel(volume: current.volumeName ?? volumeLabel(here, facts: current))
+            }
+            // 目标本身：lstat 不跟进符号链接，指向文件夹的符号链接、访达替身都算文件（FV-56 ②，实验 X21）。
+            // 区分大小写的盘上找哪个由系统的路径查找决定，这里不自己比名字（FV-120）
+            let target = look.facts(destination)
+            switch target.kind {
+            case .directory: return target.writable ? .ready : .notWritable
+            case .file: return .occupied(parent: displayName(parent))
+            case .absent(.unreachable): return .unreachable(volume: volumeLabel(here, facts: current))
+            case .absent(.denied): return .noPermission(parent: displayName(parent))
+            case .absent: break
+            }
+            // 没有：看要建在的地方（里的是当前文件夹，旁边的是上一级）
+            let host = place == .inside ? current : look.facts(parent)
+            switch host.kind {
+            case .directory: break
+            case .absent(.unreachable): return .unreachable(volume: volumeLabel(here, facts: current))
+            case .absent, .file: return .currentMissing
+            }
+            if host.volumeReadOnly { return .readOnlyVolume(volume: host.volumeName ?? volumeLabel(parent, facts: host)) }
+            if !host.writable { return .noPermission(parent: displayName(parent)) }
+            return .willCreate
+        }
+    }
+
+    /// 看一个位置（只看不写）。碰磁盘，在 DiskQueues 上调
+    nonisolated static func liveFacts(_ url: URL) -> FavoritePathFacts {
+        let path = url.standardizedFileURL.path
+        var st = stat()
+        guard lstat(path, &st) == 0 else {
+            let code = errno
+            return FavoritePathFacts(kind: .absent(FolderIO.problem(for: FolderIO.posixError(code),
+                                                                    onNetworkVolume: FolderIO.isOnNetworkVolume(path))))
+        }
+        let isDirectory = (st.st_mode & S_IFMT) == S_IFDIR
+        var facts = FavoritePathFacts(kind: isDirectory ? .directory : .file)
+        guard isDirectory else { return facts }
+        let values = try? url.resourceValues(forKeys: [.isVolumeKey, .volumeLocalizedNameKey])
+        facts.volumeName = values?.volumeLocalizedName
+        facts.isVolumeRoot = path == "/" || values?.isVolume == true
+            || VolumeTable.isVolumeRoot(path, mountPoints: FolderIO.mountPoints())
+        // 能不能写只靠 access(W_OK)（实验 X20）；卷只读另看 statfs，好在警告条里写「是只读的」（FV-56 ③）。
+        // 启动盘的最上层「/」本来就挂成只读（个人文件夹在 Data 卷上），它的标志不算（实验 X9）
+        facts.writable = access(path, W_OK) == 0
+        var fs = statfs()
+        if statfs(path, &fs) == 0 {
+            let mountedOn = withUnsafePointer(to: &fs.f_mntonname) {
+                $0.withMemoryRebound(to: CChar.self, capacity: Int(MAXPATHLEN)) { String(cString: $0) }
+            }
+            facts.volumeReadOnly = fs.f_flags & UInt32(MNT_RDONLY) != 0 && mountedOn != "/"
+        }
+        return facts
+    }
+
+    /// 文件夹在提示里的名字
+    nonisolated static func displayName(_ url: URL) -> String {
+        let path = url.standardizedFileURL.path
+        return path == "/" ? "/" : url.lastPathComponent
+    }
+
+    /// 连不上、读不到盘名时写的盘名：取挂载表里它所在的挂载点的名字（getfsstat，不向文件系统要数据，断线时不卡）
+    nonisolated static func volumeLabel(_ url: URL, facts: FavoritePathFacts) -> String {
+        if let name = facts.volumeName, !name.isEmpty { return name }
+        let path = url.standardizedFileURL.path
+        if let mount = VolumeTable.mountPoint(for: path, in: FolderIO.mountPoints()), mount != "/" {
+            return URL(fileURLWithPath: mount).lastPathComponent
+        }
+        return displayName(url)
+    }
+
+    // MARK: 那里现在有 N 项（FV-100 至 FV-104，技术方案第三部分 2.6）
+
+    /// 目标文件夹此刻一共有多少项：数法和主窗口一样（FV-101）——只数一览能打开的图片和视频，不数子文件夹、隐藏文件、.xmp、
+    /// 相机附带文件；按用户的合成设置，没验明的一对按同名先算一项（verified、rejected 都传空）；不看类型切换和筛选。
+    /// 只读这一层。读不了返回 nil（不写这半句）。碰磁盘，在 DiskQueues 上调
+    nonisolated static func itemCount(in folder: URL, pairing: PairingSettings) -> Int? {
+        guard let scanned = try? FolderScanner.scanWithCompanions(folder: folder) else { return nil }
+        let grouping = FileGrouping.make(files: scanned.items, companionNames: scanned.companions, settings: pairing,
+                                         verified: [], rejected: [])
+        return grouping.visible(scanned.items).count
     }
 }

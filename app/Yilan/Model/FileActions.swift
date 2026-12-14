@@ -421,8 +421,8 @@ extension BrowserModel {
         case .saveFrame: saveCurrentFrame(); return
         case .copyFrame: copyCurrentFrame(); return
         // 常用文件夹（v0.7 D4-1）：作用于 transferTargets（大图是当前这一张，图标视图是选中的，TF-23）
-        case .moveToFavorite(let index): sendToFavorite(index, mode: .move, source: .menu); return
-        case .copyToFavorite(let index): sendToFavorite(index, mode: .copy, source: .menu); return
+        case .moveToFavorite(let index): sendToFavorite(index, source: .menu, mode: .move); return
+        case .copyToFavorite(let index): sendToFavorite(index, source: .menu, mode: .copy); return
         default: break
         }
         // 多选：作用于全部选中的文件（spec X4）

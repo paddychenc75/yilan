@@ -38,6 +38,8 @@ struct Toast: Equatable {
     var dotless = false
     /// 放不下「窗口宽度减 32」时折成两行（最长的几条警告条，PR-145）；其余照 0.6 一行、放不下截短
     var wraps = false
+    /// 正文后面次要文字色（t2）的半句：送到常用文件夹之后的「· 那里现在有 N 项」（v0.8 FV-100）。nil = 没有
+    var note: String? = nil
     let serial: Int
 
     /// symbol 是它时图标画成转圈（「正在设为桌面壁纸…」，设计稿 311）
@@ -537,6 +539,12 @@ final class BrowserModel {
 
     /// 一次送到常用文件夹超过 20 项时的确认框（TF-53 至 TF-65）；nil = 没开着。只经 askFavoriteConfirm / answerFavoriteConfirm 改
     internal(set) var pendingFavoriteTransfer: FavoriteTransferRequest?
+    /// 常用文件夹动手之前的检查还没回来（v0.8 FV-57、FV-124）：期间常用文件夹的键、菜单项没有反应，别的操作照常（不再占 trashBusy）
+    @ObservationIgnored var favoriteSending = false
+    /// 检查时怎么看磁盘（测试里换成卷只读、连不上、慢的假的）
+    @ObservationIgnored var favoriteLook = FavoriteFolders.Look.live
+    /// 送完数「那里现在有 N 项」（测试里换成慢的假的，FV-102）
+    @ObservationIgnored var favoriteCounter: @Sendable (URL, PairingSettings) -> Int? = { FavoriteFolders.itemCount(in: $0, pairing: $1) }
 
     init(settings: AppSettings = .shared, recents: RecentFolders = .shared, pipeline: ImagePipeline = .shared) {
         self.settings = settings
@@ -1328,7 +1336,7 @@ final class BrowserModel {
 
     func showToast(symbol: String, text: String, detail: String? = nil, action: ToastAction? = nil,
                    tone: ToastTone = .normal, solid: Bool = false, bottom: Bool = false, duration: Double = 1.6,
-                   restartOnHoverEnd: Bool = false, dotless: Bool = false) {
+                   restartOnHoverEnd: Bool = false, dotless: Bool = false, note: String? = nil) {
         serial += 1
         // 顶部的提示条和铺满窗口的提示（VX-36、VX-40）都在画面上方，会叠在一起：新的替换旧的。
         // 规格没写两者之间的规则，按 VX-75（星级提示顶掉它）的做法：铺满的提示立刻消失、不再回来
@@ -1336,7 +1344,7 @@ final class BrowserModel {
         // 顶部深色警告条（受保护、拆成两项等长句）：放不下「窗口宽度减 32」时折成两行（PR-145）；放得下时和 0.6 一样
         let wraps = solid && tone == .warning && !bottom
         toast = Toast(symbol: symbol, text: text, detail: detail, action: action, tone: tone, solid: solid,
-                      bottom: bottom, dotless: dotless, wraps: wraps, serial: serial)
+                      bottom: bottom, dotless: dotless, wraps: wraps, note: note, serial: serial)
         toastHovered = false
         toastTask?.cancel()
         if restartOnHoverEnd {

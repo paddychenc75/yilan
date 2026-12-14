@@ -50,10 +50,13 @@ enum OpSummary {
         return text
     }
 
-    /// 移动完成：「已移动 1 项到“待修”（2 个文件）」+ 常用文件夹的重名半句（TF-82）+ 受保护的半句 + 拆开的半句
+    /// 移动完成：「已移动 1 项到“待修”（2 个文件）」+ 常用文件夹的重名半句（TF-82）+ 受保护的半句 + 拆开的半句。
+    /// newFolder：目标是这一次送到常用文件夹时自动建的（v0.8 FV-67），换成带「（新建）」的那一整句，不在拼好的句子里插字
     static func moved(units: Int, files: Int, companions: Int = 0, folder: String, renamed: Int = 0, origin: TransferOrigin = .panel,
-                      skipped: [MediaItem] = [], split: Int = 0) -> String {
-        var text = String(localized: "已移动 \(units) 项到“\(folder)”", comment: "移动到文件夹完成；%lld 是数量，%@ 是文件夹名")
+                      skipped: [MediaItem] = [], split: Int = 0, newFolder: Bool = false) -> String {
+        var text = newFolder
+            ? String(localized: "已移动 \(units) 项到“\(folder)”（新建）", comment: "送到常用文件夹、目标是这次新建的（FV-67、FV-T21）；%lld 是数量，%@ 是文件夹名")
+            : String(localized: "已移动 \(units) 项到“\(folder)”", comment: "移动到文件夹完成；%lld 是数量，%@ 是文件夹名")
         let paren = parenthetical(units: units, files: files, companions: companions)
         // 送到常用文件夹有重名：「已移动 N 项到“精选”，其中 R 项重名，已加序号（M 个文件）」，括号接在这一整句最后（TF-82）
         let withRenamed = origin == .favorite && renamed > 0
@@ -69,19 +72,51 @@ enum OpSummary {
         return withRenamed || !skipped.isEmpty || split > 0 ? endSentence(text) : text
     }
 
-    /// 复制完成：「已复制 1 项到“待修”（2 个文件）」；有重名加了序号时多说一句（spec R9-07）
-    static func copied(units: Int, files: Int, folder: String, renamed: Int, split: Int = 0) -> String {
+    /// 复制完成：「已复制 1 项到“待修”（2 个文件）」；有重名加了序号时多说一句（spec R9-07）。
+    /// v0.8 送到常用文件夹：newFolder 换成带「（新建）」的那一整句（FV-71）；alreadyThere 是那边已经有了、没复制的项数，
+    /// 接「，另有 K 项那里已经有了」，括号在它后面（FV-76）
+    static func copied(units: Int, files: Int, folder: String, renamed: Int, split: Int = 0,
+                       newFolder: Bool = false, alreadyThere: Int = 0) -> String {
         let paren = parenthetical(units: units, files: files)
-        if paren.isEmpty, split == 0 {
+        if paren.isEmpty, split == 0, !newFolder, alreadyThere == 0 {
             // 和 0.6 一字不差（重名时整句是 0.6 的一个键，句末「。」在键里，CW-31）
             return renamed > 0
                 ? String(localized: "已复制 \(units) 项到“\(folder)”，其中 \(renamed) 项重名，已加序号。", comment: "复制到文件夹完成；数量、文件夹名、重名数")
                 : String(localized: "已复制 \(units) 项到“\(folder)”", comment: "复制到文件夹完成；%lld 是数量，%@ 是文件夹名")
         }
-        let text = String(localized: "已复制 \(units) 项到“\(folder)”", comment: "复制到文件夹完成；%lld 是数量，%@ 是文件夹名")
-            + paren + (renamed > 0 ? renamedClause(renamed) : "") + splitClause(split)
+        let head = newFolder
+            ? String(localized: "已复制 \(units) 项到“\(folder)”（新建）", comment: "送到常用文件夹、目标是这次新建的（FV-71、FV-T21）；%lld 是数量，%@ 是文件夹名")
+            : String(localized: "已复制 \(units) 项到“\(folder)”", comment: "复制到文件夹完成；%lld 是数量，%@ 是文件夹名")
+        let text = head + alreadyThereClause(alreadyThere) + paren + (renamed > 0 ? renamedClause(renamed) : "") + splitClause(split)
         // 接了半句就是多句：中文整句末尾加一次「。」（CW-33）
-        return renamed > 0 || split > 0 ? endSentence(text) : text
+        return renamed > 0 || split > 0 || alreadyThere > 0 ? endSentence(text) : text
+    }
+
+    // MARK: - 送到常用文件夹（v0.8 FV-67、FV-71、FV-75、FV-76、FV-100、FV-103，技术方案第三部分 2.7）
+
+    /// 「，另有 K 项那里已经有了」（FV-76、FV-T25）；0 是空的
+    static func alreadyThereClause(_ count: Int) -> String {
+        guard count > 0 else { return "" }
+        return String(localized: "，另有 \(count) 项那里已经有了", comment: "复制到常用文件夹的提示条后半句：那边已经有了、没复制的项数（FV-76、FV-T25）")
+    }
+
+    /// 这一次要复制的全都已经有了（FV-75）：一项「“精修”里已经有这张了」（FV-T23），多项「“精修”里已经有这 N 项了」（FV-T24）
+    static func favoriteAlready(name: String, count: Int) -> String {
+        count == 1
+            ? String(localized: "“\(name)”里已经有这张了", comment: "提示条：同一张又复制到常用文件夹了一次（FV-T23）；%@ 是文件夹名")
+            : String(localized: "“\(name)”里已经有这 \(count) 项了", comment: "提示条：要复制到常用文件夹的多项都已经有了（FV-T24）；文件夹名、项数")
+    }
+
+    /// 「· 那里现在有 N 项」（FV-100、FV-T22）：提示条最后接的半句，画成次要文字色
+    static func countNote(_ count: Int) -> String {
+        String(localized: "· 那里现在有 \(count) 项", comment: "送到常用文件夹之后提示条最后的半句（FV-100、FV-T22）；%lld 是目标文件夹现在的项数")
+    }
+
+    /// 接上「那里现在有 N 项」（FV-103）：前面的句子以句号结尾时先去掉句号。count 是 nil（没数出来、0.5 秒内没数完）时原样、没有这半句（FV-102）
+    static func withCount(_ text: String, count: Int?) -> (text: String, note: String?) {
+        guard let count else { return (text, nil) }
+        let head = text.hasSuffix(sentenceEnd) ? String(text.dropLast(sentenceEnd.count)) : text
+        return (head, countNote(count))
     }
 
     /// 几段拼成、英文是多句的提示条，在拼接的最后一步收尾（文案统一 CW-33）：

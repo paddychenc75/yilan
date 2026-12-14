@@ -4,12 +4,17 @@ import SwiftUI
 /// performTransfer 动手前后要额外做的事（v0.8 技术方案第零部分 1.2）。
 /// createdFolder：调用方这一步自己先建好的目标文件夹（用所选项新建文件夹）。不论谁建的，一项都没放进去就删掉它（NF-45、FV-62），
 /// 移动的撤销记录里带上它，撤销后空了也删掉（NF-43、FV-68）。
-/// createIfMissing、displayName、skipExisting、countAfter 由第三部分（常用文件夹）处理
+/// 下面四样由第三部分（常用文件夹）处理（技术方案第三部分 2.4 至 2.7）
 struct TransferPrepare: Sendable {
     var createdFolder: CreatedFolder? = nil
+    /// 目标文件夹还没有就建这一层（FV-60）：在确认框之后、送第一项之前建；同名的文件夹已经在了（检查之后别人刚建的）就直接用，
+    /// 提示条不写「（新建）」（FV-64）；建不成什么都不送（FV-61）。自己建的按 createdFolder 一样清理、记进撤销记录
     var createIfMissing = false
+    /// 提示条里目标的名字；nil 时用目标文件夹自己的名字
     var displayName: String? = nil
+    /// 复制时那边已经有了的不再复制（FV-72 至 FV-76）；只有复制到常用文件夹传 true（FV-78）
     var skipExisting = false
+    /// 送成了就数「那里现在有 N 项」，最多等 0.5 秒（FV-100 至 FV-104）
     var countAfter = false
 
     static let none = TransferPrepare()
@@ -90,11 +95,12 @@ extension BrowserModel {
                          prepare: TransferPrepare = .none,
                          disk: BatchTransfer.Disk = .live,
                          skippedProtected: [MediaItem] = []) async {
-        let placedAny = await transfer(mode, targets, to: folder, origin: origin, confirm: confirm, prepare: prepare,
-                                       disk: disk, skippedProtected: skippedProtected)
-        // 一项都没放进去（全部失败、停在第一项之前、计划为空、全是受保护的、取消了确认框、当时不能做）：
-        // 删掉这一步自己建的文件夹，磁盘上什么都不多（NF-45、FV-62）。复制和移动都算；部分成功的不删（NF-46、NF-47）
-        if !placedAny, let created = prepare.createdFolder { await removeCreatedFolderIfEmpty(created) }
+        let (placedAny, created) = await transfer(mode, targets, to: folder, origin: origin, confirm: confirm, prepare: prepare,
+                                                  disk: disk, skippedProtected: skippedProtected)
+        // 一项都没放进去（全部失败、停在第一项之前、计划为空、全是受保护的、取消了确认框、当时不能做、全都已经有了）：
+        // 删掉这一步自己建的文件夹（调用方建的，或 createIfMissing 这里建的），磁盘上什么都不多（NF-45、FV-62）。
+        // 复制和移动都算；部分成功的不删（NF-46、NF-47）
+        if !placedAny, let created { await removeCreatedFolderIfEmpty(created) }
     }
 
     /// 删掉这一步自己建、现在已经空了的文件夹（第四部分第 1 条决定）。在那个卷的读盘队上做，主线程不碰盘
@@ -111,22 +117,32 @@ extension BrowserModel {
         }
     }
 
-    /// performTransfer 的本体。返回 true = 至少放进去了一项
+    /// performTransfer 的本体。placed = 至少放进去了一项；created = 这一步自己建的文件夹（调用方传进来的，或 createIfMissing 建的）
     private func transfer(_ mode: BatchTransfer.Mode, _ targets: [MediaItem], to folder: URL, origin: TransferOrigin,
                           confirm: ((OpPlan) async -> Bool)?, prepare: TransferPrepare, disk: BatchTransfer.Disk,
-                          skippedProtected: [MediaItem]) async -> Bool {
-        guard !batchRunning, !trashBusy, !targets.isEmpty else { return false }
-        // 移动到它们本来就在的文件夹：提示一句，不做任何事（spec R9-03）。复制照常进行，得到带序号的副本
-        if mode == .move, targets.allSatisfy({ Self.sameFolder($0.url.deletingLastPathComponent(), folder) }) {
-            showToast(symbol: "folder", text: String(localized: "这些文件已经在这个文件夹里"), duration: 3)
-            return false
+                          skippedProtected: [MediaItem]) async -> (placed: Bool, created: CreatedFolder?) {
+        let none: (placed: Bool, created: CreatedFolder?) = (false, prepare.createdFolder)
+        guard !batchRunning, !trashBusy, !targets.isEmpty else { return none }
+        // 移动到它们本来就在的文件夹：提示一句，不做任何事（spec R9-03）。复制照常进行，得到带序号的副本。
+        // v0.8：判断时要解析真实路径（碰盘），挪到目标所在卷的读盘队上（技术方案第三部分 2.3，PRD 第 8 节）；这一会儿照样占住
+        if mode == .move {
+            trashBusy = true
+            let sources = targets.map(\.url)
+            let allHere = await DiskQueues.shared.run(for: folder) {
+                sources.allSatisfy { BrowserModel.sameFolder($0.deletingLastPathComponent(), folder) }
+            }
+            trashBusy = false
+            if allHere {
+                showToast(symbol: "folder", text: String(localized: "这些文件已经在这个文件夹里"), duration: 3)
+                return none
+            }
         }
         // 经 planUnits 展开成项（v0.7 C3）：小文件跟着走，共用小文件的规则同批量删除（spec R9-04、X3-06）；
         // 没验明的一对先当场验（C7）；移动时受保护的由它排除，和调用方传进来的一起算
         trashBusy = true
         var plan = await planUnits(for: targets, action: mode == .move ? .move : .copy)
         trashBusy = false
-        guard !plan.cancelled else { return false }
+        guard !plan.cancelled else { return none }
         plan.protected = skippedProtected + plan.protected.filter { p in !skippedProtected.contains { $0.url == p.url } }
         guard !plan.units.isEmpty else {
             if !plan.protected.isEmpty {
@@ -134,18 +150,33 @@ extension BrowserModel {
                 let text = plan.protected.count == 1 ? protectedNotMovedText(plan.protected[0]) : Self.protectedMoveHint
                 showToast(symbol: "lock", text: text, tone: .warning, solid: true, duration: 4)
             }
-            return false
+            return none
         }
         // 先问（常用文件夹一次超过 20 项，TF-59 至 TF-62）：确认框里的数字就是这份计划的；取消时已经拆开的保持拆开
-        if let confirm, !(await confirm(plan)) { return false }
-        guard !batchRunning, !trashBusy else { return false }
+        if let confirm, !(await confirm(plan)) { return none }
+        guard !batchRunning, !trashBusy else { return none }
         if confirm != nil {
             // 确认框开着期间文件可能被换了：过时就重新计划（C7–C12 审查第 4 条）
             trashBusy = true
             plan = await refreshedPlan(plan, action: mode == .move ? .move : .copy)
             trashBusy = false
-            guard !plan.cancelled, !plan.units.isEmpty else { return false }
+            guard !plan.cancelled, !plan.units.isEmpty else { return none }
         }
+        // 常用文件夹的目标还没有：确认框之后、送第一项之前建这一层（FV-59、FV-60）。从这里起一直占着，到送完
+        var created = prepare.createdFolder
+        trashBusy = true
+        if prepare.createIfMissing {
+            switch await createTargetFolder(folder) {
+            case .created(let made):
+                created = made
+            case .existing:
+                break
+            case .failed:
+                trashBusy = false
+                return none
+            }
+        }
+        let newFolder = prepare.createIfMissing && created != nil
         let units = plan.units
         let stop = BatchTrash.StopFlag()
         batchStop = stop
@@ -153,7 +184,6 @@ extension BrowserModel {
         // 进度按项数（PR-290）
         batchProgress = BatchProgress(kind: mode == .copy ? .copy : .move, total: units.count)
         // 进行中暂停对文件夹变化的自动刷新（spec X3-09）
-        trashBusy = true
         localChangeSerial += 1
         // 超过 1 秒还没做完才显示进度条（spec R9-06、X3-07）
         let reveal = Task {
@@ -162,8 +192,9 @@ extension BrowserModel {
             withAnimation(.easeOut(duration: 0.2)) { batchProgress?.visible = true }
         }
         let throttle = ProgressThrottle(total: units.count)
+        let skipExisting = prepare.skipExisting && mode == .copy
         let outcome = await Task.detached(priority: .userInitiated) { () -> (BatchTransfer.Result, [MediaItem]) in
-            let result = BatchTransfer.run(units, to: folder, mode: mode, stop: stop, disk: disk) { [weak self] done in
+            let result = BatchTransfer.run(units, to: folder, mode: mode, stop: stop, disk: disk, skipExisting: skipExisting) { [weak self] done in
                 guard throttle.shouldReport(done) else { return }
                 Task { @MainActor in self?.batchCounter.done = done }
             }
@@ -174,14 +205,76 @@ extension BrowserModel {
         reveal.cancel()
         batchStop = nil
         withAnimation(.easeOut(duration: 0.2)) { batchProgress = nil }
+        // 送成了：数「那里现在有 N 项」，最多等 0.5 秒（FV-102）。这一会儿仍占着，提示条、列表、撤销记录一起出现；
+        // 只在全都顺利时数（停止、失败的提示不写这半句，FV-104）
+        var count: Int?
+        let result = outcome.0
+        if prepare.countAfter, !result.placed.isEmpty, result.failed.isEmpty, result.stranded.isEmpty, result.untouched.isEmpty {
+            let pairing = pairingSettings, counter = favoriteCounter
+            count = await DiskQueues.shared.run(for: folder, deadline: .milliseconds(500)) { counter(folder, pairing) } ?? nil
+        }
         trashBusy = false
         localChangeSerial += 1
+        let finish = TransferFinish(name: prepare.displayName ?? folder.lastPathComponent, newFolder: newFolder, count: count)
         switch mode {
-        case .copy: finishCopy(outcome.0, added: outcome.1, to: folder, plan: plan, origin: origin)
-        case .move: finishMove(outcome.0, to: folder, plan: plan, origin: origin, created: prepare.createdFolder)
+        case .copy: finishCopy(result, added: outcome.1, to: folder, plan: plan, origin: origin, finish: finish)
+        case .move: finishMove(result, to: folder, plan: plan, origin: origin, created: created, finish: finish)
         }
         batchDidEnd()
-        return !outcome.0.placed.isEmpty
+        return (!result.placed.isEmpty, created)
+    }
+
+    /// 结束提示条要用的：目标的名字、是不是这次新建的、「那里现在有 N 项」（v0.8 FV-67、FV-71、FV-100）
+    private struct TransferFinish {
+        var name: String
+        var newFolder = false
+        var count: Int?
+    }
+
+    private enum CreateTarget {
+        case created(CreatedFolder)
+        /// 同名的文件夹已经在了（检查之后别人刚建的）：直接用（FV-64）
+        case existing
+        /// 建不成：已经出了警告条
+        case failed
+    }
+
+    /// 建常用文件夹的目标这一层（FV-60、FV-61、FV-64）：只建一层，在上一级所在卷的读盘队上做。
+    /// 同名的是文件：出 FV-T30 的警告条；别的失败（磁盘满、检查之后权限变了、断线）：出 FV-T33，原因用系统给的
+    private func createTargetFolder(_ folder: URL) async -> CreateTarget {
+        let parent = folder.deletingLastPathComponent(), name = folder.lastPathComponent
+        let made = await DiskQueues.shared.run(for: parent) { FolderIO.createFolder(named: name, in: parent) }
+        let text: String
+        switch made {
+        case .success(let c):
+            // 边栏展开着上一级时立即插入这一行（FV-65）：边栏做好后在这里调 sidebar.folderCreated
+            return .created(c)
+        case .failure(.alreadyExists(isDirectory: true)):
+            return .existing
+        case .failure(.alreadyExists(isDirectory: false)):
+            text = Self.favoriteOccupiedText(parent: FavoriteFolders.displayName(parent), name: name)
+        case .failure(.failed(let problem)):
+            text = String(localized: "没能建立“\(name)”：\(Self.createFailureReason(problem))。照片没动。",
+                          comment: "警告条：送到常用文件夹时建文件夹失败（FV-61、FV-T33）；文件夹名、系统给的原因")
+        }
+        showToast(symbol: "exclamationmark.triangle", text: text, tone: .warning, solid: true, duration: 4)
+        return .failed
+    }
+
+    /// 建文件夹失败的原因（FV-T33 里的那半句）：系统给的原因；没有权限写「没有权限」
+    nonisolated static func createFailureReason(_ problem: FolderIOProblem) -> String {
+        switch problem {
+        case .denied: String(localized: "没有权限")
+        case .unreachable: FolderIO.posixError(ENOTCONN).localizedDescription
+        case .missing: FolderIO.posixError(ENOENT).localizedDescription
+        case .other(let reason): reason
+        }
+    }
+
+    /// 「“张三”里已经有一个叫“精修”的文件，不是文件夹，照片没动。」（FV-56 ②、FV-T30）
+    static func favoriteOccupiedText(parent: String, name: String) -> String {
+        String(localized: "“\(parent)”里已经有一个叫“\(name)”的文件，不是文件夹，照片没动。",
+               comment: "警告条：常用文件夹的名字被一个文件占着（FV-56 ②、FV-T30）；所在的文件夹名、名字")
     }
 
     /// 放到了眼前这个文件夹里的新文件：加进列表，选择不变
@@ -236,11 +329,17 @@ extension BrowserModel {
         return toast != nil || !reports.isEmpty
     }
 
-    private func finishCopy(_ result: BatchTransfer.Result, added: [MediaItem], to folder: URL, plan: OpPlan, origin: TransferOrigin) {
+    private func finishCopy(_ result: BatchTransfer.Result, added: [MediaItem], to folder: URL, plan: OpPlan, origin: TransferOrigin,
+                            finish: TransferFinish) {
         let placed = result.placed
         addPlaced(result, added: added, to: folder)
-        let name = folder.lastPathComponent
+        let name = finish.name
         if reportTransferProblems(.copy, result, to: folder, plan: plan) { return }
+        // 这一次要复制的全都已经有了（FV-75）：信息图标，什么都没复制，不写「那里现在有」
+        if placed.isEmpty, result.untouched.isEmpty, !result.alreadyThere.isEmpty {
+            showToast(symbol: "info.circle", text: OpSummary.favoriteAlready(name: name, count: result.alreadyThere.count), duration: 4)
+            return
+        }
         if !result.untouched.isEmpty {
             showToast(symbol: "stop.circle",
                       text: String(localized: "已停止：\(placed.count) 项已复制，\(result.untouched.count) 项没有复制", comment: "复制到文件夹被停止后的提示条"),
@@ -254,17 +353,20 @@ extension BrowserModel {
                           detail: String(localized: "在访达中显示"), action: .reveal(destinations), tone: .warning, solid: true, duration: 4)
                 return
             }
-            // 有重名加了序号时多说一句（spec R9-07）
-            let text = OpSummary.copied(units: placed.count, files: placed.reduce(0) { $0 + $1.files.count }, folder: name,
-                                        renamed: placed.filter(\.renamed).count, split: plan.units.count > 1 ? plan.splitNow.count : 0)
+            // 有重名加了序号时多说一句（spec R9-07）；送到常用文件夹：「（新建）」「另有 K 项那里已经有了」（FV-71、FV-76）
+            let copied = OpSummary.copied(units: placed.count, files: placed.reduce(0) { $0 + $1.files.count }, folder: name,
+                                          renamed: placed.filter(\.renamed).count, split: plan.units.count > 1 ? plan.splitNow.count : 0,
+                                          newFolder: finish.newFolder, alreadyThere: result.alreadyThere.count)
+            // 最后接「· 那里现在有 N 项」（FV-100、FV-103）
+            let (text, note) = OpSummary.withCount(copied, count: finish.count)
             // 送到常用文件夹的提示条补充说明前面不画圆点（设计稿 464）；0.6 的「复制到文件夹…」照旧
             showToast(symbol: "folder", text: text, detail: String(localized: "在访达中显示"), action: .reveal(destinations), duration: 4,
-                      dotless: origin == .favorite)
+                      dotless: origin == .favorite, note: note)
         }
     }
 
     private func finishMove(_ result: BatchTransfer.Result, to folder: URL, plan: OpPlan, origin: TransferOrigin,
-                            created: CreatedFolder?) {
+                            created: CreatedFolder?, finish: TransferFinish) {
         let moved = result.placed
         if !moved.isEmpty {
             // 这一步自己建的文件夹记进撤销记录：撤销后空了就删（NF-43、FV-68）
@@ -288,7 +390,7 @@ extension BrowserModel {
             // 列表一次性更新，选中集合里移走的自动去掉（spec R9-08）
             replaceFiles(allFiles.filter { !gone.contains($0.url) }, showing: target)
         }
-        let name = folder.lastPathComponent
+        let name = finish.name
         if reportTransferProblems(.move, result, to: folder, plan: plan) { return }
         if !result.untouched.isEmpty {
             showToast(symbol: "stop.circle",
@@ -308,12 +410,14 @@ extension BrowserModel {
             let text = OpSummary.moved(units: moved.count, files: moved.reduce(0) { $0 + $1.files.count },
                                        companions: moved.reduce(0) { $0 + $1.extras.count }, folder: name,
                                        renamed: moved.filter(\.renamed).count, origin: origin, skipped: plan.protected,
-                                       split: plan.units.count > 1 ? plan.splitNow.count : 0)
+                                       split: plan.units.count > 1 ? plan.splitNow.count : 0, newFolder: finish.newFolder)
+            // 最后接「· 那里现在有 N 项」（FV-67、FV-100、FV-103）
+            let (body, note) = OpSummary.withCount(OpSummary.withCompanionIssues(text, issues), count: finish.count)
             // 送到常用文件夹的提示条「⌘Z 撤销」前面不画圆点（设计稿 464）；0.6 的「移动到文件夹…」照旧
-            showToast(symbol: "folder", text: OpSummary.withCompanionIssues(text, issues),
+            showToast(symbol: "folder", text: body,
                       detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undo,
                       tone: issues.isEmpty ? .normal : .warning, solid: !issues.isEmpty, duration: 4,
-                      dotless: origin == .favorite)
+                      dotless: origin == .favorite, note: note)
         }
     }
 
