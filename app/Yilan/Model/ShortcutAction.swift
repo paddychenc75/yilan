@@ -37,10 +37,11 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
     case edit = "edit", exportJPEG = "exportJPEG"
     case favorite1 = "favorite.1", favorite2 = "favorite.2", favorite3 = "favorite.3"
     case trash = "trash", copyPath = "copyPath", copyFileNames = "copyFileNames"
-    // 视频
+    // 视频（“播放 / 暂停”排第一行，照画板 507 和速查表 KC-155）
+    case videoPlayPause = "video.playPause"
     case videoBack5 = "video.back5", videoForward5 = "video.forward5"
     case videoFrameBack = "video.frameBack", videoFrameForward = "video.frameForward"
-    case videoMute = "video.mute", videoPlayPause = "video.playPause"
+    case videoMute = "video.mute"
 
     /// 按星级取：1–5 是评 N 星，0 是清除星级（同 `FileAction.rate`）
     static func rate(_ stars: Int) -> ShortcutAction {
@@ -212,14 +213,14 @@ enum ShortcutDefaults {
             r(.trash, .files, [.code(KeyCode.delete), .code(KeyCode.delete, .command)], .trash),
             r(.copyPath, .files, [.char("c", 8, [.option, .command])], repeats: false, .copyPath),
             r(.copyFileNames, .files, [], repeats: false, feature: .copyFileNames, .copyFileNames),
-            // 视频（KA-55 至 KA-60）：由视频那一层按动作认，0.7 那一层不管按住
+            // 视频（KA-55 至 KA-60）：由视频那一层按动作认，0.7 那一层不管按住。“播放 / 暂停”在设置表里排第一行（画板 507）
+            r(.videoPlayPause, .video, [], fixed: [.code(KeyCode.space)], nil),
             r(.videoBack5, .video, [.char("j", 38)], nil),
             r(.videoForward5, .video, [.char("l", 37)], nil),
             // 逗号、句号：0.7 的认法（KC-97）同 ?：键位 43 / 47 号键；不按或按着 ⇧ 打出这个字符的键（含小键盘的 .）
             r(.videoFrameBack, .video, [.char(",", 43)], nil, legacy: [.code(43), .char(",", 43), .char(",", 43, .shift)]),
             r(.videoFrameForward, .video, [.char(".", 47)], nil, legacy: [.code(47), .char(".", 47), .char(".", 47, .shift)]),
             r(.videoMute, .video, [.char("m", 46)], nil),
-            r(.videoPlayPause, .video, [], fixed: [.code(KeyCode.space)], nil),
         ]
         precondition(rows.map(\.action) == ShortcutAction.allCases, "默认表的行序要和 ShortcutAction 的声明顺序一致")
         return rows

@@ -31,7 +31,8 @@ struct ShortcutDefaultsTests {
         "zoom.fit", "zoom.actual", "zoom.toggle", "zoom.in", "zoom.out", "fullScreen", "fillWindow", "info",
         "rotate.right", "rotate.left", "cheatSheet",
         "edit", "exportJPEG", "favorite.1", "favorite.2", "favorite.3", "trash", "copyPath", "copyFileNames",
-        "video.back5", "video.forward5", "video.frameBack", "video.frameForward", "video.mute", "video.playPause",
+        // 视频组“播放 / 暂停”排第一（画板 507、KC-155；规格 KA 表把 KA-60 排在最后，和设计稿不一致，照设计稿）
+        "video.playPause", "video.back5", "video.forward5", "video.frameBack", "video.frameForward", "video.mute",
     ]
 
     @Test("60 个动作，ID 和顺序和快照一致；case 名是 ID 去掉点后的驼峰（第零部分 1.1）")
@@ -81,7 +82,7 @@ struct ShortcutDefaultsTests {
             .viewing: [.zoomFit, .zoomActual, .zoomToggle, .zoomIn, .zoomOut, .fullScreen, .fillWindow, .info,
                        .rotateRight, .rotateLeft, .cheatSheet],
             .files: [.edit, .exportJPEG, .favorite1, .favorite2, .favorite3, .trash, .copyPath, .copyFileNames],
-            .video: [.videoBack5, .videoForward5, .videoFrameBack, .videoFrameForward, .videoMute, .videoPlayPause],
+            .video: [.videoPlayPause, .videoBack5, .videoForward5, .videoFrameBack, .videoFrameForward, .videoMute],
             .unchangeable: [],
         ]
         for g in ShortcutGroup.allCases {
