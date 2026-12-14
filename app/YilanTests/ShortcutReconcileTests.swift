@@ -79,7 +79,10 @@ private func keymapAction(_ c: KeyChord) -> ShortcutAction? {
 /// 快捷键表里的全部按键，和它所在那一行的文字
 @MainActor
 private func catalogChords() -> [(chord: KeyChord, row: String)] {
-    ShortcutCatalog.current.flatMap { section in section.rows.flatMap { row in chords(row).map { ($0, row.id) } } }
+    // 没设键的动作写“未设置”虚线框（KC-161，例如默认没有键的“拷贝文件名”），不是键，不对账
+    ShortcutCatalog.current.flatMap { section in section.rows.flatMap { row in
+        chords(row).filter { $0.key != .char(ShortcutCatalog.unsetText.lowercased()) }.map { ($0, row.id) }
+    } }
 }
 
 /// 菜单栏（「一览」「窗口」「帮助」之外）里全部带快捷键的项：标题 → 按键
