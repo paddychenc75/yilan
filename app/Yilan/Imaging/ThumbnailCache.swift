@@ -337,6 +337,8 @@ final class ThumbnailStore {
     }
 
     private let memory = NSCache<NSURL, Entry>()
+    /// 内存缓存里放过的路径（NSCache 不能列出内容；被系统淘汰的也还在这里，清的时候多删一次没关系）
+    private var keys: Set<URL> = []
     private var inFlight: [URL: Request] = [:]
     private let limiter = AsyncLimiter(limit: max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
 
@@ -356,12 +358,24 @@ final class ThumbnailStore {
     /// 这些文件变了：内存里的缩略图删掉（磁盘缓存按修改时间、大小区分，变了自然用不上）
     func forget(_ urls: Set<URL>) {
         for url in urls { memory.removeObject(forKey: url as NSURL) }
+        keys.subtract(urls)
     }
 
     /// 内存紧张：清空内存缓存（磁盘缓存还在，需要时很快能读回来）
     func trimMemory() {
         memory.removeAllObjects()
+        keys.removeAll()
     }
+
+    /// 换文件夹后只留这个文件夹里的缩略图（实验 X12 的退路）：别的文件夹的从内存里清掉，磁盘缓存不动
+    func retainOnly(folder: String) {
+        let drop = keys.filter { $0.deletingLastPathComponent().standardizedFileURL.path != folder }
+        for url in drop { memory.removeObject(forKey: url as NSURL) }
+        keys.subtract(drop)
+    }
+
+    /// 内存缓存里记着的路径数（测试用）
+    var keyCount: Int { keys.count }
 
     /// 取缩略图；调用方被取消（格子滚出可见区域）时返回 nil。
     /// 合用同一次生成的调用方全部取消了，还没开始的生成才随之取消；没被取消的调用方一定拿到结果（读不了的文件是 failed 的那种）
@@ -406,6 +420,7 @@ final class ThumbnailStore {
             if let result {
                 let cost = result.image.map { $0.bytesPerRow * $0.height } ?? 1
                 memory.setObject(Entry(result, version), forKey: item.url as NSURL, cost: cost)
+                keys.insert(item.url)
                 return result
             }
         }
