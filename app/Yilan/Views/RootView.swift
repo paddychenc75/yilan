@@ -25,14 +25,18 @@ struct RootView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let size = geo.size
+            let full = geo.size
+            // 边栏停靠时看图区只占边栏右边（v0.8 SB-05）：背景铺满整个窗口，其余按剩下的宽度排，用 padding 推到右边
+            let presentation = model.sidebarPresentation
+            let inset = presentation.inset
+            let size = CGSize(width: max(0, full.width - inset), height: full.height)
             let layout = StageLayout(size: size, mode: model.stageMode, panelOpen: showsInfoPanel)
+            ZStack(alignment: .topLeading) {
+            // 背景：铺满整个窗口（边栏下面也是同一片环境光）
             ZStack {
               if model.isGrid {
                 // 图标视图：纯色背景，不用环境光（spec V1-09）
                 GridStage.background
-                gridStage(layout)
-                    .transition(.opacity)
               } else {
                 Theme.stage
                 // 出错时没有可用的图片颜色：用设计稿“无法打开”画板的青绿环境光
@@ -45,6 +49,14 @@ struct RootView: View {
                 if model.edit != nil {
                     Color.black.opacity(0.32).allowsHitTesting(false).transition(.opacity)
                 }
+              }
+            }
+            .frame(width: full.width, height: full.height)
+            ZStack {
+              if model.isGrid {
+                gridStage(layout)
+                    .transition(.opacity)
+              } else {
                 stage(layout)
                 liveBadgeLayer(layout)
                 popupCatcher(size)
@@ -85,11 +97,21 @@ struct RootView: View {
                     }
                 }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.12), value: model.cheatSheetOpen)
+            }
+            .frame(width: size.width, height: size.height)
+            .padding(.leading, inset)
+            // 边栏（停靠、或自动收起时临时浮出）：画在看图区上面，拖入遮罩、速查表下面
+            sidebarLayer(presentation, size: full)
+            ZStack {
                 if let drop {
                     DropOverlay(summary: drop)
                 }
             }
-            .frame(width: size.width, height: size.height)
+            .frame(width: full.width, height: full.height)
+            }
+            .frame(width: full.width, height: full.height)
+            .onAppear { model.sidebarLayoutChanged(windowWidth: full.width) }
+            .onChange(of: full.width) { _, w in model.sidebarLayoutChanged(windowWidth: w) }
             // 玻璃悬停提示（小漏斗、实况标记、临时看 RAW）画在最上层，按整个窗口算位置、不出窗口边（GlassTip.swift）
             .glassTipLayer()
         }
@@ -101,9 +123,18 @@ struct RootView: View {
             model.attach(window: $0)
             // 打开窗口时就是铺满的（VX-27）：顶部栏没出来，红绿灯也先藏着
             if model.stageMode == .fill { setTrafficLights(visible: topVisible) }
-        }, onMouseExited: { model.edgeMouseExited() }))
+        }, onMouseExited: { model.edgeMouseExited() },
+           trafficLightLeft: model.sidebarPresentation.visible ? Theme.sidebarTrafficLightLeft : 20))
         .onAppear {
             monitors.install(model: model, window: { window })
+            // 边栏：列卷、检查收藏、在后台重读展开过的层（受保护位置一律不碰，SB-91、SB-92）
+            model.sidebar.start()
+            if ShotHooks.sidebar == "overlay" {
+                Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    model.sidebar.overlayOpen = true
+                }
+            }
             // 打开窗口时铺满的开关已经是开的：出 2 秒短提示（VX-40）
             model.fillWindowOpened()
             if ShotHooks.openSettings { SettingsWindow.shared.show() }
@@ -122,6 +153,7 @@ struct RootView: View {
             if open { NSCursor.setHiddenUntilMouseMoves(false) } else { model.noteFloatingBarActivity() }
         }
         // 速查表开着时出现了确认框、更新说明等模态层：表让开，不压在框上面（技术方案第五部分 3.7）
+        .onChange(of: model.sidebarPresentation.state) { model.sidebarLayoutChanged(windowWidth: model.sidebar.windowWidth) }
         .onChange(of: model.cheatSheetBlocked) { _, blocked in if blocked { model.closeCheatSheet() } }
         // 过渡图落位、目标视图里那一张也出来了：拿掉过渡图
         .onChange(of: model.viewSwitchCanFinish) { _, done in if done { model.endViewSwitch() } }
@@ -417,7 +449,8 @@ struct RootView: View {
         let center = tier.centerWidth(widths)
         let switchW = switchWidth(size)
         // 文件名最多到筛选组左边再留 14，长名字截断，不和中间重叠
-        let titleMax = max(0, size.width / 2 - center / 2 - TopBarTier.gap - 86 - (switchW > 0 ? switchW + 14 : 0))
+        let titleMax = max(0, size.width / 2 - center / 2 - TopBarTier.gap - (TopBarTier.leftEdge(sidebarDocked: widths.sidebarDocked) + 2)
+                           - (switchW > 0 ? switchW + 14 : 0))
         let _ = ShotHooks.logTopBar(width: size.width, widths: widths, tier: tier)
         ZStack(alignment: .top) {
           if let session = model.edit {
@@ -428,7 +461,12 @@ struct RootView: View {
           } else {
             // 标题栏（高 56）：红绿灯是系统的，这里只放文件名和右侧控件
             HStack(spacing: 14) {
-                Color.clear.frame(width: 52, height: 12)   // 红绿灯占位
+                // 边栏停靠时红绿灯在边栏里，顶部栏最左就是边栏按钮；收起时红绿灯占位后面跟边栏按钮（SB-24）
+                if !widths.sidebarDocked {
+                    Color.clear.frame(width: 52, height: 12)   // 红绿灯占位
+                }
+                SidebarToggleButton(shown: model.sidebarShown, enabled: model.canToggleSidebar) { model.toggleSidebar() }
+                    .onHover { model.setHovering("sidebarToggle", $0) }
                 if switchW > 0 {
                     ViewSwitch(mode: model.viewMode, single: size.width < ViewSwitch.narrowBelow) { model.setViewMode($0) }
                         .onHover { model.setHovering("viewSwitch", $0) }
@@ -533,6 +571,7 @@ struct RootView: View {
     private func effectiveBarWidths(_ size: CGSize) -> TopBarWidths {
         var widths = barWidths
         widths.viewSwitch = switchWidth(size)
+        widths.sidebarDocked = model.sidebarPresentation.topBarDocked
         if model.isGrid {
             // 图标视图：计数和工具组是另一副样子（spec V1-14、V4a-01）
             widths.counter = gridCounter == nil ? 0 : gridCounterWidth
@@ -1264,7 +1303,8 @@ struct RootView: View {
                 .offset(y: -34)
                 .onHover { model.setHovering("card", $0) }
         } else if model.hasOpenedFolder && model.allItems.isEmpty {
-            EmptyFolderCard(onOpen: model.showOpenPanel)
+            EmptyFolderCard(sidebarVisible: model.sidebarShown, folderName: model.folderURL?.lastPathComponent ?? "",
+                            onOpen: model.showOpenPanel)
         } else if model.showsEmptyFilterResult {
             EmptyFilterResultCard(condition: filterConditionText, onClear: model.clearFilterWithToast)
                 .onHover { model.setHovering("card", $0) }
@@ -1575,8 +1615,11 @@ final class EventMonitors {
             guard ContextClick.matches(event), let w = window(), event.window === w, w.attachedSheet == nil,
                   let content = w.contentView, !model.isGrid, model.canShowContextMenu else { return event }
             model.dismissFillHint()   // 这个监听吃掉事件时后面的监听收不到，在这里也关一次（VX-38）
-            let size = content.bounds.size
-            let p = event.locationInWindow
+            // 边栏停靠时看图区从边栏右边开始（v0.8 SB-05）：在边栏上点的不归这里
+            let inset = model.sidebarInset
+            let size = CGSize(width: content.bounds.width - inset, height: content.bounds.height)
+            let p = NSPoint(x: event.locationInWindow.x - inset, y: event.locationInWindow.y)
+            guard p.x >= 0, !model.sidebar.overlayOpen else { return event }
             guard StageZones.isStage(x: p.x, yFromTop: size.height - p.y, size: size, mode: model.stageMode,
                                      stripShown: model.stageMode == .fill ? model.stripVisible && model.edgeBottomRevealed : model.stripVisible,
                                      topShown: model.stageMode == .fill ? model.edgeTopRevealed || model.edgeTopPinned : true,
@@ -1628,19 +1671,27 @@ struct WindowAccessor: NSViewRepresentable {
     let onWindow: (NSWindow) -> Void
     /// 鼠标移出窗口内容区（铺满时边缘唤出按「离开」处理）
     var onMouseExited: (() -> Void)? = nil
+    /// 红绿灯第一个按钮的左边距：边栏看得见时在边栏左上角（SB-03、SB-04），收起时 20
+    var trafficLightLeft: CGFloat = 20
 
     func makeNSView(context: Context) -> NSView {
         let view = WindowObservingView()
         view.onWindow = onWindow
         view.onMouseExited = onMouseExited
+        view.trafficLightLeft = trafficLightLeft
         return view
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) {}
+    func updateNSView(_ nsView: NSView, context: Context) {
+        (nsView as? WindowObservingView)?.trafficLightLeft = trafficLightLeft
+    }
 
     final class WindowObservingView: NSView {
         var onWindow: ((NSWindow) -> Void)?
         var onMouseExited: (() -> Void)?
+        var trafficLightLeft: CGFloat = 20 {
+            didSet { if oldValue != trafficLightLeft { keeper?.move(left: trafficLightLeft) } }
+        }
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
@@ -1664,7 +1715,7 @@ struct WindowAccessor: NSViewRepresentable {
             onWindow?(window)
             // 系统在很多时候会把红绿灯放回默认位置（缩放、退出全屏、换屏幕、标题栏重新布局……），
             // 由它在这些时候都重新摆正
-            keeper = TrafficLightKeeper(window: window)
+            keeper = TrafficLightKeeper(window: window, left: trafficLightLeft)
             // 上次的位置可能在已经断开的显示器上：启动时（等系统恢复完窗口位置）和显示器变化时检查
             WindowPlacement.ensureOnScreen(window)
             DispatchQueue.main.async { [weak window] in
@@ -1754,8 +1805,8 @@ enum WindowStyler {
 @MainActor
 final class TrafficLightKeeper {
     private weak var window: NSWindow?
-    private let left: CGFloat
-    private let height: CGFloat
+    private(set) var left: CGFloat
+    private(set) var height: CGFloat
     /// 只在主线程改；deinit 里移除
     private nonisolated(unsafe) var observers: [NSObjectProtocol] = []
     private var watchedViews: [ObjectIdentifier] = []
@@ -1869,6 +1920,15 @@ final class TrafficLightKeeper {
         }
         WindowStyler.positionTrafficLights(window, left: left, height: height, insistHeight: insist)
         placements += 1
+    }
+
+    /// 换位置（v0.8 边栏停靠时红绿灯进边栏左上角，收起时回到 20，SB-03、SB-04、SB-24）：立刻摆，之后照常盯着
+    func move(left: CGFloat, height: CGFloat? = nil) {
+        let newHeight = height ?? self.height
+        guard left != self.left || newHeight != self.height else { return }
+        self.left = left
+        self.height = newHeight
+        windowEvent()
     }
 
     /// 标题栏容器、标题栏和三个按钮的 frame 被改动时（系统重新布局）下一轮摆回来

@@ -380,6 +380,9 @@ struct NoSimpleModeKeyTests {
         AppSettings.Key.defaultSort, AppSettings.Key.slideshowInterval, AppSettings.Key.slideshowLoop,
         AppSettings.Key.slideshowShuffle, AppSettings.Key.favoriteFolders,
         AppSettings.Key.favoriteFolders2, AppSettings.Key.shortcutOverrides,
+        // v0.8 边栏
+        AppSettings.Key.sidebarVisible, AppSettings.Key.sidebarWidth, AppSettings.Key.sidebarFavorites,
+        AppSettings.Key.sidebarExpanded, AppSettings.Key.sidebarGrants,
     ]
 
     @Test("现用的键名不和已退役的重复；手列的个数和源码里 Key 的个数对得上（SM-20）")

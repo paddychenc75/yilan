@@ -229,6 +229,9 @@ extension BrowserModel {
         let match = keymapStore.match(event.keyCode, chord.mods)
         let isRepeat = event.isARepeat
 
+        // 自动收起后临时浮出的边栏：Esc 收回（v0.8 SB-46）
+        if event.keyCode == KeyCode.escape, closeSidebarOverlay() { return true }
+
         // —— 第 2 层：快捷键速查开着（KC-117，0.7 KH-14、KH-15）：只认 Esc 和“快捷键速查”的键，⌘Q 等放行，其余吞掉 ——
         if let handled = handleCheatSheetKey(chord, match: match, isRepeat: isRepeat) { return handled }
 

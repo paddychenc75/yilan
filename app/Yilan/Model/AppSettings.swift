@@ -64,6 +64,13 @@ final class AppSettings {
         static let favoriteFolders = "favoriteFolders"
         /// 0.8 的常用文件夹（种类、名字、方式，FV-106）：用户第一次改动时才写
         static let favoriteFolders2 = "favoriteFolders2"
+        /// v0.8 边栏（技术方案第二部分第 3 节，SB-171 至 SB-174）：用户的开关（不含自动收起）、宽度、个人收藏、展开过的层、授权记录。
+        /// 读写都在 SidebarStore 里，读不出来按默认
+        static let sidebarVisible = "sidebarVisible"
+        static let sidebarWidth = "sidebarWidth"
+        static let sidebarFavorites = "sidebarFavorites"
+        static let sidebarExpanded = "sidebarExpanded"
+        static let sidebarGrants = "sidebarGrants"
     }
 
     /// 三个同名文件开关的默认值：都是开，新装和从旧版本升级的一样（规格 PR-36）。
@@ -220,6 +227,8 @@ final class AppSettings {
     }
 
     @ObservationIgnored private let defaults: UserDefaults
+    /// 设置所在的存储（v0.8 边栏的设置由 SidebarStore 读写，和其他设置同一个域；测试里是各自的套件）
+    var store: UserDefaults { defaults }
     /// 设置存放的域名（判断“以前用过一览”时只看这个域，不看全局域）
     @ObservationIgnored private let domainName: String?
 

@@ -35,6 +35,57 @@
         }
       }
     },
+    "NSDesktopFolderUsageDescription" : {
+      "comment" : "系统授权框上的说明（SB-T31）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yilan needs access to your Desktop to show its folders in the sidebar and open the photos and videos in them."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一览需要读取桌面上的文件夹，才能在边栏里显示它们，并打开里面的图片和视频。"
+          }
+        }
+      }
+    },
+    "NSDocumentsFolderUsageDescription" : {
+      "comment" : "系统授权框上的说明（SB-T32）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yilan needs access to your Documents folder to show its folders in the sidebar and open the photos and videos in them."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一览需要读取“文稿”里的文件夹，才能在边栏里显示它们，并打开里面的图片和视频。"
+          }
+        }
+      }
+    },
+    "NSDownloadsFolderUsageDescription" : {
+      "comment" : "系统授权框上的说明（SB-T33）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yilan needs access to your Downloads folder to show its folders in the sidebar and open the photos and videos in them."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一览需要读取“下载”里的文件夹，才能在边栏里显示它们，并打开里面的图片和视频。"
+          }
+        }
+      }
+    },
     "NSHumanReadableCopyright" : {
       "localizations" : {
         "en" : {
@@ -47,6 +98,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "© 2026 一览"
+          }
+        }
+      }
+    },
+    "NSNetworkVolumesUsageDescription" : {
+      "comment" : "系统授权框上的说明（SB-T35）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yilan needs access to network volumes to show their folders in the sidebar and open the photos and videos on them."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一览需要读取网络盘上的文件夹，才能在边栏里显示它们，并打开里面的图片和视频。"
+          }
+        }
+      }
+    },
+    "NSRemovableVolumesUsageDescription" : {
+      "comment" : "系统授权框上的说明（SB-T34）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yilan needs access to external drives and memory cards to show their folders in the sidebar and open the photos and videos on them."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一览需要读取外接盘和存储卡上的文件夹，才能在边栏里显示它们，并打开里面的图片和视频。"
           }
         }
       }

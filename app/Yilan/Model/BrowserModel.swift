@@ -548,10 +548,18 @@ final class BrowserModel {
     /// 送完数「那里现在有 N 项」（测试里换成慢的假的，FV-102）
     @ObservationIgnored var favoriteCounter: @Sendable (URL, PairingSettings) -> Int? = { FavoriteFolders.itemCount(in: $0, pairing: $1) }
 
+    // MARK: 边栏（v0.8 第二部分，BrowserModel+Sidebar）
+
+    /// 文件夹边栏的状态（开关、宽度、树、收藏、卷）。设置和其他设置存在同一个域里
+    @ObservationIgnored let sidebar: SidebarModel
+    /// 换文件夹 2 秒后清内存缓存的那一次（实验 X12 的退路，BrowserModel+MemoryTrim）
+    @ObservationIgnored var memoryTrimTask: Task<Void, Never>?
+
     init(settings: AppSettings = .shared, recents: RecentFolders = .shared, pipeline: ImagePipeline = .shared) {
         self.settings = settings
         self.recents = recents
         self.pipeline = pipeline
+        sidebar = SidebarModel(store: SidebarStore(defaults: settings.store))
         video = VideoPlayerController(
             loopAtEnd: { settings.loopVideo },
             autoplay: { settings.autoplayVideo }
@@ -559,6 +567,7 @@ final class BrowserModel {
         filter = settings.initialFilter()
         ambientCache.countLimit = 200
         video.onPlaybackFailed = { [weak self] item, message in self?.videoPlaybackFailed(item, message: message) }
+        wireSidebar()
     }
 
     // MARK: - 打开
@@ -630,7 +639,8 @@ final class BrowserModel {
                 // 从边栏点的、没有权限或连不上：不换右边、不出“无法打开”，只让边栏把这一行标出来（SB-88、SB-89）
                 if via == .sidebar {
                     let problem = FolderIO.problem(for: error, onNetworkVolume: FolderIO.isOnNetworkVolume(url.path))
-                    if problem == .denied || problem == .unreachable {
+                    // 找不到：只有收藏本身才在边栏里变淡、说明（SB-62）；别的照 0.7 出“无法打开”
+                    if problem == .denied || problem == .unreachable || (problem == .missing && sidebar.isFavorite(url.path)) {
                         sidebarOpenFailed(url, problem: problem)
                         return
                     }
@@ -655,6 +665,9 @@ final class BrowserModel {
             resetBrowseFilter()
             resetGridSelection()
             resetPairs()
+            // 边栏自动展开到它、灰色高亮（SB-69）：只按路径文字，不碰盘
+            sidebar.currentFolderDidChange(result.folder)
+            scheduleMemoryTrim(for: result.folder, previous: folderURL)
         }
         folderURL = result.folder
         adoptScannedFiles(result.items, companions: result.companions)
@@ -713,7 +726,7 @@ final class BrowserModel {
         openError = nil
         folderUnreadable = false
         hasOpenedFolder = false
-        // 边栏做好后在这里调 sidebar.currentFolderDidChange(nil)（SB-78：没有高亮的行）
+        sidebar.currentFolderDidChange(nil)   // 欢迎页：边栏没有高亮的行（SB-78）
     }
 
     /// 按 allItems 重新数“全部 / 图片 / 视频”

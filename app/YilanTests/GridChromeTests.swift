@@ -42,7 +42,8 @@ struct GridChromeTests {
         #expect(TopBarTier.leftEdge(w) == TopBarTier.leftEdge)
         w.viewSwitch = 72
         let edge: CGFloat = TopBarTier.leftEdge(w)
-        #expect(edge == 170, "\(edge)")
+        // v0.8：红绿灯后面多了边栏按钮（36 + 14），左缘从 84 变成 134（SB-24），所以 170 → 220
+        #expect(edge == 220, "\(edge)")
     }
 
     @Test("计数很长放不下时多一档：只显示数量部分（spec TB-04）")

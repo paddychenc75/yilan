@@ -14,8 +14,11 @@ extension BrowserModel {
     /// 返回 true：已处理（吃掉）；false：照 0.6 往下走（缩略图条自己滚、切换、缩放）
     func routeWheel(_ event: NSEvent) -> Bool {
         guard !isGrid, edit == nil, let content = window?.contentView else { return false }
-        let size = content.bounds.size
-        let p = event.locationInWindow
+        // 边栏停靠时看图区从边栏右边开始：窗口坐标减去边栏宽（v0.8 SB-05）；在边栏上滚的不归这里
+        let inset = sidebarInset
+        let size = CGSize(width: content.bounds.width - inset, height: content.bounds.height)
+        let p = NSPoint(x: event.locationInWindow.x - inset, y: event.locationInWindow.y)
+        guard p.x >= 0 else { return false }
         let layout = StageLayout(size: size, mode: stageMode, panelOpen: infoVisible && current != nil)
         let target = StageZones.wheelTarget(x: p.x, yFromTop: size.height - p.y, layout: layout,
                                             dockShown: stageMode == .normal || edgeBottomRevealed,

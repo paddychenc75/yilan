@@ -19,10 +19,10 @@ extension BrowserModel {
     /// 换了文件夹就立即收起的提示条（GO-45、GO-59）：“已清除筛选 · 恢复”和带“⌘Z 撤销”的
     static let folderBoundToastActions: [ToastAction] = [.restoreFilter, .undo, .undoDelete, .undoEdit]
 
-    /// 从边栏点的文件夹读不了（没有权限、连不上）：右边保持原样（SB-88、SB-89）。
-    /// 边栏做好后在这里调 sidebar.markDenied(url) / markUnreachable(url)
+    /// 从边栏点的文件夹读不了（没有权限、连不上、找不到）：右边保持原样，边栏那一行下面说明原因（SB-88、SB-89、SB-62）
     func sidebarOpenFailed(_ url: URL, problem: FolderIOProblem) {
         Log.app.info("从边栏打开失败 \(url.lastPathComponent, privacy: .public)：\(String(describing: problem), privacy: .public)")
+        sidebar.markProblem(url, problem)
     }
 }
 

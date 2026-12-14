@@ -57,16 +57,24 @@ struct ErrorCard: View {
 
 /// 空文件夹（设计稿 04 状态界面 · 空文件夹）
 struct EmptyFolderCard: View {
+    /// 边栏看得见（停靠或临时浮出）时标题写文件夹名、第二句换成“子文件夹可以在左边的边栏里打开”（v0.8 SB-90，画板 524）；
+    /// 边栏收起时和 0.7 一样
+    var sidebarVisible = false
+    var folderName = ""
     let onOpen: () -> Void
 
     var body: some View {
         VStack(spacing: 10) {
             StackedPhotosIcon().padding(.bottom, 6)
-            Text("这个文件夹里没有图片或视频")
+            Text(sidebarVisible ? "“\(folderName)”里没有图片或视频" : "这个文件夹里没有图片或视频")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
+                .lineLimit(1)
+                .truncationMode(.middle)
                 .padding(.top, 6)
-            Text("一览可以打开 JPEG、PNG、HEIF、RAW、WebP、GIF、SVG、TIFF、BMP、MP4、M4V、MOV。\n也可以把其他文件夹拖到这里。")
+            Text(sidebarVisible
+                 ? "一览可以打开 JPEG、PNG、HEIF、RAW、WebP、GIF、SVG、TIFF、BMP、MP4、M4V、MOV。\n里面的子文件夹可以在左边的边栏里打开。"
+                 : "一览可以打开 JPEG、PNG、HEIF、RAW、WebP、GIF、SVG、TIFF、BMP、MP4、M4V、MOV。\n也可以把其他文件夹拖到这里。")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.text2)
                 .multilineTextAlignment(.center)

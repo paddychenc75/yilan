@@ -1,0 +1,87 @@
+import CoreGraphics
+
+// 边栏这一刻是停靠、用户收起、自动收起、临时浮出，还是因为铺满等不显示（技术方案第二部分做法 A3，SB-22 至 SB-49）。
+// 纯函数：RootView 每次布局把窗口宽度、用户的选择、信息面板开没开、是不是铺满等交进来，右边看图区从哪开始由它算。
+
+/// 边栏的样子
+enum SidebarState: Equatable, Sendable {
+    /// 停靠：占窗口左边一列，看图区往右让（SB-05）
+    case docked
+    /// 用户自己收起的（SB-23、SB-42）
+    case hiddenByUser
+    /// 窗口窄了自动收起（SB-38、SB-39）：点按钮可以临时浮出（SB-45）
+    case hiddenAuto
+    /// 铺满窗口、全屏、幻灯片、编辑时不显示，不管用户的选择（SB-31）
+    case suppressed
+}
+
+struct SidebarPresentation: Equatable, Sendable {
+    var state: SidebarState
+    /// 自动收起时临时盖在照片上面（SB-45 至 SB-48）
+    var overlay = false
+    /// 边栏这一列的宽度（180–360）
+    var width: CGFloat = SidebarLayout.defaultWidth
+
+    /// 右边看图区往右让多少：只有停靠时等于边栏宽，其余都是 0（收起时看图区拿到的尺寸和 0.7 一样，SB-29）
+    var inset: CGFloat { state == .docked ? width : 0 }
+    /// 边栏画不画出来（停靠或临时浮出）
+    var visible: Bool { state == .docked || overlay }
+    /// “显示 › 边栏”打勾、边栏按钮是按下的样子（SB-22、SB-24、SB-44）：停靠和临时浮出时
+    var shown: Bool { visible }
+    /// 顶部栏的样子：停靠时边栏按钮在最左边（红绿灯已经移进边栏）；其余在红绿灯后面（SB-24）
+    var topBarDocked: Bool { state == .docked }
+}
+
+enum SidebarLayout {
+    /// 默认宽度、最窄、最宽（SB-07）
+    static let defaultWidth: CGFloat = 232
+    static let minWidth: CGFloat = 180
+    static let maxWidth: CGFloat = 360
+    /// 右边看图区至少要这么宽，不够就自动收起（SB-38）；信息面板开着时 1000（SB-39，第四部分第 4 条决定）
+    static let minMainWidth: CGFloat = 720
+    static let minMainWidthWithInfo: CGFloat = 1000
+    /// 右边缘左右各 4 的范围可以拖宽度（SB-08）
+    static let resizeHandle: CGFloat = 4
+
+    struct Input: Equatable, Sendable {
+        var windowWidth: CGFloat
+        var width: CGFloat = SidebarLayout.defaultWidth
+        /// 用户的选择（存设置，不含自动收起，SB-43）
+        var userWantsVisible = true
+        var infoPanelOpen = false
+        /// 铺满窗口、全屏、幻灯片、编辑（SB-31）
+        var suppressed = false
+        /// 自动收起状态下用户点了按钮 / 按了 ⌃⌘S（SB-45）
+        var overlayRequested = false
+    }
+
+    /// 宽度夹在 180–360；读不出来（不是有限的数）按默认
+    static func clampWidth(_ w: CGFloat) -> CGFloat {
+        guard w.isFinite else { return defaultWidth }
+        return min(max(w, minWidth), maxWidth)
+    }
+
+    /// 存着的宽度：没有或越界 → 232（技术方案第二部分第 3 节）
+    static func storedWidth(_ value: Double?) -> CGFloat {
+        guard let value, value.isFinite, value >= Double(minWidth), value <= Double(maxWidth) else { return defaultWidth }
+        return CGFloat(value)
+    }
+
+    /// 窗口放不放得下边栏（SB-38、SB-39、SB-40）
+    static func fits(windowWidth: CGFloat, width: CGFloat, infoPanelOpen: Bool) -> Bool {
+        windowWidth - clampWidth(width) >= (infoPanelOpen ? minMainWidthWithInfo : minMainWidth)
+    }
+
+    static func decide(_ input: Input) -> SidebarPresentation {
+        let width = clampWidth(input.width)
+        // 铺满等：一律不显示，不改用户的选择，退出后自然回到原样（SB-31、SB-32）
+        if input.suppressed { return SidebarPresentation(state: .suppressed, width: width) }
+        // 用户自己收起的永远不自动打开（SB-42）
+        if !input.userWantsVisible { return SidebarPresentation(state: .hiddenByUser, width: width) }
+        // 放不下：自动收起，可以临时浮出（宽度同平时，SB-45、SB-49）；放得下：停靠，浮出自然没了（SB-41、SB-47）
+        guard fits(windowWidth: input.windowWidth, width: width, infoPanelOpen: input.infoPanelOpen) else {
+            return SidebarPresentation(state: .hiddenAuto, overlay: input.overlayRequested, width: width)
+        }
+        return SidebarPresentation(state: .docked, width: width)
+    }
+}
