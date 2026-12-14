@@ -16,6 +16,8 @@ struct TopBarWidths: Equatable {
     var viewSwitch: CGFloat = 0
     /// 计数只显示数量部分时的宽度（spec TB-04）；0 = 没有这一档
     var counterShort: CGFloat = 0
+    /// v0.8：边栏停靠着（红绿灯在边栏里，顶部栏最左是边栏按钮，SB-24）
+    var sidebarDocked = false
 }
 
 /// 筛选按钮的样子：完整摘要 / “筛选 · 2” / 漏斗 + 徽标
@@ -45,14 +47,26 @@ struct TopBarTier: Equatable {
         .init(filter: .icon, zoom: .menu, segSlim: true, leftAligned: true, counterShort: true),
     ]
 
-    /// 红绿灯区域的右边（设计稿：靠左时筛选组距左 84）
-    static let leftEdge: CGFloat = 84
+    /// 0.7 红绿灯区域的右边（设计稿：靠左时筛选组距左 84 = 左 20 + 红绿灯 52 + 12）
+    static let trafficLightsEdge: CGFloat = 84
+    /// 顶部栏左边距（边栏停靠时边栏按钮就从这里开始）
+    static let barLeading: CGFloat = 20
+    /// v0.8 边栏按钮（36 宽）和它后面的间距（SB-24）
+    static let sidebarButtonWidth: CGFloat = 36
+
+    /// 左边固定部分（红绿灯占位、边栏按钮）的右边：停靠时 20 + 36 + 14 = 70；收起时 84 + 36 + 14 = 134（技术方案第二部分第 8 节）
+    static func leftEdge(sidebarDocked: Bool) -> CGFloat {
+        (sidebarDocked ? barLeading : trafficLightsEdge) + sidebarButtonWidth + gap
+    }
+    /// 边栏收起时的左缘
+    static let leftEdge: CGFloat = leftEdge(sidebarDocked: false)
     /// 视图切换和中间一组靠左时的间距
     static let switchGap: CGFloat = 12
 
     /// 中间一组靠左时的左缘：有视图切换时紧跟在它右边（spec TB-03）
     static func leftEdge(_ w: TopBarWidths) -> CGFloat {
-        w.viewSwitch > 0 ? leftEdge + 2 + w.viewSwitch + switchGap : leftEdge
+        let base = leftEdge(sidebarDocked: w.sidebarDocked)
+        return w.viewSwitch > 0 ? base + 2 + w.viewSwitch + switchGap : base
     }
     /// 控件之间至少留的距离
     static let gap: CGFloat = 14

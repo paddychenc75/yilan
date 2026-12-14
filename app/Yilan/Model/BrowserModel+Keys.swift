@@ -338,6 +338,9 @@ extension BrowserModel {
         let chord = KeyChord(event)
         let isRepeat = event.isARepeat
 
+        // 自动收起后临时浮出的边栏：Esc 收回（v0.8 SB-46）
+        if event.keyCode == 53, closeSidebarOverlay() { return true }
+
         // —— 第 2 层：快捷键速查开着（D4-2，KH-14、KH-15）：只认 Esc 和 ?，⌘Q 等放行，其余吞掉 ——
         if let handled = handleCheatSheetKey(chord, isRepeat: isRepeat) { return handled }
 

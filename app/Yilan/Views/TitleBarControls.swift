@@ -309,3 +309,54 @@ struct SortMarkButton<Pill: View>: View {
         }
     }
 }
+
+// MARK: - 边栏按钮（v0.8 SB-24 至 SB-26、SB-33，设计稿 .sbtog）
+
+/// 顶部栏最左边的边栏按钮：36 × 36 圆形。边栏开着时是按下的样子（白 22% 底）；收起时平常的样子；
+/// 悬停变亮（白 26% → 14% 渐变）；铺满、全屏里叫出的顶部栏上灰 45%、点了没反应，悬停提示照常（SB-33）
+struct SidebarToggleButton: View {
+    /// 边栏看得见（停靠或临时浮出）：按下的样子，提示“隐藏边栏”
+    let shown: Bool
+    let enabled: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    static let size: CGFloat = 36
+
+    var body: some View {
+        Image(systemName: "sidebar.left")
+            .font(.system(size: 15, weight: .regular))
+            .foregroundStyle(Color.white.opacity(0.86))
+            .frame(width: Self.size, height: Self.size)
+            .background(background)
+            .contentShape(Circle())
+            .opacity(enabled ? 1 : 0.45)
+            .onHover { hovering = $0 }
+            .onTapGesture { if enabled { action() } }
+            .help(Shortcuts.help(Self.title(shown: shown), .sidebarToggle))
+            .accessibilityElement()
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(Text(verbatim: Self.spoken(shown: shown)))
+            .accessibilityAction { if enabled { action() } }
+    }
+
+    @ViewBuilder
+    private var background: some View {
+        if hovering && enabled {
+            Circle().fill(LinearGradient(colors: [Color.white.opacity(0.26), Color.white.opacity(0.14)], startPoint: .top, endPoint: .bottom))
+        } else if shown {
+            Circle().fill(Color.white.opacity(0.22))
+        } else {
+            Color.clear
+        }
+    }
+
+    /// 悬停提示的名字（SB-T03、SB-T04；键由 Shortcuts.help 照“设置 › 快捷键”拼，没有键只写文字，SB-25）
+    static func title(shown: Bool) -> String {
+        shown ? String(localized: "隐藏边栏", comment: "边栏按钮悬停提示，边栏开着时（SB-T03）")
+            : String(localized: "显示边栏", comment: "边栏按钮悬停提示，边栏收起时（SB-T04）")
+    }
+
+    /// 读屏（SB-T05、SB-T06）
+    static func spoken(shown: Bool) -> String { title(shown: shown) }
+}

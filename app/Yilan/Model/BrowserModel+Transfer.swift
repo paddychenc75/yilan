@@ -102,8 +102,8 @@ extension BrowserModel {
         let outcome = await DiskQueues.shared.run(for: created.url) { FolderIO.removeIfEmpty(created) }
         switch outcome {
         case .removed:
-            // 边栏展开着上一级时去掉这一行（NF-24、FV-65）：边栏做好后在这里调 sidebar.folderRemoved
-            break
+            // 边栏展开着上一级时去掉这一行（NF-24、FV-65）
+            sidebar.folderRemoved(created.url)
         case .keptNotEmpty, .keptReplaced:
             break
         case .failed(let reason):

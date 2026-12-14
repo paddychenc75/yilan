@@ -126,6 +126,12 @@ struct DiskRecord: Equatable, Sendable {
     var roles: [String] = []
 }
 
+/// 列一次挂载表的结果：“位置”组的卷（已排好）和启动盘
+struct VolumeSnapshot: Equatable, Sendable {
+    var volumes: [VolumeInfo] = []
+    var boot: VolumeInfo?
+}
+
 // MARK: - FolderIO
 
 enum FolderIO {
@@ -436,6 +442,34 @@ enum FolderIO {
     static func volumes() -> [VolumeInfo] {
         let m = mounts()
         return VolumeTable.make(mounts: m, disks: diskRecords(for: m))
+    }
+
+    /// “位置”组的卷和启动盘（边栏用：启动盘的名字给 SB-72 临时出现的本机磁盘）。在 DiskQueues 的系统队上调
+    static func volumeSnapshot() -> VolumeSnapshot {
+        let m = mounts()
+        let disks = diskRecords(for: m)
+        return VolumeSnapshot(volumes: VolumeTable.make(mounts: m, disks: disks), boot: VolumeTable.bootVolume(mounts: m, disks: disks))
+    }
+
+    // MARK: 边栏的收藏（技术方案做法 A15）
+
+    /// 是不是一个文件夹（lstat，不跟替身）：检查不在受保护位置里的收藏还在不在（SB-62）。在 DiskQueues 上调
+    static func isDirectory(atPath path: String) -> Bool {
+        var st = stat()
+        return lstat(path, &st) == 0 && (st.st_mode & S_IFMT) == S_IFDIR
+    }
+
+    /// 给收藏建书签，跟着改名和挪动找到它（SB-61）。受保护位置里的要等读成功过再建（建书签要碰那个文件夹，会弹框）
+    static func makeBookmark(_ url: URL) -> Data? {
+        try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+    }
+
+    /// 解析收藏的书签：不弹界面、不去挂网络盘。返回现在的路径；解析不了返回 nil
+    static func resolveBookmark(_ data: Data) -> String? {
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: data, options: [.withoutUI, .withoutMounting], relativeTo: nil,
+                                 bookmarkDataIsStale: &stale) else { return nil }
+        return VolumeTable.normalized(url.standardizedFileURL.path)
     }
 
     /// path 所在的卷是不是网络盘（只看挂载表）

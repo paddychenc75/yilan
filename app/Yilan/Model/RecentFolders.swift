@@ -104,6 +104,9 @@ final class RecentFolders {
             for path in paths {
                 if RecentFolders.isOnUnmountedVolume(path, mounted: mounted) {
                     result[path] = false
+                } else if RecentFolders.skipsCheck(path) {
+                    // 受保护位置（桌面、文稿、下载、外接盘、网络盘）里的不查：查一下就会弹授权框（v0.8 SB-91）。照常显示，点了再说
+                    continue
                 } else {
                     var isDir: ObjCBool = false
                     result[path] = FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
@@ -116,6 +119,11 @@ final class RecentFolders {
         let merged = availability.merging(result) { $1 }
         if merged != availability { availability = merged }
         refreshTask = nil
+    }
+
+    /// 欢迎页检查“还在不在”时跳过的：受保护位置里的，和 /Volumes 下面的（外接盘、存储卡、网络盘，SB-91）
+    nonisolated static func skipsCheck(_ path: String, home: String = NSHomeDirectory()) -> Bool {
+        path.hasPrefix("/Volumes/") || ProtectedLocations.isProtected(path, home: home)
     }
 
     /// 挂载表里所有的挂载点（getfsstat，不访问磁盘）

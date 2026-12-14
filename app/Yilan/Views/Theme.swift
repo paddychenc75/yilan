@@ -44,6 +44,16 @@ enum Theme {
     static let dockMaxWidth: CGFloat = 900
     static let dockFullScreenWidth: CGFloat = 960      // 全屏时的缩略图栏宽度
 
+    /// v0.8 边栏：macOS 26 上是离窗口上、下、左各 8 的浮动玻璃（SB-03）；macOS 15 上贴边满高（SB-04）
+    static var sidebarFloats: Bool {
+        if #available(macOS 26.0, *) { return true }
+        return false
+    }
+    /// 边栏面板离窗口边的距离
+    static var sidebarMargin: CGFloat { sidebarFloats ? 8 : 0 }
+    /// 边栏停靠或浮出时红绿灯第一个按钮的左边距：面板左边 + 内边距 10 + 8（macOS 26 是 26，macOS 15 是 18，SB-03、SB-04）
+    static var sidebarTrafficLightLeft: CGFloat { sidebarMargin + 18 }
+
     /// macOS 15 替代玻璃上加的黑色底（不透明度）
     static let legacyGlassTint: Double = 0.32
 
@@ -94,6 +104,27 @@ extension View {
             foregroundStyle(Color.white.opacity(0.9))
                 .shadow(color: .black.opacity(0.75), radius: 2.5, y: 1)
                 .shadow(color: .black.opacity(0.5), radius: 8)
+        }
+    }
+
+    /// v0.8 边栏的面板（设计稿 .sbp8，SB-03、SB-04）。macOS 26：浮在窗口里的一块玻璃，圆角 16、描边 1pt，
+    /// 玻璃上铺设计稿的深灰渐变（40,41,46 @72% → 28,29,33 @78%）；macOS 15：贴边满高，rgba(30,31,35,.96)，右边 1pt 分隔线
+    @ViewBuilder
+    func sidebarPanel(raised: Bool = false) -> some View {
+        if #available(macOS 26.0, *) {
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            background(shape.fill(LinearGradient(
+                colors: [Color(red: 40 / 255, green: 41 / 255, blue: 46 / 255).opacity(0.72),
+                         Color(red: 28 / 255, green: 29 / 255, blue: 33 / 255).opacity(0.78)],
+                startPoint: .top, endPoint: .bottom)))
+            .glassEffect(.regular, in: shape)
+            .overlay(shape.strokeBorder(Color.white.opacity(raised ? 0.16 : 0.10), lineWidth: 1))
+            .clipShape(shape)
+            .shadow(color: .black.opacity(raised ? 0.6 : 0.28), radius: raised ? 30 : 15, y: raised ? 20 : 10)
+        } else {
+            background(Color(red: 30 / 255, green: 31 / 255, blue: 35 / 255).opacity(0.96))
+            .overlay(alignment: .trailing) { Color.white.opacity(0.10).frame(width: 1) }
+            .shadow(color: .black.opacity(raised ? 0.6 : 0), radius: raised ? 30 : 0, y: raised ? 20 : 0)
         }
     }
 

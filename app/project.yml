@@ -54,6 +54,12 @@ targets:
         LSApplicationCategoryType: public.app-category.photography
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         NSHumanReadableCopyright: © 2026 一览
+        # v0.8 边栏：系统授权框上的说明（SB-T31 至 SB-T35）
+        NSDesktopFolderUsageDescription: 一览需要读取桌面上的文件夹，才能在边栏里显示它们，并打开里面的图片和视频。
+        NSDocumentsFolderUsageDescription: 一览需要读取“文稿”里的文件夹，才能在边栏里显示它们，并打开里面的图片和视频。
+        NSDownloadsFolderUsageDescription: 一览需要读取“下载”里的文件夹，才能在边栏里显示它们，并打开里面的图片和视频。
+        NSRemovableVolumesUsageDescription: 一览需要读取外接盘和存储卡上的文件夹，才能在边栏里显示它们，并打开里面的图片和视频。
+        NSNetworkVolumesUsageDescription: 一览需要读取网络盘上的文件夹，才能在边栏里显示它们，并打开里面的图片和视频。
         CFBundleDocumentTypes:
           - CFBundleTypeName: 图片
             CFBundleTypeRole: Viewer

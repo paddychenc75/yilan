@@ -685,6 +685,179 @@
         }
       }
     },
+    "sidebar.favorite.desktop" : {
+      "comment" : "边栏默认收藏（SB-T09）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desktop"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "桌面"
+          }
+        }
+      }
+    },
+    "sidebar.favorite.downloads" : {
+      "comment" : "边栏默认收藏（SB-T10）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载"
+          }
+        }
+      }
+    },
+    "sidebar.favorite.pictures" : {
+      "comment" : "边栏默认收藏（SB-T11）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pictures"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "图片"
+          }
+        }
+      }
+    },
+    "sidebar.group.favorites" : {
+      "comment" : "边栏组标题（SB-T07）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorites"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "个人收藏"
+          }
+        }
+      }
+    },
+    "sidebar.group.locations" : {
+      "comment" : "边栏组标题（SB-T08）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locations"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位置"
+          }
+        }
+      }
+    },
+    "sidebar.note.denied" : {
+      "comment" : "边栏：没有权限的说明行，后面接“打开系统设置”链接（SB-T14）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No permission · "
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有权限访问 · "
+          }
+        }
+      }
+    },
+    "sidebar.note.loading" : {
+      "comment" : "边栏：正在读取的说明行（SB-T13）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在读取…"
+          }
+        }
+      }
+    },
+    "sidebar.note.openSettings" : {
+      "comment" : "边栏没有权限的说明行里的链接（SB-T14）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open System Settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开系统设置"
+          }
+        }
+      }
+    },
+    "sidebar.note.unreachable" : {
+      "comment" : "边栏：连不上的说明行（SB-T15）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This location can’t be reached right now"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个位置现在连不上"
+          }
+        }
+      }
+    },
+    "“%@”里没有图片或视频" : {
+      "comment" : "空文件夹卡片标题，边栏开着时（SB-T29）；%@ 是文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No photos or videos in “%@”"
+          }
+        }
+      }
+    },
     "≥%lld 星" : {
       "localizations" : {
         "en" : {
@@ -763,6 +936,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yilan can open JPEG, PNG, HEIF, RAW, WebP, GIF, SVG, TIFF, BMP, MP4, M4V and MOV.\nYou can also drag another folder here."
+          }
+        }
+      }
+    },
+    "一览可以打开 JPEG、PNG、HEIF、RAW、WebP、GIF、SVG、TIFF、BMP、MP4、M4V、MOV。\n里面的子文件夹可以在左边的边栏里打开。" : {
+      "comment" : "空文件夹卡片说明，边栏开着时（第二句 SB-T30）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yilan can open JPEG, PNG, HEIF, RAW, WebP, GIF, SVG, TIFF, BMP, MP4, M4V and MOV.\nYou can open its subfolders in the sidebar on the left."
           }
         }
       }
@@ -3730,6 +3914,17 @@
         }
       }
     },
+    "显示边栏" : {
+      "comment" : "边栏按钮悬停提示和读屏，边栏收起时（SB-T04、SB-T06）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Sidebar"
+          }
+        }
+      }
+    },
     "未命名文件夹" : {
       "comment" : "新建文件夹对话框里名字的默认值（NF-T04）",
       "localizations" : {
@@ -3737,6 +3932,75 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Untitled Folder"
+          }
+        }
+      }
+    },
+    "正在复制 %lld 个文件，完成后才能换文件夹" : {
+      "comment" : "GO-T11：批量复制中点边栏换文件夹；%lld 是文件数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copying %lld file. You can switch folders when it’s done."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copying %lld files. You can switch folders when it’s done."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "正在把 %lld 个文件移到废纸篓，完成后才能换文件夹" : {
+      "comment" : "GO-T11：批量移到废纸篓中点边栏换文件夹；%lld 是文件数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Moving %lld file to the Trash. You can switch folders when it’s done."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Moving %lld files to the Trash. You can switch folders when it’s done."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "正在移动 %lld 个文件，完成后才能换文件夹" : {
+      "comment" : "GO-T10：批量移动中点边栏换文件夹；%lld 是文件数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Moving %lld file. You can switch folders when it’s done."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Moving %lld files. You can switch folders when it’s done."
+                }
+              }
+            }
           }
         }
       }
@@ -4346,6 +4610,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inside the file"
+          }
+        }
+      }
+    },
+    "还有没保存的编辑，先完成或取消编辑" : {
+      "comment" : "GO-T12：编辑中换文件夹",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have unsaved edits. Finish or cancel editing first."
           }
         }
       }
@@ -6821,6 +7096,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hide After"
+          }
+        }
+      }
+    },
+    "隐藏边栏" : {
+      "comment" : "边栏按钮悬停提示和读屏，边栏开着时（SB-T03、SB-T05）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Sidebar"
           }
         }
       }
