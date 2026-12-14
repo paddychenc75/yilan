@@ -348,46 +348,6 @@ struct Legacy07ParityTests {
         }
     }
 
-    @Test("① 冻结的 0.7 判定表和现在代码里的 KeyBindings.all 一致（K2 把判定表改成只留固定键时删掉这一条）")
-    @MainActor
-    func frozenMatchesCode() {
-        func old(_ c: KeyCommand) -> Old {
-            switch c {
-            case .trash: .act(.trash)
-            case .rate(let n): .act(.rate(n))
-            case .tag(let n): .act(.tag(n))
-            case .favorite(let i): .act(.favorite(i))
-            case .zoomIn: .act(.zoomIn)
-            case .zoomOut: .act(.zoomOut)
-            case .zoomActual: .act(.zoomActual)
-            case .zoomFit: .act(.zoomFit)
-            case .zoomToggle: .act(.zoomToggle)
-            case .filterPanel: .act(.filterPanel)
-            case .clearFilter: .act(.filterClear)
-            case .slideshow: .act(.slideshow)
-            case .type(.all): .act(.typeAll)
-            case .type(.images): .act(.typeImages)
-            case .type(.videos): .act(.typeVideos)
-            case .fullScreen: .act(.fullScreen)
-            case .fillWindow: .act(.fillWindow)
-            case .viewMode: .act(.viewToggleMode)
-            case .info: .act(.info)
-            case .strip: .act(.viewStrip)
-            case .edit: .act(.edit)
-            case .rotate(let t): .act(t > 0 ? .rotateRight : .rotateLeft)
-            case .swallow: .swallow
-            default: .fixed
-            }
-        }
-        let live = KeyBindings.all.map { b -> String in
-            let scope: OldScope = switch b.scope { case .shared: .shared; case .gallery: .gallery; case .grid: .grid }
-            let key: OldKey = switch b.chord.key { case .code(let c): .code(c); case .char(let s): .char(s) }
-            return "\(scope) \(key) \(b.chord.mods.rawValue) \(old(b.command)) \(b.allowsRepeat)"
-        }
-        let frozen = legacy07Rows.map { "\($0.0) \($0.1) \($0.2.rawValue) \($0.3) \($0.4)" }
-        #expect(live == frozen)
-    }
-
     /// 0.7 菜单上写死的键（FileActions.swift 的 fileMenuDescription / menuBarFileItems、BrowserModel+Batch.swift 的 gridBlankMenuEntries、
     /// BrowserModel+StageMode.swift 的 fillMenuItems、BrowserModel+Slideshow.swift 的 slideshowMenuItem、BrowserModel+Favorites.swift 的 favoriteMenuItems）
     static let menu07: [(ShortcutAction, MenuShortcut)] = [

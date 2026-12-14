@@ -35,12 +35,12 @@ private func chord(_ text: String) -> KeyChord? {
     let key = String(rest)
     if let code = namedCodes[key] { return KeyChord(.code(code), mods) }
     if key.count == 1, let c = key.first, let code = digitCodes[c] {
-        // 带 ⌘ 时只有 1、2、3、0、9 按键位认，其余数字按字符（KeyChord.commandDigitKeys）
-        return mods.contains(.command) && !KeyChord.commandDigitKeys.contains(code) ? KeyChord(.char(key), mods) : KeyChord(.code(code), mods)
+        // 数字键（主键盘）带不带修饰键都按键位认（v0.8 KeyChord 的规则）
+        return KeyChord(.code(code), mods)
     }
-    if key == "," { return KeyChord(.code(43), mods, typed: ",") }
-    if key == "." { return KeyChord(.code(47), mods, typed: ".") }
-    if key == "?" { return KeyChord(.code(44), mods.union(.shift), typed: "?") }
+    if key == "," { return KeyChord(.code(43), mods) }
+    if key == "." { return KeyChord(.code(47), mods) }
+    if key == "?" { return KeyChord(.code(44), mods.union(.shift)) }
     if key == "点按" || key == String(localized: "点按", comment: "快捷键列表里的鼠标点按") || key == "⌘" || key == "⇧" { return nil }
     return KeyChord(.char(key.lowercased()), mods)
 }
@@ -64,6 +64,17 @@ private func chords(_ row: ShortcutCatalog.Shortcut) -> [KeyChord] {
     return groups.flatMap { group -> [KeyChord] in
         if group.contains(where: { chord($0) == nil }) { return [] }
         return group.compactMap(chord)
+    }
+}
+
+/// v0.8 起能改的动作在查找表里（默认数据、美式布局）：表里写的一个键查到哪个动作
+@MainActor
+private func keymapAction(_ c: KeyChord) -> ShortcutAction? {
+    guard let layout = KeyLayout.load(id: "com.apple.keylayout.ABC") else { return nil }
+    let table = Keymap.standard.resolved(in: layout)
+    switch c.key {
+    case .code(let code): return table[KeyChord(.code(code), c.mods)]?.action
+    case .char(let s): return table[Keymap.chord(for: .char(s == "−" ? "-" : s, 0, c.mods), in: layout)]?.action
     }
 }
 
@@ -102,8 +113,7 @@ private func menuBarShortcuts() -> [(title: String, chord: KeyChord)] {
                 chord = KeyChord(.code(code), mods)
             } else if key == "\u{8}" || key == "\u{7F}" {
                 chord = KeyChord(.code(51), mods)
-            } else if key.count == 1, let c = key.first, let code = digitCodes[c],
-                      !mods.contains(.command) || KeyChord.commandDigitKeys.contains(code) {
+            } else if key.count == 1, let c = key.first, let code = digitCodes[c] {
                 chord = KeyChord(.code(code), mods)
             } else if key == "-" {
                 chord = KeyChord(.char("−"), mods)        // 菜单里是连字符，快捷键表的键帽写的是减号
@@ -130,11 +140,10 @@ struct ShortcutReconcileTests {
     func catalogToBindings() async throws {
         try? await Task.sleep(for: .milliseconds(300))
         let menu = Set(menuBarShortcuts().map(\.chord))
-        let bound = Set(KeyBindings.all.filter { $0.command != .swallow }.map(\.chord))
+        let bound = Set(KeyBindings.all.map(\.chord))
         for (chord, row) in catalogChords() {
-            // ? 是分发第 6 层按 KeyChord.matches(.question) 认的（速查表，D4-2），不在判定表里
-            let handled = bound.contains(chord) || KeyBindings.videoChords.contains(chord)
-                || BrowserModel.frameStepDirection(chord) != nil || chord.matches(.question) || menu.contains(chord)
+            // v0.8：固定键在 KeyBindings，能改的动作（含 ?、逗号、句号、视频的几个）在查找表
+            let handled = bound.contains(chord) || keymapAction(chord) != nil || menu.contains(chord)
             #expect(handled, "表里的「\(row)」\(chord.key) \(chord.mods.rawValue) 没有人接")
         }
     }
@@ -156,7 +165,7 @@ struct ShortcutReconcileTests {
             }
             return false
         }
-        for binding in KeyBindings.all where binding.command != .swallow {
+        for binding in KeyBindings.all {
             let c = binding.chord
             var plain = c
             plain.mods.remove(.shift)
@@ -182,9 +191,9 @@ struct ShortcutReconcileTests {
         #expect(vids[full + 1] == "铺满窗口（再按一次或按 Esc 退出）")
         #expect(view.rows[full + 1].keys == [[.text("⇧F")]])
         // 判定表
-        #expect(KeyBindings.command(for: try #require(chord("⌥⌘F")), in: .shared)?.command == .clearFilter)
-        #expect(KeyBindings.command(for: try #require(chord("⇧⌘F")), in: .shared)?.command == .slideshow)
-        #expect(KeyBindings.command(for: try #require(chord("⇧F")), in: .shared)?.command == .fillWindow)
+        #expect(keymapAction(try #require(chord("⌥⌘F"))) == .filterClear)
+        #expect(keymapAction(try #require(chord("⇧⌘F"))) == .slideshow)
+        #expect(keymapAction(try #require(chord("⇧F"))) == .fillWindow)
         // 速查表（D4-2）：「查看」最后一行「快捷键速查 ?」（KH-29）
         #expect(vids.last == "快捷键速查" && view.rows.last?.keys == [[.text("?")]])
         let all = ShortcutCatalog.sections.flatMap { $0.rows.flatMap { $0.keys.flatMap { $0.map(keyText) } } }
@@ -197,7 +206,7 @@ struct ShortcutReconcileTests {
         #expect(file.rows[trash - 1].keys == [[.text("⌥1"), .text("⌥2"), .text("⌥3")]])
         #expect(all.filter { $0 == "⌥1" }.count == 1)
         for (n, text) in ["⌥1", "⌥2", "⌥3"].enumerated() {
-            #expect(KeyBindings.command(for: try #require(chord(text)), in: .shared)?.command == .favorite(n))
+            #expect(keymapAction(try #require(chord(text))) == .favorite(n))
         }
     }
 

@@ -95,6 +95,8 @@ final class BrowserModel {
     }
     /// 列表、选中集合每变一次加 1：下面几个「按选中算出来的东西」靠它判断缓存还能不能用
     @ObservationIgnored var itemsVersion = 0
+    /// 按键数据（v0.8 第一部分）：分发查它的查找表。程序里就是 `KeymapStore.shared`，测试换成自己造的
+    @ObservationIgnored var keymapStore: KeymapStore = .shared
     @ObservationIgnored var gridVersion = 0
     @ObservationIgnored var selectedItemsCache: (items: Int, grid: Int, value: [MediaItem])?
     @ObservationIgnored var selectionSummaryCache: (items: Int, grid: Int, value: GridSummary)?

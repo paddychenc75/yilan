@@ -121,8 +121,8 @@ struct StageModeTests {
         #expect(m.fillWindow)
         #expect(m.handleKey(try key(3, "F", .shift)))
         #expect(!m.fillWindow && m.stageMode == .normal)
-        #expect(KeyBindings.command(for: KeyChord(.char("f"), [.shift]), in: .shared)?.command == .fillWindow)
-        #expect(KeyBindings.command(for: KeyChord(.char("f"), []), in: .shared)?.command == .fullScreen)
+        #expect(m.keymapStore.match(3, [.shift])?.action == .fillWindow)
+        #expect(m.keymapStore.match(3, [])?.action == .fullScreen)
     }
 
     @Test("VX-49：图标视图、编辑、全屏、确认框、幻灯片中不能开关；⇧F 没有反应")

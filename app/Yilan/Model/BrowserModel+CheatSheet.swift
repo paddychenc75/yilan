@@ -46,8 +46,9 @@ extension BrowserModel {
         KeyChord(.char("m"), [.command]), KeyChord(.char(","), [.command]),
     ]
 
-    /// 按键分发第 2 层：表开着。只认 Esc 和 ?；⌘Q 等放行；其余全部吞掉、不发提示音（KH-14）。表没开返回 nil
-    func handleCheatSheetKey(_ chord: KeyChord, isRepeat: Bool) -> Bool? {
+    /// 按键分发第 2 层：表开着。只认 Esc 和“快捷键速查”现在的键（默认 ?，改过就认改过的，KC-117、KC-195）；
+    /// ⌘Q 等放行；其余全部吞掉、不发提示音（KH-14）。表没开返回 nil
+    func handleCheatSheetKey(_ chord: KeyChord, match: Keymap.Match?, isRepeat: Bool) -> Bool? {
         guard cheatSheetOpen else { return nil }
         // Esc 照 Esc 的顺序：「标签…」面板、相机预览气泡仍然最先关，然后才是这张表（KH-13）
         if KeyBindings.command(for: chord, in: .shared)?.command == .escape {
@@ -55,7 +56,7 @@ extension BrowserModel {
             return true
         }
         // 再按一次 ? 关掉；按住不放的重复不来回开关（KH-22）
-        if chord.matches(.question) {
+        if match?.action == .cheatSheet {
             if !isRepeat { closeCheatSheet() }
             return true
         }

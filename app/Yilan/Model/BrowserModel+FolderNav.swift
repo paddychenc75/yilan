@@ -25,3 +25,14 @@ extension BrowserModel {
         Log.app.info("从边栏打开失败 \(url.lastPathComponent, privacy: .public)：\(String(describing: problem), privacy: .public)")
     }
 }
+
+// MARK: - 边栏的键盘（第二部分 FT10 的挂点，第一部分 K2 先放的桩）
+
+extension BrowserModel {
+    /// 键盘焦点在不在边栏里（KC-114）。桩：边栏还没做，恒为 false；第二部分 FT10 换成真的
+    var sidebarHasKeyboardFocus: Bool { false }
+
+    /// 边栏自己的键（⇥ ⇧⇥ 方向键 回车 Esc）。nil = 不是边栏自己的键，分发接着按 KC-114 判断（写法同 `handleGridKey`）。
+    /// 桩：恒为 nil；第二部分 FT10 换成真的
+    func handleSidebarKey(_ chord: KeyChord, isRepeat: Bool) -> Bool? { nil }
+}

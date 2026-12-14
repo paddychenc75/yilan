@@ -428,11 +428,10 @@ struct RawExportModelTests {
         #expect(!m.canExportCurrent)
         m.perform(.exportJPEG)
         #expect(m.exportingURL == nil)
-        // 只选中一张：可以，⇧⌘E 同样交给菜单栏
+        // 只选中一张：可以。v0.8 起 ⇧⌘E 由按键分发直接执行（菜单项能用时），不再交给菜单栏（KC-118）
         m.gridClick(try #require(m.items.first { $0.name == "DSC_0061.x3f" }).url, command: false, shift: false)
         #expect(!m.isMultiSelection && m.canExportCurrent)
-        #expect(!m.handleKey(try shiftCmdE()))
-        m.perform(.exportJPEG)
+        #expect(m.handleKey(try shiftCmdE()))
         #expect(await T5.waitFor { m.exportingURL == nil && m.toast?.action == .undoEdit })
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent(exportName("DSC_0061")).path))
         // 还停在这张上：图标视图里选中新文件
