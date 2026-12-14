@@ -79,7 +79,8 @@ extension BrowserModel {
         let advance = settings.autoAdvanceAfterRating != invertAdvance && !(invertAdvance && slideshow != nil)
         if fromKeyboard, advance, canGoNext {
             next()
-            flash(nil)
+            // 自动跳（0.3 R8-02）闪的是新那一张自己的星级；按住 ⇧ 跳的闪刚评的星级（KC-176，画板 511）
+            flash(invertAdvance ? value : nil)
         }
     }
 

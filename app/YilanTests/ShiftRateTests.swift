@@ -45,7 +45,7 @@ struct ShiftRateTests {
         #expect(BuildFeature.shiftRateAdvance.isBuilt)
     }
 
-    @Test("自动跳关着：3 只评星；⇧3 评 3 星并跳到下一张，星打在跳之前那一张上（KC-172、KC-176）；⌘Z 撤销的是那一张")
+    @Test("自动跳关着：3 只评星；⇧3 评 3 星并跳到下一张，星打在跳之前那一张上、闪现刚评的星级（KC-172、KC-176）；⌘Z 撤销的是那一张")
     func shiftAdvances() async throws {
         let m = try await model()
         #expect(m.handleKey(try T5.key(20, "3")))
@@ -53,6 +53,8 @@ struct ShiftRateTests {
         #expect(m.handleKey(try shiftDigit(4)))
         #expect(m.currentIndex == 1)
         #expect(stars(m, 0) == 4 && stars(m, 1) == 0)
+        // 闪现的是刚评的 4 星，不是新那一张的 0 星（KC-176，画板 511）
+        if m.settings.flashRatingOnStage { #expect(m.ratingFlash?.value == 4) }
         await idle(m)
         m.undoFromMenu()
         _ = await T5.waitFor { stars(m, 0) == 3 }
