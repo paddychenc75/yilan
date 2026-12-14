@@ -710,6 +710,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var trafficLights: TrafficLightKeeper?
 
+    /// 这个窗口是不是设置窗口（`KeyRouter` 判断按键发生在哪）
+    func owns(_ w: NSWindow) -> Bool { w === window }
+
     /// 打开设置并切到某一页
     func show(pane: SettingsView.Pane) {
         SettingsNavigation.shared.pane = pane

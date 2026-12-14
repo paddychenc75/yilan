@@ -97,6 +97,7 @@ struct RootView: View {
         .preferredColorScheme(.dark)
         .background(WindowAccessor(onWindow: {
             window = $0
+            KeyRouter.shared.mainWindow = $0
             model.attach(window: $0)
             // 打开窗口时就是铺满的（VX-27）：顶部栏没出来，红绿灯也先藏着
             if model.stageMode == .fill { setTrafficLights(visible: topVisible) }
@@ -1562,20 +1563,13 @@ struct AmbientBackground: View {
     }
 }
 
-/// 键盘和鼠标移动的事件监听
+/// 鼠标的事件监听。按键的监听在 `KeyRouter`（v0.8 起全程序只有那一个 keyDown 监听）
 @MainActor
 final class EventMonitors {
     private var tokens: [Any] = []
 
     func install(model: BrowserModel, window: @escaping @MainActor () -> NSWindow?) {
         remove()
-        tokens.append(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            // 只处理主窗口里、没有弹出面板时的按键
-            guard let w = window(), event.window === w, w.attachedSheet == nil else { return event }
-            // 按任意键铺满的提示立刻消失，这次按键照常起作用（VX-38）
-            model.dismissFillHint()
-            return model.handleKey(event) ? nil : event
-        } as Any)
         // 大图区的右键菜单（spec M1）。在窗口层面接：箭头、播放按钮、出错卡片这些盖在大图上的控件上点右键也要弹（spec M1-03）
         tokens.append(NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { event in
             guard ContextClick.matches(event), let w = window(), event.window === w, w.attachedSheet == nil,

@@ -196,22 +196,37 @@ struct FrameStepTests {
 @Suite("逐帧：按键（A9）", .serialized)
 @MainActor
 struct FrameStepKeyTests {
-    private func chord(_ code: UInt16, _ chars: String, _ mods: NSEvent.ModifierFlags = []) throws -> KeyChord {
-        KeyChord(try T5.key(code, chars, mods))
+    /// 一次按键在默认数据、给定布局下查到的逐帧方向（v0.8 起按动作认，0.7 的“键位或打出的字符”由查找表的同义键给）
+    private func step(_ id: String, _ code: UInt16, _ mods: KeyChord.Mods = []) throws -> Int? {
+        let layout = try #require(KeyLayout.load(id: "com.apple.keylayout.\(id)"))
+        switch Keymap.standard.resolved(in: layout)[KeyChord(.code(code), mods)]?.action {
+        case .videoFrameForward?: return 1
+        case .videoFrameBack?: return -1
+        default: return nil
+        }
     }
 
-    @Test("VT-17、VT-25：键位或打出的字符（含全角「，」「。」、法文 ⇧ 打出的「.」）；带 ⌘、⌥、⌃ 不算")
+    /// 合成按键交给视频那一层
+    private func videoKey(_ m: BrowserModel, _ code: UInt16, _ chars: String, isRepeat: Bool) throws -> Bool {
+        let event = try T5.key(code, chars)
+        return m.handleVideoKey(KeyChord(event, layout: m.keymapStore.layout), match: m.shortcutMatch(event), isRepeat: isRepeat)
+    }
+
+    @Test("VT-17、VT-25：键位或打出的字符（拼音下按 ASCII 布局认、法文 ⇧ 打出的「.」）；带 ⌘、⌥、⌃ 不算")
     func keyRecognition() throws {
-        #expect(BrowserModel.frameStepDirection(try chord(47, ".")) == 1)
-        #expect(BrowserModel.frameStepDirection(try chord(43, ",")) == -1)
-        #expect(BrowserModel.frameStepDirection(try chord(43, "，")) == -1)   // 拼音
-        #expect(BrowserModel.frameStepDirection(try chord(47, "。")) == 1)
-        #expect(BrowserModel.frameStepDirection(try chord(41, ".", .shift)) == 1)   // 法文：⇧ 加别的键打出「.」
-        #expect(BrowserModel.frameStepDirection(try chord(46, ",")) == -1)          // 法文：逗号在 46 号键
-        #expect(BrowserModel.frameStepDirection(try chord(43, ",", .command)) == nil)   // ⌘, 是设置
-        #expect(BrowserModel.frameStepDirection(try chord(47, ".", .option)) == nil)
-        #expect(BrowserModel.frameStepDirection(try chord(47, ".", .control)) == nil)
-        #expect(BrowserModel.frameStepDirection(try chord(37, "l")) == nil)
+        #expect(try step("ABC", 47) == 1)
+        #expect(try step("ABC", 43) == -1)
+        #expect(try step("ABC", 41, .shift) == nil)
+        let french = try #require(KeyLayout.load(id: "com.apple.keylayout.French"))
+        let dot = try #require(french.locate("."))
+        let comma = try #require(french.locate(","))
+        #expect(!dot.mods.isEmpty && dot.code != 47)        // 法文：「.」要按 ⇧，不在 47 号键
+        #expect(try step("French", dot.code, dot.mods) == 1)
+        #expect(try step("French", comma.code, comma.mods) == -1)
+        #expect(try step("ABC", 43, .command) == nil)       // ⌘, 是设置
+        #expect(try step("ABC", 47, .option) == nil)
+        #expect(try step("ABC", 47, .control) == nil)
+        #expect(try step("ABC", 37) == nil)
     }
 
     @Test("VT-26：照片上按没有反应；视频上按吃掉并叫出控制条，进度圆点上方出时间")
@@ -222,11 +237,11 @@ struct FrameStepKeyTests {
         defer { m.video.stop() }
         let photo = try #require(m.items.firstIndex { $0.kind == .image })
         m.select(photo)
-        #expect(!m.handleVideoKey(try chord(47, "."), isRepeat: false))
+        #expect(try !videoKey(m, 47, ".", isRepeat: false))
         let video = try #require(m.items.firstIndex { $0.kind == .video })
         m.select(video)
         #expect(await T5.waitFor { m.video.isReady })
-        #expect(m.handleVideoKey(try chord(47, "."), isRepeat: true))
+        #expect(try videoKey(m, 47, ".", isRepeat: true))
         await m.video.waitForFrameSteps()
         #expect(m.floatingBarVisible)
         guard case .frame = m.video.readout else { Issue.record("没有百分之一秒的时间"); return }

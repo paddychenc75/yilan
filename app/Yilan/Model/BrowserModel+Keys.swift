@@ -1,17 +1,19 @@
 import AppKit
 import SwiftUI
 
-// 按键分发（技术方案 v0.7 第五部分 3.2）：按键只有一个入口（`EventMonitors` 的本地 keyDown 监听 → `handleKey`），
-// 判断全部写在这个文件里。每个组合写明完整的修饰键集合，按「完全相等」比较；Esc 的顺序只写在
-// `handleEscapeInGallery()` / `handleEscapeInGrid()` 两个函数里。编辑中的按键是独立的一套（`handleEditKey`），不在这里。
+// 按键分发（v0.8 技术方案第一部分 3.4、3.5；v0.7 第五部分 3.2）：按键只有一个入口（`KeyRouter` 的本地 keyDown 监听 →
+// `handleKey`），判断全部写在这个文件里。能改的动作查 `KeymapStore` 的查找表（物理按键 → 动作），
+// 固定键（Esc、方向键、Home / End、PageUp / PageDown、回车、空格、⌘A、⌥⌘A、⌘C）查 `KeyBindings`。
+// 修饰键按「完全相等」比较；Esc 的顺序只写在 `handleEscapeInGallery()` / `handleEscapeInGrid()` 两个函数里。
+// 编辑中的按键是独立的一套（`handleEditKey`），不在这里。
 
 /// 一次按键：键 + 完整的修饰键集合。比较、哈希只看这两样
 struct KeyChord: Hashable, Sendable {
     enum Key: Hashable, Sendable {
-        /// charactersIgnoringModifiers 的小写：字母键、⌘ 加符号、⌘ 加小键盘数字
+        /// 按字符认的键（字母、符号）：当前键盘布局（不是 ASCII 布局时用最近用的 ASCII 布局）不按修饰键打出的字符，小写
         case char(String)
-        /// 按键位认：方向键、Home / End、PageUp / PageDown、回车、空格、Esc、⌫；不带 ⌘ 时的数字键（主键盘和小键盘）、逗号 43、句号 47、斜杠 44；
-        /// 带 ⌘ 时数字行的 1、2、3、0、9（`commandDigitKeys`）
+        /// 按位置认的键（`KeyCode.isPositional`）：方向键、Home / End、PageUp / PageDown、回车、空格、⇥、Esc、⌫、⌦、
+        /// F1–F19、主键盘数字行、小键盘全部键。查找表的键一律是它
         case code(UInt16)
     }
 
@@ -22,88 +24,39 @@ struct KeyChord: Hashable, Sendable {
         static let shift = Mods(rawValue: 1 << 1)
         static let option = Mods(rawValue: 1 << 2)
         static let control = Mods(rawValue: 1 << 3)
+
+        init(rawValue: UInt8) { self.rawValue = rawValue }
+
+        /// 从事件的修饰键标志取 ⌘ ⇧ ⌥ ⌃
+        init(_ flags: NSEvent.ModifierFlags) {
+            var mods: Mods = []
+            if flags.contains(.command) { mods.insert(.command) }
+            if flags.contains(.shift) { mods.insert(.shift) }
+            if flags.contains(.option) { mods.insert(.option) }
+            if flags.contains(.control) { mods.insert(.control) }
+            self = mods
+        }
     }
 
     var key: Key
     var mods: Mods
-    /// 这次按键实际打出的字符（event.characters）。只给 matches(_:) 用，不参与 == 和哈希
-    var typed: String?
 
-    init(_ key: Key, _ mods: Mods = [], typed: String? = nil) {
+    init(_ key: Key, _ mods: Mods = []) {
         self.key = key
         self.mods = mods
-        self.typed = typed
     }
 
-    init(_ event: NSEvent) {
-        let flags = event.modifierFlags
-        var mods: Mods = []
-        if flags.contains(.command) { mods.insert(.command) }
-        if flags.contains(.shift) { mods.insert(.shift) }
-        if flags.contains(.option) { mods.insert(.option) }
-        if flags.contains(.control) { mods.insert(.control) }
+    /// 实际的一次按键。字符键按布局表认（技术方案 3.2）：不用 `charactersIgnoringModifiers`，
+    /// 它保留 ⇧ 的效果、拼音下给全角字符（X4）；布局表里这个键打不出字时才退回它
+    init(_ event: NSEvent, layout: KeyLayout) {
+        mods = Mods(event.modifierFlags)
         let code = event.keyCode
-        if Self.positionKeys.contains(code) || (!mods.contains(.command) && Self.typingKeys.contains(code))
-            || (mods.contains(.command) && Self.commandDigitKeys.contains(code)) {
+        if KeyCode.isPositional(code) {
             key = .code(code)
         } else {
-            // 统一转小写：按住 ⇧ 时系统给的是大写（⇧F 给「F」），大写锁定时不影响 charactersIgnoringModifiers
-            key = .char((event.charactersIgnoringModifiers ?? "").lowercased())
+            let base = layout.baseChar(code)
+            key = .char(base.isEmpty ? (event.charactersIgnoringModifiers ?? "").lowercased() : base)
         }
-        self.mods = mods
-        typed = event.characters
-    }
-
-    static func == (a: KeyChord, b: KeyChord) -> Bool { a.key == b.key && a.mods == b.mods }
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(key)
-        hasher.combine(mods)
-    }
-
-    /// 不管带什么修饰键都按键位认的键：方向键、Home、End、PageUp、PageDown、回车、小键盘回车、空格、Esc、⌫
-    static let positionKeys: Set<UInt16> = [123, 124, 125, 126, 115, 119, 116, 121, 36, 76, 49, 53, 51]
-    /// 不带 ⌘ 时按键位认的键：数字键（主键盘 0–9、小键盘 0–9）、逗号 43、句号 47、斜杠 44。
-    /// 带 ⌘ 时按字符认，`commandDigitKeys` 除外
-    static let typingKeys: Set<UInt16> = [29, 18, 19, 20, 21, 23, 22, 26, 28, 25, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92, 43, 47, 44]
-
-    /// 带 ⌘ 时也按键位认的数字行键：1 18、2 19、3 20、0 29、9 25（⌘1–⌘3 切类型、⌘0 实际大小、⌘9 适应窗口）。
-    /// 法文等键盘上数字行不按 ⇧ 打出的是符号（& é " à ç），0.6 认字符时要按 ⇧⌘ 加这几个键才响应；
-    /// 按键位认之后 ⌘ 和 ⇧⌘ 都认（判定表里两行都写明，只限这几个键）。小键盘的数字各布局一样，带 ⌘ 时仍按字符认
-    static let commandDigitKeys: Set<UInt16> = [18, 19, 20, 29, 25]
-
-    /// ?、逗号、句号三个符号键（prd 1.9 第 12 条）
-    enum Symbol: Sendable {
-        case question, comma, period
-
-        /// 美式键盘上的键位
-        var keyCode: UInt16 {
-            switch self {
-            case .question: 44
-            case .comma: 43
-            case .period: 47
-            }
-        }
-
-        /// 按键位认时要求的修饰键：? 是 ⇧ 加 /，逗号、句号不带
-        var codeMods: Mods { self == .question ? [.shift] : [] }
-
-        /// 打出来算数的字符：半角、全角都算（拼音输入法下系统给的是全角）
-        var chars: Set<String> {
-            switch self {
-            case .question: ["?", "？"]
-            case .comma: [",", "，"]
-            case .period: [".", "。"]
-            }
-        }
-    }
-
-    /// 两条满足一条就算：① 键位对：key == .code(s.keyCode) && mods == s.codeMods；
-    /// ② 打出的字符对：typed ∈ s.chars && 除 ⇧ 外没有修饰键
-    ///    —— 靠字符认出时，打这个符号所需的 ⇧ 不算多余修饰键（德文 ⇧ß 打出「?」、法文 ⇧ 加 43 号键打出「.」）；带 ⌘、⌥、⌃ 一律不算
-    func matches(_ s: Symbol) -> Bool {
-        if key == .code(s.keyCode), mods == s.codeMods { return true }
-        if let typed, s.chars.contains(typed), mods.subtracting(.shift).isEmpty { return true }
-        return false
     }
 }
 
@@ -120,13 +73,11 @@ enum KeyCommand: Hashable, Sendable {
     case fillWindow
     /// ⇧⌘F：开始 / 退出幻灯片（v0.7 SL-09）
     case slideshow
-    /// ⌥1–⌥3：移动到第几个常用文件夹（v0.7 TF-22、KB-07，从 0 数）
+    /// ⌥1–⌥3：送到第几个常用文件夹（v0.7 TF-22、KB-07，从 0 数）
     case favorite(Int)
     case selectAll, deselectAll, gridMove(GridSelection.Direction, extend: Bool), gridEdge(first: Bool), gridPage(down: Bool), gridOpen
-    /// 认领但什么都不做（不交回系统、不发提示音）：图标视图里的 Z、T、R、E、J、L、M、⌘0、⌘9
-    case swallow
-    // v0.8 新动作（第零部分 1.1、第一部分 3.5）：K1 只定义，判定表里还没有它们；K2 接到查找表、各部分做完执行函数后接上
-    /// ⌥⌘C 拷贝文件路径、⇧⌘E 导出为 JPEG：0.7 由菜单执行，v0.8 起分发也认
+    // v0.8 新动作（第零部分 1.1、第一部分 3.5）
+    /// ⌥⌘C 拷贝文件路径、⇧⌘E 导出为 JPEG：0.7 由菜单执行，v0.8 起分发认领，执行的还是菜单那一项（`perform`）
     case copyPath, exportJPEG
     /// 拷贝文件名（SP1，第三部分）
     case copyFileNames
@@ -135,7 +86,7 @@ enum KeyCommand: Hashable, Sendable {
     case newFolder, newFolderWithSelection, refresh
 }
 
-/// 判定表的范围：图标视图先查 `.grid`，再查 `.shared`；大图视图先查 `.shared`，再查 `.gallery`
+/// 固定键表的范围：图标视图先查 `.grid`，再查 `.shared`；大图视图先查 `.shared`，再查 `.gallery`
 enum KeyScope: Hashable, Sendable { case shared, gallery, grid }
 
 struct KeyBinding: Sendable {
@@ -146,7 +97,8 @@ struct KeyBinding: Sendable {
     let allowsRepeat: Bool
 }
 
-/// 分发自己的判定表，只有这一张（不是给用户看的快捷键表，那张是 `ShortcutCatalog`）
+/// 固定键的判定表（技术方案第一部分 3.3）：不能改、不进查找表的键。能改的动作在 `KeymapStore.resolved` 里。
+/// 不是给用户看的快捷键表（那张是 `ShortcutCatalog`）
 enum KeyBindings {
     private typealias M = KeyChord.Mods
 
@@ -154,126 +106,51 @@ enum KeyBindings {
         KeyBinding(chord: KeyChord(.code(code), mods), scope: scope, command: command, allowsRepeat: repeats)
     }
 
-    private static func char(_ c: String, _ mods: M = [], _ scope: KeyScope, _ command: KeyCommand, repeats: Bool = true) -> KeyBinding {
-        KeyBinding(chord: KeyChord(.char(c), mods), scope: scope, command: command, allowsRepeat: repeats)
+    private static func char(_ c: String, _ mods: M = [], _ scope: KeyScope, _ command: KeyCommand) -> KeyBinding {
+        KeyBinding(chord: KeyChord(.char(c), mods), scope: scope, command: command, allowsRepeat: true)
     }
 
-    /// 不带 ⇧ 和带 ⇧ 两个组合都认（规格写明这一版不动的单键，0.6 里带 ⇧ 也一样）
-    private static func codeShiftToo(_ c: UInt16, _ scope: KeyScope, _ command: KeyCommand) -> [KeyBinding] {
-        [code(c, [], scope, command), code(c, [.shift], scope, command)]
+    /// 不带 ⇧ 和带 ⇧ 两个组合都认
+    private static func codeShiftToo(_ c: UInt16, _ scope: KeyScope, _ command: KeyCommand, repeats: Bool = true) -> [KeyBinding] {
+        [code(c, [], scope, command, repeats: repeats), code(c, [.shift], scope, command, repeats: repeats)]
     }
-
-    private static func charShiftToo(_ c: String, _ scope: KeyScope, _ command: KeyCommand) -> [KeyBinding] {
-        [char(c, [], scope, command), char(c, [.shift], scope, command)]
-    }
-
-    /// ⌘ 加数字行的键（`KeyChord.commandDigitKeys`）：⌘ 和 ⇧⌘ 两行都认。法文键盘上要按 ⇧ 才打得出数字，
-    /// 0.6 里 ⇧⌘ 加这几个键能用，这一版不能变；别的修饰键（⌥、⌃）仍不认
-    private static func commandDigits(_ scope: KeyScope, _ rows: [(UInt16, KeyCommand)]) -> [KeyBinding] {
-        rows.flatMap { c, command in [code(c, [.command], scope, command), code(c, [.command, .shift], scope, command)] }
-    }
-
-    /// 数字键（主键盘和小键盘）的键码 → 数字 0–7，照 `ratingKey` / `tagKey`
-    private static let digitCodes: [(code: UInt16, value: Int)] = KeyChord.typingKeys.sorted()
-        .compactMap { c in BrowserModel.tagKey(c).map { (c, $0) } }
 
     static let all: [KeyBinding] = shared + gallery + grid
 
-    /// 两个视图共用
-    private static let shared: [KeyBinding] = {
-        var rows: [KeyBinding] = [
-            // ⌫、⌘⌫：移到废纸篓。⇧⌫、⇧⌘⌫ 不再认（KB-27）
-            code(51, [], .shared, .trash),
-            code(51, [.command], .shared, .trash),
-            // Esc、⇧Esc：顺序见 handleEscapeInGallery / handleEscapeInGrid
-            code(53, [], .shared, .escape),
-            code(53, [.shift], .shared, .escape),
-            // 缩放（图标视图里是缩略图大小，见 grid）。⌥ / ⌃ 加这些不再认（KB-27）
-            char("=", [.command], .shared, .zoomIn),
-            char("+", [.command, .shift], .shared, .zoomIn),
-            char("+", [.command], .shared, .zoomIn),          // 小键盘的 +
-            char("-", [.command], .shared, .zoomOut),
-            char("−", [.command], .shared, .zoomOut),
-            char("0", [.command], .shared, .zoomActual),          // 小键盘的 0、9；数字行的见下面 commandDigits
-            char("9", [.command], .shared, .zoomFit),
-            // ⌘F 筛选面板；⌥⌘F 清除筛选（FL-81、KB-16）；⇧⌘F 幻灯片（SL-09）。⌃⌘F 交回系统（KB-17）
-            char("f", [.command], .shared, .filterPanel),
-            char("f", [.command, .option], .shared, .clearFilter, repeats: false),
-            char("f", [.command, .shift], .shared, .slideshow, repeats: false),
-            char("c", [.command], .shared, .copy),
-            char("1", [.command], .shared, .type(.all)),          // 小键盘的 1–3
-            char("2", [.command], .shared, .type(.images)),
-            char("3", [.command], .shared, .type(.videos)),
-            // F 全屏；⇧F 铺满窗口，不再进全屏（KB-15、VX-48）。按住不放的重复不算
-            char("f", [], .shared, .fullScreen),
-            char("f", [.shift], .shared, .fillWindow, repeats: false),
-            char("g", [], .shared, .viewMode),
-        ]
-        rows += charShiftToo("i", .shared, .info)
-        rows += commandDigits(.shared, [(18, .type(.all)), (19, .type(.images)), (20, .type(.videos)), (29, .zoomActual), (25, .zoomFit)])
-        // ⌥1–⌥3：移动到第 1、2、3 个常用文件夹（TF-32、KB-26）：主键盘和小键盘的数字都按键位认；
-        // 按住不放只送一次（TF-33）。⌥4–⌥9、⌥0 不认领（KB-20）
-        for (index, codes) in [(0, [18, 83]), (1, [19, 84]), (2, [20, 85])] as [(Int, [UInt16])] {
-            for c in codes { rows.append(code(c, [.option], .shared, .favorite(index), repeats: false)) }
-        }
-        // 1–5 评星、0 清除；⌃1–⌃7 打标签、⌃0 清除全部标签。按住不放的重复不算
-        for (c, value) in digitCodes {
-            if value <= 5 { rows.append(code(c, [], .shared, .rate(value), repeats: false)) }
-            rows.append(code(c, [.control], .shared, .tag(value), repeats: false))
-        }
-        return rows
-    }()
+    /// 两个视图共用：Esc、⇧Esc（顺序见 handleEscapeInGallery / handleEscapeInGrid）；⌘C 拷贝当前文件
+    private static let shared: [KeyBinding] = codeShiftToo(KeyCode.escape, .shared, .escape) + [char("c", [.command], .shared, .copy)]
 
-    /// 大图视图单键
+    /// 大图视图：← ↑ PageUp 上一个，→ ↓ PageDown 下一个，Home、End，带不带 ⇧ 都算；
+    /// 空格：从图标视图进来看照片时回去，不是这种情况交给视频那一层
     private static let gallery: [KeyBinding] = {
         var rows: [KeyBinding] = []
-        for c: UInt16 in [123, 126, 116] { rows += codeShiftToo(c, .gallery, .previous) }   // ← ↑ PageUp
-        for c: UInt16 in [124, 125, 121] { rows += codeShiftToo(c, .gallery, .next) }       // → ↓ PageDown
-        rows += codeShiftToo(115, .gallery, .first)                                         // Home
-        rows += codeShiftToo(119, .gallery, .last)                                          // End
-        rows += charShiftToo("z", .gallery, .zoomToggle)
-        rows += charShiftToo("t", .gallery, .strip)
-        rows += charShiftToo("e", .gallery, .edit)
-        rows.append(char("r", [], .gallery, .rotate(1)))
-        rows.append(char("r", [.shift], .gallery, .rotate(-1)))
-        // 空格：从图标视图进来看照片时回去；不是这种情况交给视频那一层
-        rows += codeShiftToo(49, .gallery, .spaceBack)
+        for c in [KeyCode.left, KeyCode.up, KeyCode.pageUp] { rows += codeShiftToo(c, .gallery, .previous) }
+        for c in [KeyCode.right, KeyCode.down, KeyCode.pageDown] { rows += codeShiftToo(c, .gallery, .next) }
+        rows += codeShiftToo(KeyCode.home, .gallery, .first)
+        rows += codeShiftToo(KeyCode.end, .gallery, .last)
+        rows += codeShiftToo(KeyCode.space, .gallery, .spaceBack)
         return rows
     }()
 
     /// 图标视图（先于共用的查）
     private static let grid: [KeyBinding] = {
         var rows: [KeyBinding] = [
-            char("=", [.command], .grid, .zoomIn),
-            char("+", [.command, .shift], .grid, .zoomIn),
-            char("+", [.command], .grid, .zoomIn),
-            char("-", [.command], .grid, .zoomOut),
-            char("−", [.command], .grid, .zoomOut),
-            // 缩放图片的快捷键在这里没有意义
-            char("0", [.command], .grid, .swallow),
-            char("9", [.command], .grid, .swallow),
             // ⌘A 全选、⌥⌘A 取消全选。⇧⌘A 不再认（KB-27）
             char("a", [.command], .grid, .selectAll),
             char("a", [.command, .option], .grid, .deselectAll),
             char("c", [.command], .grid, .copy),
         ]
-        let directions: [(UInt16, GridSelection.Direction)] = [(123, .left), (124, .right), (126, .up), (125, .down)]
+        let directions: [(UInt16, GridSelection.Direction)] = [(KeyCode.left, .left), (KeyCode.right, .right), (KeyCode.up, .up), (KeyCode.down, .down)]
         for (c, direction) in directions {
             rows.append(code(c, [], .grid, .gridMove(direction, extend: false)))
             rows.append(code(c, [.shift], .grid, .gridMove(direction, extend: true)))
         }
-        rows += commandDigits(.grid, [(29, .swallow), (25, .swallow)])
-        rows += codeShiftToo(115, .grid, .gridEdge(first: true))
-        rows += codeShiftToo(119, .grid, .gridEdge(first: false))
-        rows += codeShiftToo(116, .grid, .gridPage(down: false))
-        rows += codeShiftToo(121, .grid, .gridPage(down: true))
+        rows += codeShiftToo(KeyCode.home, .grid, .gridEdge(first: true))
+        rows += codeShiftToo(KeyCode.end, .grid, .gridEdge(first: false))
+        rows += codeShiftToo(KeyCode.pageUp, .grid, .gridPage(down: false))
+        rows += codeShiftToo(KeyCode.pageDown, .grid, .gridPage(down: true))
         // 回车、小键盘回车、空格：看大图。按住不放的重复不算
-        for c: UInt16 in [36, 76, 49] {
-            rows.append(code(c, [], .grid, .gridOpen, repeats: false))
-            rows.append(code(c, [.shift], .grid, .gridOpen, repeats: false))
-        }
-        // 旋转、编辑、缩放切换、缩略图栏、视频的几个键：图标视图里没有反应
-        for c in ["z", "t", "r", "e", "j", "l", "m"] { rows += charShiftToo(c, .grid, .swallow) }
+        for c in [KeyCode.returnKey, KeyCode.keypadEnter, KeyCode.space] { rows += codeShiftToo(c, .grid, .gridOpen, repeats: false) }
         return rows
     }()
 
@@ -290,10 +167,18 @@ enum KeyBindings {
         table[scope]?[chord]
     }
 
-    /// 视频那一层认的组合（供测试对账）：空格播放 / 暂停，J / L 快退 / 快进，M 静音；带不带 ⇧ 都行
-    static let videoChords: [KeyChord] = [KeyChord.Key.code(49), .char("j"), .char("l"), .char("m")]
-        .flatMap { [KeyChord($0, []), KeyChord($0, [.shift])] }
+    /// 焦点在文字输入框里时留给输入框的 ⌘ 键（KC-105）：⌘C ⌘V ⌘X ⌘A ⌥⌘A ⌘Z ⇧⌘Z ⌘← ⌘→ ⌘↑ ⌘↓ ⌘⌫
+    static let textEditingChords: Set<KeyChord> = {
+        var set: Set<KeyChord> = [KeyChord(.char("a"), [.command, .option]), KeyChord(.char("z"), [.command, .shift])]
+        for c in ["c", "v", "x", "a", "z"] { set.insert(KeyChord(.char(c), [.command])) }
+        for c in [KeyCode.left, KeyCode.right, KeyCode.up, KeyCode.down, KeyCode.delete] { set.insert(KeyChord(.code(c), [.command])) }
+        return set
+    }()
 }
+
+/// 图标视图里没有作用、被吃掉的动作（KC-111；0.7 对 Z、T、R、E、J、L、M、⌘0、⌘9 就是这样）
+let gridSwallowedActions: Set<ShortcutAction> = [.zoomToggle, .zoomFit, .zoomActual, .viewStrip, .rotateRight, .rotateLeft, .edit,
+                                                 .videoBack5, .videoForward5, .videoFrameBack, .videoFrameForward, .videoMute]
 
 extension BrowserModel {
     /// 主窗口的按键；返回 true 表示已处理（吞掉），false 交回系统（菜单栏的快捷键才有机会执行）
@@ -304,7 +189,12 @@ extension BrowserModel {
         return handled
     }
 
-    /// 分发的层次（先中先走，技术方案 3.2）
+    /// 这次按键在查找表里查到的动作（没有返回 nil）
+    func shortcutMatch(_ event: NSEvent) -> Keymap.Match? {
+        keymapStore.match(event.keyCode, KeyChord.Mods(event.modifierFlags))
+    }
+
+    /// 分发的层次（先中先走，技术方案第一部分 3.5）
     private func handleKeyCommand(_ event: NSEvent) -> Bool {
         // —— 第 1 层：模态层（0.6 的代码原样搬来） ——
         let legacyMods = event.modifierFlags.intersection([.command, .control, .option])
@@ -313,7 +203,7 @@ extension BrowserModel {
             if event.keyCode == 53 { UpdateChecker.shared.later() }
             return legacyMods.isEmpty || event.keyCode == 53
         }
-        // 编辑模式：按键另有一套（spec ED-07、ED-08）
+        // 编辑模式：按键另有一套（spec ED-07、ED-08；自定义的键都不起作用，KC-115）
         if edit != nil { return handleEditKey(event) }
         // 删除确认对话框：Return 确认，Esc 取消；其他按键不起作用（菜单里的 ⌘ 快捷键也已置灰）
         if pendingDelete != nil {
@@ -335,53 +225,111 @@ extension BrowserModel {
         // 批量操作进行中：按键都不响应（spec X3-08、K-24）
         if batchRunning { return true }
 
-        let chord = KeyChord(event)
+        let chord = KeyChord(event, layout: keymapStore.layout)
+        let match = keymapStore.match(event.keyCode, chord.mods)
         let isRepeat = event.isARepeat
 
-        // —— 第 2 层：快捷键速查开着（D4-2，KH-14、KH-15）：只认 Esc 和 ?，⌘Q 等放行，其余吞掉 ——
-        if let handled = handleCheatSheetKey(chord, isRepeat: isRepeat) { return handled }
+        // —— 第 2 层：快捷键速查开着（KC-117，0.7 KH-14、KH-15）：只认 Esc 和“快捷键速查”的键，⌘Q 等放行，其余吞掉 ——
+        if let handled = handleCheatSheetKey(chord, match: match, isRepeat: isRepeat) { return handled }
 
-        // —— 通用规则一：焦点在文字输入框里 ——
-        // 不带 ⌘ 的键留给输入框（Esc 除外）；带 ⌘ 的只有 ⌘C、⌘A、⌥⌘A 留给输入框
+        // —— 第 3 层：焦点在文字输入框里（主窗口里的输入框；别的窗口的由 KeyRouter 先交给输入框） ——
+        // 不带 ⌘ 的键留给输入框（Esc 除外）；文字编辑用的 ⌘ 键也留给输入框（KC-105）
         if textFieldHasFocus {
-            if !chord.mods.contains(.command), chord.key != .code(53) { return false }
-            if chord == KeyChord(.char("c"), [.command]) || chord == KeyChord(.char("a"), [.command])
-                || chord == KeyChord(.char("a"), [.command, .option]) { return false }
+            if !chord.mods.contains(.command), chord.key != .code(KeyCode.escape) { return false }
+            if KeyBindings.textEditingChords.contains(chord) { return false }
         }
 
-        // —— 第 3 层：⌃1–⌃7、⌃0 打标签（TG8）。条件不满足时也吃掉，不让菜单栏再执行一次、不发提示音 ——
-        if let binding = KeyBindings.command(for: chord, in: .shared), case .tag(let digit) = binding.command {
+        // —— 第 4 层：键盘焦点在边栏里（KC-114、SB-139、SB-140；第二部分 FT10 填上 `handleSidebarKey`） ——
+        if sidebarHasKeyboardFocus {
+            if let handled = handleSidebarKey(chord, isRepeat: isRepeat) { return handled }
+            if let match, Self.sidebarBlocks(match.action, mods: chord.mods) { return true }
+        }
+
+        // —— 第 5 层：筛选面板开着时的数字（KC-113）：主键盘和小键盘的 0–5 一律选星级，不管这些键现在分给了谁；
+        // ⇧ 加数字一样；评星动作自己的别的键（例如改成的 P）吞掉，不评星也不选星级 ——
+        if filterPanelOpen {
+            if chord.mods.subtracting(.shift).isEmpty, let value = Self.ratingKey(event.keyCode) {
+                if !isRepeat { filterDigit(value) }
+                return true
+            }
+            if let match, match.action.group == .rating { return true }
+        }
+
+        // —— 第 6 层：标签（TG8）。条件不满足时也吃掉，不让菜单栏再执行一次、不发提示音 ——
+        if let match, case .tag(let digit)? = match.action.defaults.command {
             if !isRepeat { tagShortcut(digit) }
             return true
         }
 
-        // —— 第 4 层：幻灯片进行中（B9）：空格暂停 / 继续，逐帧、缩放、⇧F 吃掉；其余交给下面 ——
-        if let handled = handleSlideshowKey(chord, isRepeat: isRepeat) { return handled }
+        // —— 第 7 层：幻灯片进行中（B9）：空格暂停 / 继续，逐帧、缩放、铺满窗口吃掉；其余交给下面 ——
+        if let handled = handleSlideshowKey(chord, match: match, isRepeat: isRepeat) { return handled }
 
-        // —— 第 5 层：图标视图（spec 第 9 节）；返回 nil 的按键和大图视图共用下面的处理 ——
-        if viewMode == .grid, let handled = handleGridKey(chord, isRepeat: isRepeat) { return handled }
+        // —— 第 8 层：图标视图（spec 第 9 节、KC-110、KC-111）；返回 nil 的按键和大图视图共用下面的处理 ——
+        if viewMode == .grid, let handled = handleGridKey(chord, match: match, isRepeat: isRepeat) { return handled }
 
-        // —— 第 6 层：两个视图共用 ——
-        // ?：叫出快捷键速查（KH-01、KH-02，键位或字符都算）。叫不出来的时候也吃掉、没有反应（KB-06、KH-20）；按住不放只切换一次（KH-22）
-        if chord.matches(.question) {
-            if !isRepeat, canToggleCheatSheet { toggleCheatSheet() }
-            return true
+        // —— 第 9 层：两个视图共用，按动作 ——
+        if let match {
+            // 快捷键速查（KH-01、KH-02）：叫不出来的时候也吃掉、没有反应（KB-06、KH-20）；按住不放只切换一次（KH-22）
+            if match.action == .cheatSheet {
+                if !isRepeat, canToggleCheatSheet { toggleCheatSheet() }
+                return true
+            }
+            if let handled = runShortcut(match, isRepeat: isRepeat) { return handled }
         }
         if let binding = KeyBindings.command(for: chord, in: .shared) {
-            if !binding.allowsRepeat, isRepeat { return true }   // 通用规则二：按住不放的重复吞掉、不执行
+            if !binding.allowsRepeat, isRepeat { return true }
             return run(binding.command)
         }
         // 下面两层只在大图视图里
         guard viewMode != .grid else { return false }
 
-        // —— 第 7 层：大图视图单键 ——
+        // —— 第 10 层：大图视图的固定键 ——
         if let binding = KeyBindings.command(for: chord, in: .gallery) {
             if !binding.allowsRepeat, isRepeat { return true }
             if run(binding.command) { return true }
         }
 
-        // —— 第 8 层：视频 ——
-        return handleVideoKey(chord, isRepeat: isRepeat)
+        // —— 第 11 层：视频 ——
+        return handleVideoKey(chord, match: match, isRepeat: isRepeat)
+    }
+
+    /// 边栏有键盘焦点时，不是边栏自己的键里吞掉不执行的（KC-114）：不带 ⌘ 的；移到废纸篓、送到常用文件夹、评星、标签不管带不带 ⌘
+    nonisolated static func sidebarBlocks(_ action: ShortcutAction, mods: KeyChord.Mods) -> Bool {
+        !mods.contains(.command) || [.trash, .favorite1, .favorite2, .favorite3].contains(action)
+            || action.group == .rating || action.group == .tags
+    }
+
+    /// 按查到的动作执行（第 9 层）。返回 nil：这个动作不在这一层做（视频的几个在第 11 层）。
+    /// 不允许按住重复的吞掉重复（KC-112）；凡是有菜单项的动作一律返回 true，键到不了菜单，不会执行两次（KC-118）
+    private func runShortcut(_ match: Keymap.Match, isRepeat: Bool) -> Bool? {
+        let defaults = match.action.defaults
+        guard let command = defaults.command else { return nil }
+        if !defaults.repeats, isRepeat { return true }
+        // 0.7 由菜单执行的和这一版新加的动作：菜单项灰着，按键就没有反应（技术方案 3.5 第 9 条）
+        if Self.menuExecutedActions.contains(match.action) {
+            if isShortcutEnabled(match.action) { _ = run(command) }
+            return true
+        }
+        return run(command)
+    }
+
+    /// 由菜单那一项执行、按键能不能用跟着菜单项灰不灰的动作
+    static let menuExecutedActions: Set<ShortcutAction> = [
+        .copyPath, .exportJPEG, .copyFileNames, .sidebarToggle, .folderEnclosing, .folderPrevious, .folderNext,
+        .folderBack, .folderForward, .folderNew, .folderNewWithSelection, .folderRefresh,
+    ]
+
+    /// 按键能不能用 = 菜单项灰不灰（第零部分 1.1）。0.7 起就由分发执行的动作不经过这里，沿用各自执行函数里的判断
+    func isShortcutEnabled(_ a: ShortcutAction) -> Bool {
+        switch a {
+        case .copyPath: fileMenu(.menuBarFile).first { $0.action == .copyPath }?.enabled ?? false
+        case .exportJPEG: fileMenu(.menuBarFile).first { $0.action == .exportJPEG }?.enabled ?? false
+        // 第二、三部分做完后换成各自的 can…（canCopyFileNames、canToggleSidebar、canGoEnclosing、canGoSibling、
+        // canGoBack、canGoForward、canNewFolder、canNewFolderWithSelection、canRefresh）；现在执行函数还没有，一律不能用
+        case .copyFileNames, .sidebarToggle, .folderEnclosing, .folderPrevious, .folderNext, .folderBack, .folderForward,
+             .folderNew, .folderNewWithSelection, .folderRefresh: false
+        default: true
+        }
     }
 
     /// 执行共用和大图视图的命令。返回 false：这一层不处理，交给下面（目前只有空格）
@@ -397,11 +345,9 @@ extension BrowserModel {
         case .escape:
             return viewMode == .grid ? handleEscapeInGrid() : handleEscapeInGallery()
         case .rate(let value):
-            // 图标视图多选时是批量评星（spec X7）；筛选面板开着时数字键只用来选星级，绝不给照片评星（避免在面板后面悄悄写文件）
+            // 图标视图多选时是批量评星（spec X7）；筛选面板开着时在第 5 层就被截走了（KC-113）
             if viewMode == .grid, isMultiSelection {
-                if !filterPanelOpen { rateSelection(value) }
-            } else if filterPanelOpen {
-                filterDigit(value)
+                rateSelection(value)
             } else {
                 rateCurrent(value, fromKeyboard: true)
             }
@@ -414,7 +360,7 @@ extension BrowserModel {
         case .filterPanel: toggleFilterPanel()   // ⌘F 筛选面板（spec K-06）；筛选关掉时没有反应
         case .clearFilter: clearFilterWithToast()   // ⌥⌘F：没有筛选生效、编辑中没有反应（FL-82），面板开着关着都行（KB-05）
         case .type(let filter): setFilter(filter)
-        case .copy: copyCurrentFile()         // ⌘C 拷贝当前文件（spec M3-05）。⌥⌘C 是拷贝路径，走菜单
+        case .copy: copyCurrentFile()         // ⌘C 拷贝当前文件（spec M3-05）
         case .previous: previous()
         case .next: next()
         case .first: first()
@@ -434,50 +380,47 @@ extension BrowserModel {
             // 从图标视图进来看图片：再按空格回去（spec V3-05）；视频上空格仍是播放 / 暂停（交给视频那一层）
             guard cameFromGrid, current?.kind != .video else { return false }
             returnToGrid()
-        case .swallow: break
         case .selectAll, .deselectAll, .gridMove, .gridEdge, .gridPage, .gridOpen:
             // 只在 `.grid` 范围里出现，由 handleGridKey 执行
             return false
-        case .copyPath, .exportJPEG, .copyFileNames, .sidebar, .enclosingFolder, .siblingFolder, .history,
-             .newFolder, .newFolderWithSelection, .refresh:
-            // v0.8 K1：判定表里还没有这些命令，走不到这里；K2 接查找表时换成真的执行（先问 isShortcutEnabled）
-            return false
+        // 0.7 由菜单执行的两个：执行菜单那一项（灰不灰已经在 runShortcut 里问过）
+        case .copyPath: perform(.copyPath)
+        case .exportJPEG: perform(.exportJPEG)
+        // 第二、三部分的动作：执行函数做好后在这里转调（copyFileNames()、toggleSidebar()、goEnclosingFolder()、
+        // goSiblingFolder(forward:)、goBack() / goForward()、requestNewFolder()、requestNewFolderWithSelection()、refresh()）
+        case .copyFileNames, .sidebar, .enclosingFolder, .siblingFolder, .history, .newFolder, .newFolderWithSelection, .refresh:
+            break
         }
         return true
     }
 
-    /// 视频那一层：空格 播放/暂停，J / L 快退/快进 5 秒，M 静音（方向键留给切换文件）；
-    /// 逗号 / 句号 后退 / 前进一帧（v0.7 VT2），按 `KeyChord.matches` 认键位或打出的字符（含全角「，」「。」，VT-17），按住连续走
-    func handleVideoKey(_ chord: KeyChord, isRepeat: Bool) -> Bool {
-        // 当前是照片、实况正在播：只放行 M（不叫出控制条），仍是 video.toggleMute()，实况的声音跟着它走（v0.7 PR-68）
+    /// 视频那一层（第 11 层）：空格（固定）播放 / 暂停，快退 / 快进 5 秒、静音、后退 / 前进一帧按动作认
+    /// （默认 J / L / M、逗号 / 句号，0.7 的“键位或打出的字符”由查找表的同义键给，VT-17）；方向键留给切换文件
+    func handleVideoKey(_ chord: KeyChord, match: Keymap.Match?, isRepeat: Bool) -> Bool {
+        let action = match?.action
+        // 当前是照片、实况正在播：只放行静音（不叫出控制条），仍是 video.toggleMute()，实况的声音跟着它走（v0.7 PR-68）
         if current?.kind == .image, livePhotoPlaying {
-            guard chord.key == .char("m"), KeyBindings.videoChords.contains(chord) else { return false }
+            guard action == .videoMute else { return false }
             video.toggleMute()
             return true
         }
         guard current?.kind == .video, failure == nil, video.isActive else { return false }
-        if let direction = Self.frameStepDirection(chord) {
-            video.stepFrame(direction)   // 没准备好时不动（VT-27），但键照样吃掉
+        let space = chord.key == .code(KeyCode.space) && chord.mods.subtracting(.shift).isEmpty
+        switch action {
+        case .videoFrameBack?, .videoFrameForward?:
+            video.stepFrame(action == .videoFrameForward ? 1 : -1)   // 没准备好时不动（VT-27），但键照样吃掉
             revealFloatingBarForKey()    // 控制条出现，圆点上方显示百分之一秒（VT-23）
             return true
-        }
-        guard KeyBindings.videoChords.contains(chord) else { return false }
-        switch chord.key {
-        case .code(49): video.togglePlay()
-        case .char("j"): video.skip(by: -VideoTransport.skipSeconds)
-        case .char("l"): video.skip(by: VideoTransport.skipSeconds)
-        case .char("m"): video.toggleMute()
-        default: return false
+        case .videoBack5?: video.skip(by: -VideoTransport.skipSeconds)
+        case .videoForward5?: video.skip(by: VideoTransport.skipSeconds)
+        case .videoMute?: video.toggleMute()
+        case .videoPlayPause?: video.togglePlay()
+        default:
+            guard space else { return false }
+            video.togglePlay()
         }
         revealFloatingBarForKey()   // 控制条出现 2.5 秒，不动光标（VX-14）
         return true
-    }
-
-    /// 逗号后退一帧、句号前进一帧；不是这两个键返回 nil（带 ⌘、⌥、⌃ 不算，VT-25）
-    nonisolated static func frameStepDirection(_ chord: KeyChord) -> Int? {
-        if chord.matches(.period) { return 1 }
-        if chord.matches(.comma) { return -1 }
-        return nil
     }
 
     // MARK: - Esc 的顺序（只写在这两个函数里，别处不接 Esc）

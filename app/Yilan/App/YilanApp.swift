@@ -78,6 +78,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Perf.mark("didFinishLaunching")
+        // 全程序唯一的按键监听（v0.8 第一部分 3.4），比菜单的快捷键和输入法都早
+        KeyRouter.shared.install()
         // 第一次运行（还没有位置记录的文件）：用 0.6 的最近打开垫底，升级后第一次启动仍回到上次那一张
         FolderMemory.shared.seedIfEmpty(from: RecentFolders.shared.folders)
         MemoryPressureMonitor.start()

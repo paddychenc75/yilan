@@ -491,22 +491,18 @@ extension BrowserModel {
 
     /// 按键分发第 4 层：幻灯片进行中。返回 nil 交给下面几层（方向键走到 step 时由 slideshowStepTarget 接住；
     /// 打星、⌫、⌘Z、R、I、T、F、G、E、M、⌘1–⌘3、⌘F、⌥⌘F 都照常）
-    func handleSlideshowKey(_ chord: KeyChord, isRepeat: Bool) -> Bool? {
+    func handleSlideshowKey(_ chord: KeyChord, match: Keymap.Match?, isRepeat: Bool) -> Bool? {
         guard slideshow != nil else { return nil }
         // 空格：暂停 / 继续，包括从图标视图进来的（SL-60、SL-62）
         if chord.key == .code(49), chord.mods.subtracting(.shift).isEmpty {
             if !isRepeat { toggleSlideshowPause() }
             return true
         }
-        // 逗号、句号：不逐帧（SL-52）
-        if Self.frameStepDirection(chord) != nil { return true }
-        // Z、⌘+、⌘−、⌘0、⌘9 不缩放（SL-28）；⇧F 不开关铺满（SL-81）
-        for scope in [KeyScope.shared, .gallery] {
-            switch KeyBindings.command(for: chord, in: scope)?.command {
-            case .zoomIn, .zoomOut, .zoomActual, .zoomFit, .zoomToggle, .fillWindow: return true
-            default: continue
-            }
+        // 后退 / 前进一帧：不逐帧（SL-52）；缩放的几个（Z、⌘+、⌘−、⌘0、⌘9）不缩放（SL-28）；铺满窗口不开关（SL-81）。
+        // 按动作认，改了键照样（KC-108）
+        switch match?.action {
+        case .videoFrameBack?, .videoFrameForward?, .zoomIn?, .zoomOut?, .zoomActual?, .zoomFit?, .zoomToggle?, .fillWindow?: return true
+        default: return nil
         }
-        return nil
     }
 }

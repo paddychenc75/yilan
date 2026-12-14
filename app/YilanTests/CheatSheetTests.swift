@@ -66,11 +66,16 @@ struct CheatSheetKeyTests {
         #expect(m.handleKey(try question("？")))           // 拼音输入法
         #expect(m.cheatSheetOpen)
         m.closeCheatSheet()
+        // v0.8：按当前布局认。德文布局下 ? 在 ß 那个键（27）上按 ⇧
+        let system = m.keymapStore
+        m.keymapStore = KeymapStore(keymap: .standard, layout: try #require(KeyLayout.load(id: "com.apple.keylayout.German")))
+        defer { m.keymapStore = system }
         let german = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: 0,
                                                    context: nil, characters: "?", charactersIgnoringModifiers: "?", isARepeat: false, keyCode: 27))
         #expect(m.handleKey(german))
         #expect(m.cheatSheetOpen)
         m.closeCheatSheet()
+        m.keymapStore = system
         _ = m.handleKey(try question("/", mods: []))
         #expect(!m.cheatSheetOpen)
         #expect(!m.handleKey(try question(mods: [.command, .shift])))   // 留给系统的帮助搜索

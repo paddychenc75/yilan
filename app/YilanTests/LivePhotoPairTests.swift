@@ -141,9 +141,10 @@ struct LivePhotoPairTests {
     func followsMute() async throws {
         let (m, folder, _) = try await liveModel(seconds: 3)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let m_ = KeyChord(.char("m"))
+        let m_ = KeyChord(.code(46))
+        let mute = Keymap.Match(action: .videoMute, via: .key(0))
         // 没在播：当前是照片，M 不归视频这一层管
-        #expect(!m.handleVideoKey(m_, isRepeat: false))
+        #expect(!m.handleVideoKey(m_, match: mute, isRepeat: false))
         m.video.volume = 0.4
         m.video.setMuted(true)
         m.toggleLivePhoto()

@@ -232,8 +232,8 @@ extension BrowserModel {
 
     /// 图标视图里的按键：查判定表的 `.grid`（`BrowserModel+Keys.swift`）。
     /// 返回 nil：这个键和大图视图共用同一套处理（I、F、G、⌘F、⌘1–3、⌫、Esc、数字键等）
-    func handleGridKey(_ chord: KeyChord, isRepeat: Bool) -> Bool? {
-        guard let binding = KeyBindings.command(for: chord, in: .grid) else { return nil }
+    func handleGridKey(_ chord: KeyChord, match: Keymap.Match?, isRepeat: Bool) -> Bool? {
+        guard let binding = KeyBindings.command(for: chord, in: .grid) else { return handleGridAction(match, isRepeat: isRepeat) }
         if !binding.allowsRepeat, isRepeat { return true }   // 按住不放的重复吞掉、不执行
         let urls = itemURLs
         switch binding.command {
@@ -256,7 +256,30 @@ extension BrowserModel {
             // 回车、空格：看大图（spec V3-02）。没有选中时没有反应
             if !grid.selection.isEmpty, let url = GridSelection.representative(grid, items: urls) { openFromGrid(url) }
         default:
-            break   // .swallow：⌘0、⌘9，旋转、编辑、缩放切换、缩略图栏、视频的几个键（spec K-12、K-14、K-15、K-17）
+            break
+        }
+        return true
+    }
+
+    /// 图标视图里按动作认的键（技术方案第一部分 3.5 第 8 层）：放大 / 缩小调缩略图大小；上一个 / 下一个 / 第一个 / 最后一个
+    /// 用户自己加的键等于“前往”菜单的那一项（KC-110）；没有作用的动作吃掉（KC-111）。别的动作返回 nil，交给共用那一层
+    private func handleGridAction(_ match: Keymap.Match?, isRepeat: Bool) -> Bool? {
+        guard let action = match?.action else { return nil }
+        let handled: Bool
+        switch action {
+        case .zoomIn, .zoomOut, .goPrevious, .goNext, .goFirst, .goLast: handled = true
+        default: handled = gridSwallowedActions.contains(action)
+        }
+        guard handled else { return nil }
+        if !action.defaults.repeats, isRepeat { return true }
+        switch action {
+        case .zoomIn: stepGridSize(larger: true)
+        case .zoomOut: stepGridSize(larger: false)
+        case .goPrevious: goPrevious()
+        case .goNext: goNext()
+        case .goFirst: goEdge(first: true)
+        case .goLast: goEdge(first: false)
+        default: break   // ⌘0、⌘9，旋转、编辑、缩放切换、缩略图栏、视频的几个键（spec K-12、K-14、K-15、K-17）
         }
         return true
     }
