@@ -283,7 +283,7 @@ struct AppCommands: Commands {
                 Button("最后一个") { model.goEdge(first: false) }.keyboardShortcut(.end, modifiers: [])
             }
             .disabled(model.isEditing)
-            // 换文件夹（v0.8 GO-01、MN-09、MN-10）：上一级、上一个 / 下一个文件夹。后退 / 前进（FT17）做好前不出现（MN-11）
+            // 换文件夹（v0.8 GO-01、MN-09、MN-10）：上一级、上一个 / 下一个文件夹，再加后退 / 前进（FT17）
             Divider()
             Button(String(localized: "上一级文件夹", comment: "“前往”菜单（GO-T01）")) { model.goEnclosingFolder() }
                 .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderEnclosing))
@@ -294,6 +294,16 @@ struct AppCommands: Commands {
             Button(String(localized: "下一个文件夹", comment: "“前往”菜单（GO-T03）")) { model.goSiblingFolder(forward: true) }
                 .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderNext))
                 .disabled(!model.canGoSibling)
+            // 后退 / 前进（FT17，GO-01、GO-39、MN-09 至 MN-11）：没做时连上面的分隔线都不出（GO-44）
+            if BuildFeature.backForward.isBuilt {
+                Divider()
+                Button(String(localized: "后退", comment: "“前往”菜单（GO-T04）")) { model.goBack() }
+                    .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderBack))
+                    .disabled(!model.canGoBack)
+                Button(String(localized: "前进", comment: "“前往”菜单（GO-T05）")) { model.goForward() }
+                    .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderForward))
+                    .disabled(!model.canGoForward)
+            }
         }
     }
 

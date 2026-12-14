@@ -16419,6 +16419,28 @@
           }
         }
       }
+    },
+    "后退" : {
+      "comment" : "“前往”菜单（GO-T04）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
+          }
+        }
+      }
+    },
+    "前进" : {
+      "comment" : "“前往”菜单（GO-T05）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forward"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

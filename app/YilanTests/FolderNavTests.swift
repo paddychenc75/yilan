@@ -301,6 +301,151 @@ struct FolderNavTests {
     }
 }
 
+// MARK: - 后退 / 前进（FT17，GO-36 至 GO-44）
+
+/// 依次打开 names（走 open，和用户从边栏、⌘O 打开一样），每次等打开完
+@MainActor
+private func visit(_ m: BrowserModel, _ parent: URL, _ names: [String], via: OpenRoute = .sidebar) async {
+    for n in names {
+        m.open(parent.appendingPathComponent(n, isDirectory: true), asFolder: true, via: via)
+        await m.scanTask?.value
+    }
+}
+
+/// 等后退 / 前进打开完（取出的不在了会接着再开一次）
+@MainActor
+private func settleHistory(_ m: BrowserModel) async {
+    for _ in 0..<20 {
+        await m.scanTask?.value
+        if m.historyCursor == nil { return }
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+}
+
+@Suite("后退 / 前进", .serialized)
+@MainActor
+struct FolderHistoryTests {
+    @Test("FolderHistory：新打开进后退记录、清掉能前进的（GO-38）；最多 50 个，丢最早的（GO-40）；同一个文件夹不重复记")
+    func historyValue() {
+        func u(_ n: Int) -> URL { URL(fileURLWithPath: "/tmp/h/\(n)", isDirectory: true) }
+        var h = FolderHistory()
+        h.visit(nil, to: u(0))
+        #expect(h.back.isEmpty)
+        h.visit(u(0), to: u(0))
+        #expect(h.back.isEmpty)
+        for i in 0..<60 { h.visit(u(i), to: u(i + 1)) }
+        #expect(h.back.count == FolderHistory.limit)
+        #expect(h.back.first == u(10) && h.back.last == u(59))
+        #expect(h.goBack(current: u(60)) == u(59))
+        #expect(h.forward == [u(60)])
+        h.visit(u(59), to: u(100))
+        #expect(h.forward.isEmpty)
+        h.remove(u(59))
+        #expect(!h.back.contains(u(59)))
+    }
+
+    @Test("GO-37：依次打开 A、B、C，⌘[ 两次回到 A，⌘] 到 B；GO-42：停在上次看的那一张")
+    func backAndForward() async throws {
+        let parent = try makeParent(["A": ["aurora.jpg", "IMG_2034.jpg"], "B": ["aurora.jpg"], "C": ["IMG_2052.jpg"]])
+        let m = try model(parent, "A")
+        m.select(1)
+        let stayA = try #require(m.current?.url.lastPathComponent)
+        await visit(m, parent, ["B", "C"])
+        #expect(name(m.folderURL) == "C")
+        #expect(m.canGoBack && !m.canGoForward)
+        #expect(m.handleKey(try T5.key(33, "[", .command)))
+        await settleHistory(m)
+        #expect(name(m.folderURL) == "B")
+        #expect(m.canGoBack && m.canGoForward)
+        m.goBack()
+        await settleHistory(m)
+        #expect(name(m.folderURL) == "A")
+        #expect(m.current?.url.lastPathComponent == stayA)
+        #expect(!m.canGoBack && m.canGoForward)
+        #expect(m.handleKey(try T5.key(30, "]", .command)))
+        await settleHistory(m)
+        #expect(name(m.folderURL) == "B")
+        #expect(m.canGoBack && m.canGoForward)
+    }
+
+    @Test("GO-38：后退之后用别的方式打开了新文件夹，能前进的清掉；后退 / 前进打开的不记新的后退记录（GO-36）")
+    func newOpenClearsForward() async throws {
+        let parent = try makeParent(["A": ["aurora.jpg"], "B": ["aurora.jpg"], "C": ["aurora.jpg"], "D": ["aurora.jpg"]])
+        let m = try model(parent, "A")
+        await visit(m, parent, ["B", "C"])
+        m.goBack()
+        await settleHistory(m)
+        #expect(m.folderHistory.back.map(\.lastPathComponent) == ["A"])
+        #expect(m.folderHistory.forward.map(\.lastPathComponent) == ["C"])
+        await visit(m, parent, ["D"], via: .other)
+        #expect(!m.canGoForward)
+        #expect(m.folderHistory.back.map(\.lastPathComponent) == ["A", "B"])
+    }
+
+    @Test("GO-39：刚打开一览时两项都是灰的、按键没有反应；确认框开着时灰")
+    func grayAtStart() async throws {
+        let welcome = BrowserModel(settings: T5.settings(), recents: RecentFolders(defaults: T5.suite().defaults))
+        #expect(!welcome.canGoBack && !welcome.canGoForward)
+        #expect(!welcome.isShortcutEnabled(.folderBack) && !welcome.isShortcutEnabled(.folderForward))
+        let parent = try makeParent(["A": ["aurora.jpg"], "B": ["aurora.jpg"]])
+        let m = try model(parent, "A")
+        #expect(!m.canGoBack && !m.canGoForward)
+        #expect(m.handleKey(try T5.key(33, "[", .command)))
+        await m.scanTask?.value
+        #expect(name(m.folderURL) == "A")
+        await visit(m, parent, ["B"])
+        #expect(m.isShortcutEnabled(.folderBack))
+        m.pendingDelete = m.current
+        #expect(!m.canGoBack && !m.isShortcutEnabled(.folderBack))
+        m.pendingDelete = nil
+    }
+
+    @Test("GO-41：记录里的文件夹已经不在了，跳过它到再前一个；都不在时不换，这一项变灰，不出“无法打开”")
+    func skipsMissing() async throws {
+        let parent = try makeParent(["A": ["aurora.jpg"], "B": ["aurora.jpg"], "C": ["aurora.jpg"], "D": ["aurora.jpg"]])
+        let m = try model(parent, "A")
+        await visit(m, parent, ["B", "C", "D"])
+        try FileManager.default.removeItem(at: parent.appendingPathComponent("C"))
+        m.goBack()
+        await settleHistory(m)
+        #expect(name(m.folderURL) == "B")
+        #expect(m.openError == nil)
+        #expect(m.folderHistory.forward.map(\.lastPathComponent) == ["D"])
+        // 前进：D 在，回到 D；前一个都不在了：不换、变灰
+        try FileManager.default.removeItem(at: parent.appendingPathComponent("A"))
+        m.goBack()
+        await settleHistory(m)
+        #expect(name(m.folderURL) == "B")
+        #expect(!m.canGoBack)
+        #expect(m.openError == nil)
+        m.goForward()
+        await settleHistory(m)
+        #expect(name(m.folderURL) == "D")
+    }
+
+    @Test("连按 ⌘[ 两次：从还没打开完的那个接着退，只停在最后一个")
+    func rapidBack() async throws {
+        let parent = try makeParent(["A": ["aurora.jpg"], "B": ["aurora.jpg"], "C": ["aurora.jpg"]])
+        let m = try model(parent, "A")
+        await visit(m, parent, ["B", "C"])
+        m.goBack()
+        m.goBack()
+        await settleHistory(m)
+        #expect(name(m.folderURL) == "A")
+        #expect(m.folderHistory.forward.map(\.lastPathComponent) == ["C", "B"])
+        m.goForward()
+        await settleHistory(m)
+        #expect(name(m.folderURL) == "B")
+    }
+
+    @Test("GO-44 反面：做了 FT17，“前往”菜单、设置、速查表有后退 / 前进，键是 ⌘[ ⌘]")
+    func built() {
+        #expect(BuildFeature.backForward.isBuilt)
+        #expect(ShortcutGroup.folders.actions.contains(.folderBack) && ShortcutGroup.folders.actions.contains(.folderForward))
+        #expect(KeymapStore.shared.keymap.keyboardShortcut(for: .folderBack) != nil)
+    }
+}
+
 // MARK: - 刷新（SB-116 至 SB-122）
 
 @Suite("刷新", .serialized)

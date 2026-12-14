@@ -355,8 +355,10 @@ extension BrowserModel {
         case .folderEnclosing: canGoEnclosing
         case .folderPrevious, .folderNext: canGoSibling
         case .folderRefresh: canRefresh
-        // 还没做完的（canGoBack、canGoForward、canNewFolder、canNewFolderWithSelection）：执行函数还没有，一律不能用
-        case .folderBack, .folderForward, .folderNew, .folderNewWithSelection: false
+        case .folderBack: canGoBack
+        case .folderForward: canGoForward
+        // 还没做完的（canNewFolder、canNewFolderWithSelection）：执行函数还没有，一律不能用
+        case .folderNew, .folderNewWithSelection: false
         default: true
         }
     }
@@ -423,8 +425,10 @@ extension BrowserModel {
         case .enclosingFolder: goEnclosingFolder()
         case .siblingFolder(let forward): goSiblingFolder(forward: forward)
         case .refresh: refresh()
-        // 还没做完的：执行函数做好后在这里转调（goBack() / goForward()、requestNewFolder()、requestNewFolderWithSelection()）
-        case .history, .newFolder, .newFolderWithSelection:
+        // 后退 / 前进（FT17）：灰不灰已经在 runShortcut 里问过
+        case .history(let back): if back { goBack() } else { goForward() }
+        // 还没做完的：执行函数做好后在这里转调（requestNewFolder()、requestNewFolderWithSelection()）
+        case .newFolder, .newFolderWithSelection:
             break
         }
         return true

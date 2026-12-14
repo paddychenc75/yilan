@@ -328,3 +328,103 @@ extension BrowserModel {
         showToast(symbol: "exclamationmark.triangle", text: text, tone: .warning, solid: true, duration: 4)
     }
 }
+
+// MARK: - 后退 / 前进（第二部分做法 A10，FT17，GO-36 至 GO-44）
+
+/// 这个窗口里依次打开过的文件夹（纯值类型，只在内存，退出后清空，GO-40）
+struct FolderHistory: Equatable, Sendable {
+    /// 能后退到的，最后一个是最近离开的
+    private(set) var back: [URL] = []
+    /// 能前进到的，最后一个是最近退出来的
+    private(set) var forward: [URL] = []
+    /// 每一边最多记 50 个，超过时丢掉最早的（GO-40）
+    static let limit = 50
+
+    /// 用后退 / 前进以外的方式打开了文件夹（GO-36、GO-38）：离开的那个进后退记录，能前进的清掉。同一个文件夹不算
+    mutating func visit(_ from: URL?, to: URL) {
+        if let from, Self.same(from, to) { return }
+        forward.removeAll()
+        if let from { Self.push(from, onto: &back) }
+    }
+
+    /// 后退：取出前一个，current 进前进记录。没有了返回 nil
+    mutating func goBack(current: URL) -> URL? { Self.step(from: &back, to: &forward, current: current) }
+
+    /// 前进：取出后一个，current 进后退记录。没有了返回 nil
+    mutating func goForward(current: URL) -> URL? { Self.step(from: &forward, to: &back, current: current) }
+
+    /// 记录里的文件夹已经不在了：两边都去掉（GO-41）
+    mutating func remove(_ url: URL) {
+        back.removeAll { Self.same($0, url) }
+        forward.removeAll { Self.same($0, url) }
+    }
+
+    private static func step(from source: inout [URL], to other: inout [URL], current: URL) -> URL? {
+        while let target = source.popLast() {
+            if same(target, current) { continue }   // 和现在这个是同一个（读不了时留下的）：跳过
+            push(current, onto: &other)
+            return target
+        }
+        return nil
+    }
+
+    private static func push(_ url: URL, onto list: inout [URL]) {
+        if let last = list.last, same(last, url) { return }
+        list.append(url)
+        if list.count > limit { list.removeFirst(list.count - limit) }
+    }
+
+    static func same(_ a: URL, _ b: URL) -> Bool {
+        VolumeTable.normalized(a.standardizedFileURL.path) == VolumeTable.normalized(b.standardizedFileURL.path)
+    }
+}
+
+extension BrowserModel {
+    /// “前往 › 后退”、⌘[ 能不能用（GO-39、MN-10）：没有可以后退的文件夹时灰；能不能换文件夹同“上一级”（GO-05、GO-63、GO-65）
+    var canGoBack: Bool {
+        BuildFeature.backForward.isBuilt && canSwitchFolder && hasOpenedFolder && !folderHistory.back.isEmpty
+    }
+
+    /// “前往 › 前进”、⌘]（GO-39、MN-10）
+    var canGoForward: Bool {
+        BuildFeature.backForward.isBuilt && canSwitchFolder && hasOpenedFolder && !folderHistory.forward.isEmpty
+    }
+
+    /// 后退（GO-36、GO-37）：回到前一个打开过的文件夹，停在它上次看的那一张（GO-42）
+    func goBack() { stepHistory(back: true) }
+
+    /// 前进（GO-36、GO-37）
+    func goForward() { stepHistory(back: false) }
+
+    /// 连按时从还没打开完的那个接着退（和访达一样，中间经过的不显示：每次打开都会取消上一次的扫描）
+    private func stepHistory(back: Bool) {
+        guard back ? canGoBack : canGoForward, let current = historyCursor ?? folderURL else { return }
+        let before = folderHistory
+        var history = before
+        guard let target = back ? history.goBack(current: current) : history.goForward(current: current) else { return }
+        historyStep = (back, before, historyCursor)
+        folderHistory = history
+        historyCursor = target
+        open(target, asFolder: true, via: .history)
+    }
+
+    /// 取出的文件夹已经不在了（GO-41）：记录退回这一步之前、丢掉它，再往同一个方向取；都不在时不换，这一项变灰
+    func historyTargetMissing(_ url: URL) {
+        guard let step = historyStep else {
+            folderHistory.remove(url)
+            historyCursor = nil
+            return
+        }
+        var history = step.before
+        history.remove(url)
+        folderHistory = history
+        historyCursor = step.cursor
+        historyStep = nil
+        Log.app.info("后退 / 前进：\(url.lastPathComponent, privacy: .public) 已经不在了，跳过")
+        if step.back ? canGoBack : canGoForward {
+            stepHistory(back: step.back)
+        } else {
+            historyCursor = nil
+        }
+    }
+}
