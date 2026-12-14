@@ -13196,6 +13196,272 @@
           }
         }
       }
+    },
+    "· 那里现在有 %lld 项" : {
+      "comment" : "送到常用文件夹之后提示条最后的半句（FV-100、FV-T22）；%lld 是目标文件夹现在的项数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "· %lld item there now"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "· %lld items there now"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "“%@”已经是盘的最上层，旁边没有地方放“%@”，照片没动。" : {
+      "comment" : "警告条：当前文件夹旁边的、当前文件夹是盘的最上层（FV-52、FV-T31）；盘名、常用文件夹的名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” is the top level of its disk, so there’s nowhere next to it for “%2$@”. Nothing was changed."
+          }
+        }
+      }
+    },
+    "“%@”是只读的，没有建“%@”，照片没动。" : {
+      "comment" : "警告条：要建常用文件夹的地方所在的盘是只读的（FV-56 ③、FV-T27）；盘名、常用文件夹的名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” is read-only. “%2$@” wasn’t created and nothing was moved."
+          }
+        }
+      }
+    },
+    "“%@”现在连不上，照片没动。" : {
+      "comment" : "警告条：当前文件夹所在的网络盘连不上（FV-58、FV-T32）；%@ 是盘名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” can’t be reached right now. Nothing was changed."
+          }
+        }
+      }
+    },
+    "“%@”里已经有一个叫“%@”的文件，不是文件夹，照片没动。" : {
+      "comment" : "警告条：常用文件夹的名字被一个文件占着（FV-56 ②、FV-T30）；所在的文件夹名、名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” already has a file named “%2$@” that isn’t a folder. Nothing was changed."
+          }
+        }
+      }
+    },
+    "“%@”里已经有这 %lld 项了" : {
+      "comment" : "提示条：要复制到常用文件夹的多项都已经有了（FV-T24）；文件夹名、项数",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” already has these %#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "“%@”里已经有这张了" : {
+      "comment" : "提示条：同一张又复制到常用文件夹了一次（FV-T23）；%@ 是文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” already has this one"
+          }
+        }
+      }
+    },
+    "已复制 %lld 项到“%@”（新建）" : {
+      "comment" : "送到常用文件夹、目标是这次新建的（FV-71、FV-T21）；%lld 是数量，%@ 是文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied %#@count@ to “%2$@” (new folder)"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "已移动 %lld 项到“%@”（新建）" : {
+      "comment" : "送到常用文件夹、目标是这次新建的（FV-67、FV-T21）；%lld 是数量，%@ 是文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved %#@count@ to “%2$@” (new folder)"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "已经在“%@”里了" : {
+      "comment" : "提示条：正在看的就是常用文件夹的目标（FV-53、FV-T26）；%@ 是名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re already in “%@”"
+          }
+        }
+      }
+    },
+    "找不到当前文件夹，照片没动。" : {
+      "comment" : "警告条：送到常用文件夹时当前文件夹不见了（FV-118、FV-T34）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t find the current folder. Nothing was changed."
+          }
+        }
+      }
+    },
+    "没有权限写入“%@”，照片没动。" : {
+      "comment" : "警告条：常用文件夹已有但不能写（FV-56 ⑤、FV-T29）；%@ 是名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You don’t have permission to write to “%@”. Nothing was changed."
+          }
+        }
+      }
+    },
+    "没有权限在“%@”里建“%@”，照片没动。" : {
+      "comment" : "警告条：要建常用文件夹的地方没有写入权限（FV-56 ④、FV-T28）；要建在的文件夹名、常用文件夹的名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You don’t have permission to create “%2$@” in “%1$@”. Nothing was changed."
+          }
+        }
+      }
+    },
+    "没能建立“%@”：%@。照片没动。" : {
+      "comment" : "警告条：送到常用文件夹时建文件夹失败（FV-61、FV-T33）；文件夹名、系统给的原因",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t create “%1$@”: %2$@. Nothing was changed."
+          }
+        }
+      }
+    },
+    "（新建）" : {
+      "comment" : "常用文件夹确认框第二行：目标还不存在时接在路径后面（FV-59、FV-T35）；英文前面带空格",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (new folder)"
+          }
+        }
+      }
+    },
+    "，另有 %lld 项那里已经有了" : {
+      "comment" : "复制到常用文件夹的提示条后半句：那边已经有了、没复制的项数（FV-76、FV-T25）",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld was already there."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ". %lld were already there."
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
