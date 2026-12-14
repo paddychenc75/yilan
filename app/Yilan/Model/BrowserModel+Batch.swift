@@ -588,33 +588,12 @@ extension BrowserModel {
         return entries
     }
 
-    /// 把选中的文件拖出窗口（spec X8）：被拖的没选中时先改为只选中它；拖出去是拷贝，原文件不动，不带 .xmp
+    /// 把选中的文件拖出窗口（spec X8）：被拖的没选中时先改为只选中它；拖出去是拷贝，原文件不动，不带 .xmp。
+    /// v0.8：拖到边栏的文件夹上是移动或拷贝（DR-01，BrowserModel+SidebarDrop）
     func beginGridDrag(_ item: MediaItem, event: NSEvent, from view: NSView) {
-        guard isGrid, !batchRunning, !batchModalOpen, pendingDelete == nil else { return }
+        guard isGrid, canBeginItemDrag else { return }
         if !grid.selection.contains(item.url) { gridClick(item.url, command: false, shift: false) }
-        let files = selectedItems.filter { FileManager.default.fileExists(atPath: $0.url.path) }
-        guard !files.isEmpty else { return }
-        // 被拖的那一张排最前，鼠标带着它和另外两张叠在一起（spec X8-02）
-        let ordered = [item] + files.filter { $0 != item }
-        let origin = view.convert(event.locationInWindow, from: nil)
-        let dragItems = ordered.enumerated().map { index, file -> NSDraggingItem in
-            let dragItem = NSDraggingItem(pasteboardWriter: file.url as NSURL)
-            let size = CGSize(width: 96, height: 64)
-            let offset = CGFloat(min(index, 2)) * 6
-            let frame = CGRect(x: origin.x - size.width / 2 + offset, y: origin.y - size.height / 2 + offset, width: size.width, height: size.height)
-            if index < 3, let image = ThumbnailStore.shared.cached(file)?.image {
-                dragItem.setDraggingFrame(frame, contents: NSImage(cgImage: image, size: size))
-            } else {
-                dragItem.setDraggingFrame(frame, contents: nil)
-            }
-            return dragItem
-        }
-        gridDragging = Set(files.map(\.url))
-        let source = GridDragSource { [weak self] in self?.gridDragging = [] }
-        gridDragSource = source
-        let session = view.beginDraggingSession(with: dragItems, event: event, source: source)
-        session.animatesToStartingPositionsOnCancelOrFail = true
-        session.draggingFormation = .stack
+        beginItemDrag(selectedItems, lead: item, event: event, from: view)
     }
 
     // MARK: - 批量评星（spec X7）
@@ -751,13 +730,20 @@ struct RatingBatchProgress: Equatable {
     var reported: Set<URL> = []
 }
 
-/// 拖出文件的来源（spec X8-03、X8-04）：拖到别的程序是拷贝；一览自己的窗口不接受
+/// 拖出文件的来源（spec X8-03、X8-04）：拖到别的程序是拷贝。
+/// v0.8（DR-07 至 DR-09）：做了拖到边栏时，应用内给拷贝、移动和 .generic（按住 ⌘ 时系统只留 .generic，实验 X11），只有边栏接；
+/// 主窗口认得出内部标记不接（FileDropDelegate）
 final class GridDragSource: NSObject, NSDraggingSource {
+    private let inApp: Bool
     private let onEnd: @MainActor () -> Void
-    init(onEnd: @escaping @MainActor () -> Void) { self.onEnd = onEnd }
+    init(inApp: Bool = false, onEnd: @escaping @MainActor () -> Void) {
+        self.inApp = inApp
+        self.onEnd = onEnd
+    }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        context == .outsideApplication ? .copy : []
+        if context == .outsideApplication { return .copy }
+        return inApp ? [.copy, .move, .generic] : []
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {

@@ -1841,6 +1841,52 @@
         }
       }
     },
+    "其余 %lld 项已经拷过去。" : {
+      "comment" : "提示框正文：拖到边栏拷贝，其余已经拷过去的项数（DR-T07）",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The other %lld item was copied."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The other %lld items were copied."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "其余 %lld 项已经移过去。" : {
+      "comment" : "提示框正文：拖到边栏移动，其余已经移过去的项数（DR-T07）",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The other %lld item was moved."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The other %lld items were moved."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "其余 %lld 项已经移到废纸篓，按 ⌘Z 可以撤销。" : {
       "localizations" : {
         "en" : {
@@ -2976,6 +3022,17 @@
         }
       }
     },
+    "已停止：%lld 项已拷贝，%lld 项没有拷贝" : {
+      "comment" : "提示条：拖到边栏拷贝中途点了停止（DR-T08）；已拷贝的项数、没有拷贝的项数",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped: %1$lld copied, %2$lld not copied"
+          }
+        }
+      }
+    },
     "已停止：%lld 项已移到废纸篓，%lld 项没有移动" : {
       "localizations" : {
         "en" : {
@@ -3075,6 +3132,39 @@
     },
     "已复制 %lld 项到“%@”" : {
       "comment" : "复制到文件夹完成；%lld 是数量，%@ 是文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied %#@count@ to “%2$@”"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "已拷贝 %lld 项到“%@”" : {
+      "comment" : "提示条：把照片拖到边栏的文件夹里拷贝过去（DR-T02）；%lld 是项数，%@ 是文件夹名",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4186,6 +4276,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy Path"
+          }
+        }
+      }
+    },
+    "推出“%@”" : {
+      "comment" : "边栏推出按钮的悬停提示和读屏（SB-T18）、右键菜单的推出（SB-T28）；%@ 是盘名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eject “%@”"
+          }
+        }
+      }
+    },
+    "“%@”正在拷贝文件，拷完才能推出" : {
+      "comment" : "警告条：盘上正在拷贝或移动文件，推不出去（SB-T19）；%@ 是盘名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is still copying files. Try again when it’s done."
+          }
+        }
+      }
+    },
+    "“%@”正被其他应用使用，现在推不出去" : {
+      "comment" : "警告条：盘被别的应用占着，推不出去（SB-T20）；%@ 是盘名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is in use by another app and can’t be ejected right now."
+          }
+        }
+      }
+    },
+    "现在推不出去“%@”：%@" : {
+      "comment" : "警告条：推不出去，系统给的其他原因（SB-T21）；盘名、系统给的原因",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t eject “%1$@” right now: %2$@"
           }
         }
       }
@@ -5663,6 +5797,29 @@
       }
     },
     "有 %lld 项无法复制" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item couldn’t be copied"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items couldn’t be copied"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "有 %lld 项无法拷贝" : {
+      "comment" : "提示框标题：拖到边栏拷贝有失败的（DR-T06）；%lld 是项数",
       "localizations" : {
         "en" : {
           "variations" : {

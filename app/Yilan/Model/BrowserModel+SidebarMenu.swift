@@ -16,6 +16,8 @@ enum SidebarMenuCommand: Equatable, Sendable {
     case addFavorite(URL)
     /// 从个人收藏中移除（SB-165、SB-58）
     case removeFavorite(String)
+    /// 推出这个盘（SB-167、FT11）：挂载点
+    case eject(String)
 }
 
 /// 边栏右键菜单的一行
@@ -74,7 +76,13 @@ extension BrowserModel {
         }
         let slots = favoriteSlotSubmenu(for: facts)
         entries.append(SidebarMenuEntry(kind: .favoriteSlots(slots), title: slots.title, enabled: slots.enabled))
-        // 推出“盘名”（SB-167、FT11）：没做 FT11 时没有这一项和它上面的分隔线（SB-158、MN-26）
+        // 推出“盘名”（SB-167、FT11）：只有“位置”里可推出的盘本身那一行有，本机磁盘没有（SB-151）；不灰，推不出去时按 SB-156、SB-157 说明。
+        // 没做 FT11 时没有这一项和它上面的分隔线（SB-158、MN-26）
+        if BuildFeature.eject.isBuilt, sidebar.isVolumeRow(id),
+           let volume = sidebar.volumes.first(where: { $0.mountPoint == id.root.key }), volume.ejectable {
+            entries.append(.separator)
+            entries.append(SidebarMenuEntry(kind: .command(.eject(volume.mountPoint)), title: Self.ejectTitle(volume.name)))
+        }
         return entries
     }
 
@@ -94,6 +102,8 @@ extension BrowserModel {
             sidebar.addFavorites([url])
         case .removeFavorite(let path):
             sidebar.removeFavorite(path: path)
+        case .eject(let mountPoint):
+            ejectVolume(mountPoint)
         }
     }
 }

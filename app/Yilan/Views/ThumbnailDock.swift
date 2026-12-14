@@ -31,6 +31,8 @@ struct ThumbnailDock: View {
     var onStripScroller: (@escaping (CGFloat, Bool) -> Void) -> Void = { _ in }
     /// 点信息行的「RAW + JPEG」或「正在看 RAW ×」小标：临时查看 RAW / 回到 JPEG（v0.7 PR-225、PR-231）
     var onPeek: (() -> Void)? = nil
+    /// 在第几张缩略图上拖动超过 4 点：把它拖出去（v0.8 DR-01，尽量做）；nil = 不能拖
+    var onDragOut: ((Int) -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 6) {
@@ -38,7 +40,7 @@ struct ThumbnailDock: View {
             MetaLine(meta: meta, previewPopover: previewPopover, tagsPanel: tagsPanel, onPeek: onPeek)
             ThumbnailStrip(items: items, current: current, fresh: fresh, ratings: ratings, previewSeen: previewSeen,
                            tags: tags, protectedURLs: protectedURLs, pairBadges: pairBadges, onSelect: onSelect, onContext: onContext,
-                           onScrollView: onStripScrollView, onScroller: onStripScroller)
+                           onScrollView: onStripScrollView, onScroller: onStripScroller, onDragOut: onDragOut)
                 .frame(height: 62)
         }
         .padding(EdgeInsets(top: 9, leading: 12, bottom: 10, trailing: 12))
@@ -389,6 +391,8 @@ struct ThumbnailStrip: View {
     var onScrollView: (NSScrollView) -> Void = { _ in }
     /// 交出「滚到横向位置 x（是否动画）」：滚轮横滚经由下面的 position，SwiftUI 知道滚到了哪里
     var onScroller: (@escaping (CGFloat, Bool) -> Void) -> Void = { _ in }
+    /// 拖出缩略图（v0.8 DR-01）：拖动超过 4 点时每动一下都调，模型只在第一次开始拖（实验 X11：开始拖以后手势收不到结束）
+    var onDragOut: ((Int) -> Void)? = nil
 
     /// 缩略图条的滚动位置（绑在 ScrollView 上，跟着居中、触控板滚动一起变）。滚轮横滚经由它，不在 SwiftUI 背后直接改 NSClipView：
     /// 否则 macOS 15 上缩略图条一刷新，就把位置拉回 SwiftUI 记着的地方（滚轮滚缩略图栏时来回抽搐，TW-06）
@@ -416,6 +420,8 @@ struct ThumbnailStrip: View {
                                           tipHidden: tipsHidden)
                                 .id(item.id)
                                 .onTapGesture { onSelect(index) }
+                                .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in onDragOut?(index) },
+                                                     including: onDragOut == nil ? .subviews : .all)
                                 .onRightClick { onContext(index) }
                         }
                     }

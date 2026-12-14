@@ -1,0 +1,120 @@
+import AppKit
+
+// 把照片拖到边栏的文件夹里（FT19、FT20，尽量做；技术方案第二部分做法 A14，DR-01 至 DR-49；实验 X11）。
+// 拖出来：大图、缩略图栏、图标视图三处都走 beginItemDrag。落点判断在 SidebarModel.acceptsPhotoDrop（不碰盘），
+// 移动还是拷贝在 DropDecision（纯函数），松手后交给 0.7 的 performTransfer（origin: .drag，不弹确认，DR-16）。
+
+extension NSPasteboard.PasteboardType {
+    /// 一览自己拖出来的照片的内部标记：里面是文件路径。边栏认它接，主窗口认它不接（X8-04）
+    static let yilanInternalDrag = NSPasteboard.PasteboardType("com.yilan.internal-drag")
+}
+
+/// 拖动板上的一项：文件本身（NSURL 的全部类型，拖到访达、别的应用照 0.7，DR-49）加内部标记
+final class ItemDragWriter: NSObject, NSPasteboardWriting {
+    private let url: NSURL
+
+    init(_ url: URL) { self.url = url as NSURL }
+
+    func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] {
+        url.writableTypes(for: pasteboard) + [.yilanInternalDrag]
+    }
+
+    func writingOptions(forType type: NSPasteboard.PasteboardType, pasteboard: NSPasteboard) -> NSPasteboard.WritingOptions {
+        type == .yilanInternalDrag ? [] : url.writingOptions(forType: type, pasteboard: pasteboard)
+    }
+
+    func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any? {
+        type == .yilanInternalDrag ? url.path : url.pasteboardPropertyList(forType: type)
+    }
+}
+
+/// 移动还是拷贝（DR-07 至 DR-09，纯函数，单测）
+enum DropDecision {
+    /// ⌥ → 拷贝；⌘ → 移动；都没按：同一个盘移动、不同的盘拷贝。认不出在哪个盘上时按拷贝（不动原件，宁可多一份）
+    static func operation(sourceVolume: String?, targetVolume: String?, modifiers: NSEvent.ModifierFlags) -> BatchTransfer.Mode {
+        if modifiers.contains(.option) { return .copy }
+        if modifiers.contains(.command) { return .move }
+        guard let sourceVolume, let targetVolume else { return .copy }
+        return sourceVolume == targetVolume ? .move : .copy
+    }
+
+    /// 同上，卷按路径前缀从挂载点表里找（纯字符串，拖动中不碰盘）
+    static func operation(source: String, target: String, mountPoints: [String], modifiers: NSEvent.ModifierFlags) -> BatchTransfer.Mode {
+        operation(sourceVolume: VolumeTable.mountPoint(for: source, in: mountPoints),
+                  targetVolume: VolumeTable.mountPoint(for: target, in: mountPoints), modifiers: modifiers)
+    }
+
+    /// 交给系统的操作（系统据此画不画“+”，DR-09）。实验 X11：按住 ⌥ 时源给的掩码只剩 .copy，按住 ⌘ 时只剩 .generic，
+    /// 返回掩码里没有的操作会被系统当成不接；所以移动在没有 .move 时用 .generic（光标同样没有“+”）
+    static func dragOperation(_ mode: BatchTransfer.Mode, offered: NSDragOperation) -> NSDragOperation {
+        let wanted: NSDragOperation = mode == .copy ? .copy : .move
+        if offered.contains(wanted) { return wanted }
+        return offered.contains(.generic) ? .generic : []
+    }
+}
+
+extension BrowserModel {
+    /// 拖动能不能开始：没有批量操作、确认框、删除、编辑
+    var canBeginItemDrag: Bool {
+        !batchRunning && !batchModalOpen && pendingDelete == nil && edit == nil
+    }
+
+    /// 把这些文件拖出去（DR-01、DR-03、DR-45；由 0.7 的 beginGridDrag 推广）：开始之前已经被删掉的不拖；拖的那一张排最前，
+    /// 鼠标带着它和另外两张叠在一起、右上角是项数。拖到访达、别的应用是拷贝（0.7 X8-03），应用内只有边栏接
+    func beginItemDrag(_ items: [MediaItem], lead: MediaItem, event: NSEvent, from view: NSView) {
+        guard canBeginItemDrag, gridDragging.isEmpty else { return }
+        let files = items.filter { FileManager.default.fileExists(atPath: $0.url.path) }
+        guard !files.isEmpty else { return }
+        let ordered = files.contains(lead) ? [lead] + files.filter { $0 != lead } : files
+        let origin = view.convert(event.locationInWindow, from: nil)
+        let dragItems = ordered.enumerated().map { index, file -> NSDraggingItem in
+            let dragItem = NSDraggingItem(pasteboardWriter: ItemDragWriter(file.url))
+            let size = CGSize(width: 96, height: 64)
+            let offset = CGFloat(min(index, 2)) * 6
+            let frame = CGRect(x: origin.x - size.width / 2 + offset, y: origin.y - size.height / 2 + offset, width: size.width, height: size.height)
+            if index < 3, let image = ThumbnailStore.shared.cached(file)?.image {
+                dragItem.setDraggingFrame(frame, contents: NSImage(cgImage: image, size: size))
+            } else {
+                dragItem.setDraggingFrame(frame, contents: nil)
+            }
+            return dragItem
+        }
+        gridDragging = Set(files.map(\.url))
+        let source = GridDragSource(inApp: BuildFeature.dragToSidebar.isBuilt) { [weak self] in self?.gridDragging = [] }
+        gridDragSource = source
+        let session = view.beginDraggingSession(with: dragItems, event: event, source: source)
+        session.animatesToStartingPositionsOnCancelOrFail = true
+        session.draggingFormation = .stack
+    }
+
+    /// 大图上拖出当前这一张（DR-01、DR-02）：只在适应窗口时（放大着是移动画面，ImageStageView 自己判断）；幻灯片、编辑中不拖
+    func beginStageDrag(event: NSEvent, from view: NSView) {
+        guard BuildFeature.dragToSidebar.isBuilt, !isGrid, slideshow == nil, let item = current else { return }
+        beginItemDrag([item], lead: item, event: event, from: view)
+    }
+
+    /// 缩略图栏上拖出那一项（DR-01）。SwiftUI 的拖动手势里调：此刻的 NSApp.currentEvent 就是那次拖动事件（实验 X11）。
+    /// 开始拖以后这次手势收不到结束，“已经在拖”看 gridDragging（拖动结束时清），不靠手势
+    func beginStripDrag(at index: Int) {
+        guard BuildFeature.dragToSidebar.isBuilt, gridDragging.isEmpty, items.indices.contains(index),
+              let event = NSApp.currentEvent, event.type == .leftMouseDragged,
+              let view = event.window?.contentView else { return }
+        let item = items[index]
+        beginItemDrag([item], lead: item, event: event, from: view)
+    }
+
+    /// 拖到边栏的文件夹上松手（DR-16、DR-45）：路径换成当前列表里还在的项，不弹确认，交给 0.7 的复制 / 移动
+    func dropPhotos(_ paths: [String], to folder: URL, mode: BatchTransfer.Mode) {
+        guard BuildFeature.dragToSidebar.isBuilt else { return }
+        let byPath = Dictionary(allItems.map { ($0.url.path, $0) }, uniquingKeysWith: { a, _ in a })
+        var seen = Set<String>()
+        let targets = paths.compactMap { path -> MediaItem? in
+            guard seen.insert(path).inserted else { return nil }
+            // 拖的过程中被别处删掉的：只放还在的（DR-45，和开始拖时一样）
+            guard let item = byPath[path], FileManager.default.fileExists(atPath: path) else { return nil }
+            return item
+        }
+        guard !targets.isEmpty else { return }
+        Task { await performTransfer(mode, targets, to: folder, origin: .drag) }
+    }
+}

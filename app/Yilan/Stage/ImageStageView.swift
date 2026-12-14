@@ -681,11 +681,34 @@ final class ImageStageView: NSView {
             if allowsZoom { toggleZoom(at: convert(event.locationInWindow, from: nil)) }
             return
         }
+        // v0.8：适应窗口时按在照片上、移动超过 4 点 = 把这一张拖出去（DR-01 至 DR-03，尽量做）；按在照片外面照旧拖动窗口
+        if scale == nil, event.clickCount == 1, !isEditing, onDragOut != nil, let frame = reportedFrame,
+           frame.contains(convert(event.locationInWindow, from: nil)) {
+            dragOutDown = event   // 真正开始在 mouseDragged 里
+            return
+        }
         // 适应窗口时拖动大图 = 拖动窗口（编辑中不拖窗口）
         if scale == nil, event.clickCount == 1, !isEditing { window?.performDrag(with: event) }
     }
 
+    /// 把照片拖出去（边栏的文件夹、访达）：BrowserModel.beginStageDrag。nil = 不能拖（没做 FT19、幻灯片里）
+    var onDragOut: ((NSEvent, NSView) -> Void)?
+    /// 按在照片上、还没移动够 4 点的那次按下
+    private var dragOutDown: NSEvent?
+
+    override func mouseUp(with event: NSEvent) {
+        dragOutDown = nil
+        super.mouseUp(with: event)
+    }
+
     override func mouseDragged(with event: NSEvent) {
+        if let down = dragOutDown {
+            let dx = event.locationInWindow.x - down.locationInWindow.x, dy = event.locationInWindow.y - down.locationInWindow.y
+            guard dx * dx + dy * dy > 16 else { return }   // 移动超过 4 点才开始（DR-03）
+            dragOutDown = nil
+            if scale == nil { onDragOut?(down, self) }
+            return
+        }
         guard scale != nil else { return }
         zoomCenter.x += event.deltaX
         zoomCenter.y += event.deltaY
@@ -731,6 +754,8 @@ struct ImageStage: NSViewRepresentable {
     /// 快捷键速查开着：窗口层面的滚轮监听不接（KH-16）
     var blocked = false
     /// 建好时把视图交出去（切换动画要在它被移除前直接藏起画面）
+    /// 适应窗口时把照片拖出去（v0.8 DR-01、DR-02，尽量做）；nil = 不能拖（编辑、幻灯片、没做 FT19）
+    var onDragOut: ((NSEvent, NSView) -> Void)? = nil
     var onMake: (ImageStageView) -> Void = { _ in }
 
     final class Coordinator {
@@ -765,6 +790,7 @@ struct ImageStage: NSViewRepresentable {
         }
         view.allowsZoom = allowsZoom
         view.wheelBlocked = blocked
+        view.onDragOut = onDragOut
         // 要在换图、改四边留白之前设好：那两处的布局直接按新的规则算（进出铺满的 0.25 秒过渡也是）
         view.upscalesToEdge = upscalesToEdge
         view.setContent(content, fade: !swapsWithTurn && !swapsInstantly, carry: carry, fadeDuration: fadeDuration)

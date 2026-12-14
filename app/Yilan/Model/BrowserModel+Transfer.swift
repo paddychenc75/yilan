@@ -186,6 +186,10 @@ extension BrowserModel {
         }
         let newFolder = prepare.createIfMissing && created != nil
         let units = plan.units
+        // 记下涉及的卷：拷贝、移动进行中这些盘推不出去（SB-156、DR-37）
+        let busyVolumes = transferVolumes(targets.map(\.url) + [folder])
+        beginTransferVolumes(busyVolumes)
+        defer { endTransferVolumes(busyVolumes) }
         let stop = BatchTrash.StopFlag()
         batchStop = stop
         batchCounter.done = 0
@@ -300,7 +304,8 @@ extension BrowserModel {
     /// - 放不回去的：一项一个提示框，不止一项时只出一个（PR-119 至 PR-123）
     /// - 回退时没能删掉的副本：单独一个提示框，逐个写明在哪
     /// 返回 true：已经出了提示（成功的提示条就不出了）
-    private func reportTransferProblems(_ mode: BatchTransfer.Mode, _ result: BatchTransfer.Result, to folder: URL, plan: OpPlan) -> Bool {
+    private func reportTransferProblems(_ mode: BatchTransfer.Mode, _ result: BatchTransfer.Result, to folder: URL, plan: OpPlan,
+                                        origin: TransferOrigin = .panel) -> Bool {
         let op: OpSummary.Op = mode == .copy ? .copy : .move
         var reports: [QueuedReport] = []
         var toast: (text: String, locked: Bool)?
@@ -312,10 +317,16 @@ extension BrowserModel {
                 if failure.kind == .missing { folderDidChange() }
             } else {
                 let failures = result.failed.map(\.asFailure)
-                let title = mode == .copy
+                var title = mode == .copy
                     ? String(localized: "有 \(failures.count) 项无法复制", comment: "复制到文件夹有文件失败的提示框标题；%lld 是数量")
                     : String(localized: "有 \(failures.count) 项无法移动", comment: "移动到文件夹有文件失败的提示框标题；%lld 是数量")
-                reports.append(.batch(.make(title: title, message: nil, failures: failures,
+                var message: String?
+                if origin == .drag {
+                    // 拖到边栏（DR-34）：拷贝的标题说“拷贝”（DR-T06）；有过去了的，下面一句“其余 N 项已经移 / 拷过去。”（DR-T07）
+                    if mode == .copy { title = OpSummary.dragCopyFailedTitle(failures.count) }
+                    message = OpSummary.dragOthersDone(mode, count: result.placed.count)
+                }
+                reports.append(.batch(.make(title: title, message: message, failures: failures,
                                             actionTitle: String(localized: "在访达中显示"), action: .reveal(failures.map(\.item.url)))))
             }
         }
@@ -343,7 +354,7 @@ extension BrowserModel {
         let placed = result.placed
         addPlaced(result, added: added, to: folder)
         let name = finish.name
-        if reportTransferProblems(.copy, result, to: folder, plan: plan) { return }
+        if reportTransferProblems(.copy, result, to: folder, plan: plan, origin: origin) { return }
         // 这一次要复制的全都已经有了（FV-75）：信息图标，什么都没复制，不写「那里现在有」
         if placed.isEmpty, result.untouched.isEmpty, !result.alreadyThere.isEmpty {
             showToast(symbol: "info.circle", text: OpSummary.favoriteAlready(name: name, count: result.alreadyThere.count), duration: 4)
@@ -351,7 +362,9 @@ extension BrowserModel {
         }
         if !result.untouched.isEmpty {
             showToast(symbol: "stop.circle",
-                      text: String(localized: "已停止：\(placed.count) 项已复制，\(result.untouched.count) 项没有复制", comment: "复制到文件夹被停止后的提示条"),
+                      text: origin == .drag
+                          ? OpSummary.dragCopyStopped(placed: placed.count, untouched: result.untouched.count)   // DR-39、DR-T08
+                          : String(localized: "已停止：\(placed.count) 项已复制，\(result.untouched.count) 项没有复制", comment: "复制到文件夹被停止后的提示条"),
                       detail: placed.isEmpty ? nil : String(localized: "在访达中显示"),
                       action: placed.isEmpty ? nil : .reveal(placed.flatMap(\.files).map(\.destination)), duration: 4)
         } else if !placed.isEmpty {
@@ -360,6 +373,13 @@ extension BrowserModel {
                 // 单项当场验不过：只复制了显示的那个（PR-21；复制不带撤销）
                 showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitOne(.copy, name: only.shown.name),
                           detail: String(localized: "在访达中显示"), action: .reveal(destinations), tone: .warning, solid: true, duration: 4)
+                return
+            }
+            if origin == .drag {
+                // 拖到边栏拷贝（DR-20、DR-T02）：“已拷贝 N 项到…”，没有“撤销”和“在访达中显示”，2 秒；重名接 DR-T03
+                let text = OpSummary.dragCopied(units: placed.count, files: placed.reduce(0) { $0 + $1.files.count }, folder: name,
+                                                renamed: placed.filter(\.renamed).count, split: plan.units.count > 1 ? plan.splitNow.count : 0)
+                showToast(symbol: "folder", text: text, duration: 2)
                 return
             }
             // 有重名加了序号时多说一句（spec R9-07）；送到常用文件夹：「（新建）」「另有 K 项那里已经有了」（FV-71、FV-76）
@@ -400,7 +420,7 @@ extension BrowserModel {
             replaceFiles(allFiles.filter { !gone.contains($0.url) }, showing: target)
         }
         let name = finish.name
-        if reportTransferProblems(.move, result, to: folder, plan: plan) { return }
+        if reportTransferProblems(.move, result, to: folder, plan: plan, origin: origin) { return }
         if !result.untouched.isEmpty {
             showToast(symbol: "stop.circle",
                       text: OpSummary.withCompanionIssues(String(localized: "已停止：\(moved.count) 项已移动，\(result.untouched.count) 项没有移动", comment: "移动到文件夹被停止后的提示条"), result.companionIssues),
@@ -437,10 +457,14 @@ extension BrowserModel {
         guard !trashBusy, !batchRunning, pendingDelete == nil else { return }
         trashBusy = true
         localChangeSerial += 1
+        // 移回也是在两个盘之间搬文件：期间这两个盘推不出去（SB-156）
+        let busyVolumes = transferVolumes(placed.flatMap(\.files).flatMap { [$0.item.url, $0.destination] })
+        beginTransferVolumes(busyVolumes)
         let result = await Task.detached(priority: .userInitiated) { () -> (BatchTransfer.RestoreResult, [MediaItem]) in
             let r = BatchTransfer.moveBack(placed, disk: disk)
             return (r, r.restored.flatMap(\.files).compactMap { FolderScanner.item(at: $0.item.url) })
         }.value
+        endTransferVolumes(busyVolumes)
         trashBusy = false
         localChangeSerial += 1
         undoHistory.pop()

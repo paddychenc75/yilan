@@ -94,5 +94,7 @@ extension BrowserModel {
     func wireSidebar() {
         sidebar.openFolder = { [weak self] url in self?.open(url, asFolder: true, via: .sidebar) }
         sidebar.switchBlocked = { [weak self] in self?.sidebarSwitchBlocked() ?? true }
+        sidebar.dropPhotos = { [weak self] paths, folder, mode in self?.dropPhotos(paths, to: folder, mode: mode) }
+        sidebar.ejectVolume = { [weak self] mountPoint in self?.ejectVolume(mountPoint) }
     }
 }

@@ -64,6 +64,9 @@ enum OpSummary {
         // 送到常用文件夹有重名：「已移动 N 项到“精选”，其中 R 项重名，已加序号（M 个文件）」，括号接在这一整句最后（TF-82）
         let withRenamed = origin == .favorite && renamed > 0
         if withRenamed { text += renamedClause(renamed) + paren } else { text += paren }
+        // 拖到边栏有重名：括号后面接「，其中 R 项重名，已加序号」（DR-24、DR-T03）
+        let dragRenamed = origin == .drag && renamed > 0
+        if dragRenamed { text += renamedClause(renamed) }
         // 跳过了受保护的：后面加一句（TX-L11、TX-L12）
         if !skipped.isEmpty {
             text += skipped.contains { $0.kind == .video }
@@ -72,7 +75,34 @@ enum OpSummary {
         }
         text += splitClause(split)
         // 接了半句（重名、受保护、拆开）就是多句：中文整句末尾加一次「。」（CW-33）
-        return withRenamed || !skipped.isEmpty || split > 0 ? endSentence(text) : text
+        return withRenamed || dragRenamed || !skipped.isEmpty || split > 0 ? endSentence(text) : text
+    }
+
+    // MARK: - 拖到边栏（v0.8 DR-19 至 DR-39，技术方案第二部分做法 A14）
+
+    /// 拖放拷贝成功（DR-T02）：「已拷贝 3 项到“交付”（4 个文件）」；重名接 DR-T03，拆开的接拆开的半句
+    static func dragCopied(units: Int, files: Int, folder: String, renamed: Int, split: Int = 0) -> String {
+        let text = String(localized: "已拷贝 \(units) 项到“\(folder)”", comment: "提示条：把照片拖到边栏的文件夹里拷贝过去（DR-T02）；%lld 是项数，%@ 是文件夹名")
+            + parenthetical(units: units, files: files) + (renamed > 0 ? renamedClause(renamed) : "") + splitClause(split)
+        return renamed > 0 || split > 0 ? endSentence(text) : text
+    }
+
+    /// 拖放拷贝中途停止（DR-39、DR-T08）
+    static func dragCopyStopped(placed: Int, untouched: Int) -> String {
+        String(localized: "已停止：\(placed) 项已拷贝，\(untouched) 项没有拷贝", comment: "提示条：拖到边栏拷贝中途点了停止（DR-T08）；已拷贝的项数、没有拷贝的项数")
+    }
+
+    /// 拖放拷贝有失败的提示框标题（DR-T06）
+    static func dragCopyFailedTitle(_ count: Int) -> String {
+        String(localized: "有 \(count) 项无法拷贝", comment: "提示框标题：拖到边栏拷贝有失败的（DR-T06）；%lld 是项数")
+    }
+
+    /// 拖放有失败的提示框正文（DR-T07）：其余过去了的项数；一项都没过去时没有这一句
+    static func dragOthersDone(_ mode: BatchTransfer.Mode, count: Int) -> String? {
+        guard count > 0 else { return nil }
+        return mode == .copy
+            ? String(localized: "其余 \(count) 项已经拷过去。", comment: "提示框正文：拖到边栏拷贝，其余已经拷过去的项数（DR-T07）")
+            : String(localized: "其余 \(count) 项已经移过去。", comment: "提示框正文：拖到边栏移动，其余已经移过去的项数（DR-T07）")
     }
 
     /// 复制完成：「已复制 1 项到“待修”（2 个文件）」；有重名加了序号时多说一句（spec R9-07）。
