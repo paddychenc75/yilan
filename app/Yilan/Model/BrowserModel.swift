@@ -555,6 +555,19 @@ final class BrowserModel {
     /// 换文件夹 2 秒后清内存缓存的那一次（实验 X12 的退路，BrowserModel+MemoryTrim）
     @ObservationIgnored var memoryTrimTask: Task<Void, Never>?
 
+    // MARK: 新建文件夹、用所选项新建文件夹（v0.8 第二部分做法 A13，BrowserModel+NewFolder）
+
+    /// 开着的新建文件夹对话框；nil = 没开着。只经 BrowserModel+NewFolder 里的函数改
+    internal(set) var folderDialog: FolderDialog?
+    /// 建文件夹被系统拒绝时的提示框（NF-26）；nil = 没开着
+    internal(set) var folderCreateFailure: FolderCreateFailure?
+    /// 对话框打开时看“建在哪”（测试里换成只读、没有权限、慢的假的）
+    @ObservationIgnored var folderProbe: @Sendable (URL) -> LocationProbe = { FolderIO.probeLocation($0) }
+    /// 真的建文件夹（测试里换成磁盘满、断线等会失败的假的）
+    @ObservationIgnored var folderCreator: @Sendable (String, URL) -> Result<CreatedFolder, FolderIOError> = BrowserModel.liveFolderCreator
+    /// 对话框的编号：每打开一次加一，后台探测回来时对不上就扔掉
+    @ObservationIgnored var folderDialogSerial = 0
+
     // MARK: 上一个 / 下一个文件夹（v0.8 第二部分做法 A10，BrowserModel+FolderNav）
 
     /// 正在找的这一轮（只在内存）

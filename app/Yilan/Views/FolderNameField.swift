@@ -21,16 +21,30 @@ struct FolderNameField: View {
     var selectAllOnFocus = false
     /// 读屏用的名字
     var accessibilityLabel: String? = nil
+    /// 样子：设置页的小框（默认）或新建文件夹对话框里的大框
+    var style: Style = .settings
+
+    /// 两种尺寸（v0.8 设计稿）：设置页 `.fin8` 高 24；新建文件夹对话框 `.nf8 .in` 高 30、圆角 8、13 号字、底黑 35%、左右留 9
+    struct Style: Equatable, Sendable {
+        var height: CGFloat
+        var cornerRadius: CGFloat
+        var fontSize: CGFloat
+        var backgroundAlpha: CGFloat
+        var inset: CGFloat
+
+        static let settings = Style(height: 24, cornerRadius: 6, fontSize: 12.5, backgroundAlpha: 0.3, inset: 8)
+        static let dialog = Style(height: 30, cornerRadius: 8, fontSize: 13, backgroundAlpha: 0.35, inset: 9)
+    }
 
     /// 设计稿 .fin8 的高度
-    static let height: CGFloat = 24
+    static let height: CGFloat = Style.settings.height
 
     var body: some View {
-        // AppKit 那一层比框四边各大 3 点（画光圈），排版时收回去：外面看到的就是高 24 的框
+        // AppKit 那一层比框四边各大 3 点（画光圈），排版时收回去：外面看到的就是高 24（对话框 30）的框
         FolderNameFieldBox(text: $text, invalid: invalid, onSubmit: onSubmit, focusToken: focusToken,
-                           selectAllOnFocus: selectAllOnFocus, accessibilityLabel: accessibilityLabel)
+                           selectAllOnFocus: selectAllOnFocus, accessibilityLabel: accessibilityLabel, style: style)
             .padding(-FolderNameFieldView.ring)
-            .frame(height: Self.height)
+            .frame(height: style.height)
             .frame(maxWidth: .infinity)
     }
 }
@@ -43,11 +57,12 @@ struct FolderNameFieldBox: NSViewRepresentable {
     var focusToken: Int
     var selectAllOnFocus: Bool
     var accessibilityLabel: String?
+    var style: FolderNameField.Style = .settings
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> FolderNameFieldView {
-        let view = FolderNameFieldView()
+        let view = FolderNameFieldView(style: style)
         view.field.delegate = context.coordinator
         view.field.stringValue = text
         view.field.onFocusChange = { [weak view] focused in
@@ -77,7 +92,7 @@ struct FolderNameFieldBox: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: FolderNameFieldView, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? 160, height: FolderNameField.height + 2 * FolderNameFieldView.ring)
+        CGSize(width: proposal.width ?? 160, height: style.height + 2 * FolderNameFieldView.ring)
     }
 
     @MainActor
@@ -132,20 +147,22 @@ final class FolderNameFieldView: NSView {
 
     var focused = false { didSet { if focused != oldValue { updateRing() } } }
     var invalid = false { didSet { if invalid != oldValue { updateRing() } } }
+    private let style: FolderNameField.Style
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(style: FolderNameField.Style = .settings) {
+        self.style = style
+        super.init(frame: .zero)
         wantsLayer = true
-        ringLayer.cornerRadius = 6 + Self.ring
+        ringLayer.cornerRadius = style.cornerRadius + Self.ring
         ringLayer.cornerCurve = .continuous
         ringLayer.borderWidth = Self.ring
         ringLayer.isHidden = true
         layer?.addSublayer(ringLayer)
 
         box.wantsLayer = true
-        box.layer?.cornerRadius = 6
+        box.layer?.cornerRadius = style.cornerRadius
         box.layer?.cornerCurve = .continuous
-        box.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.3).cgColor
+        box.layer?.backgroundColor = NSColor.black.withAlphaComponent(style.backgroundAlpha).cgColor
         box.layer?.borderWidth = 1
         box.layer?.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
         addSubview(box)
@@ -154,7 +171,7 @@ final class FolderNameFieldView: NSView {
         field.isBezeled = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 12.5)
+        field.font = .systemFont(ofSize: style.fontSize)
         field.textColor = .white
         field.usesSingleLineMode = true
         field.lineBreakMode = .byClipping
@@ -170,7 +187,7 @@ final class FolderNameFieldView: NSView {
         super.layout()
         box.frame = bounds.insetBy(dx: Self.ring, dy: Self.ring)
         let h = ceil(field.intrinsicContentSize.height)
-        field.frame = NSRect(x: 8, y: floor((box.bounds.height - h) / 2), width: max(0, box.bounds.width - 16), height: h)
+        field.frame = NSRect(x: style.inset, y: floor((box.bounds.height - h) / 2), width: max(0, box.bounds.width - 2 * style.inset), height: h)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         ringLayer.frame = bounds

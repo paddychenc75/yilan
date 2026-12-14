@@ -522,7 +522,7 @@ extension BrowserModel {
 
     // MARK: - 撤销
 
-    var canUndo: Bool { undoHistory.canUndo && pendingDelete == nil && edit == nil && !undoBlockedByPendingWork }
+    var canUndo: Bool { undoHistory.canUndo && pendingDelete == nil && edit == nil && !undoBlockedByPendingWork && !folderDialogOpen }
 
     /// 有还没排上写入的打星、正在当场验、标签正在核对或写：这时撤销会和随后的写入打架（C7–C12 审查第 1、6 条），先不接
     var undoBlockedByPendingWork: Bool { ratingPlansPending > 0 || pairCheckRunning || tagWriteBusy }

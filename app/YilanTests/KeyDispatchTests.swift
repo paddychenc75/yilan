@@ -204,8 +204,6 @@ struct KeyDispatchTests {
         // 0.7 由菜单执行的 ⌥⌘C、⇧⌘E 和这一版新加、执行函数还没有的默认键
         let rows: [(UInt16, String, NSEvent.ModifierFlags)] = [
             (14, "E", [.command, .shift]),          // 导出为 JPEG：不是 RAW，菜单项灰着，按了没有反应
-            (45, "N", [.shift, .command]),          // 新建文件夹
-            (45, "\u{e}", [.control, .command]),    // 用所选项新建文件夹
         ]
         let m = try model()
         let before = m.current?.url
@@ -227,11 +225,18 @@ struct KeyDispatchTests {
             fresh.cancelFolderSearch()
             fresh.scanTask?.cancel()   // ⌘↑ 真的去打开上一级（临时目录）：不等它
         }
+        // 新建文件夹、用所选项新建文件夹（NF-02、NF-28）：认领并打开对话框，执行见 NewFolderTests、NewFolderWithSelectionTests
+        for (code, chars, mods) in [(45, "N", [.shift, .command]), (45, "\u{e}", [.control, .command])] as [(UInt16, String, NSEvent.ModifierFlags)] {
+            let fresh = try model()
+            #expect(fresh.handleKey(try key(code, chars, mods)), "\(code) \(mods.rawValue)")
+            #expect(fresh.folderDialog != nil)
+            fresh.cancelFolderDialog()
+        }
         // 能不能用 = 菜单项灰不灰
         #expect(m.isShortcutEnabled(.exportJPEG) == (m.fileMenu(.menuBarFile).first { $0.action == .exportJPEG }?.enabled ?? false))
         #expect(m.isShortcutEnabled(.copyPath) == (m.fileMenu(.menuBarFile).first { $0.action == .copyPath }?.enabled ?? false))
         #expect(m.isShortcutEnabled(.folderEnclosing) == m.canGoEnclosing)
-        #expect(!m.isShortcutEnabled(.folderNew))
+        #expect(m.isShortcutEnabled(.folderNew) == m.canNewFolder)
         // 图标视图没有选中：拷贝文件路径灰着，⌥⌘C 认领但不拷
         m.setViewMode(.grid)
         m.deselectAllInGrid()

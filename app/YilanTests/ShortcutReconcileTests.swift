@@ -231,7 +231,9 @@ struct ShortcutReconcileTests {
                                         // v0.8 边栏和换文件夹：速查表的“文件夹”一组由第一部分（K4 显示、KC-149）加，加上后从这里去掉
                                         KeyChord(.char("s"), [.command, .control]), KeyChord(.char("r"), [.command]),
                                         KeyChord(.code(KeyCode.up), [.command]), KeyChord(.code(KeyCode.up), [.command, .option]),
-                                        KeyChord(.code(KeyCode.down), [.command, .option])]
+                                        KeyChord(.code(KeyCode.down), [.command, .option]),
+                                        // v0.8 新建文件夹 ⇧⌘N、用所选项新建文件夹 ⌃⌘N：同上，等速查表的“文件夹”一组
+                                        KeyChord(.char("n"), [.command, .shift]), KeyChord(.char("n"), [.command, .control])]
         let shortcuts = menuBarShortcuts()
         #expect(!shortcuts.isEmpty)
         for (title, c) in shortcuts where !notListed.contains(c) {

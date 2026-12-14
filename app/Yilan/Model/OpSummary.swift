@@ -54,7 +54,10 @@ enum OpSummary {
     /// newFolder：目标是这一次送到常用文件夹时自动建的（v0.8 FV-67），换成带「（新建）」的那一整句，不在拼好的句子里插字
     static func moved(units: Int, files: Int, companions: Int = 0, folder: String, renamed: Int = 0, origin: TransferOrigin = .panel,
                       skipped: [MediaItem] = [], split: Int = 0, newFolder: Bool = false) -> String {
-        var text = newFolder
+        var text = origin == .newFolder
+            // v0.8 用所选项新建文件夹（NF-38、NF-T26）
+            ? String(localized: "已移动 \(units) 项到新文件夹“\(folder)”", comment: "用所选项新建文件夹完成（NF-T26）；%lld 是数量，%@ 是新文件夹的名字")
+            : newFolder
             ? String(localized: "已移动 \(units) 项到“\(folder)”（新建）", comment: "送到常用文件夹、目标是这次新建的（FV-67、FV-T21）；%lld 是数量，%@ 是文件夹名")
             : String(localized: "已移动 \(units) 项到“\(folder)”", comment: "移动到文件夹完成；%lld 是数量，%@ 是文件夹名")
         let paren = parenthetical(units: units, files: files, companions: companions)

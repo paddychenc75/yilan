@@ -406,6 +406,25 @@ final class SidebarModel {
         updateLoaded(parentOf: path) { $0.contains(path) ? $0 : $0 + [path] }
     }
 
+    /// 新建文件夹建好后、边栏开着时（NF-24）：上一级那一行在边栏里看得到就展开它（没读过、读到一半的重读这一层），
+    /// 新文件夹出现在它下面，不高亮。上一级不在眼前就什么都不做
+    func expandParent(of url: URL) {
+        let parent = (VolumeTable.normalized(url.standardizedFileURL.path) as NSString).deletingLastPathComponent
+        let ids = tree.rows().compactMap { row -> NodeID? in
+            if case .folder(let id) = row.kind, id.path == parent { return id }
+            return nil
+        }
+        guard !ids.isEmpty else { return }
+        for id in ids {
+            if case .loaded = tree.state(id), tree.isExpanded(id) { continue }
+            let loaded: Bool = if case .loaded = tree.state(id) { true } else { false }
+            tree.expand(id)
+            if !loaded { load(id) }
+        }
+        saveExpanded()
+        bump()
+    }
+
     /// 删掉了文件夹：上一级那一层读过就立刻去掉
     func folderRemoved(_ url: URL) {
         let path = VolumeTable.normalized(url.standardizedFileURL.path)

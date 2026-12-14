@@ -155,7 +155,9 @@ struct MenuStructureTests {
     func menuBarFile() async throws {
         let m = try await galleryModel("aurora.jpg")
         let items = designed(m, .menuBarFile)
+        // v0.8 NF-01、MN-01：最上面一组「新建文件夹…」「用所选项新建文件夹…」
         #expect(tokens(items) == [
+            "newFolder", "newFolderWithSelection", "—",
             "▸" + String(localized: "评星"), "▸" + String(localized: "标签"), "—",
             "reveal", "copyPath", "copyFileNames", "—",
             "setWallpaper", "share", openWith, "—",

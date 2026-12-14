@@ -179,9 +179,10 @@ extension BrowserModel {
     }
 
     /// 确认框、结束提示框开着：只有回车和 Esc 起作用（spec X3-03、X3-04）；v0.7 加上多项提示框、放不回去的提示框（MN-33），
-    /// 以及常用文件夹超过 20 项的确认框（D4-1，TF-63、TF-64）
+    /// 以及常用文件夹超过 20 项的确认框（D4-1，TF-63、TF-64）；v0.8 加上新建文件夹的对话框和它的失败提示框（NF-05、MN-16）
     var batchModalOpen: Bool {
         pendingBatchDelete != nil || batchReport != nil || itemListReport != nil || strandedAlert != nil || pendingFavoriteTransfer != nil
+            || folderDialogOpen
     }
 
     // MARK: - 移到废纸篓（spec X3）

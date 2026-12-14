@@ -127,6 +127,8 @@ enum ShotRunner {
             if let favorite = ShotHooks.favorite { await showFavorite(favorite, model: model) }
             // 拷贝文件名的提示条（v0.8 画板 529）：主窗口不是 key、菜单项是灰的，直接摆出提示条
             if let count = ShotHooks.copyNames { model.showCopiedNamesToast(count) }
+            // 新建文件夹的对话框（v0.8 画板 525、526）：主窗口不是 key、菜单项是灰的，直接摆出来
+            if let state = ShotHooks.newFolder { await showNewFolder(state, model: model) }
             // 实况播放中（v0.7 C13）：等后台验明出标记，播到约 1.2 秒停住，标记停在「1.2 / 总长」
             if ShotHooks.live == "play" {
                 for _ in 0..<100 where !model.showsLiveBadge { try? await Task.sleep(for: .milliseconds(100)) }
@@ -369,6 +371,47 @@ enum ShotRunner {
         }
     }
     #endif
+
+    /// 新建文件夹对话框的各个状态（画板 525、526）
+    private static func showNewFolder(_ state: String, model: BrowserModel) async {
+        guard let folder = model.folderURL else { return }
+        func waitProbe() async {
+            for _ in 0..<100 where model.folderDialog?.probe == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        }
+        switch state {
+        case "failed":
+            model.folderCreateFailure = BrowserModel.createFailure(
+                .failed(.denied), name: "精修", parent: folder.deletingLastPathComponent().appendingPathComponent("客户"))
+            return
+        case "sel":
+            let targets = model.transferTargets
+            let plan = await model.planUnits(for: targets, action: .move)
+            model.openFolderDialog(.withSelection(plan: plan, selectedCount: targets.count, targets: targets), parent: folder)
+            return
+        case "dup":
+            if isTemporary(folder) { try? FileManager.default.createDirectory(at: folder.appendingPathComponent("精修"), withIntermediateDirectories: true) }
+        default:
+            break
+        }
+        model.openFolderDialog(.plain, parent: folder)
+        await waitProbe()
+        switch state {
+        case "dup": model.setFolderDialogName("精修")
+        case "slash": model.setFolderDialogName("精修/客户A")
+        case "empty": model.setFolderDialogName("")
+        case "readonly":
+            // 只读的存储卡（设计稿 525 ⑤）：只换看到的结果，不碰磁盘
+            model.folderDialog?.probe?.volumeReadOnly = true
+            model.folderDialog?.volumeName = "EOS_DIGITAL"
+            model.folderDialog?.placeName = "EOS_DIGITAL › DCIM"
+        case "after":
+            guard isTemporary(folder) else { return }
+            model.setFolderDialogName("精修")
+            model.submitFolderDialog()
+        default:
+            break
+        }
+    }
 
     private static func isTemporary(_ url: URL) -> Bool {
         let path = url.resolvingSymlinksInPath().path

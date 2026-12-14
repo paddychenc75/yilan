@@ -203,6 +203,9 @@ extension BrowserModel {
             if event.keyCode == 53 { UpdateChecker.shared.later() }
             return legacyMods.isEmpty || event.keyCode == 53
         }
+        // 新建文件夹的对话框、它的失败提示框（v0.8 NF-21、NF-26，技术方案第二部分 2.3）：回车、Esc 给对话框，
+        // 其余交给输入框，一览自己的快捷键都不触发
+        if folderDialogOpen { return handleFolderDialogKey(event, match: shortcutMatch(event)) }
         // 编辑模式：按键另有一套（spec ED-07、ED-08；自定义的键都不起作用，KC-115）
         if edit != nil { return handleEditKey(event) }
         // 删除确认对话框：Return 确认，Esc 取消；其他按键不起作用（菜单里的 ⌘ 快捷键也已置灰）
@@ -350,13 +353,16 @@ extension BrowserModel {
         case .copyPath: fileMenu(.menuBarFile).first { $0.action == .copyPath }?.enabled ?? false
         case .exportJPEG: fileMenu(.menuBarFile).first { $0.action == .exportJPEG }?.enabled ?? false
         case .copyFileNames: canCopyFileNames
-        // 第二部分（边栏、换文件夹、刷新）：和菜单项灰不灰同一个判断
+        // 第二部分（边栏、换文件夹、刷新、新建文件夹）：和菜单项灰不灰同一个判断
         case .sidebarToggle: canToggleSidebar
         case .folderEnclosing: canGoEnclosing
         case .folderPrevious, .folderNext: canGoSibling
         case .folderRefresh: canRefresh
-        // 还没做完的（canGoBack、canGoForward、canNewFolder、canNewFolderWithSelection）：执行函数还没有，一律不能用
-        case .folderBack, .folderForward, .folderNew, .folderNewWithSelection: false
+        // 新建文件夹（NF-05）；用所选项新建全是受保护的时也接，出警告条（NF-31）
+        case .folderNew: canNewFolder
+        case .folderNewWithSelection: canNewFolderWithSelection || newFolderWithSelectionAllProtected
+        // 还没做完的（canGoBack、canGoForward）：执行函数还没有，一律不能用
+        case .folderBack, .folderForward: false
         default: true
         }
     }
@@ -418,13 +424,15 @@ extension BrowserModel {
         case .exportJPEG: perform(.exportJPEG)
         // 拷贝文件名（第三部分 SP1）：灰不灰已经在 runShortcut 里问过
         case .copyFileNames: copyFileNames()
-        // 第二部分：边栏、上一级、上一个 / 下一个文件夹、刷新（灰不灰已经在 runShortcut 里问过）
+        // 第二部分：边栏、上一级、上一个 / 下一个文件夹、刷新、新建文件夹（灰不灰已经在 runShortcut 里问过）
         case .sidebar: toggleSidebar()
         case .enclosingFolder: goEnclosingFolder()
         case .siblingFolder(let forward): goSiblingFolder(forward: forward)
         case .refresh: refresh()
-        // 还没做完的：执行函数做好后在这里转调（goBack() / goForward()、requestNewFolder()、requestNewFolderWithSelection()）
-        case .history, .newFolder, .newFolderWithSelection:
+        case .newFolder: requestNewFolder()
+        case .newFolderWithSelection: requestNewFolderWithSelection()
+        // 还没做完的：执行函数做好后在这里转调（goBack() / goForward()）
+        case .history:
             break
         }
         return true
