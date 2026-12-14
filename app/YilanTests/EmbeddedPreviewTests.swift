@@ -295,7 +295,7 @@ struct PreviewTagLayoutTests {
 
     @Test("窄：右边先让位；标签算文件名的一部分始终显示，文件名截短让出位置（v0.6 TG1-07 取代 C1-07）")
     func givesWay() {
-        let width = (110 + InfoRowLayout.gap) * 2 + InfoRowLayout.starsWidth
+        let width = 110 * 2 + InfoRowLayout.gap
         let l = InfoRowLayout.decide(width: width, dims: 80, trailing: 150, tag: 70, name: 200)
         #expect(l.showTag && !l.showTrailing && l.showDims)
         #expect(l.nameMax == l.side - 70 - InfoRowLayout.spacing)

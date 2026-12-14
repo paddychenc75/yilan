@@ -292,7 +292,7 @@ struct SettingsView: View {
         }
         pairGroup
         SettingsGroup {
-            SettingsRow("评星时在画面上闪现星级", note: "按 0–5 评星后，画面上闪现约 1 秒星级。关掉后只在缩略图栏的信息行里显示；铺满窗口时照样闪现。") {
+            SettingsRow("评星时在画面上闪现星级", note: "按 0–5 评星后，画面上闪现约 1 秒星级。关掉后只在缩略图角上的星级小标里显示；铺满窗口时照样闪现。") {
                 SettingsSwitch(isOn: $settings.flashRatingOnStage)
             }
             SettingsRow("评星后自动跳到下一张", note: "打开后，按 0–5 评星会立刻显示下一张。") {

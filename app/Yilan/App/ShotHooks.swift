@@ -42,11 +42,8 @@ enum ShotHooks {
     static let hint: String? = value("shot-hint")
     static let stripHidden = value("shot-strip") == "hidden"
     static let seedRatings = CommandLine.arguments.contains("--shot-seed-ratings")
-    /// `--shot-row-hover=4` 信息行里的星摆成鼠标停在第 4 颗的样子；`--shot-hold-flash` 闪现的胶囊一直显示
-    static let rowHover: Int? = value("shot-row-hover").flatMap(Int.init)
+    /// `--shot-hold-flash` 闪现的胶囊一直显示
     static let holdFlash = CommandLine.arguments.contains("--shot-hold-flash")
-    /// `--shot-strip-hover` 摆成鼠标在缩略图栏里的样子
-    static let stripHover = CommandLine.arguments.contains("--shot-strip-hover")
     /// `--shot-update=notice|dot|sheet|long|checking|uptodate|failed` 用内置的假数据摆出更新提醒的样子（不联网）
     static let update: String? = value("shot-update")
     /// `--shot-formats=fresh|some|group|mixed|justset|restored|declined|confirm|progress|restoreall`
@@ -102,11 +99,9 @@ enum ShotHooks {
     static let hint: String? = nil
     static let stripHidden = false
     static let seedRatings = false
-    static let rowHover: Int? = nil
     static let holdFlash = false
     static let update: String? = nil
     static let formats: String? = nil
-    static let stripHover = false
     static let filterSpec: String? = nil
     static let filterPanel = false
     static let captureOpen: Int? = nil

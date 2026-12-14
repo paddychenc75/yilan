@@ -300,6 +300,9 @@ struct D3KeyMenuTests {
 
 // MARK: - 菜单总表（D3-1，spec MN-12 至 MN-18、MN-20、MN-25 至 MN-27；技术方案第五部分 3.8）
 
+/// v0.8 SP-36、MN-19、MN-20：右键菜单在色点一排上面多「评星 ›」（负责人 2026-12-14 定）
+private let rateMenu = "▸" + String(localized: "评星")
+
 /// 一项的简写：分隔线「—」，操作写操作名，子菜单写「▸标题」，色点一排写「色点」
 @MainActor
 private func menuTokens(_ items: [FileMenuItem]) -> [String] {
@@ -338,7 +341,7 @@ struct MenuTotalTableTests {
                 "rotateLeft", "rotateRight", "edit", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
             ] + frameGroup + [
                 "copyTo", "moveTo", "—",
-                "色点", "tagsPanel", "—",
+                rateMenu, "色点", "tagsPanel", "—",
                 "trash",
             ], "\(name)")
             let fill = try #require(items.first { $0.action == .toggleFill })
@@ -382,7 +385,7 @@ struct MenuTotalTableTests {
             "setWallpaper", "share", "▸" + String(localized: "打开方式"), "—",
             "toggleInfo", "toggleSlideshow", "—",
             "copyTo", "moveTo", "—",
-            "色点", "tagsPanel", "—",
+            rateMenu, "色点", "tagsPanel", "—",
             "trash",
         ])
         m.selectAllInGrid()

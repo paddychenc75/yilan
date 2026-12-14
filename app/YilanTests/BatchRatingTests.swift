@@ -187,4 +187,50 @@ struct BatchRatingTests {
         #expect(Set(after.keys).subtracting(before.keys) == ["IMG_2036.mov.xmp", "river.mp4.xmp"])
     }
 
+    // v0.8 第四部分第 3 条：「文件 › 评星」和右键「评星 ›」多选时作用于选中的全部（0.7 只作用于当前这一张），负责人 2026-12-14 定
+    @Test("图标视图选 4 项，右键或「文件 › 评星」选 2 星：4 项都是 2 星，一条撤销记录（SP-36、PRD 第 5 节 SP11）")
+    @MainActor
+    func menuRatesSelection() async throws {
+        let (model, folder) = try await makeGrid(["aurora.jpg", "IMG_2034.jpg", "IMG_2052.jpg", "river.mp4", "IMG_2035.heic"])
+        await rateOne(model, "IMG_2035.heic", 4)
+        let before = model.undoHistory.entries.count
+        pick(model, ["aurora.jpg", "IMG_2034.jpg", "IMG_2052.jpg", "river.mp4"])
+        let menu = try #require(model.fileMenu(.gridItem).first { $0.title == String(localized: "评星") })
+        #expect(menu.enabled)
+        model.perform(.rate(2))
+        await idle(model)
+        for name in ["aurora.jpg", "IMG_2034.jpg", "IMG_2052.jpg", "river.mp4"] { #expect(rating(model, name) == 2) }
+        #expect(rating(model, "IMG_2035.heic") == 4)        // 没选中的不动
+        #expect(model.undoHistory.entries.count == before + 1)
+        #expect(model.grid.selection.count == 4)
+        for name in ["aurora.jpg", "IMG_2034.jpg", "IMG_2052.jpg"] { #expect(try diskRating(folder, name) == 2) }
+        // ⌘Z 一次全部回去
+        await model.undoLast()
+        await idle(model)
+        for name in ["aurora.jpg", "IMG_2034.jpg", "IMG_2052.jpg", "river.mp4"] { #expect(rating(model, name) == 0) }
+    }
+
+    @Test("「评星 ›」什么时候是灰的：和按数字键没有反应的情况一样（SP-36）")
+    @MainActor
+    func ratingMenuEnabled() async throws {
+        let (model, _) = try await makeGrid(["aurora.jpg", "IMG_2034.jpg"])
+        func enabled(_ context: FileMenuContext) -> Bool? {
+            model.fileMenu(context).first { $0.title == String(localized: "评星") }?.enabled
+        }
+        pick(model, ["aurora.jpg"])
+        #expect(enabled(.gridItem) == true)
+        pick(model, ["aurora.jpg", "IMG_2034.jpg"])
+        #expect(enabled(.gridItem) == true)
+        // 批量进行中、确认框开着：灰；菜单栏「文件 › 评星」也一样
+        model.batchProgress = BatchProgress(kind: .copy, total: 2)
+        #expect(enabled(.gridItem) == false)
+        #expect(enabled(.menuBarFile) == false)
+        model.batchProgress = nil
+        #expect(enabled(.gridItem) == true)
+        pick(model, ["aurora.jpg"])
+        model.pendingDelete = model.current
+        #expect(enabled(.gridItem) == false)
+        model.pendingDelete = nil
+        #expect(enabled(.gridItem) == true)
+    }
 }
