@@ -203,6 +203,9 @@ extension BrowserModel {
             if event.keyCode == 53 { UpdateChecker.shared.later() }
             return legacyMods.isEmpty || event.keyCode == 53
         }
+        // 新建文件夹的对话框、它的失败提示框（v0.8 NF-21、NF-26，技术方案第二部分 2.3）：回车、Esc 给对话框，
+        // 其余交给输入框，一览自己的快捷键都不触发
+        if folderDialogOpen { return handleFolderDialogKey(event, match: shortcutMatch(event)) }
         // 编辑模式：按键另有一套（spec ED-07、ED-08；自定义的键都不起作用，KC-115）
         if edit != nil { return handleEditKey(event) }
         // 删除确认对话框：Return 确认，Esc 取消；其他按键不起作用（菜单里的 ⌘ 快捷键也已置灰）
@@ -328,10 +331,13 @@ extension BrowserModel {
         case .copyPath: fileMenu(.menuBarFile).first { $0.action == .copyPath }?.enabled ?? false
         case .exportJPEG: fileMenu(.menuBarFile).first { $0.action == .exportJPEG }?.enabled ?? false
         case .copyFileNames: canCopyFileNames
+        // 新建文件夹（NF-05）；用所选项新建全是受保护的时也接，出警告条（NF-31）
+        case .folderNew: canNewFolder
+        case .folderNewWithSelection: canNewFolderWithSelection || newFolderWithSelectionAllProtected
         // 第二部分做完后换成各自的 can…（canToggleSidebar、canGoEnclosing、canGoSibling、
-        // canGoBack、canGoForward、canNewFolder、canNewFolderWithSelection、canRefresh）；现在执行函数还没有，一律不能用
+        // canGoBack、canGoForward、canRefresh）；现在执行函数还没有，一律不能用
         case .sidebarToggle, .folderEnclosing, .folderPrevious, .folderNext, .folderBack, .folderForward,
-             .folderNew, .folderNewWithSelection, .folderRefresh: false
+             .folderRefresh: false
         default: true
         }
     }
@@ -394,9 +400,12 @@ extension BrowserModel {
         // 拷贝文件名（第三部分 SP1）：灰不灰已经在 runShortcut 里问过
         case .copyFileNames: copyFileNames()
         // 第二部分的动作：执行函数做好后在这里转调（toggleSidebar()、goEnclosingFolder()、
-        // goSiblingFolder(forward:)、goBack() / goForward()、requestNewFolder()、requestNewFolderWithSelection()、refresh()）
-        case .sidebar, .enclosingFolder, .siblingFolder, .history, .newFolder, .newFolderWithSelection, .refresh:
+        // goSiblingFolder(forward:)、goBack() / goForward()、refresh()）
+        case .sidebar, .enclosingFolder, .siblingFolder, .history, .refresh:
             break
+        // ⇧⌘N、⌃⌘N（NF-02、NF-28）：灰不灰已经在 runShortcut 里问过
+        case .newFolder: requestNewFolder()
+        case .newFolderWithSelection: requestNewFolderWithSelection()
         }
         return true
     }

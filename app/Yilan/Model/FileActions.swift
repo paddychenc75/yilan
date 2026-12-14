@@ -51,6 +51,8 @@ enum FileAction: Hashable, Sendable {
     case cheatSheet
     /// 移动到 / 复制到第几个常用文件夹（v0.7 TF1，从 0 数；MN-03）
     case moveToFavorite(Int), copyToFavorite(Int)
+    /// 新建文件夹…、用所选项新建文件夹…（v0.8 NF-01）：只在菜单栏「文件」里「打开最近使用」下面，右键菜单里没有（MN-21）
+    case newFolder, newFolderWithSelection
 }
 
 /// 合成的一项里的哪一个文件（「只删除 …」用）
@@ -317,8 +319,18 @@ extension BrowserModel {
                    .separator, item(.tagsPanel, String(localized: "标签…"), nil, canTag)]),
             title: String(localized: "标签"), enabled: hasFile && !isEditing)
         let gallery = current != nil && !isGrid
+        // v0.8 NF-01、MN-01：「打开最近使用」下面单独一组「新建文件夹…」「用所选项新建文件夹…」。
+        // 用所选项新建全是受保护的时灰着，悬停写原因（NF-31，同「移动到文件夹…」）
+        let newFolderGroup: [FileMenuItem] = [
+            item(.newFolder, String(localized: "新建文件夹…", comment: "“文件”菜单（NF-T01）"), MenuShortcut.for(.folderNew), canNewFolder),
+            FileMenuItem(kind: .action(.newFolderWithSelection),
+                         title: String(localized: "用所选项新建文件夹…", comment: "“文件”菜单（NF-T02）"),
+                         shortcut: MenuShortcut.for(.folderNewWithSelection), enabled: canNewFolderWithSelection,
+                         help: newFolderWithSelectionAllProtected ? moveProtectedHint : nil),
+            .separator,
+        ]
         // 「打开最近使用」后面的分隔线由菜单栏自己加
-        return [
+        return newFolderGroup + [
             rating,
             tags,
             .separator,
@@ -432,6 +444,9 @@ extension BrowserModel {
         case .copyToFavorite(let index): sendToFavorite(index, source: .menu, mode: .copy); return
         // 拷贝文件名（v0.8 SP1）：作用于 transferTargets，多选、单张一样（SP-19）
         case .copyFileNames: copyFileNames(); return
+        // 新建文件夹（v0.8 NF-02、NF-28）：灰的时候没有反应
+        case .newFolder: requestNewFolder(); return
+        case .newFolderWithSelection: requestNewFolderWithSelection(); return
         default: break
         }
         // 多选：作用于全部选中的文件（spec X4）
@@ -448,7 +463,7 @@ extension BrowserModel {
             case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
             case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
                  .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet,
-                 .moveToFavorite, .copyToFavorite, .copyFileNames: break
+                 .moveToFavorite, .copyToFavorite, .copyFileNames, .newFolder, .newFolderWithSelection: break
             }
             return
         }
@@ -467,7 +482,7 @@ extension BrowserModel {
         case .open: showOpenPanel()
         case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
                  .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet,
-                 .moveToFavorite, .copyToFavorite, .copyFileNames: break
+                 .moveToFavorite, .copyToFavorite, .copyFileNames, .newFolder, .newFolderWithSelection: break
         }
     }
 

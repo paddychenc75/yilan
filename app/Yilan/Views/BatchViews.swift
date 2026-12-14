@@ -58,10 +58,13 @@ struct FavoriteTransferConfirm: View {
     }
 }
 
+/// 确认框数量的颜色：删除红色、送走蓝色
+enum ConfirmTint { case red, blue }
+
 /// 红 / 蓝两种确认框的外壳（v0.7 技术方案第五部分 3.6：从批量删除确认框抽出来）：叠放的缩略图和数量、标题、正文、说明块、两个按钮。
 /// 红色是删除（数量和默认按钮红色），蓝色是送到常用文件夹
 struct BatchConfirmShell<Message: View>: View {
-    enum Tint { case red, blue }
+    typealias Tint = ConfirmTint
 
     let preview: [MediaItem]
     let count: Int
@@ -112,8 +115,19 @@ struct BatchConfirmShell<Message: View>: View {
         }
     }
 
-    /// 三张叠放（设计稿 .stack）：68 × 46，白边，后两张各歪一点；右上角数量（删除红色、送走蓝色）
     private var stack: some View {
+        ConfirmStack(preview: preview, count: count, tint: tint)
+    }
+}
+
+/// 三张叠放（设计稿 .stack）：68 × 46，白边，后两张各歪一点；右上角数量（删除红色、送走蓝色）。
+/// 确认框的外壳和 v0.8 用所选项新建文件夹的对话框（NF-32）共用
+struct ConfirmStack: View {
+    let preview: [MediaItem]
+    let count: Int
+    let tint: ConfirmTint
+
+    var body: some View {
         ZStack {
             ForEach(Array(preview.enumerated().reversed()), id: \.element.url) { index, item in
                 StackThumbnail(item: item)

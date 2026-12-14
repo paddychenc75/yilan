@@ -130,6 +130,17 @@
         }
       }
     },
+    "%@。磁盘上什么都没有改。" : {
+      "comment" : "提示框正文：建文件夹失败的其他原因（NF-T18）；%@ 是系统给的原因",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Nothing was changed on disk."
+          }
+        }
+      }
+    },
     "%@：%@" : {
       "comment" : "拷贝信息里的一行：名称：数值",
       "localizations" : {
@@ -363,6 +374,62 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld items"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 项会移到新文件夹里。" : {
+      "comment" : "用所选项新建文件夹对话框说明（NF-T22）；项数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item will be moved into the new folder."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items will be moved into the new folder."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 项（%lld 个文件）会移到新文件夹里。" : {
+      "comment" : "用所选项新建文件夹对话框说明（NF-T21）；项数、文件数",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@ (%2$lld files) will be moved into the new folder."
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
                 }
               }
             }
@@ -843,6 +910,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这个位置现在连不上"
+          }
+        }
+      }
+    },
+    "“%@”是只读的，不能在这里新建文件夹。" : {
+      "comment" : "新建文件夹对话框说明：位置只读（NF-T13）；%@ 是盘名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is read-only. You can’t create a folder here."
           }
         }
       }
@@ -2307,6 +2385,17 @@
         }
       }
     },
+    "名字里不能有“/”或“:”。" : {
+      "comment" : "新建文件夹对话框说明：名字里有“/”或“:”（NF-T10）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Names can’t contain “/” or “:”."
+          }
+        }
+      }
+    },
     "向右 / 向左旋转" : {
       "localizations" : {
         "en" : {
@@ -3037,6 +3126,17 @@
         }
       }
     },
+    "已建立文件夹“%@”" : {
+      "comment" : "顶部提示条：建好文件夹（NF-T15）；%@ 是名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Created folder “%@”"
+          }
+        }
+      }
+    },
     "已把 %lld 种格式交还给系统默认应用（预览 / QuickTime Player）。" : {
       "localizations" : {
         "en" : {
@@ -3322,6 +3422,39 @@
         }
       }
     },
+    "已移动 %lld 项到新文件夹“%@”" : {
+      "comment" : "用所选项新建文件夹完成（NF-T26）；%lld 是数量，%@ 是新文件夹的名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved %#@count@ to new folder “%2$@”"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "已给 %lld 项评 %lld 星" : {
       "comment" : "批量评星后的提示条：项数、星级（v0.7 VR-21）",
       "localizations" : {
@@ -3432,6 +3565,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The file is no longer in the Trash"
+          }
+        }
+      }
+    },
+    "建在“%@”里" : {
+      "comment" : "新建文件夹对话框“建在…”一行（NF-T05）；%@ 是文件夹名或“盘名 › 文件夹名”",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In “%@”"
+          }
+        }
+      }
+    },
+    "建立" : {
+      "comment" : "新建文件夹对话框按钮（NF-T07）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create"
+          }
+        }
+      }
+    },
+    "建立并移入" : {
+      "comment" : "用所选项新建文件夹对话框按钮（NF-T23）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create and Move"
           }
         }
       }
@@ -3914,6 +4080,28 @@
         }
       }
     },
+    "新建文件夹" : {
+      "comment" : "新建文件夹对话框标题（NF-T03）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Folder"
+          }
+        }
+      }
+    },
+    "新建文件夹…" : {
+      "comment" : "“文件”菜单（NF-T01）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Folder…"
+          }
+        }
+      }
+    },
     "显示边栏" : {
       "comment" : "边栏按钮悬停提示和读屏，边栏收起时（SB-T04、SB-T06）",
       "localizations" : {
@@ -4001,6 +4189,73 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "没有权限在“%@”里新建文件夹。" : {
+      "comment" : "新建文件夹对话框说明：打开时就知道没有权限（NF-T14）；%@ 是文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You don’t have permission to create a folder in “%@”."
+          }
+        }
+      }
+    },
+    "没有权限在“%@”里新建文件夹。磁盘上什么都没有改。" : {
+      "comment" : "提示框正文：没有权限建文件夹（NF-T17）；%@ 是文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You don’t have permission to create a folder in “%@”. Nothing was changed on disk."
+          }
+        }
+      }
+    },
+    "没能建立“%@”" : {
+      "comment" : "提示框标题：建文件夹失败（NF-T16）；%@ 是名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t create “%@”"
+          }
+        }
+      }
+    },
+    "用所选的 %lld 项新建文件夹" : {
+      "comment" : "用所选项新建文件夹对话框标题（NF-T20）；%lld 是会移动的项数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "New Folder with %lld Item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "New Folder with %lld Items"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "用所选项新建文件夹…" : {
+      "comment" : "“文件”菜单（NF-T02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Folder with Selection…"
           }
         }
       }
@@ -6916,6 +7171,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This is the JPEG the camera saved inside the file, not a decoded RAW. Full decoding takes over once macOS supports this camera."
+          }
+        }
+      }
+    },
+    "这里已经有一个叫“%@”的文件了。" : {
+      "comment" : "新建文件夹对话框说明：和文件重名（NF-T09）；%@ 是名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There’s already a file named “%@” here."
+          }
+        }
+      }
+    },
+    "这里已经有一个叫“%@”的文件夹了。" : {
+      "comment" : "新建文件夹对话框说明：和文件夹重名（NF-T08）；%@ 是名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There’s already a folder named “%@” here."
           }
         }
       }

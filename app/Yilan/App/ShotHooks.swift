@@ -72,6 +72,9 @@ enum ShotHooks {
     static let favoritesEdit: String? = value("shot-favorites-edit")
     /// v0.8 SP1（画板 529）：`--shot-copy-names=3` 摆出「已拷贝 3 个文件名」提示条
     static let copyNames: Int? = value("shot-copy-names").flatMap(Int.init)
+    /// v0.8 新建文件夹（画板 525、526）：`--shot-new-folder=plain|dup|slash|empty|readonly|failed|after|sel`
+    /// 摆出对话框的各个状态；dup 会在 /tmp 下的测试副本里先建一个“精修”，after 真的建“精修”（都只对 /tmp 下的测试副本）
+    static let newFolder: String? = value("shot-new-folder")
     static let edit: String? = value("shot-edit")
     /// `--shot-angle=20`：拉直到这个角度，刻度尺开着；加 `--shot-angle-drag` 是正在拖刻度尺的样子
     static let editAngle: Double? = value("shot-angle").flatMap(Double.init)
@@ -125,6 +128,7 @@ enum ShotHooks {
     static let favoritesSeed: String? = nil
     static let favoritesEdit: String? = nil
     static let copyNames: Int? = nil
+    static let newFolder: String? = nil
     static let edit: String? = nil
     static let editAngle: Double? = nil
     static let editAngleDragging = false
@@ -145,7 +149,7 @@ enum ShotHooks {
     static var keepsChrome: Bool { hoverFraction != nil || openInfo || deleteState != nil || showStars || edit != nil || peek != nil }
     static var anyRatingShot: Bool {
         rating != nil || showStars || hint != nil || stripHidden || seedRatings || filterSpec != nil || filterPanel || update != nil
-            || edit != nil || live != nil || peek != nil || cheatSheet || favorite != nil || copyNames != nil
+            || edit != nil || live != nil || peek != nil || cheatSheet || favorite != nil || copyNames != nil || newFolder != nil
     }
 }
 

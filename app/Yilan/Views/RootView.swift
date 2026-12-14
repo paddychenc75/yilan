@@ -102,6 +102,8 @@ struct RootView: View {
             .padding(.leading, inset)
             // 边栏（停靠、或自动收起时临时浮出）：画在看图区上面，拖入遮罩、速查表下面
             sidebarLayer(presentation, size: full)
+            // 新建文件夹的对话框和失败提示框：盖住整个窗口，包括边栏（v0.8 NF-06、画板 525、526）
+            folderDialogLayer(full)
             ZStack {
                 if let drop {
                     DropOverlay(summary: drop)
@@ -805,6 +807,24 @@ struct RootView: View {
                 .transition(.opacity)
                 .id(flash.serial)
         }
+    }
+
+    /// 新建文件夹、用所选项新建文件夹的对话框，建失败的提示框（v0.8 NF-06、NF-26）：整个窗口变暗，居中
+    private func folderDialogLayer(_ size: CGSize) -> some View {
+        ZStack {
+            if let dialog = model.folderDialog {
+                NewFolderDialog(dialog: dialog, name: Binding(get: { model.folderDialog?.name ?? "" }, set: { model.setFolderDialogName($0) }),
+                                onCancel: { model.cancelFolderDialog() }, onCreate: { model.submitFolderDialog() })
+                    .transition(.opacity)
+            }
+            if let failure = model.folderCreateFailure {
+                FolderCreateFailureAlert(failure: failure) { model.dismissFolderCreateFailure() }
+                    .transition(.opacity)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .animation(.easeOut(duration: 0.15), value: model.folderDialog?.serial)
+        .animation(.easeOut(duration: 0.15), value: model.folderCreateFailure)
     }
 
     /// 铺满窗口的提示（VX-36、VX-40）：上方居中、距顶 28，按控制条那块区域居中；最宽为区域宽 − 32（VX-41）

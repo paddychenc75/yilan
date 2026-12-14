@@ -247,7 +247,8 @@ extension BrowserModel {
         let text: String
         switch made {
         case .success(let c):
-            // 边栏展开着上一级时立即插入这一行（FV-65）：边栏做好后在这里调 sidebar.folderCreated
+            // 边栏展开着上一级时立即插入这一行（FV-65）
+            sidebar.folderCreated(c.url)
             return .created(c)
         case .failure(.alreadyExists(isDirectory: true)):
             return .existing
@@ -413,11 +414,11 @@ extension BrowserModel {
                                        split: plan.units.count > 1 ? plan.splitNow.count : 0, newFolder: finish.newFolder)
             // 最后接「· 那里现在有 N 项」（FV-67、FV-100、FV-103）
             let (body, note) = OpSummary.withCount(OpSummary.withCompanionIssues(text, issues), count: finish.count)
-            // 送到常用文件夹的提示条「⌘Z 撤销」前面不画圆点（设计稿 464）；0.6 的「移动到文件夹…」照旧
+            // 送到常用文件夹（设计稿 464）、用所选项新建文件夹（画板 526）的提示条「⌘Z 撤销」前面不画圆点；0.6 的「移动到文件夹…」照旧
             showToast(symbol: "folder", text: body,
                       detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undo,
                       tone: issues.isEmpty ? .normal : .warning, solid: !issues.isEmpty, duration: 4,
-                      dotless: origin == .favorite, note: note)
+                      dotless: origin == .favorite || origin == .newFolder, note: note)
         }
     }
 
