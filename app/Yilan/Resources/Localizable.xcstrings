@@ -3740,6 +3740,17 @@
         }
       }
     },
+    "未命名文件夹" : {
+      "comment" : "新建文件夹对话框里名字的默认值（NF-T04）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untitled Folder"
+          }
+        }
+      }
+    },
     "评星后自动跳到下一张" : {
       "localizations" : {
         "en" : {
@@ -4092,6 +4103,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Undo Move to Folder"
+          }
+        }
+      }
+    },
+    "撤销“用所选项新建文件夹”" : {
+      "comment" : "编辑菜单撤销项（NF-T28）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo New Folder with Selection"
           }
         }
       }
