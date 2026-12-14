@@ -2970,6 +2970,28 @@
         }
       }
     },
+    "已拷贝 %lld 个文件名" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copied %lld file name"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copied %lld file names"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "已拷贝 %lld 项，可以粘贴到访达或其他应用。" : {
       "localizations" : {
         "en" : {
@@ -3726,6 +3748,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Recent"
+          }
+        }
+      }
+    },
+    "拷贝文件名" : {
+      "comment" : "“文件”菜单（SP-T02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy File Names"
           }
         }
       }

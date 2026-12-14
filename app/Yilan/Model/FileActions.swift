@@ -4,6 +4,8 @@ import AppKit
 /// 文字、先后顺序、可用与否只写一份（v0.5 spec M4-03、v0.6 spec MB-11）
 enum FileAction: Hashable, Sendable {
     case reveal, copy, copyPath
+    /// 拷贝文件名（v0.8 SP1）：只在菜单栏「文件」里「拷贝文件路径」下面（SP-18、MN-21），没做时不出现（SP-27）
+    case copyFileNames
     case rotateLeft, rotateRight, edit, toggleInfo
     /// RAW 导出为 JPEG（spec C6-03）
     case exportJPEG
@@ -322,8 +324,13 @@ extension BrowserModel {
             .separator,
             item(.reveal, String(localized: "在访达中显示"), revealKey, !noneSelected),
             item(.copyPath, pathTitle, pathKey, !noneSelected),
-            .separator,
-        ] + useGroup + [
+        ]
+            // v0.8 SP1：「拷贝文件路径」下面一行「拷贝文件名」，默认没有键（SP-18、MN-01）；没做时没有这一项（SP-27、MN-15）
+            + (BuildFeature.copyFileNames.isBuilt
+                ? [item(.copyFileNames, String(localized: "拷贝文件名", comment: "“文件”菜单（SP-T02）"),
+                        MenuShortcut.for(.copyFileNames), canCopyFileNames)]
+                : [])
+            + [.separator] + useGroup + [
             item(.rotateRight, String(localized: "向右旋转"), MenuShortcut(key: "r"), gallery),
             item(.rotateLeft, String(localized: "向左旋转"), MenuShortcut(key: "r", shift: true), gallery),
             // 编辑、导出为 JPEG 一直列出，不能用时置灰（spec ED-03、C6-03）
@@ -423,6 +430,8 @@ extension BrowserModel {
         // 常用文件夹（v0.7 D4-1）：作用于 transferTargets（大图是当前这一张，图标视图是选中的，TF-23）
         case .moveToFavorite(let index): sendToFavorite(index, source: .menu, mode: .move); return
         case .copyToFavorite(let index): sendToFavorite(index, source: .menu, mode: .copy); return
+        // 拷贝文件名（v0.8 SP1）：作用于 transferTargets，多选、单张一样（SP-19）
+        case .copyFileNames: copyFileNames(); return
         default: break
         }
         // 多选：作用于全部选中的文件（spec X4）
@@ -439,7 +448,7 @@ extension BrowserModel {
             case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
             case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
                  .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet,
-                 .moveToFavorite, .copyToFavorite: break
+                 .moveToFavorite, .copyToFavorite, .copyFileNames: break
             }
             return
         }
@@ -458,7 +467,7 @@ extension BrowserModel {
         case .open: showOpenPanel()
         case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
                  .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet,
-                 .moveToFavorite, .copyToFavorite: break
+                 .moveToFavorite, .copyToFavorite, .copyFileNames: break
         }
     }
 
@@ -523,6 +532,40 @@ extension BrowserModel {
         guard !paths.isEmpty else { return }
         pasteboard.clearContents()
         pasteboard.setString(paths.joined(separator: "\n"), forType: .string)
+    }
+
+    // MARK: - 拷贝文件名（v0.8 SP1，技术方案第三部分 2.12）
+
+    /// 「拷贝文件名」能不能用（SP-20、MN-17）：有作用对象（打开了文件夹、列表不空，图标视图里选中了），
+    /// 没有在编辑，没有确认框、提示框，没有批量操作，主窗口在最前。按键能不能用读的也是它（第零部分 1.1 `isShortcutEnabled`）
+    var canCopyFileNames: Bool {
+        BuildFeature.copyFileNames.isBuilt && !transferTargets.isEmpty && edit == nil && pendingDelete == nil
+            && !batchModalOpen && !batchRunning && mainWindowIsKey
+    }
+
+    /// 把作用对象的文件名（不带扩展名）拷成纯文字（SP-19 至 SP-26）：每项一行，按列表顺序；合成的一项只出一行（它的显示文件）；
+    /// 去掉扩展名后完全相同的只留第一次出现的那一行；最后一行后面不加换行。只读名字，不碰文件本身（SP-26）。
+    /// 拷完出提示条「已拷贝 N 个文件名」，2 秒（SP-25）
+    func copyFileNames(pasteboard: NSPasteboard = .general) {
+        guard canCopyFileNames else { return }
+        let lines = Self.fileNameLines(transferTargets.map(\.name))
+        guard !lines.isEmpty else { return }
+        pasteboard.clearContents()
+        pasteboard.setString(lines.joined(separator: "\n"), forType: .string)
+        showToast(symbol: "doc", text: String(localized: "已拷贝 \(lines.count) 个文件名", comment: "拷贝文件名之后的提示条（SP-T03）；%lld 是行数"),
+                  duration: 2)
+    }
+
+    /// 文件名 → 拷出来的行（纯函数）：只去最后一个「.」和它后面的部分（「IMG.1.JPG」→「IMG.1」，SP-23）；
+    /// 去掉后完全相同（区分大小写）的只留第一次出现的（SP-24）
+    nonisolated static func fileNameLines(_ names: [String]) -> [String] {
+        var seen: Set<String> = []
+        var lines: [String] = []
+        for name in names {
+            let base = (name as NSString).deletingPathExtension
+            if seen.insert(base).inserted { lines.append(base) }
+        }
+        return lines
     }
 
     /// 图标视图里能不能弹右键菜单

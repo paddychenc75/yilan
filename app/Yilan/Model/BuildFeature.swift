@@ -25,7 +25,7 @@ enum BuildFeature: CaseIterable, Sendable {
         switch self {
         case .shiftRateAdvance: false
         case .backForward: false
-        case .copyFileNames: false
+        case .copyFileNames: true
         case .eject: false
         case .dragToSidebar: false
         case .watchFolders: false
