@@ -332,12 +332,13 @@ final class CaptureMemo: @unchecked Sendable {
 
     /// 只留这几个文件夹的记录（换文件夹 2 秒后：当前和上一个，实验 X12 的退路）
     func retain(folders keep: [String]) {
-        let keepSet = Set(keep)
+        let norm = { (p: String) in URL(fileURLWithPath: p).standardizedFileURL.path }
+        let keepSet = Set(keep.map(norm))
         lock.withLock {
-            for folder in folders.keys where !keepSet.contains(folder) {
+            for folder in folders.keys where !keepSet.contains(norm(folder)) {
                 total -= folders.removeValue(forKey: folder)?.count ?? 0
             }
-            order.removeAll { !keepSet.contains($0) }
+            order.removeAll { !keepSet.contains(norm($0)) }
         }
     }
 

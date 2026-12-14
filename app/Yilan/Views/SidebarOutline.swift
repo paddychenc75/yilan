@@ -378,7 +378,8 @@ final class SidebarOutlineView: NSOutlineView {
         guard let window else { return }
         while let next = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged], until: .distantFuture, inMode: .eventTracking, dequeue: true) {
             if next.type == .leftMouseUp {
-                onClick?(item)
+                // 在同一行上松手才算点（拖出这一行再松手不算）
+                if self.row(at: convert(next.locationInWindow, from: nil)) == row { onClick?(item) }
                 return
             }
             let q = convert(next.locationInWindow, from: nil)
@@ -387,6 +388,41 @@ final class SidebarOutlineView: NSOutlineView {
                 return
             }
         }
+    }
+
+    // MARK: 悬停（设计稿 .fr8.hov：白 7% 底）
+
+    private var hoveredRow = -1
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas where area.owner === self && area.userInfo?["sidebarHover"] != nil { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                       owner: self, userInfo: ["sidebarHover": true]))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        setHovered(row(at: convert(event.locationInWindow, from: nil)))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        setHovered(-1)
+    }
+
+    private func setHovered(_ row: Int) {
+        var target = row
+        if target >= 0, let item = item(atRow: target) as? SidebarItem, item.nodeID == nil { target = -1 }   // 组标题、说明行不变亮
+        guard target != hoveredRow else { return }
+        if hoveredRow >= 0, hoveredRow < numberOfRows { (rowView(atRow: hoveredRow, makeIfNecessary: false) as? SidebarRowView)?.isHovered = false }
+        hoveredRow = target
+        if target >= 0 { (rowView(atRow: target, makeIfNecessary: false) as? SidebarRowView)?.isHovered = true }
+    }
+
+    override func reloadData() {
+        hoveredRow = -1
+        super.reloadData()
     }
 
     /// 右键：这一版边栏的右键菜单还没接（第 5 行），什么都不弹，也不把事件交给看图区
@@ -404,6 +440,7 @@ final class SidebarOutlineView: NSOutlineView {
 final class SidebarRowView: NSTableRowView {
     var isCurrent = false { didSet { if oldValue != isCurrent { needsDisplay = true } } }
     var isFocused = false { didSet { if oldValue != isFocused { needsDisplay = true } } }
+    var isHovered = false { didSet { if oldValue != isHovered { needsDisplay = true } } }
 
     override func drawBackground(in dirtyRect: NSRect) {
         let rect = bounds.insetBy(dx: 0, dy: 1)
@@ -413,6 +450,9 @@ final class SidebarRowView: NSTableRowView {
             path.fill()
         } else if isCurrent {
             NSColor.white.withAlphaComponent(0.12).setFill()
+            path.fill()
+        } else if isHovered {
+            NSColor.white.withAlphaComponent(0.07).setFill()
             path.fill()
         }
     }

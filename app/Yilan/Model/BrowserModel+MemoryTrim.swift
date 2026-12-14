@@ -16,14 +16,14 @@ extension BrowserModel {
         memoryTrimTask = Task { [weak self] in
             try? await Task.sleep(for: Self.memoryTrimDelay)
             guard !Task.isCancelled, let self, self.folderURL?.standardizedFileURL.path == current else { return }
-            Self.trimMemory(keepingFolder: current, previous: keepPrevious)
+            Self.trimMemory(keepingFolder: current, previous: keepPrevious, memo: self.captureMemo)
         }
     }
 
     /// 缩略图只留当前文件夹的；拍摄信息留当前和上一个文件夹的
-    static func trimMemory(keepingFolder current: String, previous: String?) {
+    static func trimMemory(keepingFolder current: String, previous: String?, memo: CaptureMemo) {
         ThumbnailStore.shared.retainOnly(folder: current)
         ThumbnailStore.large.retainOnly(folder: current)
-        CaptureMemo.shared.retain(folders: [current] + (previous.map { [$0] } ?? []))
+        memo.retain(folders: [current] + (previous.map { [$0] } ?? []))
     }
 }

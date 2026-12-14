@@ -128,6 +128,12 @@ struct RootView: View {
             monitors.install(model: model, window: { window })
             // 边栏：列卷、检查收藏、在后台重读展开过的层（受保护位置一律不碰，SB-91、SB-92）
             model.sidebar.start()
+            if ShotHooks.sidebar == "overlay" {
+                Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    model.sidebar.overlayOpen = true
+                }
+            }
             // 打开窗口时铺满的开关已经是开的：出 2 秒短提示（VX-40）
             model.fillWindowOpened()
             if ShotHooks.openSettings { SettingsWindow.shared.show() }

@@ -21,7 +21,7 @@ import Foundation
 /// `--shot-filter-hover` 摆成鼠标停在筛选按钮上（出条件列表）；`--shot-filter-clear` 启动后点一次小叉（出「已清除筛选 · 恢复」）。
 /// 编辑模式（spec 21）：`--shot-edit=default|ratio|rotated|resize|savemenu|replace|saved|rotation|failed`，
 /// 配合 `--shot-crop=0.3,0.16,0.46,0.62`（裁切框占图片的比例 x,y,w,h）、`--shot-ratio=square|r4x3|r3x2|r16x9|original`、
-/// `--shot-resize=40`（缩小到 40%）。saved 会真的另存副本（只对 /tmp 下的测试副本生效）。
+/// `--shot-resize=40`（缩小到 40%）。v0.8 `--shot-sidebar=overlay|hidden` 边栏临时浮出 / 收起。saved 会真的另存副本（只对 /tmp 下的测试副本生效）。
 enum ShotHooks {
     #if DEBUG
     private static func value(_ name: String) -> String? {
@@ -80,7 +80,10 @@ enum ShotHooks {
         let parts = text.split(separator: "x").compactMap { Double($0) }
         return parts.count == 2 ? CGSize(width: parts[0], height: parts[1]) : nil
     }
+    /// v0.8 `--shot-sidebar=overlay` 窗口窄、边栏自动收起时摆出临时浮出的样子（等窗口按 --shot-window 改好大小之后）
+    static let sidebar: String? = value("shot-sidebar")
     #else
+    static let sidebar: String? = nil
     static let view: String? = nil
     static let select: String? = nil
     static let gridSize: Int? = nil
