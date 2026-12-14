@@ -1,3 +1,4 @@
+import AppKit
 import DiskArbitration
 import Foundation
 import IOKit
@@ -524,6 +525,105 @@ enum FolderIO {
         withUnsafePointer(to: &tuple) {
             $0.withMemoryRebound(to: CChar.self, capacity: MemoryLayout<T>.size) { String(cString: $0) }
         }
+    }
+}
+
+// MARK: - 推出（FT11，尽量做；实验 X15）
+
+/// 推出的结果（SB-154、SB-157）
+enum EjectOutcome: Equatable, Sendable {
+    case ejected
+    /// 被占用（别的应用开着上面的文件，SB-T20）
+    case busy
+    /// 系统给的其他原因（SB-T21）
+    case failed(String)
+}
+
+extension FolderIO {
+    /// 推出一个卷（技术方案 A6 第 3 步）：本机盘 DiskArbitration 先卸载整块盘上的卷、再推出整块盘，不带强制选项；
+    /// 网络盘用 NSWorkspace。阻塞到系统回话为止（实验 X15：0.2–0.4 秒），在 DiskQueues 的系统队上调，不在卷自己的队上（那条可能正卡着）。
+    /// 只让系统卸下这个盘，不读、不改盘上的文件（SB-193）
+    static func eject(mountPoint: String, isNetwork: Bool) -> EjectOutcome {
+        if isNetwork { return ejectWithWorkspace(mountPoint) }
+        guard let session = DASessionCreate(kCFAllocatorDefault) else { return .failed(posixError(ENODEV).localizedDescription) }
+        let queue = DispatchQueue(label: "yilan.eject")
+        DASessionSetDispatchQueue(session, queue)
+        defer { DASessionSetDispatchQueue(session, nil) }
+        guard let volume = DADiskCreateFromVolumePath(kCFAllocatorDefault, session, URL(fileURLWithPath: mountPoint, isDirectory: true) as CFURL)
+        else { return ejectWithWorkspace(mountPoint) }
+        let whole = DADiskCopyWholeDisk(volume) ?? volume
+        let unmount = DACall()
+        DADiskUnmount(whole, DADiskUnmountOptions(kDADiskUnmountOptionWhole), { _, dissenter, context in
+            DACall.from(context).finish(dissenter)
+        }, unmount.context)
+        let unmounted = unmount.wait()
+        if let status = unmounted.status { return classify(daStatus: status, message: unmounted.message) }
+        let eject = DACall()
+        DADiskEject(whole, DADiskEjectOptions(kDADiskEjectOptionDefault), { _, dissenter, context in
+            DACall.from(context).finish(dissenter)
+        }, eject.context)
+        let ejected = eject.wait()
+        // 卷已经卸下、只是整块盘推不出（读卡器里的卡常见）：照样算推出了，卷已经从“位置”消失
+        if ejected.status != nil { Log.app.error("卷已卸下，推出整块盘失败：\(ejected.message ?? "", privacy: .public)") }
+        return .ejected
+    }
+
+    /// DiskArbitration 回的状态分成“被占用”和其他（实验 X15：被占用时回的是 unix_err(EBUSY) = 0xC010，不是 kDAReturnBusy）
+    static func classify(daStatus status: DAReturn, message: String?) -> EjectOutcome {
+        let raw = UInt32(bitPattern: status)
+        if status == DAReturn(kDAReturnBusy) { return .busy }
+        // unix_err(errno) = 0xC000 | errno
+        if raw & 0xFFFF_C000 == 0xC000 {
+            let code = Int32(raw & 0x3FFF)
+            if code == EBUSY { return .busy }
+            return .failed(message.flatMap { $0.isEmpty ? nil : $0 } ?? posixError(code).localizedDescription)
+        }
+        if let message, !message.isEmpty { return .failed(message) }
+        return .failed(String(format: "0x%08X", raw))
+    }
+
+    /// NSWorkspace 抛的错分成“被占用”和其他（实验 X15：被占用时是 NSOSStatusErrorDomain -47，fBsyErr）
+    static func classify(workspaceError error: Error) -> EjectOutcome {
+        let ns = error as NSError
+        if ns.domain == NSOSStatusErrorDomain, ns.code == -47 { return .busy }
+        if ns.domain == NSPOSIXErrorDomain, ns.code == Int(EBUSY) { return .busy }
+        return .failed(ns.localizedDescription)
+    }
+
+    private static func ejectWithWorkspace(_ mountPoint: String) -> EjectOutcome {
+        do {
+            try NSWorkspace.shared.unmountAndEjectDevice(at: URL(fileURLWithPath: mountPoint, isDirectory: true))
+            return .ejected
+        } catch {
+            return classify(workspaceError: error)
+        }
+    }
+}
+
+/// 一次 DiskArbitration 回调：等它回来，取 dissenter 的状态和文字
+private final class DACall: @unchecked Sendable {
+    private let done = DispatchSemaphore(value: 0)
+    private(set) var status: DAReturn?
+    private(set) var message: String?
+
+    var context: UnsafeMutableRawPointer { Unmanaged.passRetained(self).toOpaque() }
+
+    static func from(_ context: UnsafeMutableRawPointer?) -> DACall {
+        Unmanaged<DACall>.fromOpaque(context!).takeRetainedValue()
+    }
+
+    func finish(_ dissenter: DADissenter?) {
+        if let dissenter {
+            status = DADissenterGetStatus(dissenter)
+            message = DADissenterGetStatusString(dissenter) as String?
+        }
+        done.signal()
+    }
+
+    /// 等系统回话；30 秒还没回算失败（不会发生在本机盘上，保险）
+    func wait() -> (status: DAReturn?, message: String?) {
+        if done.wait(timeout: .now() + 30) == .timedOut { return (DAReturn(kDAReturnError), FolderIO.posixError(ETIMEDOUT).localizedDescription) }
+        return (status, message)
     }
 }
 

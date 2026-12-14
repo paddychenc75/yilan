@@ -230,8 +230,9 @@ struct FileDropDelegate: DropDelegate {
     let onOpen: (URL) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
-        // 自己拖出去的文件不算「拖入打开」（spec X8-04）
-        guard BrowserModel.shared.gridDragging.isEmpty else { return false }
+        // 自己拖出去的文件不算「拖入打开」（spec X8-04）。v0.8：认拖动板上的内部标记（实验 X11），gridDragging 留着做双保险
+        guard BrowserModel.shared.gridDragging.isEmpty,
+              NSPasteboard(name: .drag).types?.contains(.yilanInternalDrag) != true else { return false }
         return info.hasItemsConforming(to: [.fileURL])
     }
 

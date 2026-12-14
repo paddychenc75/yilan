@@ -287,6 +287,9 @@ struct RootView: View {
             allowsZoom: model.slideshow == nil,                                 // 幻灯片里不缩放（SL-28）
             swapsInstantly: model.peekToggled,   // JPEG ↔ RAW 原地替换，不淡入淡出（PR-228）
             blocked: model.cheatSheetOpen,                                      // 速查表开着时滚轮不换图（KH-16）
+            // 适应窗口时把这一张拖到边栏的文件夹、访达（DR-01、DR-02，尽量做）；幻灯片里不拖
+            onDragOut: BuildFeature.dragToSidebar.isBuilt && model.slideshow == nil
+                ? { event, view in model.beginStageDrag(event: event, from: view) } : nil,
             onMake: { model.stageView = $0; model.attachLiveStage($0) }
         )
     }
@@ -909,7 +912,9 @@ struct RootView: View {
                     tagsPanel: tagsPanelHook,
                     onStripScrollView: { model.stripScrollView = $0 },
                     onStripScroller: { model.stripScroller = $0 },
-                    onPeek: { model.togglePeekOther() }
+                    onPeek: { model.togglePeekOther() },
+                    // 缩略图拖到边栏的文件夹、访达（DR-01，尽量做）
+                    onDragOut: BuildFeature.dragToSidebar.isBuilt ? { model.beginStripDrag(at: $0) } : nil
                 )
                 .onHover {
                     model.setHovering("dock", $0)

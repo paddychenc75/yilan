@@ -572,6 +572,17 @@ final class BrowserModel {
     /// 同级文件夹“有没有照片”的结果，按文件夹路径记，带着当时的修改时间（变了就重看）；刷新时清掉
     @ObservationIgnored var mediaProbeCache: [String: (modified: Date, probe: MediaProbe)] = [:]
 
+    // MARK: 拖到边栏、推出（v0.8 第二部分做法 A6、A14，尽量做；BrowserModel+SidebarDrop、BrowserModel+Eject）
+
+    /// 正在拷贝或移动（含撤销移回）的文件所在的卷和目标所在的卷（挂载点）：这些盘不能推出（SB-156、DR-37）。按次数记，同一个卷可能同时被两件事用着
+    @ObservationIgnored var activeTransferVolumes: [String: Int] = [:]
+    /// 正在推的卷（挂载点）：同一个盘连点两次只推一次
+    @ObservationIgnored var ejectingVolumes: Set<String> = []
+    /// 推出怎么做（测试里换成假的：被占用、别的原因）
+    @ObservationIgnored var volumeEjector = VolumeEjector.live
+    /// 推出时自己刚停掉了东西、系统还说被占用：等多久再试一次（实验 X15：视频停掉后 0.5 秒内关掉文件）
+    @ObservationIgnored var ejectRetryDelay: Duration = .milliseconds(500)
+
     init(settings: AppSettings = .shared, recents: RecentFolders = .shared, pipeline: ImagePipeline = .shared) {
         self.settings = settings
         self.recents = recents
@@ -693,6 +704,8 @@ final class BrowserModel {
         sidecars = result.sidecars
         // v0.8：读扫描时在后台算好的值，不在主线程碰盘；测试里直接造的结果没有这一项，才当场算
         folderWritable = result.writable ?? SafeReplace.isWritable(folder: result.folder)
+        // 读出了这个文件夹：在受保护位置里的，记下这一类这个版本读成功过（拖到边栏的落点按它判断，DR-05）
+        if !result.folderUnreadable { sidebar.folderRead(result.folder) }
         hasOpenedFolder = true
         recount()
         // 打开的是合成一项里藏起来的那个文件（从访达双击 RAW、实况的小视频）：停在这一项上（PR-284）。

@@ -59,7 +59,7 @@ struct SidebarOutline: NSViewRepresentable {
         outline.autoresizesOutlineColumn = false
         outline.dataSource = context.coordinator
         outline.delegate = context.coordinator
-        outline.registerForDraggedTypes([.fileURL])
+        outline.registerForDraggedTypes([.fileURL, .yilanInternalDrag])
         outline.setDraggingSourceOperationMask(.every, forLocal: true)
         outline.setDraggingSourceOperationMask([.copy, .link, .generic], forLocal: false)
         outline.onClick = { [weak coordinator = context.coordinator] item in coordinator?.clicked(item) }
@@ -238,8 +238,22 @@ struct SidebarOutline: NSViewRepresentable {
 
         func outlineView(_ outlineView: NSOutlineView, shouldExpandItem item: Any) -> Bool {
             if syncing { return true }
-            if let id = (item as? SidebarItem)?.nodeID { sidebar.toggleDisclosure(id) }
+            guard let id = (item as? SidebarItem)?.nodeID else { return false }
+            if isDragExpansion {
+                // 拖着停在收起的行上约 1 秒，系统来展开（DR-10）：只展开、不来回切；系统会反复问。
+                // 这个版本的一览还没读成功过的受保护位置停多久都不展开，拖动途中不弹授权框（DR-11）
+                if sidebar.grantedForDrag(id.path), !sidebar.tree.isExpanded(id) { sidebar.expand(id) }
+                return false
+            }
+            sidebar.toggleDisclosure(id)
             return false
+        }
+
+        /// 最近一次 validateDrop 的时间：之后不久系统来问展开、而且不是鼠标按在三角上，就是拖动中的自动展开
+        private var lastDropValidation: Date?
+        private var isDragExpansion: Bool {
+            guard let last = lastDropValidation, Date().timeIntervalSince(last) < 0.5 else { return false }
+            return NSApp.currentEvent?.type != .leftMouseDown
         }
 
         func outlineView(_ outlineView: NSOutlineView, shouldCollapseItem item: Any) -> Bool {
@@ -291,6 +305,10 @@ struct SidebarOutline: NSViewRepresentable {
             case .folder(let id):
                 let cell = outlineView.makeView(withIdentifier: SidebarFolderCell.identifier, owner: nil) as? SidebarFolderCell ?? SidebarFolderCell()
                 cell.configure(item.row, state: sidebar.tree.state(id))
+                // 推出按钮：只在盘本身那一行（SB-151）；row.ejectable 已经算上了 BuildFeature.eject（SB-158）
+                let isVolumeRoot = id.root.kind == .volume && sidebar.isVolumeRow(id)
+                cell.configureEject(mountPoint: item.row.ejectable && isVolumeRoot ? id.root.key : nil, name: item.row.name)
+                cell.onEject = { [weak self] mountPoint in self?.sidebar.ejectVolume?(mountPoint) }
                 style(nil, cell: cell, item: item)
                 return cell
             case .note:
@@ -336,9 +354,18 @@ struct SidebarOutline: NSViewRepresentable {
             return objects.compactMap { ($0 as? URL).map { ($0 as NSURL).filePathURL ?? $0 } }
         }
 
-        /// 只接“个人收藏”的空白处或两行之间（出插入线，SB-54）；停在某一行上、别的组里、拖来的是文件或包、已经在收藏里：不接（SB-56、SB-57）
+        /// 访达、边栏自己的文件夹：只接“个人收藏”的空白处或两行之间（出插入线，SB-54）；停在某一行上、别的组里、拖来的是文件或包、
+        /// 已经在收藏里：不接（SB-56、SB-57、DR-13）。
+        /// 一览自己拖出来的照片（带内部标记）：只接能放的文件夹行（DR-04 至 DR-06、DR-14），见 photoDropTarget
         func outlineView(_ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?,
                          proposedChildIndex index: Int) -> NSDragOperation {
+            lastDropValidation = Date()
+            if let paths = internalPaths(info) {
+                guard let target = photoDropTarget(info, in: outlineView) else { return [] }
+                outlineView.setDropItem(target.item, dropChildIndex: NSOutlineViewDropOnItemIndex)
+                let mode = photoDropMode(paths, to: target.id, modifiers: NSEvent.modifierFlags)
+                return DropDecision.dragOperation(mode, offered: info.draggingSourceOperationMask)
+            }
             guard !sidebar.acceptableFavorites(draggedURLs(info)).isEmpty,
                   let insertion = favoriteInsertion(item: item, childIndex: index) else { return [] }
             outlineView.setDropItem(nil, dropChildIndex: insertion + 1)
@@ -346,8 +373,41 @@ struct SidebarOutline: NSViewRepresentable {
         }
 
         func outlineView(_ outlineView: NSOutlineView, acceptDrop info: NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
+            lastDropValidation = nil
+            if let paths = internalPaths(info) {
+                guard let id = (item as? SidebarItem)?.nodeID, index == NSOutlineViewDropOnItemIndex,
+                      sidebar.acceptsPhotoDrop(id) else { return false }
+                // 移动还是拷贝以松手那一刻按着的键为准（DR-08）
+                let mode = photoDropMode(paths, to: id, modifiers: NSEvent.modifierFlags)
+                sidebar.dropPhotos?(paths, URL(fileURLWithPath: id.path, isDirectory: true), mode)
+                return true
+            }
             guard let insertion = favoriteInsertion(item: item, childIndex: index) else { return false }
             return sidebar.addFavorites(draggedURLs(info), at: insertion) > 0
+        }
+
+        // MARK: 一览的照片拖到文件夹行上（FT19、FT20，尽量做；做法 A14）
+
+        /// 拖来的是一览自己的照片：内部标记里的路径；不是返回 nil（访达、别的应用的文件不接，DR-13）
+        private func internalPaths(_ info: NSDraggingInfo) -> [String]? {
+            guard let items = info.draggingPasteboard.pasteboardItems,
+                  items.contains(where: { $0.types.contains(.yilanInternalDrag) }) else { return nil }
+            return items.compactMap { $0.string(forType: .yilanInternalDrag) }
+        }
+
+        /// 鼠标下面那一行，能放就返回它（落在行的上下边缘时系统提议“两行之间”，这里一律按压在那一行上算）。
+        /// 组标题、说明行、空白处、不能放的行：nil，不高亮（DR-05、DR-14）。没做 FT19 时一律 nil（DR-40）
+        private func photoDropTarget(_ info: NSDraggingInfo, in outlineView: NSOutlineView) -> (item: SidebarItem, id: NodeID)? {
+            guard BuildFeature.dragToSidebar.isBuilt else { return nil }
+            let row = outlineView.row(at: outlineView.convert(info.draggingLocation, from: nil))
+            guard row >= 0, let item = outlineView.item(atRow: row) as? SidebarItem, let id = item.nodeID,
+                  sidebar.acceptsPhotoDrop(id) else { return nil }
+            return (item, id)
+        }
+
+        /// 移动还是拷贝（DR-07、DR-08）：照片所在的盘和目标所在的盘按路径比，不碰盘
+        private func photoDropMode(_ paths: [String], to id: NodeID, modifiers: NSEvent.ModifierFlags) -> BatchTransfer.Mode {
+            DropDecision.operation(source: paths.first ?? "", target: id.path, mountPoints: sidebar.dropMountPoints, modifiers: modifiers)
         }
 
         /// 落点换成“加在收藏里的第几项之前”；不在收藏的两行之间返回 nil
@@ -495,7 +555,25 @@ final class SidebarRowView: NSTableRowView {
 
     override func drawSelection(in dirtyRect: NSRect) {}
     override var isEmphasized: Bool { get { false } set {} }
-    override var interiorBackgroundStyle: NSView.BackgroundStyle { isFocused ? .emphasized : .normal }
+    override var interiorBackgroundStyle: NSView.BackgroundStyle { isFocused || isTargetForDropOperation ? .emphasized : .normal }
+
+    /// 拖放落点（画板 527 .dp8，DR-04）：强调色底，外面一圈 2 点的浅蓝光；图标、三角变白。不用 source list 自己的蓝色高亮（实验 X11）
+    override var isTargetForDropOperation: Bool {
+        didSet {
+            guard oldValue != isTargetForDropOperation else { return }
+            needsDisplay = true
+            for case let cell as SidebarFolderCell in subviews { cell.setDropTarget(isTargetForDropOperation) }
+        }
+    }
+
+    override func drawDraggingDestinationFeedback(in dirtyRect: NSRect) {
+        let rect = bounds.insetBy(dx: 2, dy: 3)
+        let glow = NSBezierPath(roundedRect: rect.insetBy(dx: -2, dy: -2), xRadius: 9, yRadius: 9)
+        NSColor(srgbRed: 10 / 255, green: 132 / 255, blue: 1, alpha: 0.45).setFill()
+        glow.fill()
+        NSColor.controlAccentColor.setFill()
+        NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7).fill()
+    }
 }
 
 // MARK: - 格子
@@ -539,8 +617,16 @@ final class SidebarFolderCell: NSTableCellView {
     private let icon = NSImageView()
     private let name = NSTextField(labelWithString: "")
     private let accessory = NSImageView()
+    /// 推出按钮（SB-151、SB-152，尽量做）：只有可推出的盘那一行有
+    private let eject = SidebarEjectButton()
     private var dimmed = false
     private var focused = false
+    private var dropTarget = false
+    /// 点了推出按钮（挂载点）
+    var onEject: ((String) -> Void)?
+    private var ejectMountPoint: String?
+    private var accessoryToEject: NSLayoutConstraint?
+    private var accessoryToEdge: NSLayoutConstraint?
 
     init() {
         super.init(frame: .zero)
@@ -556,20 +642,57 @@ final class SidebarFolderCell: NSTableCellView {
         accessory.translatesAutoresizingMaskIntoConstraints = false
         accessory.contentTintColor = NSColor.white.withAlphaComponent(0.44)
         accessory.symbolConfiguration = .init(pointSize: 11, weight: .medium)
+        eject.translatesAutoresizingMaskIntoConstraints = false
+        eject.target = self
+        eject.action = #selector(ejectClicked)
+        eject.isHidden = true
         addSubview(icon)
         addSubview(name)
         addSubview(accessory)
+        addSubview(eject)
         imageView = icon
         textField = name
+        // 推出按钮在最右（设计稿 .fr8 .aux：行的右内边距 6，和小锁、警告之间 4）
+        let toEject = accessory.trailingAnchor.constraint(equalTo: eject.leadingAnchor, constant: -4)
+        let toEdge = accessory.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6)
+        accessoryToEject = toEject
+        accessoryToEdge = toEdge
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             name.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
             name.centerYAnchor.constraint(equalTo: centerYAnchor),
+            name.trailingAnchor.constraint(lessThanOrEqualTo: eject.leadingAnchor, constant: -4),
             accessory.leadingAnchor.constraint(greaterThanOrEqualTo: name.trailingAnchor, constant: 4),
-            accessory.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            toEdge,
             accessory.centerYAnchor.constraint(equalTo: centerYAnchor),
+            eject.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            eject.centerYAnchor.constraint(equalTo: centerYAnchor),
+            eject.widthAnchor.constraint(equalToConstant: SidebarEjectButton.side),
+            eject.heightAnchor.constraint(equalToConstant: SidebarEjectButton.side),
         ])
+    }
+
+    @objc private func ejectClicked() {
+        if let ejectMountPoint { onEject?(ejectMountPoint) }
+    }
+
+    /// 推出按钮：可推出的盘的那一行才有（SB-151、SB-158），悬停提示和读屏 SB-T18
+    func configureEject(mountPoint: String?, name: String) {
+        ejectMountPoint = mountPoint
+        let shown = mountPoint != nil
+        eject.isHidden = !shown
+        accessoryToEdge?.isActive = !shown
+        accessoryToEject?.isActive = shown
+        let title = BrowserModel.ejectTitle(name)
+        eject.toolTip = shown ? title : nil
+        eject.setAccessibilityLabel(shown ? title : nil)
+    }
+
+    func setDropTarget(_ on: Bool) {
+        guard dropTarget != on else { return }
+        dropTarget = on
+        applyColors()
     }
 
     @available(*, unavailable)
@@ -601,11 +724,60 @@ final class SidebarFolderCell: NSTableCellView {
     }
 
     private func applyColors() {
-        icon.contentTintColor = focused ? .white : .controlAccentColor
+        let strong = focused || dropTarget
+        icon.contentTintColor = strong ? .white : .controlAccentColor
         name.textColor = .white
-        accessory.contentTintColor = focused ? .white : NSColor.white.withAlphaComponent(0.44)
+        accessory.contentTintColor = strong ? .white : NSColor.white.withAlphaComponent(0.44)
         icon.alphaValue = dimmed ? 0.45 : 1
         name.alphaValue = dimmed ? 0.45 : 1
+    }
+}
+
+/// 推出按钮（画板 517 ⑨、设计稿 .fr8 .ej）：20 × 20、圆角 6，图标灰（白 60%）；悬停白 12% 底、图标变白（SB-152）
+final class SidebarEjectButton: NSButton {
+    static let side: CGFloat = 20
+    private var hovered = false { didSet { if oldValue != hovered { needsDisplay = true; updateTint() } } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        isBordered = false
+        bezelStyle = .regularSquare
+        imagePosition = .imageOnly
+        title = ""
+        image = NSImage(systemSymbolName: "eject", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
+        image?.isTemplate = true
+        setButtonType(.momentaryChange)
+        updateTint()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func updateTint() {
+        contentTintColor = hovered ? .white : NSColor.white.withAlphaComponent(0.6)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas where area.owner === self { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        hovered = ShotHooks.sidebarEjectHover && !isHidden
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if hovered {
+            NSColor.white.withAlphaComponent(0.12).setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+        }
+        super.draw(dirtyRect)
     }
 }
 

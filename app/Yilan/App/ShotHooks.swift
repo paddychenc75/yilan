@@ -93,8 +93,11 @@ enum ShotHooks {
     }
     /// v0.8 `--shot-sidebar=overlay` 窗口窄、边栏自动收起时摆出临时浮出的样子（等窗口按 --shot-window 改好大小之后）
     static let sidebar: String? = value("shot-sidebar")
+    /// v0.8 `--shot-eject-hover` 边栏里推出按钮摆成鼠标停在上面的样子（画板 517 ⑨）
+    static let sidebarEjectHover = CommandLine.arguments.contains("--shot-eject-hover")
     #else
     static let sidebar: String? = nil
+    static let sidebarEjectHover = false
     static let view: String? = nil
     static let select: String? = nil
     static let gridSize: Int? = nil

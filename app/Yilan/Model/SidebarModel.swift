@@ -694,6 +694,50 @@ final class SidebarModel {
         id.root.kind == .volume && tree.root(id.root).map { VolumeTable.normalized($0.path) == id.path } == true
     }
 
+    // MARK: - 拖到边栏（做法 A14，FT19、FT20，尽量做）
+
+    /// 一览的照片能不能放到这一行上（DR-04 至 DR-06、DR-11、SB-185）。只用已经知道的，拖动途中一次都不碰盘（PRD 第 8 节）：
+    /// 当前文件夹自己、只读的盘和上面的文件夹、知道不能写的、连不上 / 找不到 / 没有权限的、变淡的、
+    /// 这个版本的一览还没成功读过的受保护位置不接；能不能写还不知道的先接（DR-06）
+    func acceptsPhotoDrop(_ id: NodeID) -> Bool {
+        guard BuildFeature.dragToSidebar.isBuilt, let root = tree.root(id.root) else { return false }
+        if id.path == tree.current { return false }
+        if VolumeTable.normalized(root.path) == id.path, root.dimmed { return false }
+        let f = facts(for: id)
+        if f.volumeReadOnly || f.writable == false || f.unreachable || f.missing || f.denied { return false }
+        return grantedForDrag(id.path)
+    }
+
+    /// 拖动途中能不能碰这个位置（放下、自动展开，DR-05、DR-11）：不受保护的能；受保护的要这个版本的一览读成功过这一类
+    func grantedForDrag(_ path: String) -> Bool {
+        guard let kind = ProtectedLocations.protection(of: path, home: home, volumes: volumes) else { return true }
+        return grants.contains(kind)
+    }
+
+    /// 判断“同一个盘”用的挂载点：“位置”里的盘加上启动盘（个人文件夹在启动盘上）。纯字符串，不碰盘（DR-07）
+    var dropMountPoints: [String] { volumes.map(\.mountPoint) + [bootVolume?.mountPoint ?? "/"] }
+
+    /// 松手后把照片交给看图区（BrowserModel 接上：dropPhotos(paths, to:, mode:)）
+    @ObservationIgnored var dropPhotos: ((_ paths: [String], _ folder: URL, _ mode: BatchTransfer.Mode) -> Void)?
+
+    /// 右边成功读出了一个文件夹（BrowserModel.apply）：它在受保护位置里的，记下这一类读成功过（DR-05：只认这个版本的一览亲手读成功过的）
+    func folderRead(_ url: URL) {
+        recordGrant(for: VolumeTable.normalized(url.standardizedFileURL.path))
+    }
+
+    // MARK: - 推出（做法 A6，FT11，尽量做）
+
+    /// 点了推出按钮（BrowserModel 接上：ejectVolume）
+    @ObservationIgnored var ejectVolume: ((_ mountPoint: String) -> Void)?
+
+    /// 推出成功：这个盘立刻从“位置”里拿掉（SB-154），不等卸载通知
+    func volumeEjected(_ mountPoint: String) {
+        guard volumes.contains(where: { $0.mountPoint == mountPoint }) else { return }
+        volumes.removeAll { $0.mountPoint == mountPoint }
+        unreachableVolumes.remove(mountPoint)
+        rebuildRoots()
+    }
+
     // MARK: - 刷新（SB-116 至 SB-121）
 
     /// 重新列卷、检查收藏，重读读过并展开着的层（读不了的也重试，看连不连得上了）；收起着的读过的层丢掉，下次展开时重读。
