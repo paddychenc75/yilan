@@ -136,8 +136,9 @@ enum ContextMenuPresenter {
         return menu
     }
 
-    /// 菜单项名字和后面小灰字之间的空（点），按画板 534、536 的观感定（X17：按真机效果微调）
-    static let noteGap: CGFloat = 15
+    /// 菜单项名字和后面小灰字之间的空（点），按画板 534、536 的观感定（X17：按真机效果微调）。
+    /// 验收时量了笔画之间的空：设计稿中文 18.5、英文 17.5，原来的 15 在真机上是 17，改 16 后是 18
+    static let noteGap: CGFloat = 16
 
     /// 标题 + 空 + 小灰字（10.5 号、tertiaryLabel 色；画板 534、536，实验 X17 的写法）。
     /// 标题那段要写菜单字体，不写系统会用 Helvetica 12 画
