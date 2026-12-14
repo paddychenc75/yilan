@@ -139,6 +139,7 @@ struct RootView: View {
             model.fillWindowOpened()
             if ShotHooks.openSettings { SettingsWindow.shared.show() }
             ShotRunner.keys()
+            ShotRunner.seedFavorites(model: model)
             if let path = ShotHooks.dropPath { drop = DropSummary.describe(URL(fileURLWithPath: path)) }
             ShotRunner.run(model: model)
         }

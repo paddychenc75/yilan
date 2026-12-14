@@ -93,8 +93,12 @@ enum ShotHooks {
     }
     /// v0.8 `--shot-sidebar=overlay` 窗口窄、边栏自动收起时摆出临时浮出的样子（等窗口按 --shot-window 改好大小之后）
     static let sidebar: String? = value("shot-sidebar")
+    /// v0.8 `--shot-context-menu=single|sidebar|slots` 启动后弹出右键菜单（画板 534、536）：大图的右键菜单、
+    /// 边栏当前文件夹那一行的右键菜单、它的“设为常用文件夹 ›”子菜单。截图时程序不在前，合成的右键点不出菜单，所以直接弹
+    static let contextMenu: String? = value("shot-context-menu")
     #else
     static let sidebar: String? = nil
+    static let contextMenu: String? = nil
     static let view: String? = nil
     static let select: String? = nil
     static let gridSize: Int? = nil
