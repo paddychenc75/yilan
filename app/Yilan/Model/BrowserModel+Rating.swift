@@ -528,7 +528,11 @@ extension BrowserModel {
     var undoMenuTitle: String {
         switch undoHistory.last {
         case .rating?, .ratingBatch?: String(localized: "撤销“评星”")
-        case .moveBatch?: String(localized: "撤销“移动到文件夹”")
+        case .moveBatch(_, let info)?:
+            switch info.title {
+            case .moveToFolder: String(localized: "撤销“移动到文件夹”")
+            case .newFolderWithSelection: String(localized: "撤销“用所选项新建文件夹”", comment: "编辑菜单撤销项（NF-T28）")
+            }
         case .trash?: String(localized: "撤销“移到废纸篓”")
         case .trashBatch(let entries)?: String(localized: "撤销“将 \(entries.count) 项移到废纸篓”", comment: "编辑菜单第一项；%lld 是数量")
         case .edit(.copy)?: String(localized: "撤销“另存副本”")
@@ -551,7 +555,7 @@ extension BrowserModel {
         switch undoHistory.last {
         case .trash?: await undoDelete()
         case .trashBatch(let entries)?: await undoBatchTrash(entries)
-        case .moveBatch(let placed)?: await undoMoveBatch(placed)
+        case .moveBatch(let placed, let info)?: await undoMoveBatch(placed, info: info)
         case .ratingBatch(let batch)?:
             undoHistory.pop()
             undoRatingBatch(batch)
