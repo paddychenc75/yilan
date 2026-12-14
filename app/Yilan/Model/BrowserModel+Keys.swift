@@ -426,8 +426,9 @@ extension BrowserModel {
         case .fillWindow: toggleFillWindow()  // 图标视图、编辑、全屏、幻灯片中没有反应（VX-49、VX-59）
         case .slideshow: toggleSlideshow()    // ⇧⌘F：灰的时候没有反应（SL-14、SL-15）
         case .favorite(let index):
-            // ⌥1–⌥3（TF-22、KB-07）：没设第 N 个出提示条、受保护出警告条、文件夹不在出警告条；其余不能用时没有反应
-            sendToFavorite(index, mode: .move, source: .key)
+            // ⌥1–⌥3（TF-22、KB-07）：没设第 N 个出提示条、受保护出警告条、文件夹不在出警告条；其余不能用时没有反应。
+            // v0.8：按这一块选的方式送（FV-49）
+            sendToFavorite(index, source: .key)
         case .viewMode: toggleViewMode()      // G：画廊视图 ↔ 图标视图（spec K-01）
         case .edit: enterEdit()               // 不能编辑的文件上无反应（spec ED-02）
         case .spaceBack:

@@ -45,9 +45,13 @@ struct FavoriteTransferConfirm: View {
         }
     }
 
-    /// 「移动到 ~/Pictures/2026 精选」：路径是等宽 11 号白字（设计稿 .mz-path）
+    /// 「移动到 ~/Pictures/2026 精选」：路径是等宽 11 号白字（设计稿 .mz-path）。
+    /// v0.8：目标还没有、确认后才建时路径后面接「（新建）」（FV-59、FV-T35）
     private var pathLine: Text {
-        let path = Text(verbatim: request.folder.displayPath).font(Theme.mono(11, .regular)).foregroundColor(.white)
+        var path = Text(verbatim: request.destinationPath).font(Theme.mono(11, .regular)).foregroundColor(.white)
+        if request.isNew {
+            path = path + Text(verbatim: String(localized: "（新建）", comment: "常用文件夹确认框第二行：目标还不存在时接在路径后面（FV-59、FV-T35）"))
+        }
         return request.mode == .move
             ? Text("移动到 \(path)", comment: "常用文件夹确认框第二行（TF-T16）；%@ 是目标文件夹的完整路径")
             : Text("复制到 \(path)", comment: "常用文件夹确认框第二行（TF-T16）；%@ 是目标文件夹的完整路径")
