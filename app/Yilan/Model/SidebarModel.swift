@@ -331,11 +331,18 @@ final class SidebarModel {
             return nil
         }
         guard !ids.isEmpty else { return }
+        var dim = false
         for id in ids {
             // 正在读的那次一起作废：结果以这次为准
             tree.children[id] = state
             tree.userExpanded.insert(id)
+            // 收藏本身找不到了：变淡（SB-62，“点了才变淡”）
+            if state == .missing, id.root.kind == .favorite, tree.root(id.root).map({ VolumeTable.normalized($0.path) == path }) == true {
+                missingFavorites.insert(id.root.key)
+                dim = true
+            }
         }
+        if dim { rebuildRoots() }
         bump()
     }
 

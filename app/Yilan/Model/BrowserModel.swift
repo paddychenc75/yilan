@@ -629,7 +629,8 @@ final class BrowserModel {
                 // 从边栏点的、没有权限或连不上：不换右边、不出“无法打开”，只让边栏把这一行标出来（SB-88、SB-89）
                 if via == .sidebar {
                     let problem = FolderIO.problem(for: error, onNetworkVolume: FolderIO.isOnNetworkVolume(url.path))
-                    if problem == .denied || problem == .unreachable || problem == .missing {
+                    // 找不到：只有收藏本身才在边栏里变淡、说明（SB-62）；别的照 0.7 出“无法打开”
+                    if problem == .denied || problem == .unreachable || (problem == .missing && sidebar.isFavorite(url.path)) {
                         sidebarOpenFailed(url, problem: problem)
                         return
                     }
