@@ -58,7 +58,10 @@ final class AppSettings {
         /// 幻灯片随机顺序（v0.7 SL-120）
         static let slideshowShuffle = "slideshowShuffle"
         /// 常用文件夹（v0.7 TF1）：`[{"path": …}]` 的 JSON Data，最多 3 个
+        /// 0.7 的常用文件夹：0.8 起只读不写、不删（降回 0.7 时三个文件夹还在，FV-107）
         static let favoriteFolders = "favoriteFolders"
+        /// 0.8 的常用文件夹（种类、名字、方式，FV-106）：用户第一次改动时才写
+        static let favoriteFolders2 = "favoriteFolders2"
     }
 
     /// 三个同名文件开关的默认值：都是开，新装和从旧版本升级的一样（规格 PR-36）。
@@ -165,10 +168,20 @@ final class AppSettings {
     /// 幻灯片随机顺序（SL-108、SL-120），默认不勾
     var slideshowShuffle: Bool { didSet { defaults.set(slideshowShuffle, forKey: Key.slideshowShuffle) } }
 
-    /// 常用文件夹（v0.7 TF-01 至 TF-18）：按设置里的顺序，第 1、2、3 个对应 ⌥1、⌥2、⌥3。
-    /// 是 @Observable 的属性：设置里一改，菜单和快捷键马上跟着变（TF-18）
+    /// 常用文件夹（v0.7 TF-01 至 TF-18、v0.8 FV-105 至 FV-108）：按设置里的顺序，第 1、2、3 个对应 ⌥1、⌥2、⌥3。
+    /// 是 @Observable 的属性：设置里一改，菜单和快捷键马上跟着变（TF-18）。
+    /// 只写新键 favoriteFolders2（init 里赋值不触发 didSet，所以只有用户改动时才写）；0.7 的旧键永远不写、不删
     var favoriteFolders: [FavoriteFolder] {
-        didSet { defaults.set(FavoriteFolders.encode(favoriteFolders), forKey: Key.favoriteFolders) }
+        didSet { defaults.set(FavoriteFolders.encode(favoriteFolders), forKey: Key.favoriteFolders2) }
+    }
+
+    /// 读常用文件夹的顺序（技术方案第三部分第 3 节）：新键有值就只读新键（读不出来当一个都没设，不回头读旧键）；
+    /// 没有新键（从 0.7 升级、还没在 0.8 里改过）读旧键，每个都是固定的、移动，卷标识照旧（FV-107）
+    static func loadFavoriteFolders(_ defaults: UserDefaults) -> [FavoriteFolder] {
+        if defaults.object(forKey: Key.favoriteFolders2) != nil {
+            return FavoriteFolders.decodeV2(defaults.data(forKey: Key.favoriteFolders2))
+        }
+        return FavoriteFolders.decode(defaults.data(forKey: Key.favoriteFolders))
     }
 
     nonisolated static func validInterval(_ value: Int) -> Int {
@@ -272,7 +285,7 @@ final class AppSettings {
         slideshowInterval = Self.validInterval(defaults.integer(forKey: Key.slideshowInterval))
         slideshowLoop = defaults.bool(forKey: Key.slideshowLoop)
         slideshowShuffle = defaults.bool(forKey: Key.slideshowShuffle)
-        favoriteFolders = FavoriteFolders.decode(defaults.data(forKey: Key.favoriteFolders))
+        favoriteFolders = Self.loadFavoriteFolders(defaults)
     }
 
     /// 上次运行的版本号；nil = 没记过（全新安装，或 v0.2 及更早）
