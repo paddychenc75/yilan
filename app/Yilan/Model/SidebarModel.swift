@@ -150,6 +150,9 @@ final class SidebarModel {
     func start() {
         guard !started else { return }
         started = true
+        // 还没重读回来之前，记着的展开层都算“照样存着”：这段时间里展开别的层（例如新建文件夹后展开当前文件夹）存一次，
+        // 不会把上次记的冲掉（SB-79）
+        keptExpanded.formUnion(store.expanded())
         refreshVolumes(restoreAfter: true)
         checkFavorites()
         let center = NSWorkspace.shared.notificationCenter
@@ -213,7 +216,9 @@ final class SidebarModel {
         var roots: [SidebarRoot] = favorites.map { fav in
             let path = fav.resolvedPath(home: home)
             return SidebarRoot(id: SidebarRootID(kind: .favorite, key: fav.id), path: path, name: fav.displayName(home: home),
-                               symbol: fav.symbol, dimmed: favoriteDimmed(fav, path: path), hint: connectHint(fav, path: path))
+                               // 没连上的网络位置用云的图标（画板 517 ⑦）
+                               symbol: isUnmountedNetworkFavorite(fav, path: path) ? "cloud" : fav.symbol,
+                               dimmed: favoriteDimmed(fav, path: path), hint: connectHint(fav, path: path))
         }
         roots += volumes.map { v in
             SidebarRoot(id: SidebarRootID(kind: .volume, key: v.mountPoint), path: VolumeTable.normalized(v.mountPoint), name: v.name,

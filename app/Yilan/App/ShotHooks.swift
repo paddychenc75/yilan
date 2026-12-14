@@ -113,6 +113,8 @@ enum ShotHooks {
     static let favoriteNoCount = CommandLine.arguments.contains("--shot-fav-nocount")
     /// v0.8 边栏“设为常用文件夹 ›”选了之后的提示条（画板 536）：`--shot-fav-set=2` 把当前文件夹设成第 3 个（从 0 数），走真的流程
     static let favoriteSet: Int? = value("shot-fav-set").flatMap(Int.init)
+    /// v0.8 `--shot-folder-search=next|prev` 摆出底部“正在找下一个 / 上一个文件夹…”（画板 523，GO-19）
+    static let folderSearch: String? = value("shot-folder-search")
     #else
     static let favoriteSend: [Int]? = nil
     static let favoriteNoCount = false
@@ -120,6 +122,7 @@ enum ShotHooks {
     static let sidebar: String? = nil
     static let contextMenu: String? = nil
     static let sidebarEjectHover = false
+    static let folderSearch: String? = nil
     static let view: String? = nil
     static let select: String? = nil
     static let gridSize: Int? = nil

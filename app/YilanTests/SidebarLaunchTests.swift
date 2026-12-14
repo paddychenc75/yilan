@@ -57,6 +57,22 @@ struct SidebarLaunchTests {
         #expect(stored.contains("fav:downloads") && stored.contains("vol:T7-UUID"))
     }
 
+    @Test("记着的展开层还没重读回来时展开了别的层：存一次，上次记的照样在（SB-79，验收时发现会被冲掉）")
+    func saveBeforeRestoreKeepsRecords() async {
+        let (m, disk) = scenario()
+        m.restoreDelay = .seconds(3600)
+        disk.listings["/Users/t/Pictures/2026"] = listed()
+        m.start()
+        await settle(m)
+        // 例如新建文件夹后展开当前文件夹（重读还没开始）
+        m.expand(NodeID(root: SidebarRootID(kind: .favorite, key: "pictures"), path: "/Users/t/Pictures/2026"))
+        await settle(m)
+        let stored = Set(m.store.expanded().map(\.path))
+        #expect(stored.contains("/Users/t/Pictures"))
+        #expect(stored.contains("/Users/t/Downloads"))
+        #expect(stored.contains("/Users/t/Pictures/2026"))
+    }
+
     @Test("用户点开受保护位置时才读（SB-93），读成功记下这一类的授权（DR-05）")
     func readOnClick() async {
         let (m, disk) = scenario()
