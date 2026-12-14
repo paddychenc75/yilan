@@ -1,0 +1,182 @@
+import AppKit
+import SwiftUI
+
+/// 填文件夹名字的输入框（v0.8 技术方案第零部分 1.2 共享接口）：常用文件夹设置页的名字框（FV-25、FV-26），
+/// 新建文件夹、用所选项新建文件夹两个对话框（NF）共用这一个。
+///
+/// - `NSTextField` 包一层：拼音还在选字（`hasMarkedText()`）时不改绑定，选完字才算一次改动（实验 X19）。
+/// - 样子照设计稿 `.fin8`：高 24、圆角 6、12.5 号字，底是黑 30%，里面一圈 1 的白 14% 描边；
+///   有键盘焦点时外面一圈 3 的蓝色光圈（强调色 50%），`invalid` 时换成 3 的红色光圈（红 55%，不论有没有焦点）。
+/// - 回车：有 `onSubmit` 时调它并吞掉；没有时交给窗口（对话框的默认按钮）。Esc 一律交给窗口。
+/// - 焦点：`focusToken` 每变一次（不是 0），把光标放进框里；`selectAllOnFocus` 时全选，否则光标放在最后。
+///
+/// 焦点在框里时，会被菜单抢走的单键由 `KeyRouter` 直接交给输入框（第零部分 1.1 `KeyRouter` 的输入框规则），这里不用管
+struct FolderNameField: NSViewRepresentable {
+    @Binding var text: String
+    /// 名字不合法：红色光圈
+    var invalid: Bool = false
+    var onSubmit: (() -> Void)? = nil
+    /// 每变一次（不是 0）就把光标放进来
+    var focusToken: Int = 0
+    var selectAllOnFocus = false
+    /// 读屏用的名字
+    var accessibilityLabel: String? = nil
+
+    /// 设计稿 .fin8 的高度
+    static let height: CGFloat = 24
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> FolderNameFieldView {
+        let view = FolderNameFieldView()
+        view.field.delegate = context.coordinator
+        view.field.stringValue = text
+        view.field.onFocusChange = { [weak view] focused in
+            view?.focused = focused
+        }
+        view.field.setAccessibilityLabel(accessibilityLabel)
+        view.invalid = invalid
+        return view
+    }
+
+    func updateNSView(_ view: FolderNameFieldView, context: Context) {
+        context.coordinator.parent = self
+        let field = view.field
+        // 组字期间框里的字和绑定本来就不一样，不能拿绑定盖回去
+        let composing = (field.currentEditor() as? NSTextView)?.hasMarkedText() == true
+        if !composing, field.stringValue != text {
+            field.stringValue = text
+        }
+        view.invalid = invalid
+        field.setAccessibilityLabel(accessibilityLabel)
+        if focusToken != 0, focusToken != context.coordinator.lastFocusToken {
+            context.coordinator.lastFocusToken = focusToken
+            let selectAll = selectAllOnFocus
+            // 等这一轮布局完、视图进了窗口再放焦点
+            DispatchQueue.main.async { [weak view] in view?.takeFocus(selectAll: selectAll) }
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: FolderNameFieldView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 160, height: Self.height)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: FolderNameField
+        var lastFocusToken = 0
+
+        init(_ parent: FolderNameField) {
+            self.parent = parent
+        }
+
+        func controlTextDidChange(_ note: Notification) {
+            guard let field = note.object as? NSTextField else { return }
+            // 拼音还在选字：不算改动（FV-26，实验 X19）
+            if let editor = field.currentEditor() as? NSTextView, editor.hasMarkedText() { return }
+            if parent.text != field.stringValue { parent.text = field.stringValue }
+        }
+
+        func controlTextDidEndEditing(_ note: Notification) {
+            (note.object as? NameTextField)?.onFocusChange?(false)
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if selector == #selector(NSResponder.insertNewline(_:)), let submit = parent.onSubmit {
+                submit()
+                return true
+            }
+            return false
+        }
+    }
+}
+
+/// 名字框里真正的文字框：只多一个“拿到焦点了”的通知（失去焦点由代理的 controlTextDidEndEditing 报）
+final class NameTextField: NSTextField {
+    var onFocusChange: ((Bool) -> Void)?
+
+    override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        if ok { onFocusChange?(true) }
+        return ok
+    }
+}
+
+/// 名字框的外壳：画底、描边和光圈（光圈画在边界外 3 点，不裁切），里面放文字框
+final class FolderNameFieldView: NSView {
+    let field = NameTextField()
+    private let ring = CALayer()
+
+    var focused = false { didSet { if focused != oldValue { updateRing() } } }
+    var invalid = false { didSet { if invalid != oldValue { updateRing() } } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        layer?.cornerRadius = 6
+        layer?.cornerCurve = .continuous
+        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.3).cgColor
+        layer?.borderWidth = 1
+        layer?.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
+        ring.cornerRadius = 9
+        ring.cornerCurve = .continuous
+        ring.borderWidth = 3
+        ring.isHidden = true
+        layer?.addSublayer(ring)
+
+        field.isBordered = false
+        field.isBezeled = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: 12.5)
+        field.textColor = .white
+        field.usesSingleLineMode = true
+        field.lineBreakMode = .byClipping
+        field.cell?.isScrollable = true
+        field.cell?.wraps = false
+        addSubview(field)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        let h = ceil(field.intrinsicContentSize.height)
+        field.frame = NSRect(x: 8, y: floor((bounds.height - h) / 2), width: max(0, bounds.width - 16), height: h)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.frame = bounds.insetBy(dx: -3, dy: -3)
+        CATransaction.commit()
+    }
+
+    /// 点外壳空白处也把光标放进去
+    override func mouseDown(with event: NSEvent) {
+        takeFocus(selectAll: false)
+    }
+
+    func takeFocus(selectAll: Bool) {
+        guard let window else { return }
+        window.makeFirstResponder(field)
+        if let editor = field.currentEditor() {
+            let length = (field.stringValue as NSString).length
+            editor.selectedRange = selectAll ? NSRange(location: 0, length: length) : NSRange(location: length, length: 0)
+        }
+    }
+
+    private func updateRing() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if invalid {
+            ring.borderColor = NSColor(red: 1, green: 69 / 255, blue: 58 / 255, alpha: 0.55).cgColor
+            ring.isHidden = false
+        } else if focused {
+            ring.borderColor = NSColor(red: 10 / 255, green: 132 / 255, blue: 1, alpha: 0.5).cgColor
+            ring.isHidden = false
+        } else {
+            ring.isHidden = true
+        }
+        CATransaction.commit()
+    }
+}
