@@ -162,7 +162,7 @@ enum ShotRunner {
             // 评星截图：只对 /tmp 下的测试副本写盘
             if let n = ShotHooks.rating, let item = model.current, isTemporary(item.url) {
                 for _ in 0..<50 where !model.ratingsLoaded { try? await Task.sleep(for: .milliseconds(100)) }
-                model.rateCurrent(n, fromKeyboard: true)
+                model.rateCurrent(n, fromKeyboard: true, invertAdvance: ShotHooks.shiftRate)
             }
             if ShotHooks.seedRatings, let first = model.current, isTemporary(first.url) {
                 for _ in 0..<50 where !model.ratingsLoaded { try? await Task.sleep(for: .milliseconds(100)) }
@@ -230,6 +230,8 @@ enum ShotRunner {
             if let state = ShotHooks.edit { await showEdit(state, model: model) }
             if ShotHooks.dumpMenus {
                 try? await Task.sleep(for: .milliseconds(300))
+                // SwiftUI 的菜单在要打开时才按最新状态（改过的键等）更新：打印前先让每一层都更新一次，和用户点开时看到的一样
+                if let menu = NSApp.mainMenu { refresh(menu) }
                 if let menu = NSApp.mainMenu { print(describe(menu, depth: 0), terminator: "") }
                 fflush(stdout)
             }
@@ -238,6 +240,13 @@ enum ShotRunner {
     }
 
     #if DEBUG
+    /// 截图用：让菜单和所有子菜单按最新状态更新（相当于用户点开过）
+    private static func refresh(_ menu: NSMenu) {
+        menu.delegate?.menuNeedsUpdate?(menu)
+        menu.update()
+        for item in menu.items { if let sub = item.submenu { refresh(sub) } }
+    }
+
     /// 截图用：按当前这一项摆出 C8 的提示框（文件都不动）
     private static func showOpReport(_ state: String, model: BrowserModel) async {
         guard let item = model.current ?? model.items.first else { return }
@@ -475,7 +484,10 @@ enum ShotRunner {
               CommandLine.arguments.contains(where: { $0.hasPrefix("--defaults-suite=") }) else { return }
         let store = KeymapStore.shared, layout = store.layout, recorder = ShortcutRecorder.shared
         var k = Keymap.standard
-        if state != "unset" {
+        if state == "conflict4" {
+            // 画板 504 左：绿色标签之前加过 8（改过 1 个键），录“评 5 星”时按 ⌃4、点“仍然使用”
+            k = k.assigning(.digit(8), to: .tagGreen, slot: .add, layout: layout)
+        } else if state != "unset" {
             // 设计稿画板 502：小周改过 7 个键
             k = k.assigning(.char("p", 35), to: .rate5, slot: .replace(0), layout: layout)
             for (a, d) in [(ShortcutAction.tagRed, 6), (.tagYellow, 7), (.tagGreen, 8), (.tagBlue, 9)] {
@@ -493,7 +505,8 @@ enum ShotRunner {
         }
         store.apply(k)
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(600))
+            // 等主窗口也出来、焦点定下来再录：设置窗口失去焦点会取消录键（KC-30），600 毫秒时偶尔还没定
+            try? await Task.sleep(for: .milliseconds(2000))
             switch state {
             case "recording": recorder.start(.rate5, slot: .replace(0))
             case "add": recorder.start(.rate5, slot: .add)
@@ -507,6 +520,11 @@ enum ShotRunner {
             case "conflict":
                 recorder.start(.rate5, slot: .replace(0))
                 recorder.handle(stroke: .char("r", 15))
+            case "conflict4":
+                recorder.start(.rate5, slot: .replace(0))
+                recorder.handle(stroke: .code(21, [.control]))
+                // ⌃4 在系统清单甲里，先出黄字；点“仍然使用”后才弹冲突框（KC-69）
+                recorder.useAnyway()
             case "restore":
                 var more = store.keymap
                 more = more.assigning(.digit(5), to: .info, slot: .replace(0), layout: layout)
