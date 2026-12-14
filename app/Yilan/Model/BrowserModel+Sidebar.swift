@@ -42,6 +42,8 @@ extension BrowserModel {
         case .hiddenAuto: sidebar.overlayOpen.toggle()
         case .suppressed: break
         }
+        // 边栏收起了：键盘焦点回到图片
+        if !sidebarPresentation.visible { sidebar.leaveKeyboardFocus(openPending: false) }
     }
 
     /// 临时浮出的边栏收回（点了暗层、按 Esc，SB-46）。返回 true = 收了
@@ -49,6 +51,7 @@ extension BrowserModel {
     func closeSidebarOverlay() -> Bool {
         guard sidebar.overlayOpen else { return false }
         sidebar.overlayOpen = false
+        sidebar.leaveKeyboardFocus(openPending: false)
         return true
     }
 
@@ -56,6 +59,8 @@ extension BrowserModel {
     func sidebarLayoutChanged(windowWidth: CGFloat) {
         if sidebar.windowWidth != windowWidth { sidebar.windowWidth = windowWidth }
         if sidebar.overlayOpen, sidebarPresentation.state != .hiddenAuto { sidebar.overlayOpen = false }
+        // 边栏看不见了（收起、铺满、全屏、编辑）：键盘焦点回到图片，再出现时不带着强调色的选中行
+        if !sidebarPresentation.visible { sidebar.leaveKeyboardFocus(openPending: false) }
     }
 
     /// 现在能不能换文件夹（做法 A9）：批量操作、确认框、编辑、正在删除时不能

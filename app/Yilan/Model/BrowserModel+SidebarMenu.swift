@@ -1,0 +1,99 @@
+import AppKit
+
+// 边栏的右键菜单（技术方案第二部分做法 A12，SB-159 至 SB-170、MN-23 至 MN-27）。
+// 这里只排项、定灰不灰（纯数据，可单测）；变成系统菜单在 SidebarOutline（ContextMenuPresenter.makeMenu(entries:)）。
+// 打开菜单时不碰盘：灰不灰只看边栏已经知道的（SidebarFolderFacts，SB-170、FV-95）。
+
+/// 边栏右键菜单里选了一项要做的事
+enum SidebarMenuCommand: Equatable, Sendable {
+    /// 新建文件夹…（SB-162）：在这个文件夹里建，对话框见 NF
+    case newFolder(URL)
+    /// 在访达中显示（SB-163）
+    case reveal(NodeID)
+    /// 拷贝路径（SB-164）
+    case copyPath(String)
+    /// 加入个人收藏，加在最后（SB-165）
+    case addFavorite(URL)
+    /// 从个人收藏中移除（SB-165、SB-58）
+    case removeFavorite(String)
+}
+
+/// 边栏右键菜单的一行
+struct SidebarMenuEntry: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case command(SidebarMenuCommand)
+        /// 设为常用文件夹 ›（第三部分给的子菜单，FV-88 至 FV-99）
+        case favoriteSlots(FileMenuItem)
+        case separator
+    }
+
+    var kind: Kind
+    var title = ""
+    /// 右边写的键（只是显示，作用对象是右键点的那个文件夹，MN-27）
+    var shortcut: MenuShortcut? = nil
+    var enabled = true
+
+    static let separator = SidebarMenuEntry(kind: .separator)
+}
+
+extension BrowserModel {
+    /// “新建文件夹…”的对话框（第 10 节第 8 步）还没做：菜单项先挂上、先置灰
+    static let sidebarNewFolderReady = false
+
+    /// 这一行已经知道的状态。当前文件夹能不能写打开时已经在后台读过（folderWritable），右键它时用上；别的行不知道（nil）
+    func sidebarFolderFacts(_ id: NodeID) -> SidebarFolderFacts {
+        let isCurrent = folderURL.map { VolumeTable.normalized($0.standardizedFileURL.path) == id.path } ?? false
+        return sidebar.facts(for: id, writable: isCurrent && !folderUnreadable ? folderWritable : nil)
+    }
+
+    /// “新建文件夹…”能不能点（SB-168 至 SB-170）：连不上、找不到、批量进行中、只读的盘、知道不能写时灰；
+    /// 还不知道能不能写的照样能点，在对话框里说明（NF-18、NF-19）
+    func sidebarCanNewFolder(_ facts: SidebarFolderFacts) -> Bool {
+        !facts.unreachable && !facts.missing && !facts.volumeReadOnly && facts.writable != false && !batchRunning && !batchModalOpen
+    }
+
+    /// 右键这一行弹出的菜单（SB-159、MN-23 至 MN-25）。组标题、说明行不是 NodeID，不会到这里（SB-161）
+    func sidebarMenu(for id: NodeID) -> [SidebarMenuEntry] {
+        let facts = sidebarFolderFacts(id)
+        let reachable = !facts.unreachable && !facts.missing
+        var entries: [SidebarMenuEntry] = [
+            SidebarMenuEntry(kind: .command(.newFolder(facts.url)), title: String(localized: "新建文件夹…", comment: "边栏右键菜单（SB-T22）"),
+                             enabled: Self.sidebarNewFolderReady && sidebarCanNewFolder(facts)),
+            .separator,
+            SidebarMenuEntry(kind: .command(.reveal(id)), title: String(localized: "在访达中显示"),
+                             shortcut: MenuShortcut(key: "r", command: true, shift: true), enabled: reachable),
+            SidebarMenuEntry(kind: .command(.copyPath(id.path)), title: String(localized: "拷贝路径", comment: "边栏右键菜单（SB-T24）")),
+            .separator,
+        ]
+        if sidebar.isFavorite(id.path) {
+            entries.append(SidebarMenuEntry(kind: .command(.removeFavorite(id.path)),
+                                            title: String(localized: "从个人收藏中移除", comment: "边栏右键菜单（SB-T26）")))
+        } else {
+            entries.append(SidebarMenuEntry(kind: .command(.addFavorite(facts.url)),
+                                            title: String(localized: "加入个人收藏", comment: "边栏右键菜单（SB-T25）")))
+        }
+        let slots = favoriteSlotSubmenu(for: facts)
+        entries.append(SidebarMenuEntry(kind: .favoriteSlots(slots), title: slots.title, enabled: slots.enabled))
+        // 推出“盘名”（SB-167、FT11）：没做 FT11 时没有这一项和它上面的分隔线（SB-158、MN-26）
+        return entries
+    }
+
+    func performSidebarMenu(_ command: SidebarMenuCommand) {
+        switch command {
+        case .newFolder:
+            // 对话框做好后：requestNewFolder(in: url)（SB-162）。现在这一项是灰的
+            break
+        case .reveal(let id):
+            revealSidebarFolder(id)
+        case .copyPath(let path):
+            // 完整路径作为文字放进剪贴板，不出提示条（SB-164）
+            let board = NSPasteboard.general
+            board.clearContents()
+            board.setString(path, forType: .string)
+        case .addFavorite(let url):
+            sidebar.addFavorites([url])
+        case .removeFavorite(let path):
+            sidebar.removeFavorite(path: path)
+        }
+    }
+}

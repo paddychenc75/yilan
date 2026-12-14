@@ -105,6 +105,11 @@ extension BrowserModel {
             if mods == [.command] { s.reset() }
             return true
         }
+        // 换文件夹的键（⌘↑、⌥⌘↑ ⌥⌘↓ 等，按动作认，改了键照样）：不换，出 GO-T12（v0.8 GO-06、GO-64）
+        if let match = shortcutMatch(event), [.folderEnclosing, .folderPrevious, .folderNext, .folderBack, .folderForward].contains(match.action) {
+            if match.action.isBuilt, !event.isARepeat { warnUnsavedEditOnFolderSwitch() }
+            return true
+        }
         if mods.contains(.command) {
             switch event.charactersIgnoringModifiers {
             case "=", "+": zoom(.zoomIn); return true

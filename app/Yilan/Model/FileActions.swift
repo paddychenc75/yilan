@@ -49,6 +49,8 @@ enum FileAction: Hashable, Sendable {
     case cheatSheet
     /// 移动到 / 复制到第几个常用文件夹（v0.7 TF1，从 0 数；MN-03）
     case moveToFavorite(Int), copyToFavorite(Int)
+    /// 边栏右键菜单“设为常用文件夹 ›”里的第几个（从 0 数）设成这个文件夹（v0.8 SP9、FV-91；执行由第三部分填，第零部分 1.4）
+    case setFavoriteSlot(Int, URL)
 }
 
 /// 合成的一项里的哪一个文件（「只删除 …」用）
@@ -423,6 +425,11 @@ extension BrowserModel {
         // 常用文件夹（v0.7 D4-1）：作用于 transferTargets（大图是当前这一张，图标视图是选中的，TF-23）
         case .moveToFavorite(let index): sendToFavorite(index, source: .menu, mode: .move); return
         case .copyToFavorite(let index): sendToFavorite(index, source: .menu, mode: .copy); return
+        // 边栏右键菜单“设为常用文件夹 ›”（FV-91 至 FV-93）：第三部分的 setFavoriteSlot(_:folder:knownWritable:) 做好后在这里转调；
+        // 现在子菜单的行是灰的，到不了这里
+        case .setFavoriteSlot: return
+        // 焦点在边栏时“在访达中显示”（⇧⌘R）显示的是边栏里选中的文件夹（SB-142）
+        case .reveal where sidebarHasKeyboardFocus: revealSidebarSelection(); return
         default: break
         }
         // 多选：作用于全部选中的文件（spec X4）
@@ -439,7 +446,7 @@ extension BrowserModel {
             case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
             case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
                  .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet,
-                 .moveToFavorite, .copyToFavorite: break
+                 .moveToFavorite, .copyToFavorite, .setFavoriteSlot: break
             }
             return
         }
@@ -458,7 +465,7 @@ extension BrowserModel {
         case .open: showOpenPanel()
         case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
                  .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet,
-                 .moveToFavorite, .copyToFavorite: break
+                 .moveToFavorite, .copyToFavorite, .setFavoriteSlot: break
         }
     }
 
