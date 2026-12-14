@@ -36,6 +36,13 @@ struct FilterButton: View {
     @State private var hoverX = false
     @State private var hoverBody = false
 
+    /// 小叉的提示（FL-72）：“清除筛选 ⌥⌘F”，键跟着按键数据变；没有键只写“清除筛选”（KC-166）
+    private var clearHelp: String {
+        let store = KeymapStore.shared
+        guard let key = store.keymap.primaryKey(for: .filterClear) else { return String(localized: "清除筛选") }
+        return String(localized: "清除筛选 \(key.label(in: store.layout))", comment: "筛选按钮小叉的提示（FL-72）；%@ 是“清除筛选”现在的键")
+    }
+
     var body: some View {
         let active = summary.isActive
         HStack(spacing: 0) {
@@ -71,7 +78,7 @@ struct FilterButton: View {
             }
             .buttonStyle(.plain)
             .onHover { h in hoverBody = h; onHoverBody(h) }
-            .help(active ? Text(verbatim: "") : Text("筛选（⌘F）"))
+            .help(Text(verbatim: active ? "" : Shortcuts.help(String(localized: "筛选"), .filterPanel)))
             .accessibilityLabel(Text("筛选"))
             .accessibilityValue(Text(verbatim: summary.parts.joined(separator: ", ")))
             if active {
@@ -86,7 +93,7 @@ struct FilterButton: View {
                 .padding(.trailing, 8)
                 .frame(height: 36)
                 .onHover { hoverX = $0 }
-                .help(Text("清除筛选 ⌥⌘F", comment: "筛选按钮小叉的提示（FL-72）"))
+                .help(Text(verbatim: clearHelp))
                 .accessibilityLabel(Text("清除筛选"))
             }
         }
@@ -408,6 +415,19 @@ struct FilterPanel: View {
 
     // MARK: 底部
 
+    private var footerHint: Text {
+        let store = KeymapStore.shared
+        return Text(verbatim: Self.footerText(store.keymap, layout: store.layout))
+    }
+
+    /// 面板底部的说明（KC-170）：⌘F 跟着“打开 / 关闭筛选面板”的键变；它没有键时不写这一段
+    static func footerText(_ keymap: Keymap, layout: KeyLayout) -> String {
+        guard let key = keymap.primaryKey(for: .filterPanel) else {
+            return String(localized: "数字键选星级 · Esc 关闭", comment: "筛选面板底部（KC-T53）")
+        }
+        return String(localized: "数字键选星级 · \(key.label(in: layout)) 开关 · Esc 关闭", comment: "筛选面板底部；%@ 是“打开 / 关闭筛选面板”现在的键")
+    }
+
     private var footer: some View {
         VStack(spacing: 10) {
             Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
@@ -418,7 +438,7 @@ struct FilterPanel: View {
                     .foregroundStyle(clearable ? Theme.link : Theme.text3)
                     .disabled(!clearable)
                 Spacer()
-                Text("数字键选星级 · ⌘F 开关 · Esc 关闭").font(.system(size: 11)).foregroundStyle(Theme.text3)
+                footerHint.font(.system(size: 11)).foregroundStyle(Theme.text3)
             }
         }
     }

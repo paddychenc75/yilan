@@ -96,8 +96,8 @@ struct ShortcutDefaultsTests {
         #expect(ShortcutAction.allCases.filter { $0.defaults.feature != nil } == [.folderBack, .folderForward, .copyFileNames])
         #expect(ShortcutGroup.folders.actions.contains(.folderBack) == BuildFeature.backForward.isBuilt)
         #expect(ShortcutGroup.files.actions.contains(.copyFileNames) == BuildFeature.copyFileNames.isBuilt)
-        // 开发期：尽量做的先都没做（负责人要求全部都做，做完一项改一行）
-        #expect(BuildFeature.allCases.allSatisfy { !$0.isBuilt })
+        // 开发期：负责人要求全部都做，做完一项改一行；第一部分 K6 做完了 KC10
+        #expect(BuildFeature.shiftRateAdvance.isBuilt)
         #expect(ShortcutAction.allCases.filter(\.isBuilt).count == 57)
         // “不能改的”一组 5 行（KC-12）
         #expect(ShortcutDefaults.unchangeable.map(\.keys) == [["⌘A", "⌥⌘A"], ["⌘C"], ["⌘Z", "⇧⌘Z"], ["⌘O"], ["Esc"]])

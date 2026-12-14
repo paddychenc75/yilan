@@ -23,7 +23,7 @@ enum BuildFeature: CaseIterable, Sendable {
     /// 编译期常量：改这里的一行就打开或关上一项
     var isBuilt: Bool {
         switch self {
-        case .shiftRateAdvance: false
+        case .shiftRateAdvance: true
         case .backForward: false
         case .copyFileNames: false
         case .eject: false

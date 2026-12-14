@@ -66,8 +66,11 @@ struct SettingsView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            content
-                .padding(.leading, 236)
+            Group {
+                // 快捷键页的标题、小字和底部一行不跟着表滚（画板 502），自己排
+                if pane == .shortcuts { ShortcutsPane() } else { content }
+            }
+            .padding(.leading, 236)
             sidebar
             if let plan = handlers.pendingPlan {
                 Color.black.opacity(0.38).ignoresSafeArea()
@@ -77,10 +80,16 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.leading, 236)
             }
+            // 快捷键的冲突、恢复默认确认框（KC-58）
+            ShortcutDialogLayer()
         }
         .frame(width: Self.size.width)
         .frame(maxHeight: .infinity)
-        .onChange(of: nav.pane) { _, value in SettingsWindow.shared.fit(to: value) }
+        .onChange(of: nav.pane) { _, value in
+            // 换到别的页取消录键（KC-30）
+            ShortcutRecorder.shared.cancel()
+            SettingsWindow.shared.fit(to: value)
+        }
         .background(Color(hex: 0x1E1E21))
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
@@ -295,7 +304,9 @@ struct SettingsView: View {
             SettingsRow("评星时在画面上闪现星级", note: "按 0–5 评星后，画面上闪现约 1 秒星级。关掉后只在缩略图角上的星级小标里显示；铺满窗口时照样闪现。") {
                 SettingsSwitch(isOn: $settings.flashRatingOnStage)
             }
-            SettingsRow("评星后自动跳到下一张", note: "打开后，按 0–5 评星会立刻显示下一张。") {
+            // 做了 KC10 时说明加上 ⇧ 的用法（KC-185）
+            SettingsRow("评星后自动跳到下一张", note: BuildFeature.shiftRateAdvance.isBuilt
+                        ? "按 0–5 评星后自动换到下一张。按住 ⇧ 再按评星键，只这一次反过来。" : "打开后，按 0–5 评星会立刻显示下一张。") {
                 SettingsSwitch(isOn: $settings.autoAdvanceAfterRating)
             }
         }
@@ -712,6 +723,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     /// 这个窗口是不是设置窗口（`KeyRouter` 判断按键发生在哪）
     func owns(_ w: NSWindow) -> Bool { w === window }
+
+    /// 设置窗口不再是 key（⌘Tab 切走、点了主窗口、关窗口）：取消录键和确认框（KC-30）
+    func windowDidResignKey(_ notification: Notification) {
+        ShortcutRecorder.shared.cancel()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        ShortcutRecorder.shared.cancel()
+    }
 
     /// 打开设置并切到某一页
     func show(pane: SettingsView.Pane) {

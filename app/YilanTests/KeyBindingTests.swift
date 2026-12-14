@@ -144,12 +144,16 @@ struct KeyBindingTableTests {
             (18, "1", [.command, .control]), (19, "2", [.command, .control]), (20, "3", [.command, .control]),
             (0, "A", [.command, .shift]),                  // 图标视图 ⇧⌘A
             (8, "C", [.command, .shift]),
-            (18, "!", .shift),                             // ⇧1 不评星（没做 KC10 时和 0.7 一样，KC-52）
             (18, "1", [.control, .shift]),                 // ⇧⌃1 不打标签
             (21, "4", .option), (25, "9", .option), (29, "0", .option),   // ⌥4–⌥9、⌥0 没有功能（KB-20）
             (44, "/", []),                                 // 不按 ⇧ 的 / 不是 ?
             (53, "\u{1B}", .option),
         ]
+        // ⇧1：没做 KC10 时不评星（和 0.7 一样，KC-52）；做了是“评 1 星并跳”（KC-172，ShiftRateTests）
+        for scope in [KeyScope.shared, .gallery, .grid] {
+            #expect(try lookup(18, "!", .shift, scope) == nil)
+        }
+        #expect(try action(18, KeyChord.Mods(.shift)) == (BuildFeature.shiftRateAdvance.isBuilt ? .rate1 : nil))
         for (code, chars, mods) in rows {
             for scope in [KeyScope.shared, .gallery, .grid] {
                 #expect(try lookup(code, chars, mods, scope) == nil, "\(code) \(chars) \(mods.rawValue) \(scope)")
@@ -262,10 +266,12 @@ struct KeyDispatchStrictTests {
         let first = m.currentIndex
         #expect(m.handleKey(try T5.key(124, "", [.function, .shift])))
         #expect(m.currentIndex == (first ?? 0) + 1)
-        let before = State(m)
-        #expect(!m.handleKey(try T5.key(18, "!", .shift)))
-        #expect(State(m) == before)
-        #expect(m.ratings[m.current!.url] == nil)
+        if !BuildFeature.shiftRateAdvance.isBuilt {
+            let before = State(m)
+            #expect(!m.handleKey(try T5.key(18, "!", .shift)))
+            #expect(State(m) == before)
+            #expect(m.ratings[m.current!.url] == nil)
+        }
         #expect(m.handleKey(try T5.key(5, "G", .shift)))
         #expect(m.viewMode == .grid)
     }

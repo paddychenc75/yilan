@@ -62,6 +62,10 @@ enum ShotHooks {
     static let funnel: String? = value("shot-funnel")
     /// `--shot-cheatsheet` 启动后打开快捷键速查（v0.7 KH1）
     static let cheatSheet = CommandLine.arguments.contains("--shot-cheatsheet")
+    /// 快捷键设置页（v0.8 K5）：`--shot-keys=changed|recording|add|rejected|warning|conflict|restore|restoreall|unset`
+    /// 摆出改过 7 个键、录键、红字、黄字、冲突框、恢复框、全部恢复框、有动作没键（配合 `--shot-settings=shortcuts`）。
+    /// 会改按键数据：一定要同时给 `--defaults-suite=` 用单独的设置域
+    static let keys: String? = value("shot-keys")
     /// 常用文件夹（v0.7 D4-1）：`confirm` / `copy` 对着当前选中的弹确认框；`missing` 最后一个常用文件夹不在的警告条；
     /// `unset` 没设下一个的提示条；`moved` 真的把当前这一张移到第一个常用文件夹（只对 /tmp 下的测试副本）
     static let favorite: String? = value("shot-favorite")
@@ -111,6 +115,7 @@ enum ShotHooks {
     static let peek: String? = nil
     static let funnel: String? = nil
     static let cheatSheet = false
+    static let keys: String? = nil
     static let favorite: String? = nil
     static let edit: String? = nil
     static let editAngle: Double? = nil

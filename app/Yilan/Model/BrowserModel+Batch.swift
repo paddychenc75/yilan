@@ -572,12 +572,12 @@ extension BrowserModel {
             // 空白处没有点在哪一项上：起点按 SL-12（选中的、有焦点的、第一项）
             .init(title: slideshow.title, shortcut: slideshow.shortcut, enabled: slideshow.enabled) { [weak self] in self?.perform(.toggleSlideshow) },
             .separator,
-            // 当前视图打勾，G 只标在另一项上
-            .init(title: String(localized: "画廊视图"), shortcut: MenuShortcut(key: "g"), enabled: canSwitchView) { [weak self] in self?.setViewMode(.gallery) },
+            // 当前视图打勾，键只标在另一项上（G 是默认，跟着按键数据变，KC-139、KC-144）
+            .init(title: String(localized: "画廊视图"), shortcut: menuShortcut(.viewToggleMode), enabled: canSwitchView) { [weak self] in self?.setViewMode(.gallery) },
             .init(title: String(localized: "图标视图"), checked: true) {},
             .separator,
-            .init(title: String(localized: "放大缩略图"), shortcut: MenuShortcut(key: "+", command: true), enabled: gridSize != GridSize.allCases.last) { [weak self] in self?.stepGridSize(larger: true) },
-            .init(title: String(localized: "缩小缩略图"), shortcut: MenuShortcut(key: "-", command: true), enabled: gridSize != GridSize.allCases.first) { [weak self] in self?.stepGridSize(larger: false) },
+            .init(title: String(localized: "放大缩略图"), shortcut: menuShortcut(.zoomIn), enabled: gridSize != GridSize.allCases.last) { [weak self] in self?.stepGridSize(larger: true) },
+            .init(title: String(localized: "缩小缩略图"), shortcut: menuShortcut(.zoomOut), enabled: gridSize != GridSize.allCases.first) { [weak self] in self?.stepGridSize(larger: false) },
         ]
         if let folder = folderURL {
             entries += [.separator, .init(title: String(localized: "在访达中显示“\(folder.lastPathComponent)”", comment: "空白处右键菜单；%@ 是文件夹名")) {

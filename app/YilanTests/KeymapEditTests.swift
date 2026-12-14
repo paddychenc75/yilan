@@ -101,7 +101,12 @@ struct KeymapEditTests {
             Issue.record("没有冲突"); return
         }
         #expect(info.owner == .rotateRight && info.kind == .key(leavesNone: true))
-        #expect(info.shadow == nil)   // 没做 KC10 时没有第二句
+        // 没做 KC10 时没有第二句；做了时 ⇧R 仍是向左旋转，第二句说“评 5 星并跳”没有键（KC-65）
+        if BuildFeature.shiftRateAdvance.isBuilt {
+            #expect(info.shadow?.action == .rotateLeft && info.shadow?.stroke == .char("r", 15, [.shift]))
+        } else {
+            #expect(info.shadow == nil)
+        }
         let k = Keymap.standard.assigning(r, to: .rate5, slot: .replace(0), layout: layout)
         #expect(k.keys(for: .rotateRight).isEmpty)
         #expect(k.keys(for: .rate5) == [r])

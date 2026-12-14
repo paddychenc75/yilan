@@ -232,9 +232,9 @@ struct HintCardView: View {
     @ViewBuilder private var message: some View {
         switch card {
         case .shortcutsChanged:
-            // 方括号里的是键帽（设计稿 .hint .kc）
-            KeycapText(String(localized: "数字键 [1]–[5] 现在用来评星，[0] 清除星级。[0] 和 [1] 不再用来缩放：按 [Z] 在适应窗口和实际大小之间切换，[⌘0] 实际大小，[⌘9] 适应窗口。",
-                              comment: "快捷键变化提示；方括号里的内容显示成键帽，不要翻译方括号里的按键"))
+            // 方括号里的是键帽（设计稿 .hint .kc）。v0.8 KC-168：写这些动作现在排在前面的键，没有键写“未设置”；
+            // “[0] 和 [1] 不再用来缩放”说的是 0.2 的旧键，不变
+            KeycapText(Self.shortcutsChangedText(KeymapStore.shared.keymap, layout: KeymapStore.shared.layout))
         case .sidecarCreated(_, let isRaw):
             // RAW 多一句 Lightroom 的读取方法
             isRaw ? Text("照片本身不会被改动，星级记在这个同名的 .xmp 小文件里。Lightroom 里要用“元数据 › 从文件读取元数据”才会看到新星级。") : Text("照片本身不会被改动，星级记在这个同名的 .xmp 小文件里。")
@@ -244,8 +244,23 @@ struct HintCardView: View {
         case .cameraPreview:
             Text("macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大、评星和删除；要编辑，先“导出为 JPEG”。macOS 支持这台相机后会自动换成完整解码。")
         case .whatsNew:
-            Text("按 G 切换到图标视图，一屏看很多张，可以选中多张一起删除或拷贝。在图片上点右键能直接操作。")
+            Text(verbatim: Self.whatsNewText(KeymapStore.shared.keymap, layout: KeymapStore.shared.layout))
         }
+    }
+
+    /// “快捷键有变化”卡片的正文（KC-168）：写这些动作现在排在前面的键，没有键写“未设置”；
+    /// “[0] 和 [1] 不再用来缩放”说的是 0.2 的旧键，不变。方括号里的内容显示成键帽
+    static func shortcutsChangedText(_ keymap: Keymap, layout: KeyLayout) -> String {
+        let k = { (a: ShortcutAction) in keymap.primaryKey(for: a)?.label(in: layout) ?? ShortcutCatalog.unsetText }
+        return String(localized: "数字键 [\(k(.rate1))]–[\(k(.rate5))] 现在用来评星，[\(k(.rateClear))] 清除星级。[0] 和 [1] 不再用来缩放：按 [\(k(.zoomToggle))] 在适应窗口和实际大小之间切换，[\(k(.zoomActual))] 实际大小，[\(k(.zoomFit))] 适应窗口。",
+                      comment: "快捷键变化提示；方括号里的内容显示成键帽；各 %@ 依次是评 1 星、评 5 星、清除星级、适应窗口 ↔ 实际大小、实际大小、适应窗口现在的键")
+    }
+
+    /// “0.5 的新变化”卡片的正文（SM-T04）：G 写“画廊视图 ↔ 图标视图”现在的键（KC-168）
+    static func whatsNewText(_ keymap: Keymap, layout: KeyLayout) -> String {
+        let key = keymap.primaryKey(for: .viewToggleMode)?.label(in: layout) ?? ShortcutCatalog.unsetText
+        return String(localized: "按 \(key) 切换到图标视图，一屏看很多张，可以选中多张一起删除或拷贝。在图片上点右键能直接操作。",
+                      comment: "“0.5 的新变化”卡片（SM-T04）；%@ 是“画廊视图 ↔ 图标视图”现在的键（v0.8 KC-168）")
     }
 
     @ViewBuilder private var primaryTitle: some View {
@@ -277,15 +292,20 @@ struct KeycapText: View {
     let source: String
     /// 文字里的「·」画成浅灰（设计稿 .v1hint i：白 44%），铺满提示用
     var dimsDots = false
+    /// 键帽的记号：平常是方括号；快捷键的确认框用私用区字符（键本身可能是 ⌘]）
+    var open: Character = "["
+    var close: Character = "]"
     @Environment(\.displayScale) private var scale
 
-    init(_ source: String, dimsDots: Bool = false) {
+    init(_ source: String, dimsDots: Bool = false, open: Character = "[", close: Character = "]") {
         self.source = source
         self.dimsDots = dimsDots
+        self.open = open
+        self.close = close
     }
 
     var body: some View {
-        Self.segments(source).reduce(Text(verbatim: "")) { text, segment in
+        Self.segments(source, open: open, close: close).reduce(Text(verbatim: "")) { text, segment in
             switch segment {
             case .plain(let s): text + plain(s)
             case .key(let k): text + Text(Image(nsImage: Self.keycap(k, scale: scale))).baselineOffset(-4)
@@ -304,10 +324,10 @@ struct KeycapText: View {
     enum Segment: Equatable { case plain(String), key(String) }
 
     /// “按 [Z] 切换” → [.plain("按 "), .key("Z"), .plain(" 切换")]
-    static func segments(_ source: String) -> [Segment] {
+    static func segments(_ source: String, open openMark: Character = "[", close closeMark: Character = "]") -> [Segment] {
         var out: [Segment] = []
         var rest = Substring(source)
-        while let open = rest.firstIndex(of: "["), let close = rest[open...].firstIndex(of: "]") {
+        while let open = rest.firstIndex(of: openMark), let close = rest[open...].firstIndex(of: closeMark) {
             if open > rest.startIndex { out.append(.plain(String(rest[..<open]))) }
             out.append(.key(String(rest[rest.index(after: open)..<close])))
             rest = rest[rest.index(after: close)...]

@@ -48,7 +48,8 @@ extension BrowserModel {
     // MARK: - 打星
 
     /// 给当前文件打星（键盘 1–5 / 0、点五星、菜单）
-    func rateCurrent(_ value: Int, fromKeyboard: Bool) {
+    /// invertAdvance：按住 ⇧ 加评星键（v0.8 KC10）：这一次和“评星后自动跳到下一张”的设置反过来（KC-172、KC-173）
+    func rateCurrent(_ value: Int, fromKeyboard: Bool, invertAdvance: Bool = false) {
         // 视频和照片走同一条路（v0.7 VR-02）：星级写进视频旁边的「完整文件名.xmp」，不碰视频文件
         guard let item = current, RatingFileIO.isRatable(item), pendingDelete == nil, edit == nil else { return }
         dismissHint(.shortcutsChanged)
@@ -73,8 +74,10 @@ extension BrowserModel {
                 showToast(symbol: "star", text: String(localized: "已清除星级"), solid: true, duration: 1.5)
             }
         }
-        // 打星后自动下一张（spec R8-02）：只限键盘，相同数字也跳
-        if fromKeyboard, settings.autoAdvanceAfterRating, canGoNext {
+        // 打星后自动下一张（spec R8-02）：只限键盘，相同数字也跳。先写再跳，写入针对跳之前那一项。
+        // 按住 ⇧ 时反过来（KC-172、KC-173）；幻灯片进行中按 ⇧ 只评星，下一张由幻灯片自己换（KC-183）
+        let advance = settings.autoAdvanceAfterRating != invertAdvance && !(invertAdvance && slideshow != nil)
+        if fromKeyboard, advance, canGoNext {
             next()
             flash(nil)
         }

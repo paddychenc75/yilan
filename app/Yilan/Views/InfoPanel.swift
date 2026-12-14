@@ -135,7 +135,7 @@ struct InfoPanel: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .help(Text("关闭信息面板（I）"))
+            .help(Text(verbatim: Shortcuts.help(String(localized: "关闭信息面板", comment: "信息面板关闭按钮的悬停提示（KC-166）"), .info)))
             .accessibilityLabel(Text("关闭"))
         }
     }

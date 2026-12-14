@@ -51,7 +51,7 @@ extension BrowserModel {
     func fillMenuItems(_ context: FileMenuContext) -> [FileMenuItem] {
         guard context == .single || context == .menuBarView else { return [] }
         let enabled = canToggleFillWindow && !batchRunning && (context != .menuBarView || mainWindowIsKey)
-        return [FileMenuItem(kind: .action(.toggleFill), title: fillMenuTitle, shortcut: MenuShortcut(key: "f", shift: true), enabled: enabled)]
+        return [FileMenuItem(kind: .action(.toggleFill), title: fillMenuTitle, shortcut: menuShortcut(.fillWindow), enabled: enabled)]
     }
 
     /// ⇧F、菜单、右键、控制条按钮：开关铺满窗口（VX-42 至 VX-52）

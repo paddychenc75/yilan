@@ -56,7 +56,7 @@ struct FilterControl: View {
         .buttonStyle(.plain)
         .disabled(count == 0)
         .opacity(count == 0 ? 0.32 : 1)
-        .help(Text(filter.help))
+        .help(Text(verbatim: filter.help))
         .accessibilityLabel(filter.accessibilityLabel(count: count))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -135,14 +135,14 @@ struct ToolGroup: View {
         HStack(spacing: 2) {
             // 按钮图标是逆时针箭头，点按向左转；R 向右转、⇧R 向左转（菜单“文件 › 向右旋转”）
             if showsRotate {
-                ToolButton(symbol: "arrow.counterclockwise", help: "向左旋转（⇧R）", selected: rotateSelected, action: onRotate)
+                ToolButton(symbol: "arrow.counterclockwise", help: Shortcuts.help(String(localized: "向左旋转"), .rotateLeft), selected: rotateSelected, action: onRotate)
                     .disabled(!enabled)
             }
             // 编辑（spec ED-01、ED-02）：不支持时不用 disabled，好让悬停提示照常出现
             if showsEdit {
                 EditEntryButton(unsupported: editUnsupported, previewOnly: editBlockedByPreview, rawOnly: editBlockedByRaw, action: onEdit)
             }
-            ToolButton(symbol: "info.circle", help: "信息（I）", selected: infoSelected, action: onInfo)
+            ToolButton(symbol: "info.circle", help: Shortcuts.help(String(localized: "信息", comment: "顶部栏 ⓘ 的悬停提示（KC-166）"), .info), selected: infoSelected, action: onInfo)
                 .disabled(!enabled)
             Menu {
                 if let updateVersion {
@@ -188,7 +188,8 @@ struct ToolGroup: View {
 
 struct ToolButton: View {
     let symbol: String
-    let help: LocalizedStringKey
+    /// 悬停提示（已经翻译好；带键的用 `Shortcuts.help` 拼，KC-165）
+    let help: String
     /// 打开状态（信息面板显示时 ⓘ 高亮，白 24% 底）
     var selected = false
     /// 图形的光学校正（只挪图形，不挪按钮）
@@ -200,7 +201,7 @@ struct ToolButton: View {
         Button(action: action) { ToolButtonLabel(symbol: symbol, selected: selected, opticalOffset: opticalOffset) }
             .buttonStyle(.plain)
             .opacity(isEnabled ? 1 : 0.3)
-            .help(help)
+            .help(Text(verbatim: help))
     }
 }
 
@@ -216,9 +217,9 @@ struct EditEntryButton: View {
 
     var body: some View {
         ToolButton(symbol: "square.and.pencil",
-                   help: previewOnly ? "这张 RAW 显示的是相机预览图，不能直接编辑。先“导出为 JPEG”，再编辑导出的那一张。"
-                       : rawOnly ? "RAW 不能直接编辑。先“导出为 JPEG”，再编辑导出的那一张。"
-                       : unsupported ? "此类文件不支持编辑" : "编辑（E）",
+                   help: previewOnly ? String(localized: "这张 RAW 显示的是相机预览图，不能直接编辑。先“导出为 JPEG”，再编辑导出的那一张。")
+                       : rawOnly ? String(localized: "RAW 不能直接编辑。先“导出为 JPEG”，再编辑导出的那一张。")
+                       : unsupported ? String(localized: "此类文件不支持编辑") : Shortcuts.help(String(localized: "编辑"), .edit),
                    opticalOffset: Self.opticalOffset) {
             if !unsupported { action() }
         }
