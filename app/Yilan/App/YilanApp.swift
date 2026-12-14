@@ -80,6 +80,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Perf.mark("didFinishLaunching")
         // 全程序唯一的按键监听（v0.8 第一部分 3.4），比菜单的快捷键和输入法都早
         KeyRouter.shared.install()
+        // 设置 › 快捷键的录键框接在 KeyRouter 第 1 步（KC-25）
+        ShortcutRecorder.shared.install()
         // 第一次运行（还没有位置记录的文件）：用 0.6 的最近打开垫底，升级后第一次启动仍回到上次那一张
         FolderMemory.shared.seedIfEmpty(from: RecentFolders.shared.folders)
         MemoryPressureMonitor.start()
@@ -125,6 +127,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct AppCommands: Commands {
     private var model: BrowserModel { BrowserModel.shared }
     private var updater: UpdateChecker { UpdateChecker.shared }
+
+    /// 能改的动作现在写在菜单上的键（KC-137 至 KC-147）：读同一份按键数据，改了马上变；没有键不写（KC-136）
+    private func key(_ a: ShortcutAction) -> KeyboardShortcut? {
+        KeymapStore.shared.keymap.keyboardShortcut(for: a)
+    }
 
     var body: some Commands {
         // 设置窗口由 AppKit 承载（见 SettingsWindow），菜单项自己接
@@ -195,53 +202,65 @@ struct AppCommands: Commands {
             viewToggle("画廊视图", .gallery)
             viewToggle("图标视图", .grid)
             Divider()
-            filterToggle("全部", .all, key: "1")
-            filterToggle("只看图片", .images, key: "2")
-            filterToggle("只看视频", .videos, key: "3")
+            filterToggle("全部", .all, action: .typeAll)
+            filterToggle("只看图片", .images, action: .typeImages)
+            filterToggle("只看视频", .videos, action: .typeVideos)
             Divider()
             // 筛选（spec F-10）
             Button("筛选…") { model.toggleFilterPanel() }
-                .keyboardShortcut("f")
+                .keyboardShortcut(key(.filterPanel))
                 .disabled(!model.hasOpenedFolder || model.allItems.isEmpty || model.isEditing)
             // 连暂时不起作用的一起清，出「已清除筛选 · 恢复」（FL-85、FL-126）。⌥⌘F（MN-13）：主窗口里按键分发先认领，
             // 设置窗口在前时由这里执行
             Button("清除筛选") { model.clearFilterWithToast() }
-                .keyboardShortcut("f", modifiers: [.command, .option])
+                .keyboardShortcut(key(.filterClear))
                 .disabled(!model.canClearFilter)
             // 排序方式 ▸（MN-14、ST-14）
             FileMenuCommandItems(items: model.viewMenuSortItems()) { model.perform($0) }
             Divider()
             // 数字键让给评星：⌘9 适应窗口、⌘0 实际大小、Z 切换（spec 4.2）
             // 图标视图里没有缩放图片这回事（spec MB-04）：这几项置灰，放大 / 缩小改成调缩略图大小
-            Button("适应窗口") { model.zoom(.fit) }.keyboardShortcut("9").disabled(model.isGrid)
-            Button("实际大小") { model.zoom(.actualSize) }.keyboardShortcut("0").disabled(model.isGrid)
-            Button("切换适应窗口 / 实际大小") { model.zoom(.toggle) }.keyboardShortcut("z", modifiers: []).disabled(model.isGrid)
+            Button("适应窗口") { model.zoom(.fit) }.keyboardShortcut(key(.zoomFit)).disabled(model.isGrid)
+            Button("实际大小") { model.zoom(.actualSize) }.keyboardShortcut(key(.zoomActual)).disabled(model.isGrid)
+            Button("切换适应窗口 / 实际大小") { model.zoom(.toggle) }.keyboardShortcut(key(.zoomToggle)).disabled(model.isGrid)
             Button(model.isGrid ? "放大缩略图" : "放大") { if model.isGrid { model.stepGridSize(larger: true) } else { model.zoom(.zoomIn) } }
-                .keyboardShortcut("+")
+                .keyboardShortcut(key(.zoomIn))
                 .disabled(model.isGrid && model.gridSize == GridSize.allCases.last)
             Button(model.isGrid ? "缩小缩略图" : "缩小") { if model.isGrid { model.stepGridSize(larger: false) } else { model.zoom(.zoomOut) } }
-                .keyboardShortcut("-")
+                .keyboardShortcut(key(.zoomOut))
                 .disabled(model.isGrid && model.gridSize == GridSize.allCases.first)
             // 临时查看 RAW / 回到 JPEG（v0.7 C17，MN-15、PR-226）：缩放一组的最后，不能用时是灰的
             FileMenuCommandItems(items: model.peekMenuItem(.menuBarView).map { [$0] } ?? []) { model.perform($0) }
             Divider()
+            // 边栏（v0.8 MN-05、MN-06、SB-22）：带勾的开关，排在这一组第一行；键读“设置 › 快捷键”（GO-03、MN-14）
+            Toggle(String(localized: "边栏", comment: "“显示”菜单：边栏的开关（SB-T01）"), isOn: Binding(
+                get: { model.sidebarShown },
+                set: { _ in model.toggleSidebar() }
+            ))
+            .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .sidebarToggle))
+            .disabled(!model.canToggleSidebar)
             Toggle("缩略图栏", isOn: Binding(
                 get: { model.stripVisible },
                 set: { visible in withAnimation(.easeInOut(duration: 0.25)) { model.stripVisible = visible } }
             ))
-            .keyboardShortcut("t", modifiers: [])
+            .keyboardShortcut(key(.viewStrip))
             .disabled(model.isGrid)
             Toggle("信息面板", isOn: Binding(
                 get: { model.infoVisible },
                 set: { model.setInfoVisible($0) }
             ))
-            .keyboardShortcut("i", modifiers: [])
+            .keyboardShortcut(key(.info))
             .disabled((model.current == nil && !(model.isGrid && model.hasOpenedFolder)) || !model.mainWindowIsKey || model.isEditing)
+            Divider()
+            // 刷新（v0.8 MN-07、SB-116）：单独一组
+            Button(String(localized: "刷新", comment: "“显示”菜单（SB-T02）")) { model.refresh() }
+                .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderRefresh))
+                .disabled(!model.canRefresh)
             Divider()
             // 铺满窗口 ⇧F、幻灯片播放 ⇧⌘F，和「进入全屏幕」同一组（MN-16、VX-46、SL-03）
             FileMenuCommandItems(items: model.viewMenuStageItems()) { model.perform($0) }
             Button(model.isFullScreen ? "退出全屏幕" : "进入全屏幕") { model.toggleFullScreen() }
-                .keyboardShortcut("f", modifiers: [])
+                .keyboardShortcut(key(.fullScreen))
                 .disabled(!model.mainWindowIsKey || model.pendingDelete != nil)
             Divider()
         }
@@ -249,7 +268,7 @@ struct AppCommands: Commands {
         // 「快捷键」是速查表（KH1）的入口，再选一次关掉（KH-12）。主窗口里按 ? 由按键分发先认领，这里的快捷键只是显示
         CommandGroup(replacing: .help) {
             Button("快捷键") { model.perform(.cheatSheet) }
-                .keyboardShortcut("?", modifiers: [])
+                .keyboardShortcut(key(.cheatSheet))
                 .disabled(!model.canToggleCheatSheet)
         }
         CommandMenu("前往") {
@@ -264,6 +283,17 @@ struct AppCommands: Commands {
                 Button("最后一个") { model.goEdge(first: false) }.keyboardShortcut(.end, modifiers: [])
             }
             .disabled(model.isEditing)
+            // 换文件夹（v0.8 GO-01、MN-09、MN-10）：上一级、上一个 / 下一个文件夹。后退 / 前进（FT17）做好前不出现（MN-11）
+            Divider()
+            Button(String(localized: "上一级文件夹", comment: "“前往”菜单（GO-T01）")) { model.goEnclosingFolder() }
+                .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderEnclosing))
+                .disabled(!model.canGoEnclosing)
+            Button(String(localized: "上一个文件夹", comment: "“前往”菜单（GO-T02）")) { model.goSiblingFolder(forward: false) }
+                .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderPrevious))
+                .disabled(!model.canGoSibling)
+            Button(String(localized: "下一个文件夹", comment: "“前往”菜单（GO-T03）")) { model.goSiblingFolder(forward: true) }
+                .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .folderNext))
+                .disabled(!model.canGoSibling)
         }
     }
 
@@ -272,15 +302,16 @@ struct AppCommands: Commands {
     private func viewToggle(_ title: LocalizedStringKey, _ mode: ViewMode) -> some View {
         let toggle = Toggle(title, isOn: Binding(get: { model.viewMode == mode }, set: { _ in model.setViewMode(mode) }))
             .disabled(!model.canSwitchView || !model.mainWindowIsKey)
-        if model.viewMode == mode { toggle } else { toggle.keyboardShortcut("g", modifiers: []) }
+        // 写的是“画廊视图 ↔ 图标视图”现在的键；没有键时两项都不写（KC-144）
+        if model.viewMode == mode { toggle } else { toggle.keyboardShortcut(key(.viewToggleMode)) }
     }
 
-    private func filterToggle(_ title: LocalizedStringKey, _ filter: MediaFilter, key: KeyEquivalent) -> some View {
+    private func filterToggle(_ title: LocalizedStringKey, _ filter: MediaFilter, action: ShortcutAction) -> some View {
         Toggle(title, isOn: Binding(
             get: { model.filter == filter },
             set: { _ in model.setFilter(filter) }
         ))
-        .keyboardShortcut(key)
+        .keyboardShortcut(key(action))
         .disabled((model.filteredCounts[filter] ?? 0) == 0 || model.isEditing)
     }
 }

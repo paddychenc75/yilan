@@ -249,15 +249,16 @@ extension BrowserModel {
         guard !list.isEmpty, context != .more, context != .menuBarView else { return [] }
         // 和「移动到文件夹…」「复制到文件夹…」完全相同的可用条件（MN-05）；因为受保护变灰时悬停说明原因（TF-27）
         let moveHelp = canTransfer && !canMove ? moveProtectedHint : nil
+        // “送到第 N 个常用文件夹”的键写在这个文件夹选的方式那一项上（KC-145、SP8），读按键数据
         let moves = list.enumerated().map { index, folder in
             FileMenuItem(kind: .action(.moveToFavorite(index)),
                          title: String(localized: "移动到“\(FavoriteFolders.menuName(folder.name))”", comment: "菜单：移动到常用文件夹（TF-T09）；%@ 是文件夹名"),
-                         shortcut: MenuShortcut(key: "\(index + 1)", option: true), enabled: canMove, help: moveHelp)
+                         shortcut: folder.mode == .move ? menuShortcut(.favorite(index)) : nil, enabled: canMove, help: moveHelp)
         }
         let copies = list.enumerated().map { index, folder in
             FileMenuItem(kind: .action(.copyToFavorite(index)),
                          title: String(localized: "复制到“\(FavoriteFolders.menuName(folder.name))”", comment: "菜单：复制到常用文件夹（TF-T10）；%@ 是文件夹名"),
-                         enabled: canTransfer)
+                         shortcut: folder.mode == .copy ? menuShortcut(.favorite(index)) : nil, enabled: canTransfer)
         }
         return moves + copies
     }

@@ -53,6 +53,8 @@ enum FileAction: Hashable, Sendable {
     case moveToFavorite(Int), copyToFavorite(Int)
     /// 新建文件夹…、用所选项新建文件夹…（v0.8 NF-01）：只在菜单栏「文件」里「打开最近使用」下面，右键菜单里没有（MN-21）
     case newFolder, newFolderWithSelection
+    /// 边栏右键菜单“设为常用文件夹 ›”里的第几个（从 0 数）设成这个文件夹（v0.8 SP9、FV-91；执行由第三部分填，第零部分 1.4）
+    case setFavoriteSlot(Int, URL)
 }
 
 /// 合成的一项里的哪一个文件（「只删除 …」用）
@@ -160,6 +162,12 @@ enum FileMenuContext: Equatable, Sendable {
 }
 
 extension BrowserModel {
+    /// 菜单、右键菜单上写的键：这个动作排在前面的键，小键盘的跳过，没有返回 nil（KC-137 至 KC-142）。
+    /// 读这个模型的按键数据（程序里就是 `KeymapStore.shared`，和 `MenuShortcut.for` 一样）
+    func menuShortcut(_ a: ShortcutAction) -> MenuShortcut? {
+        keymapStore.keymap.menuKey(for: a)?.menuShortcut
+    }
+
     /// 这个场合的菜单清单：写出全部项目，再统一整理分隔线（spec CM-16）
     func fileMenu(_ context: FileMenuContext) -> [FileMenuItem] {
         Self.tidy(fileMenuDescription(context))
@@ -192,12 +200,13 @@ extension BrowserModel {
         }
         let revealKey = MenuShortcut(key: "r", command: true, shift: true)
         let copyKey = MenuShortcut(key: "c", command: true)
-        let pathKey = MenuShortcut(key: "c", command: true, option: true)
+        // 能改的动作写现在的键（KC-137、KC-139）；⇧⌘R、⌘C 不能改，照写
+        let pathKey = menuShortcut(.copyPath)
         let infoTitle = infoVisible ? String(localized: "隐藏信息") : String(localized: "显示信息")
         // 当前是 RAW（完整解码的和相机预览图状态的都算）：「编辑」的位置换成「导出为 JPEG」（spec CM-03）
         let rawTarget = !multi && current?.format == .raw
-        let exportItem = item(.exportJPEG, String(localized: "导出为 JPEG"), MenuShortcut(key: "e", command: true, shift: true), canExportCurrent)
-        let editItem = item(.edit, String(localized: "编辑"), MenuShortcut(key: "e"), canEditCurrent)
+        let exportItem = item(.exportJPEG, String(localized: "导出为 JPEG"), menuShortcut(.exportJPEG), canExportCurrent)
+        let editItem = item(.edit, String(localized: "编辑"), menuShortcut(.edit), canEditCurrent)
 
         // ② 拿去用：设为桌面壁纸、共享…、打开方式（spec CM-01、WP1、SH1、OW1）
         let useGroup: [FileMenuItem] = [
@@ -236,13 +245,13 @@ extension BrowserModel {
             return [item(.reveal, String(localized: "在访达中显示"), revealKey, hasFile), copy, .separator]
                 + useGroup
                 + [
-                    item(.rotateLeft, String(localized: "向左旋转"), MenuShortcut(key: "r", shift: true), canRotate),
-                    item(.rotateRight, String(localized: "向右旋转"), MenuShortcut(key: "r"), canRotate),
+                    item(.rotateLeft, String(localized: "向左旋转"), menuShortcut(.rotateLeft), canRotate),
+                    item(.rotateRight, String(localized: "向右旋转"), menuShortcut(.rotateRight), canRotate),
                     rawTarget ? exportItem : editItem,
                 ]
                 // v0.7 C17：RAW + JPEG 的一项在「显示信息」上面多「临时查看 RAW / 回到 JPEG」（MN-23、PR-225）；别的项没有（MN-39）
                 + (peekMenuItem(.single).map { [$0] } ?? [])
-                + [item(.toggleInfo, infoTitle, MenuShortcut(key: "i"), hasFile)]
+                + [item(.toggleInfo, infoTitle, menuShortcut(.info), hasFile)]
                 // v0.7 MN-20、VX-47、SL-05：「显示信息」下面是「铺满窗口 ⇧F」「幻灯片播放 ⇧⌘F」，和旋转、编辑同一组
                 + fillMenuItems(.single) + [slideshowMenuItem(), .separator]
                 // v0.7 VT-31、MN-22：视频时「把当前画面存为图片」「拷贝当前画面」单独一组（缩略图栏里别的视频上没有，VT-33）
@@ -251,7 +260,7 @@ extension BrowserModel {
                 // v0.7 D4-1：常用文件夹一组单独成组，在色点一排上面（MN-03、MN-20）；没设时没有这一组（MN-04）
                 + favoriteMenuItems(.single) + [.separator]
                 + markGroup
-                + [item(.trash, String(localized: "移到废纸篓"), .delete, canDelete)]
+                + [item(.trash, String(localized: "移到废纸篓"), menuShortcut(.trash), canDelete)]
                 // 「移到废纸篓」下面紧接「只删除 …」，中间没有分隔线；不是合成的项时没有（MN-23、MN-24、MN-39，PR-276）
                 + trashOnlyMenuItems(.single)
         case .gridItem:
@@ -262,11 +271,11 @@ extension BrowserModel {
             // v0.7 MN-26、SL-06：单张时「显示信息」下面是「幻灯片播放 ⇧⌘F」（没有铺满窗口）；多选没有（SL-07、MN-27）
             if !multi {
                 if rawTarget { items.append(exportItem) }
-                items += [item(.toggleInfo, infoTitle, MenuShortcut(key: "i"), hasFile), slideshowMenuItem(), .separator]
+                items += [item(.toggleInfo, infoTitle, menuShortcut(.info), hasFile), slideshowMenuItem(), .separator]
             }
             // transferGroup 后面是常用文件夹一组（D4-1，MN-26、MN-27；多选时写法不变，MN-29）。
             // 最后是「只删除 …」：单张同大图（MN-26），多选是「只删除 RAW（N 个）」（MN-27、MN-28）
-            return items + transferGroup + favoriteMenuItems(.gridItem) + [.separator] + markGroup + [item(.trash, trashTitle, .delete, canTrash)]
+            return items + transferGroup + favoriteMenuItems(.gridItem) + [.separator] + markGroup + [item(.trash, trashTitle, menuShortcut(.trash), canTrash)]
                 + trashOnlyMenuItems(.gridItem)
         case .more:
             // 这一版不变（spec CM-17）：「拷贝文件路径」仍单独一行，不显示快捷键；导出在「移到废纸篓」之前
@@ -297,7 +306,7 @@ extension BrowserModel {
     /// 菜单栏「文件」里「打开最近使用」之后的部分（spec MB-01、MB-04）。这里的快捷键是真的菜单快捷键，
     /// 可用与否沿用 v0.5 菜单栏的条件（主窗口不在前、图标视图里等情况）
     private func menuBarFileItems(hasFile: Bool, pathTitle: String, trashTitle: String, canTrash: Bool,
-                                  revealKey: MenuShortcut, pathKey: MenuShortcut,
+                                  revealKey: MenuShortcut, pathKey: MenuShortcut?,
                                   useGroup: [FileMenuItem], transferGroup: [FileMenuItem]) -> [FileMenuItem] {
         let item = { (action: FileAction, title: String, shortcut: MenuShortcut?, enabled: Bool) in
             FileMenuItem(kind: .action(action), title: title, shortcut: shortcut, enabled: enabled)
@@ -309,13 +318,13 @@ extension BrowserModel {
         // 都有的打勾，一部分有的横线
         let canTag = canEditTags && mainWindowIsKey
         let colorRows = TagColor.displayOrder.enumerated().map { i, color -> FileMenuItem in
-            var row = item(.tag(.color(color)), colorTagName(color), MenuShortcut(key: "\(i + 1)", control: true), canTag)
+            var row = item(.tag(.color(color)), colorTagName(color), menuShortcut(.tag(i + 1)), canTag)
             row.mark = tagMark(.color(color))
             return row
         }
         let tags = FileMenuItem(
             kind: .submenu(colorRows
-                + [.separator, item(.clearTags, String(localized: "清除全部标签"), MenuShortcut(key: "0", control: true), canTag),
+                + [.separator, item(.clearTags, String(localized: "清除全部标签"), menuShortcut(.tagClearAll), canTag),
                    .separator, item(.tagsPanel, String(localized: "标签…"), nil, canTag)]),
             title: String(localized: "标签"), enabled: hasFile && !isEditing)
         let gallery = current != nil && !isGrid
@@ -340,19 +349,19 @@ extension BrowserModel {
             // v0.8 SP1：「拷贝文件路径」下面一行「拷贝文件名」，默认没有键（SP-18、MN-01）；没做时没有这一项（SP-27、MN-15）
             + (BuildFeature.copyFileNames.isBuilt
                 ? [item(.copyFileNames, String(localized: "拷贝文件名", comment: "“文件”菜单（SP-T02）"),
-                        MenuShortcut.for(.copyFileNames), canCopyFileNames)]
+                        menuShortcut(.copyFileNames), canCopyFileNames)]
                 : [])
             + [.separator] + useGroup + [
-            item(.rotateRight, String(localized: "向右旋转"), MenuShortcut(key: "r"), gallery),
-            item(.rotateLeft, String(localized: "向左旋转"), MenuShortcut(key: "r", shift: true), gallery),
+            item(.rotateRight, String(localized: "向右旋转"), menuShortcut(.rotateRight), gallery),
+            item(.rotateLeft, String(localized: "向左旋转"), menuShortcut(.rotateLeft), gallery),
             // 编辑、导出为 JPEG 一直列出，不能用时置灰（spec ED-03、C6-03）
-            item(.edit, String(localized: "编辑"), MenuShortcut(key: "e"), canEditCurrent && !isEditing && mainWindowIsKey && !isGrid),
-            item(.exportJPEG, String(localized: "导出为 JPEG"), MenuShortcut(key: "e", command: true, shift: true), canExportCurrent && mainWindowIsKey),
+            item(.edit, String(localized: "编辑"), menuShortcut(.edit), canEditCurrent && !isEditing && mainWindowIsKey && !isGrid),
+            item(.exportJPEG, String(localized: "导出为 JPEG"), menuShortcut(.exportJPEG), canExportCurrent && mainWindowIsKey),
             .separator,
         ] + transferGroup
             // transferGroup 后面是常用文件夹一组（D4-1，MN-01、MN-03），和右键菜单出自同一个函数（MN-32）
             + favoriteMenuItems(.menuBarFile) + [.separator] + [
-            item(.trash, trashTitle, .delete, canTrash),
+            item(.trash, trashTitle, menuShortcut(.trash), canTrash),
         ]
             // 「移到废纸篓」下面紧接「只删除 …」，和右键菜单出自同一份（MN-07、MN-32，PR-276）
             + trashOnlyMenuItems(.menuBarFile)
@@ -376,13 +385,12 @@ extension BrowserModel {
     }
 
     /// 「评星 ›」子菜单（v0.8 SP-36、MN-22）：菜单栏「文件 › 评星」和大图、图标视图的右键菜单共用这一份。
-    /// 「1 星」到「5 星」、分隔线、「清除星级」，右边写评星的键。
-    /// 键暂时照 0.7 写 1–5、0；按键数据（第一部分）好了以后改读 `MenuShortcut.for(.rate(n))`（KC-137）
+    /// 「1 星」到「5 星」、分隔线、「清除星级」，右边写评星现在的键（`menuShortcut(.rate(n))`，KC-137）
     func ratingMenuItem(_ context: FileMenuContext) -> FileMenuItem {
         let rows = (1...5).map { n in
             FileMenuItem(kind: .action(.rate(n)), title: String(localized: "\(n) 星", comment: "文件 › 评星 子菜单"),
-                         shortcut: MenuShortcut(key: "\(n)"))
-        } + [.separator, FileMenuItem(kind: .action(.rate(0)), title: String(localized: "清除星级"), shortcut: MenuShortcut(key: "0"))]
+                         shortcut: menuShortcut(.rate(n)))
+        } + [.separator, FileMenuItem(kind: .action(.rate(0)), title: String(localized: "清除星级"), shortcut: menuShortcut(.rateClear))]
         // 菜单栏的键是真的快捷键：设置窗口在前时是灰的（0.7 MN-02）
         let enabled = canRateTargets && (context != .menuBarFile || mainWindowIsKey)
         return FileMenuItem(kind: .submenu(rows), title: String(localized: "评星"), enabled: enabled)
@@ -447,6 +455,11 @@ extension BrowserModel {
         // 新建文件夹（v0.8 NF-02、NF-28）：灰的时候没有反应
         case .newFolder: requestNewFolder(); return
         case .newFolderWithSelection: requestNewFolderWithSelection(); return
+        // 边栏右键菜单“设为常用文件夹 ›”（FV-91 至 FV-93）：第三部分的 setFavoriteSlot(_:folder:knownWritable:) 做好后在这里转调；
+        // 现在子菜单的行是灰的，到不了这里
+        case .setFavoriteSlot: return
+        // 焦点在边栏时“在访达中显示”（⇧⌘R）显示的是边栏里选中的文件夹（SB-142）
+        case .reveal where sidebarHasKeyboardFocus: revealSidebarSelection(); return
         default: break
         }
         // 多选：作用于全部选中的文件（spec X4）
@@ -463,7 +476,7 @@ extension BrowserModel {
             case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
             case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
                  .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet,
-                 .moveToFavorite, .copyToFavorite, .copyFileNames, .newFolder, .newFolderWithSelection: break
+                 .moveToFavorite, .copyToFavorite, .copyFileNames, .setFavoriteSlot, .newFolder, .newFolderWithSelection: break
             }
             return
         }
@@ -482,7 +495,7 @@ extension BrowserModel {
         case .open: showOpenPanel()
         case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
                  .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet,
-                 .moveToFavorite, .copyToFavorite, .copyFileNames, .newFolder, .newFolderWithSelection: break
+                 .moveToFavorite, .copyToFavorite, .copyFileNames, .setFavoriteSlot, .newFolder, .newFolderWithSelection: break
         }
     }
 

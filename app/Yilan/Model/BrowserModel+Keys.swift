@@ -245,10 +245,16 @@ extension BrowserModel {
             if KeyBindings.textEditingChords.contains(chord) { return false }
         }
 
-        // —— 第 4 层：键盘焦点在边栏里（KC-114、SB-139、SB-140；第二部分 FT10 填上 `handleSidebarKey`） ——
+        // —— 第 4 层：键盘焦点在边栏里（KC-114、SB-139、SB-140）；不在边栏时 ⇥ / ⇧⇥ 进入边栏（SB-130、SB-132），
+        // 边栏看不见时什么都不发生、交回系统（SB-133，和 0.7 一样） ——
+        if !sidebarHasKeyboardFocus, chord.key == .code(KeyCode.tab), chord.mods.subtracting(.shift).isEmpty {
+            return enterSidebarKeyboardFocus()
+        }
         if sidebarHasKeyboardFocus {
             if let handled = handleSidebarKey(chord, isRepeat: isRepeat) { return handled }
             if let match, Self.sidebarBlocks(match.action, mods: chord.mods) { return true }
+            // 不在查找表里的不带 ⌘ 的键（字母、空格、⌦ 等）也一律不处理，不交给下面的固定键和视频（SB-140、SB-141）
+            if !chord.mods.contains(.command) { return true }
         }
 
         // —— 第 5 层：筛选面板开着时的数字（KC-113）：主键盘和小键盘的 0–5 一律选星级，不管这些键现在分给了谁；
@@ -278,6 +284,11 @@ extension BrowserModel {
             // 快捷键速查（KH-01、KH-02）：叫不出来的时候也吃掉、没有反应（KB-06、KH-20）；按住不放只切换一次（KH-22）
             if match.action == .cheatSheet {
                 if !isRepeat, canToggleCheatSheet { toggleCheatSheet() }
+                return true
+            }
+            // ⇧ 加评星键（KC10）：评完跳到下一张，开着“评星后自动跳到下一张”时反过来（KC-172 至 KC-184）
+            if match.via == .derived, case .rate(let value)? = match.action.defaults.command {
+                if !isRepeat { rateAndAdvance(value, keyCode: event.keyCode) }
                 return true
             }
             if let handled = runShortcut(match, isRepeat: isRepeat) { return handled }
@@ -319,6 +330,17 @@ extension BrowserModel {
         return run(command)
     }
 
+    /// ⇧ 加评星键（KC10，技术方案 3.6）。派生键只在做了 KC10 时进查找表，所以到这里一定是做了的。
+    /// 要按 ⇧ 才打得出数字的布局（法文等）上，⇧ 加数字行照旧只评星（KC-178）；图标视图多选时只批量评星、不跳（KC-179）
+    private func rateAndAdvance(_ value: Int, keyCode: UInt16) {
+        if viewMode == .grid, isMultiSelection {
+            rateSelection(value)
+            return
+        }
+        let digitRow = KeyCode.digitRow.contains(keyCode) && keymapStore.layout.digitRowNeedsShift
+        rateCurrent(value, fromKeyboard: true, invertAdvance: !digitRow)
+    }
+
     /// 由菜单那一项执行、按键能不能用跟着菜单项灰不灰的动作
     static let menuExecutedActions: Set<ShortcutAction> = [
         .copyPath, .exportJPEG, .copyFileNames, .sidebarToggle, .folderEnclosing, .folderPrevious, .folderNext,
@@ -331,13 +353,16 @@ extension BrowserModel {
         case .copyPath: fileMenu(.menuBarFile).first { $0.action == .copyPath }?.enabled ?? false
         case .exportJPEG: fileMenu(.menuBarFile).first { $0.action == .exportJPEG }?.enabled ?? false
         case .copyFileNames: canCopyFileNames
+        // 第二部分（边栏、换文件夹、刷新、新建文件夹）：和菜单项灰不灰同一个判断
+        case .sidebarToggle: canToggleSidebar
+        case .folderEnclosing: canGoEnclosing
+        case .folderPrevious, .folderNext: canGoSibling
+        case .folderRefresh: canRefresh
         // 新建文件夹（NF-05）；用所选项新建全是受保护的时也接，出警告条（NF-31）
         case .folderNew: canNewFolder
         case .folderNewWithSelection: canNewFolderWithSelection || newFolderWithSelectionAllProtected
-        // 第二部分做完后换成各自的 can…（canToggleSidebar、canGoEnclosing、canGoSibling、
-        // canGoBack、canGoForward、canRefresh）；现在执行函数还没有，一律不能用
-        case .sidebarToggle, .folderEnclosing, .folderPrevious, .folderNext, .folderBack, .folderForward,
-             .folderRefresh: false
+        // 还没做完的（canGoBack、canGoForward）：执行函数还没有，一律不能用
+        case .folderBack, .folderForward: false
         default: true
         }
     }
@@ -399,13 +424,16 @@ extension BrowserModel {
         case .exportJPEG: perform(.exportJPEG)
         // 拷贝文件名（第三部分 SP1）：灰不灰已经在 runShortcut 里问过
         case .copyFileNames: copyFileNames()
-        // 第二部分的动作：执行函数做好后在这里转调（toggleSidebar()、goEnclosingFolder()、
-        // goSiblingFolder(forward:)、goBack() / goForward()、refresh()）
-        case .sidebar, .enclosingFolder, .siblingFolder, .history, .refresh:
-            break
-        // ⇧⌘N、⌃⌘N（NF-02、NF-28）：灰不灰已经在 runShortcut 里问过
+        // 第二部分：边栏、上一级、上一个 / 下一个文件夹、刷新、新建文件夹（灰不灰已经在 runShortcut 里问过）
+        case .sidebar: toggleSidebar()
+        case .enclosingFolder: goEnclosingFolder()
+        case .siblingFolder(let forward): goSiblingFolder(forward: forward)
+        case .refresh: refresh()
         case .newFolder: requestNewFolder()
         case .newFolderWithSelection: requestNewFolderWithSelection()
+        // 还没做完的：执行函数做好后在这里转调（goBack() / goForward()）
+        case .history:
+            break
         }
         return true
     }
@@ -444,6 +472,8 @@ extension BrowserModel {
     /// 大图视图（KB-10）：一次 Esc 只做一件事（spec K-20）。
     /// 0b 只搬 0.6 现有的步骤，顺序不变；标「阶段 n」的注释是后面各家要加的那一行的位置
     func handleEscapeInGallery() -> Bool {
+        // 正在找上一个 / 下一个文件夹：只取消找，不退出铺满、全屏（v0.8 GO-20）
+        if cancelFolderSearch() { return true }
         // 「正在核对…」时只取消核对（PR-24）
         if pairCheckRunning { cancelPairCheck(); return true }
         // 倍速菜单开着时只关它（VX-56、VT-04）
@@ -467,6 +497,8 @@ extension BrowserModel {
 
     /// 图标视图（KB-11）：关面板 → 取消选中 → 退出全屏，每次只做一件（spec K-02）
     func handleEscapeInGrid() -> Bool {
+        // 正在找上一个 / 下一个文件夹：只取消找（v0.8 GO-20）
+        if cancelFolderSearch() { return true }
         // 「正在核对…」时只取消核对（PR-24）
         if pairCheckRunning { cancelPairCheck(); return true }
         if tagsPanelOpen { closeTagsPanel(); return true }

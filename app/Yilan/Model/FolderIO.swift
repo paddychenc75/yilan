@@ -74,6 +74,16 @@ enum ListOutcome: Equatable, Sendable {
     case failed(FolderIOProblem)
 }
 
+/// 一个同级文件夹里有没有一览能打开的文件（GO-14 至 GO-16、GO-25）
+enum MediaProbe: Equatable, Sendable {
+    case yes
+    case no
+    /// 没有权限读：跳过（GO-25）
+    case denied
+    /// 读不了（断线等）：跳过
+    case unreachable
+}
+
 /// 新建文件夹对话框打开时对“建在哪”的探测（NF-07、NF-12、NF-18、NF-19）。只看不写
 struct LocationProbe: Equatable, Sendable {
     var exists = false
@@ -470,6 +480,35 @@ enum FolderIO {
         guard let url = try? URL(resolvingBookmarkData: data, options: [.withoutUI, .withoutMounting], relativeTo: nil,
                                  bookmarkDataIsStale: &stale) else { return nil }
         return VolumeTable.normalized(url.standardizedFileURL.path)
+    }
+
+    // MARK: 有没有一览能打开的文件（上一个 / 下一个文件夹，做法 A10 第 4 步）
+
+    /// 只看直接放在这一层的文件，看到第一个一览能打开的就停（GO-15、GO-71）：隐藏的不算、打不开的格式不算，
+    /// RAW、GIF、SVG、视频都算；子文件夹、包里面不看。在 DiskQueues 上调
+    static func containsMedia(_ url: URL) -> MediaProbe {
+        var failure: Error?
+        guard let walker = FileManager.default.enumerator(
+            at: url, includingPropertiesForKeys: [],
+            options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants, .skipsPackageDescendants],
+            errorHandler: { _, error in
+                failure = error
+                return false
+            })
+        else { return .unreachable }
+        for case let child as URL in walker {
+            guard SupportedFormats.format(forExtension: child.pathExtension) != nil else { continue }
+            // 扩展名对上了才看一次是不是文件（名字像图片的文件夹不算）
+            if (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true { return .yes }
+        }
+        if let failure {
+            switch problem(for: failure, onNetworkVolume: isOnNetworkVolume(url.path)) {
+            case .denied: return .denied
+            case .missing: return .no
+            case .unreachable, .other: return .unreachable
+            }
+        }
+        return .no
     }
 
     /// path 所在的卷是不是网络盘（只看挂载表）

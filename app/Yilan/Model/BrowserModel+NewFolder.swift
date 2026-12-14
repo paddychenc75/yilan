@@ -145,6 +145,11 @@ struct FolderCreateFailure: Equatable {
 }
 
 extension BrowserModel {
+    /// 真的建文件夹：只经 FolderIO.createFolder（常用文件夹的源码扫描只允许这里和 performTransfer 调它，FV-63）
+    nonisolated static let liveFolderCreator: @Sendable (String, URL) -> Result<CreatedFolder, FolderIOError> = {
+        FolderIO.createFolder(named: $0, in: $1)
+    }
+
     // MARK: - 什么时候能用（NF-05、NF-30、NF-31）
 
     /// 整理对话框或它的失败提示框开着（第一部分分发“对话框开着时按键给输入框”那一层用；`batchModalOpen` 也算它）

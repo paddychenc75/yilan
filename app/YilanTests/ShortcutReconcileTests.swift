@@ -45,26 +45,24 @@ private func chord(_ text: String) -> KeyChord? {
     return KeyChord(.char(key.lowercased()), mods)
 }
 
-private func keyText(_ key: ShortcutCatalog.Key) -> String {
-    switch key {
-    case .text(let s): s
-    case .symbol(_, let label): label
+/// 速查表一行的键帽文字（v0.8 起表从按键数据算出来，ShortcutCatalog.current）
+private func capTexts(_ row: ShortcutCatalog.Row) -> [String] {
+    row.items.compactMap { item in
+        if case .cap(let text, _) = item { return text }
+        return nil
     }
 }
 
-/// 快捷键表一行里的全部按键（「1–5」这种范围展开成每一个数字）
-private func chords(_ row: ShortcutCatalog.Shortcut) -> [KeyChord] {
-    let groups = row.keys.map { $0.map(keyText) }
-    if row.separator == "–", groups.count == 2, let a = groups[0].first, let b = groups[1].first,
-       let lo = a.last?.wholeNumberValue, let hi = b.last?.wholeNumberValue {
-        let prefix = String(a.dropLast())
+/// 速查表一行里的全部按键（「1–5」这种范围展开成每一个数字）
+private func chords(_ row: ShortcutCatalog.Row) -> [KeyChord] {
+    let caps = capTexts(row)
+    if row.items.contains(.dash), caps.count == 2, let lo = caps[0].last?.wholeNumberValue, let hi = caps[1].last?.wholeNumberValue {
+        let prefix = String(caps[0].dropLast())
         return (lo...hi).compactMap { chord(prefix + String($0)) }
     }
-    // 「⌘ 点按」这种一组里几个键帽合起来是一个操作：整组当一个按键认不出就跳过
-    return groups.flatMap { group -> [KeyChord] in
-        if group.contains(where: { chord($0) == nil }) { return [] }
-        return group.compactMap(chord)
-    }
+    // 「⌘ 点按」这种几个键帽合起来是一个操作：整行认不出就跳过
+    if caps.contains(where: { chord($0) == nil }) { return [] }
+    return caps.compactMap(chord)
 }
 
 /// v0.8 起能改的动作在查找表里（默认数据、美式布局）：表里写的一个键查到哪个动作
@@ -81,7 +79,10 @@ private func keymapAction(_ c: KeyChord) -> ShortcutAction? {
 /// 快捷键表里的全部按键，和它所在那一行的文字
 @MainActor
 private func catalogChords() -> [(chord: KeyChord, row: String)] {
-    ShortcutCatalog.sections.flatMap { section in section.rows.flatMap { row in chords(row).map { ($0, row.id) } } }
+    // 没设键的动作写“未设置”虚线框（KC-161，例如默认没有键的“拷贝文件名”），不是键，不对账
+    ShortcutCatalog.current.flatMap { section in section.rows.flatMap { row in
+        chords(row).filter { $0.key != .char(ShortcutCatalog.unsetText.lowercased()) }.map { ($0, row.id) }
+    } }
 }
 
 /// 菜单栏（「一览」「窗口」「帮助」之外）里全部带快捷键的项：标题 → 按键
@@ -152,15 +153,19 @@ struct ShortcutReconcileTests {
     @MainActor
     func bindingsToCatalog() {
         let listed = Set(catalogChords().map(\.chord))
-        /// 不进表的同义键：小键盘的数字和回车、PageUp / PageDown、⌘=、⇧⌘+（都是表里那一行的另一种按法），⌘⌫（0.6 有意保留，访达的习惯）
+        /// 不进表的同义键：小键盘的数字和回车、PageUp / PageDown、⌘=、⇧⌘+（都是表里那一行的另一种按法），⌘⌫（0.6 有意保留，访达的习惯）。
+        /// v0.8 速查表按 KC-149 至 KC-158 重排：上一个 / 下一个只写 ← →（↑ ↓ 不写）；“图标视图里看大图 ↩”一行去掉了（KC-04）；
+        /// Esc 写在右上角“按 ? 或 Esc 关闭”里
         func synonym(_ c: KeyChord) -> Bool {
             switch c.key {
             case .code(let code):
+                if [125, 126, 36, 53].contains(code) { return true }                    // ↓ ↑ ↩ Esc
                 if [116, 121, 76].contains(code) { return true }                       // PageUp、PageDown、小键盘回车
                 if (82...92).contains(code) { return true }                             // 小键盘数字
                 if code == 51, c.mods == [.command] { return true }                     // ⌘⌫
             case .char(let s):
                 if c.mods == [.command], ["=", "-", "+", "0", "1", "2", "3", "9"].contains(s) { return true }   // ⌘=、⌘-、小键盘 + 和数字
+                if c.mods == [.command], s == "c" { return true }                       // ⌘C 拷贝：v0.8 只在设置表“不能改的”一组（KC-12）
                 if c.mods == [.command, .shift], s == "+" { return true }               // ⇧⌘+（⇧⌘=）
             }
             return false
@@ -175,35 +180,37 @@ struct ShortcutReconcileTests {
         }
     }
 
-    @Test("这一版新增的三行（KH-26 至 KH-28）在表里的位置和键帽，判定表认成对应的功能")
+    @Test("0.7 新增的几行（KH-26 至 KH-30）在 v0.8 速查表里的位置和键帽（KC-153、KC-156、KC-157），查找表认成对应的功能")
     @MainActor
     func newRows() throws {
-        let browse = try #require(ShortcutCatalog.sections.first { $0.id == "浏览" })
+        let sections = ShortcutCatalog.current
+        let browse = try #require(sections.first { $0.id == "浏览" })
         let ids = browse.rows.map(\.id)
         let filter = try #require(ids.firstIndex(of: "打开 / 关闭筛选面板"))
-        #expect(ids[filter + 1] == "shortcuts.clearFilter")
-        #expect(browse.rows[filter + 1].keys == [[.text("⌥⌘F")]])
-        #expect(ids.last == "幻灯片播放（再按一次退出）")
-        #expect(browse.rows.last?.keys == [[.text("⇧⌘F")]])
-        let view = try #require(ShortcutCatalog.sections.first { $0.id == "查看" })
+        #expect(ids[filter + 1] == "清除筛选")
+        #expect(capTexts(browse.rows[filter + 1]) == ["⌥⌘F"])
+        #expect(ids.last == "幻灯片播放")
+        #expect(capTexts(try #require(browse.rows.last)) == ["⇧⌘F"])
+        let view = try #require(sections.first { $0.id == "查看" })
         let vids = view.rows.map(\.id)
         let full = try #require(vids.firstIndex(of: "进入 / 退出全屏"))
-        #expect(vids[full + 1] == "铺满窗口（再按一次或按 Esc 退出）")
-        #expect(view.rows[full + 1].keys == [[.text("⇧F")]])
-        // 判定表
+        #expect(vids[full + 1] == "铺满窗口")
+        #expect(capTexts(view.rows[full + 1]) == ["⇧F"])
+        // 查找表
         #expect(keymapAction(try #require(chord("⌥⌘F"))) == .filterClear)
         #expect(keymapAction(try #require(chord("⇧⌘F"))) == .slideshow)
         #expect(keymapAction(try #require(chord("⇧F"))) == .fillWindow)
-        // 速查表（D4-2）：「查看」最后一行「快捷键速查 ?」（KH-29）
-        #expect(vids.last == "快捷键速查" && view.rows.last?.keys == [[.text("?")]])
-        let all = ShortcutCatalog.sections.flatMap { $0.rows.flatMap { $0.keys.flatMap { $0.map(keyText) } } }
+        // 「查看」最后一行「快捷键速查 ?」（KH-29）
+        let lastRow = try #require(view.rows.last)
+        #expect(vids.last == "快捷键速查" && capTexts(lastRow) == ["?"])
+        let all = sections.flatMap { $0.rows.flatMap(capTexts) }
         #expect(all.filter { $0 == "?" }.count == 1)
-        // 常用文件夹（D4-1，KH-30）：「文件」一组「移到废纸篓」上面一行，一行里三个键帽 ⌥1 ⌥2 ⌥3；判定表认成第 1、2、3 个
-        let file = try #require(ShortcutCatalog.sections.first { $0.id == "文件" })
+        // 常用文件夹：「文件」一组「移到废纸篓」上面一行，一行里三个键帽 ⌥1 ⌥2 ⌥3；查找表认成第 1、2、3 个
+        let file = try #require(sections.first { $0.id == "文件" })
         let fids = file.rows.map(\.id)
-        let trash = try #require(fids.firstIndex(of: "移到废纸篓（一张或选中的全部）"))
-        #expect(fids[trash - 1] == "移动到第 1 / 2 / 3 个常用文件夹")
-        #expect(file.rows[trash - 1].keys == [[.text("⌥1"), .text("⌥2"), .text("⌥3")]])
+        let trash = try #require(fids.firstIndex(of: "移到废纸篓"))
+        #expect(fids[trash - 1] == "送到第 1 / 2 / 3 个常用文件夹")
+        #expect(capTexts(file.rows[trash - 1]) == ["⌥1", "⌥2", "⌥3"])
         #expect(all.filter { $0 == "⌥1" }.count == 1)
         for (n, text) in ["⌥1", "⌥2", "⌥3"].enumerated() {
             #expect(keymapAction(try #require(chord(text))) == .favorite(n))
@@ -215,9 +222,16 @@ struct ShortcutReconcileTests {
     func menuBarToCatalog() async throws {
         try? await Task.sleep(for: .milliseconds(300))
         let listed = Set(catalogChords().map(\.chord))
-        // 0.6 起菜单里有、表里没有的：在访达中显示 ⇧⌘R、重做 ⇧⌘Z、关闭 ⌘W、全部关闭 ⌥⌘W、设置 ⌘,（在「一览」菜单，不在这里）
+        // 0.6 起菜单里有、表里没有的：在访达中显示 ⇧⌘R、重做 ⇧⌘Z、关闭 ⌘W、全部关闭 ⌥⌘W、设置 ⌘,（在「一览」菜单，不在这里）；
+        // v0.8 速查表按 KC-152 至 KC-157 重排后不写的：打开… ⌘O、拷贝 ⌘C（在设置表“不能改的”一组），前往 › 上一个 / 下一个的 ↑ ↓（KC-158）
         let notListed: Set<KeyChord> = [KeyChord(.char("r"), [.command, .shift]), KeyChord(.char("z"), [.command, .shift]),
-                                        KeyChord(.char("w"), [.command]), KeyChord(.char("w"), [.command, .option])]
+                                        KeyChord(.char("w"), [.command]), KeyChord(.char("w"), [.command, .option]),
+                                        KeyChord(.char("o"), [.command]), KeyChord(.char("c"), [.command]),
+                                        KeyChord(.code(126), []), KeyChord(.code(125), []),
+                                        // v0.8 边栏和换文件夹：速查表的“文件夹”一组由第一部分（K4 显示、KC-149）加，加上后从这里去掉
+                                        KeyChord(.char("s"), [.command, .control]), KeyChord(.char("r"), [.command]),
+                                        KeyChord(.code(KeyCode.up), [.command]), KeyChord(.code(KeyCode.up), [.command, .option]),
+                                        KeyChord(.code(KeyCode.down), [.command, .option])]
         let shortcuts = menuBarShortcuts()
         #expect(!shortcuts.isEmpty)
         for (title, c) in shortcuts where !notListed.contains(c) {
@@ -419,7 +433,8 @@ struct MenuTotalTableTests {
             "适应窗口", "实际大小", "切换适应窗口 / 实际大小", model.isGrid ? "放大缩略图" : "放大", model.isGrid ? "缩小缩略图" : "缩小",
             // v0.7 C17：「临时查看 RAW」在缩放一组的最后（MN-12、MN-15），负责人 2026-12-07 同意
             "临时查看 RAW",
-            "—", "缩略图栏", "信息面板", "—",
+            // v0.8：“边栏 ⌃⌘S”在缩略图栏上面，“刷新 ⌘R”单独一组在信息面板下面（MN-05、MN-06）
+            "—", "边栏", "缩略图栏", "信息面板", "—", "刷新", "—",
             model.fillWindow ? "退出铺满窗口" : "铺满窗口", model.slideshow != nil ? "退出幻灯片" : "幻灯片播放",
             model.isFullScreen ? "退出全屏幕" : "进入全屏幕",
         ].map { $0 == "—" ? $0 : String(localized: String.LocalizationValue($0)) }

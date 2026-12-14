@@ -96,8 +96,9 @@ struct ShortcutDefaultsTests {
         #expect(ShortcutAction.allCases.filter { $0.defaults.feature != nil } == [.folderBack, .folderForward, .copyFileNames])
         #expect(ShortcutGroup.folders.actions.contains(.folderBack) == BuildFeature.backForward.isBuilt)
         #expect(ShortcutGroup.files.actions.contains(.copyFileNames) == BuildFeature.copyFileNames.isBuilt)
-        // 开发期：尽量做的做完一项改一行（负责人要求全部都做）；SP1 拷贝文件名已做（第三部分）
+        // 开发期：尽量做的做完一项改一行（负责人要求全部都做）；SP1 拷贝文件名（第三部分）、KC10 ⇧ 评星并跳（第一部分 K6）已做
         #expect(BuildFeature.copyFileNames.isBuilt)
+        #expect(BuildFeature.shiftRateAdvance.isBuilt)
         // 必须做的 57 行，加上已经打开的尽量做那几行
         let optionalBuilt = ShortcutAction.allCases.filter { $0.defaults.feature?.isBuilt == true }.count
         #expect(ShortcutAction.allCases.filter(\.isBuilt).count == 57 + optionalBuilt)

@@ -564,11 +564,26 @@ final class BrowserModel {
     /// 对话框打开时看“建在哪”（测试里换成只读、没有权限、慢的假的）
     @ObservationIgnored var folderProbe: @Sendable (URL) -> LocationProbe = { FolderIO.probeLocation($0) }
     /// 真的建文件夹（测试里换成磁盘满、断线等会失败的假的）
-    @ObservationIgnored var folderCreator: @Sendable (String, URL) -> Result<CreatedFolder, FolderIOError> = {
-        FolderIO.createFolder(named: $0, in: $1)
-    }
+    @ObservationIgnored var folderCreator: @Sendable (String, URL) -> Result<CreatedFolder, FolderIOError> = BrowserModel.liveFolderCreator
     /// 对话框的编号：每打开一次加一，后台探测回来时对不上就扔掉
     @ObservationIgnored var folderDialogSerial = 0
+
+    // MARK: 上一个 / 下一个文件夹（v0.8 第二部分做法 A10，BrowserModel+FolderNav）
+
+    /// 正在找的这一轮（只在内存）
+    @ObservationIgnored var folderSearch: FolderSearch?
+    @ObservationIgnored var folderSearchTask: Task<Void, Never>?
+    @ObservationIgnored var folderSearchSerial = 0
+    /// 找了 0.5 秒还没找到：底部的“正在找下一个文件夹…”（GO-19）。true = 往后找，false = 往前找，nil = 不显示
+    var folderSearchChip: Bool?
+    /// 找的时候怎么碰盘（测试里换成会卡住、会失败的假的）
+    @ObservationIgnored var folderNavIO = FolderNavIO.live
+    /// 连按时最后一次按键后再等多久才打开（中间经过的不打开，GO-22、GO-68）
+    @ObservationIgnored var siblingSettle: Duration = .milliseconds(200)
+    /// 找了多久还没找到才出提示（GO-19）
+    @ObservationIgnored var folderSearchChipDelay: Duration = .milliseconds(500)
+    /// 同级文件夹“有没有照片”的结果，按文件夹路径记，带着当时的修改时间（变了就重看）；刷新时清掉
+    @ObservationIgnored var mediaProbeCache: [String: (modified: Date, probe: MediaProbe)] = [:]
 
     init(settings: AppSettings = .shared, recents: RecentFolders = .shared, pipeline: ImagePipeline = .shared) {
         self.settings = settings
@@ -613,6 +628,8 @@ final class BrowserModel {
         stopSlideshow(.auto)   // 打开别的文件夹：先退出幻灯片（SL-103）
         openRequested = true
         scanTask?.cancel()
+        // 用别的方式换了文件夹：正在找的上一个 / 下一个文件夹取消（GO-23）
+        if via != .sibling { cancelFolderSearch() }
         // 从边栏点的读不了时保持原样（SB-88、SB-89）：读成功了再清
         if via != .sidebar { openError = nil }
         saveRecentCover()
@@ -718,6 +735,7 @@ final class BrowserModel {
     func closeFolder() {
         scanTask?.cancel()
         scanTask = nil
+        cancelFolderSearch()
         guard hasOpenedFolder || folderURL != nil else { return }
         stopSlideshow(.auto)
         rememberPosition()

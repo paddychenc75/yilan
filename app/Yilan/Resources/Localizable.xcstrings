@@ -1069,12 +1069,34 @@
         }
       }
     },
+    "上一个文件夹" : {
+      "comment" : "“前往”菜单（GO-T02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Folder"
+          }
+        }
+      }
+    },
     "上一个（← ↑）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Previous (← ↑)"
+          }
+        }
+      }
+    },
+    "上一级文件夹" : {
+      "comment" : "“前往”菜单（GO-T01）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enclosing Folder"
           }
         }
       }
@@ -1115,6 +1137,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Next"
+          }
+        }
+      }
+    },
+    "下一个文件夹" : {
+      "comment" : "“前往”菜单（GO-T03）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Folder"
           }
         }
       }
@@ -1207,6 +1240,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Today %@"
+          }
+        }
+      }
+    },
+    "从个人收藏中移除" : {
+      "comment" : "边栏右键菜单（SB-T26）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Favorites"
           }
         }
       }
@@ -1959,6 +2003,17 @@
         }
       }
     },
+    "刷新" : {
+      "comment" : "“显示”菜单（SB-T02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh"
+          }
+        }
+      }
+    },
     "前往" : {
       "localizations" : {
         "en" : {
@@ -1985,6 +2040,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Features"
+          }
+        }
+      }
+    },
+    "加入个人收藏" : {
+      "comment" : "边栏右键菜单（SB-T25）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Favorites"
           }
         }
       }
@@ -3455,6 +3521,28 @@
         }
       }
     },
+    "已经是最后一个文件夹" : {
+      "comment" : "GO-T08：下一个文件夹到头了",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is the last folder"
+          }
+        }
+      }
+    },
+    "已经是第一个文件夹" : {
+      "comment" : "GO-T09：上一个文件夹到头了",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is the first folder"
+          }
+        }
+      }
+    },
     "已给 %lld 项评 %lld 星" : {
       "comment" : "批量评星后的提示条：项数、星级（v0.7 VR-21）",
       "localizations" : {
@@ -4091,8 +4179,30 @@
         }
       }
     },
+    "拷贝路径" : {
+      "comment" : "边栏右键菜单（SB-T24）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Path"
+          }
+        }
+      }
+    },
+    "按 Esc 取消" : {
+      "comment" : "GO-T06、GO-T07 后半句（灰色）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press Esc to cancel"
+          }
+        }
+      }
+    },
     "新建文件夹…" : {
-      "comment" : "“文件”菜单（NF-T01）",
+      "comment" : "“文件”菜单（NF-T01）；边栏右键菜单（SB-T22）",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4143,6 +4253,28 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "正在找上一个文件夹…" : {
+      "comment" : "GO-T07 前半句：往前找时",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finding the previous folder…"
+          }
+        }
+      }
+    },
+    "正在找下一个文件夹…" : {
+      "comment" : "GO-T06 前半句：底部提示，带转圈",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finding the next folder…"
           }
         }
       }
@@ -4256,6 +4388,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New Folder with Selection…"
+          }
+        }
+      }
+    },
+    "没有权限读取“%@”" : {
+      "comment" : "GO-T13：找上一个 / 下一个文件夹时上一级没有权限读；%@ 是上一级的名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You don’t have permission to read “%@”."
+          }
+        }
+      }
+    },
+    "第 %lld 个" : {
+      "comment" : "FV-T37：设为常用文件夹子菜单的行；%lld 是第几个",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorite %lld"
+          }
+        }
+      }
+    },
+    "设为常用文件夹" : {
+      "comment" : "边栏右键菜单（SB-T27）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set as Favorite Folder"
           }
         }
       }
@@ -4865,6 +5030,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inside the file"
+          }
+        }
+      }
+    },
+    "边栏" : {
+      "comment" : "“显示”菜单：边栏的开关（SB-T01）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sidebar"
           }
         }
       }
@@ -14836,6 +15012,1676 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Removed from here; can be undone"
+          }
+        }
+      }
+    },
+    "%@仍是“%@”，所以“%@”这时没有键。" : {
+      "comment" : "冲突确认框正文第二句（KC-T19）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is still “%2$@”, so “%3$@” has no key for now."
+          }
+        }
+      }
+    },
+    "%@已经是“%@”的键" : {
+      "comment" : "冲突确认框标题（KC-T16）；第一个是键，第二个是原动作",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is already used for “%2$@”"
+          }
+        }
+      }
+    },
+    "%@现在也是“%@”的键" : {
+      "comment" : "冲突确认框标题：附带的按法（KC-T21）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is also used for “%2$@”"
+          }
+        }
+      }
+    },
+    "%@现在也能清除星级" : {
+      "comment" : "冲突确认框标题：清除星级的小键盘那一份（KC-62）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ also clears the rating now"
+          }
+        }
+      }
+    },
+    "%@现在也能评 %@" : {
+      "comment" : "冲突确认框标题：评星的小键盘那一份（KC-T20）；第二个是“1 星”",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ also rates %2$@ now"
+          }
+        }
+      }
+    },
+    "cheatSheet.group.browsing" : {
+      "comment" : "速查表组名（KC-T41）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browsing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浏览"
+          }
+        }
+      }
+    },
+    "cheatSheet.group.files" : {
+      "comment" : "速查表组名（KC-T41）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件"
+          }
+        }
+      }
+    },
+    "cheatSheet.group.folders" : {
+      "comment" : "速查表组名（KC-T41）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folders"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件夹"
+          }
+        }
+      }
+    },
+    "cheatSheet.group.rating" : {
+      "comment" : "速查表组名（KC-T41）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rating"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "评星"
+          }
+        }
+      }
+    },
+    "cheatSheet.group.selecting" : {
+      "comment" : "速查表组名（KC-T41）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecting"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择"
+          }
+        }
+      }
+    },
+    "cheatSheet.group.tags" : {
+      "comment" : "速查表组名（KC-T41）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tags"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标签"
+          }
+        }
+      }
+    },
+    "cheatSheet.group.video" : {
+      "comment" : "速查表组名（KC-T41）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频"
+          }
+        }
+      }
+    },
+    "cheatSheet.group.viewing" : {
+      "comment" : "速查表组名（KC-T41）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viewing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看"
+          }
+        }
+      }
+    },
+    "cheatSheet.key.click" : {
+      "comment" : "速查表：选择组里的鼠标点按键帽（KC-T44）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点按"
+          }
+        }
+      }
+    },
+    "cheatSheet.key.unset" : {
+      "comment" : "速查表：没有键的键帽（KC-T50）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未设置"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.addOne" : {
+      "comment" : "速查表：选择组（KC-T44）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add or remove one"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加选或取消一张"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.backForward" : {
+      "comment" : "速查表：文件夹组，做了 FT17 才有（KC-T46）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back / forward"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后退 / 前进"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.cheatSheet" : {
+      "comment" : "速查表：查看组（KC-T48）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keyboard shortcuts"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快捷键速查"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.copyFileNames" : {
+      "comment" : "速查表：文件组，做了 SP1 才有（KC-T49）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy file names"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝文件名"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.copyPath" : {
+      "comment" : "速查表：文件组（KC-T49）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy file path"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝文件路径"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.edit" : {
+      "comment" : "速查表：文件组（KC-T49）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.enclosing" : {
+      "comment" : "速查表：文件夹组（KC-T46）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enclosing folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一级文件夹"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.exportJPEG" : {
+      "comment" : "速查表：文件组（KC-T49）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export RAW as JPEG"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把 RAW 导出为 JPEG"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.favorites" : {
+      "comment" : "速查表：文件组（KC-T49）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to favorite 1 / 2 / 3"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "送到第 1 / 2 / 3 个常用文件夹"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.fill" : {
+      "comment" : "速查表：查看组（KC-T48）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill window"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "铺满窗口"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.filterClear" : {
+      "comment" : "速查表：浏览组（KC-T45）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear filters"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除筛选"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.filterPanel" : {
+      "comment" : "速查表：浏览组（KC-T45）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show / hide filters"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 / 关闭筛选面板"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.firstLast" : {
+      "comment" : "速查表：浏览组（KC-T45）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First / last"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第一个 / 最后一个"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.fitActual" : {
+      "comment" : "速查表：查看组（KC-T48）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit window / actual size"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适应窗口 / 实际大小"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.folderPrevNext" : {
+      "comment" : "速查表：文件夹组（KC-T46）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous / next folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一个 / 下一个文件夹"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.frame" : {
+      "comment" : "速查表：视频组（KC-T47）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back / forward a frame"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后退 / 前进一帧"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.fullScreen" : {
+      "comment" : "速查表：查看组（KC-T48）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full screen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "进入 / 退出全屏"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.info" : {
+      "comment" : "速查表：查看组（KC-T48）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Info panel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示或隐藏信息面板"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.mute" : {
+      "comment" : "速查表：视频组（KC-T47）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mute"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "静音"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.newFolder" : {
+      "comment" : "速查表：文件夹组（KC-T46）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建文件夹"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.newFolderWithSelection" : {
+      "comment" : "速查表：文件夹组（KC-T46）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New folder with selection"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用所选项新建文件夹"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.playPause" : {
+      "comment" : "速查表：视频组（KC-T47）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play / pause"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放 / 暂停"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.prevNext" : {
+      "comment" : "速查表：浏览组（KC-T45）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous / next"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一个 / 下一个"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.range" : {
+      "comment" : "速查表：选择组（KC-T44）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select a range"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选中一段"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.rate" : {
+      "comment" : "速查表：评星组（KC-T42）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rate 1–5 stars"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "评 1–5 星"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.rateClear" : {
+      "comment" : "速查表：评星组（KC-T42）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear rating"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除星级"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.refresh" : {
+      "comment" : "速查表：文件夹组（KC-T46）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刷新"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.rotate" : {
+      "comment" : "速查表：查看组（KC-T48）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rotate right / left"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向右 / 向左旋转"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.seek" : {
+      "comment" : "速查表：视频组（KC-T47）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back / forward 5 s"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快退 / 快进 5 秒"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.selectAll" : {
+      "comment" : "速查表：选择组（KC-T44）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select / deselect all"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全选 / 取消全选"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.sidebar" : {
+      "comment" : "速查表：文件夹组（KC-T46）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or hide the sidebar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示或隐藏边栏"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.slideshow" : {
+      "comment" : "速查表：浏览组（KC-T45）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slideshow"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "幻灯片播放"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.strip" : {
+      "comment" : "速查表：浏览组（KC-T45）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or hide the strip"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示或隐藏缩略图栏"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.tagBlue" : {
+      "comment" : "速查表：标签组拆开时（KC-T43）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blue tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "蓝色标签"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.tagClearAll" : {
+      "comment" : "速查表：标签组（KC-T43）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear all tags"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除全部标签"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.tagGray" : {
+      "comment" : "速查表：标签组拆开时（KC-T43）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gray tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "灰色标签"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.tagGreen" : {
+      "comment" : "速查表：标签组拆开时（KC-T43）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Green tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绿色标签"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.tagOrange" : {
+      "comment" : "速查表：标签组拆开时（KC-T43）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orange tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "橙色标签"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.tagPurple" : {
+      "comment" : "速查表：标签组拆开时（KC-T43）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Purple tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "紫色标签"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.tagRed" : {
+      "comment" : "速查表：标签组拆开时（KC-T43）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Red tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "红色标签"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.tagYellow" : {
+      "comment" : "速查表：标签组拆开时（KC-T43）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yellow tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黄色标签"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.tags" : {
+      "comment" : "速查表：标签组（KC-T43）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add or remove a color tag (red to gray)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加或移除颜色标签（红、橙、黄、绿、蓝、紫、灰）"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.trash" : {
+      "comment" : "速查表：文件组（KC-T49）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Trash"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移到废纸篓"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.types" : {
+      "comment" : "速查表：浏览组（KC-T45）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All / photos / videos"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部 / 只看图片 / 只看视频"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.undo" : {
+      "comment" : "速查表：文件组（KC-T49）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撤销"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.viewMode" : {
+      "comment" : "速查表：浏览组（KC-T45）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallery View ↔ Icon View"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画廊视图 ↔ 图标视图"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.zoom" : {
+      "comment" : "速查表：查看组（KC-T48）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom in / out"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大 / 缩小"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.zoomToggle" : {
+      "comment" : "速查表：查看组（KC-T48）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toggle fit / actual size"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适应窗口 ↔ 实际大小"
+          }
+        }
+      }
+    },
+    "shortcuts.a11y.recording" : {
+      "comment" : "读屏：录键框（KC-T37）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press a key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请按新按键"
+          }
+        }
+      }
+    },
+    "shortcuts.a11y.unset" : {
+      "comment" : "读屏：没有键（KC-T34）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未设置"
+          }
+        }
+      }
+    },
+    "shortcuts.unset" : {
+      "comment" : "设置 › 快捷键：没有键的键帽（KC-T07）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Set"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未设置"
+          }
+        }
+      }
+    },
+    "也认小键盘的 %@。" : {
+      "comment" : "键帽悬停提示（KC-T24 第一句）；%@ 是小键盘的键",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keypad %@ works too."
+          }
+        }
+      }
+    },
+    "仍然使用" : {
+      "comment" : "系统键提示的按钮（KC-T15）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Anyway"
+          }
+        }
+      }
+    },
+    "你改过的 %lld 个键都会改回默认。" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The key you changed will go back to its default."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The %lld keys you changed will go back to their defaults."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "信息" : {
+      "comment" : "顶部栏 ⓘ 的悬停提示（KC-166）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Info"
+          }
+        }
+      }
+    },
+    "全部恢复" : {
+      "comment" : "全部恢复确认框按钮（KC-T30）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore All"
+          }
+        }
+      }
+    },
+    "全部恢复默认…" : {
+      "comment" : "设置 › 快捷键页底部按钮（KC-T29）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore All Defaults…"
+          }
+        }
+      }
+    },
+    "关闭信息面板" : {
+      "comment" : "信息面板关闭按钮的悬停提示（KC-166）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Info Panel"
+          }
+        }
+      }
+    },
+    "删掉这个键" : {
+      "comment" : "录键时的按钮（KC-T09）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Key"
+          }
+        }
+      }
+    },
+    "固定键，不能改" : {
+      "comment" : "设置 › 快捷键：固定键的悬停提示（KC-T25）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixed key, can’t be changed"
+          }
+        }
+      }
+    },
+    "把全部快捷键恢复成默认？" : {
+      "comment" : "全部恢复确认框标题（KC-T30）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore all keyboard shortcuts to their defaults?"
+          }
+        }
+      }
+    },
+    "按 %@ 切换到图标视图，一屏看很多张，可以选中多张一起删除或拷贝。在图片上点右键能直接操作。" : {
+      "comment" : "“0.5 的新变化”卡片（SM-T04）；%@ 是“画廊视图 ↔ 图标视图”现在的键（v0.8 KC-168）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press %@ for Icon View to see many photos at once and select several to delete or copy together. Right-click a photo for quick actions."
+          }
+        }
+      }
+    },
+    "按 0–5 评星后自动换到下一张。按住 ⇧ 再按评星键，只这一次反过来。" : {
+      "comment" : "设置 › 浏览：评星后自动跳到下一张的说明（KC-T51）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When on, rating with 0–5 goes to the next item right away. Hold ⇧ while pressing a rating key to do the opposite just this once."
+          }
+        }
+      }
+    },
+    "按住 ⇧ 也一样（%@）。" : {
+      "comment" : "键帽悬停提示（KC-T24 第三句）；%@ 是带 ⇧ 的键",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Works with ⇧ too (%@)."
+          }
+        }
+      }
+    },
+    "按住 ⇧ 是“%@”（%@），另算一个键。" : {
+      "comment" : "键帽悬停提示（KC-T24 第四句）；第一个是动作名，第二个是带 ⇧ 的键",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ is “%1$@”, a separate key."
+          }
+        }
+      }
+    },
+    "按住 ⇧ 是清除星级并跳到下一张。" : {
+      "comment" : "键帽悬停提示（KC-T24 第二句，清除星级）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold ⇧ to clear the rating and go to the next item."
+          }
+        }
+      }
+    },
+    "按住 ⇧ 是评 %lld 星并跳到下一张。" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Hold ⇧ to rate %lld star and go to the next item."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Hold ⇧ to rate %lld stars and go to the next item."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "按键 %@" : {
+      "comment" : "读屏：键帽（KC-T31）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key %@"
+          }
+        }
+      }
+    },
+    "按键 %@，固定，不能改" : {
+      "comment" : "读屏：固定键（KC-T33）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key %@, fixed"
+          }
+        }
+      }
+    },
+    "按键 %@，已改过" : {
+      "comment" : "读屏：改过的键帽（KC-T32）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key %@, changed"
+          }
+        }
+      }
+    },
+    "改回默认" : {
+      "comment" : "读屏：改回默认小箭头（KC-T36）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Default"
+          }
+        }
+      }
+    },
+    "改回默认（%@）" : {
+      "comment" : "改回默认小箭头的悬停提示（KC-T27）；%@ 是默认的键",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Default (%@)"
+          }
+        }
+      }
+    },
+    "改用这个键" : {
+      "comment" : "冲突确认框按钮（KC-T23）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use This Key"
+          }
+        }
+      }
+    },
+    "改给“%@”后，%@ 不再是“%@”的键；%@ 照旧。" : {
+      "comment" : "冲突确认框正文：附带的按法（KC-T21）；第一个是本动作，第二个是键，第三个是原动作，第四个是原来的键",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you give it to “%1$@”, %2$@ will no longer be used for “%3$@”. %4$@ still is."
+          }
+        }
+      }
+    },
+    "改给“%@”后，“%@”就少了这个键。" : {
+      "comment" : "冲突确认框正文：原动作还剩别的键（KC-T17）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you give it to “%1$@”, “%2$@” will lose this key."
+          }
+        }
+      }
+    },
+    "改给“%@”后，“%@”就没有键了。" : {
+      "comment" : "冲突确认框正文：原动作一个键都不剩（KC-T18）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you give it to “%1$@”, “%2$@” will have no key left."
+          }
+        }
+      }
+    },
+    "改给“%@”后，“%@”就没有键了；%@ 照旧清除星级。" : {
+      "comment" : "冲突确认框正文：清除星级的派生键（KC-64）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you give it to “%1$@”, “%2$@” will have no key left. %3$@ still clears the rating."
+          }
+        }
+      }
+    },
+    "改给“%@”后，“%@”就没有键了；%@ 照旧评 %@。" : {
+      "comment" : "冲突确认框正文：评星的派生键（KC-T22）；最后一个是“5 星”",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you give it to “%1$@”, “%2$@” will have no key left. %3$@ still rates %4$@."
+          }
+        }
+      }
+    },
+    "改给“%@”后，小键盘的 %@ 不再清除星级；主键盘的 %@ 照旧清除星级。" : {
+      "comment" : "冲突确认框正文：清除星级的小键盘那一份（KC-62）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you give it to “%1$@”, keypad %2$@ will no longer clear the rating. The %3$@ key on the main keyboard still clears it."
+          }
+        }
+      }
+    },
+    "改给“%@”后，小键盘的 %@ 不再评星；主键盘的 %@ 照旧评 %@。" : {
+      "comment" : "冲突确认框正文：评星的小键盘那一份（KC-T20）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you give it to “%1$@”, keypad %2$@ will no longer rate. The %3$@ key on the main keyboard still rates %4$@."
+          }
+        }
+      }
+    },
+    "改过 %lld 个键" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld key changed"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld keys changed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "数字键 [%@]–[%@] 现在用来评星，[%@] 清除星级。[0] 和 [1] 不再用来缩放：按 [%@] 在适应窗口和实际大小之间切换，[%@] 实际大小，[%@] 适应窗口。" : {
+      "comment" : "快捷键变化提示；方括号里的内容显示成键帽；各 %@ 依次是评 1 星、评 5 星、清除星级、适应窗口 ↔ 实际大小、实际大小、适应窗口现在的键",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Number keys [%1$@]–[%2$@] now set star ratings, and [%3$@] clears the rating. [0] and [1] no longer zoom: press [%4$@] to switch between Zoom to Fit and Actual Size, [%5$@] for Actual Size, [%6$@] for Zoom to Fit."
+          }
+        }
+      }
+    },
+    "数字键选星级 · %@ 开关 · Esc 关闭" : {
+      "comment" : "筛选面板底部；%@ 是“打开 / 关闭筛选面板”现在的键",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digits pick a level · %@ toggles · Esc closes"
+          }
+        }
+      }
+    },
+    "数字键选星级 · Esc 关闭" : {
+      "comment" : "筛选面板底部（KC-T53）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digits pick a level · Esc closes"
+          }
+        }
+      }
+    },
+    "最多两个键。要换，点其中一个键重新录。" : {
+      "comment" : "满两个键时动作名的悬停提示（KC-T26）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to two keys. To change one, click it and press a new key."
+          }
+        }
+      }
+    },
+    "有些键会被系统先拿走，按了这里不会有反应，例如 ⌘Tab、⌘空格。F1–F12 要先在“系统设置 › 键盘 › 键盘快捷键… › 功能键”里打开“将F1、F2等键用作标准功能键”，或按住 fn 再按。" : {
+      "comment" : "录键框下面的灰字（KC-T10）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some keys are taken by macOS before Yilan sees them, such as ⌘Tab and ⌘Space, so pressing them here does nothing. To use F1–F12, turn on “Use F1, F2, etc. keys as standard function keys” in System Settings › Keyboard › Keyboard Shortcuts… › Function Keys, or hold fn while pressing."
+          }
+        }
+      }
+    },
+    "法文等键盘上按 %@ 也一样。" : {
+      "comment" : "键帽悬停提示（KC-T24 第五句）；%@ 是 ⇧⌘ 加数字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On French and similar keyboards, %@ works too."
+          }
+        }
+      }
+    },
+    "添加按键" : {
+      "comment" : "读屏：+（KC-T35）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Key"
+          }
+        }
+      }
+    },
+    "清除星级并跳到下一张" : {
+      "comment" : "冲突确认框里的动作名（KC-T52，清除星级）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Rating and Go to Next"
+          }
+        }
+      }
+    },
+    "清除筛选 %@" : {
+      "comment" : "筛选按钮小叉的提示（FL-72）；%@ 是“清除筛选”现在的键",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Filters %@"
+          }
+        }
+      }
+    },
+    "点按一个键可以改成别的键。改过的键是蓝色的，旁边的箭头可以改回默认。" : {
+      "comment" : "设置 › 快捷键页标题下的小字（KC-T02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click a key to change it. Changed keys are blue; click the arrow next to one to restore its default."
+          }
+        }
+      }
+    },
+    "蓝色的是改过的键。在“设置 › 快捷键”里可以改。" : {
+      "comment" : "速查表最下面一行（KC-T40）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blue keys have been changed. You can change shortcuts in Settings › Keyboard Shortcuts."
+          }
+        }
+      }
+    },
+    "评 %lld 星并跳到下一张" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Rate %lld Star and Go to Next"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Rate %lld Stars and Go to Next"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "请按新按键" : {
+      "comment" : "录键框（KC-T08）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press a Key"
           }
         }
       }

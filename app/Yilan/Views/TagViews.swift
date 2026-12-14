@@ -152,8 +152,8 @@ struct TagsPanelView: View {
                 TagMark(color: r.color, size: 9)
                 Text(verbatim: r.name).font(.system(size: 13)).foregroundStyle(.white).lineLimit(1)
                 Spacer(minLength: 8)
-                if let n = r.shortcut {
-                    Text(verbatim: "⌃\(n)").font(.system(size: 11)).foregroundStyle(Theme.text3)
+                if let key = r.keyText {
+                    Text(verbatim: key).font(.system(size: 11)).foregroundStyle(Theme.text3)
                 }
             }
             .padding(.horizontal, 8)

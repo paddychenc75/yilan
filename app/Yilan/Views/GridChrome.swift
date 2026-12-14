@@ -26,7 +26,7 @@ struct ViewSwitch: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .help(other == .grid ? Text("切换到图标视图（G）") : Text("切换到画廊视图（G）"))
+                .help(Text(verbatim: Shortcuts.help(other == .grid ? String(localized: "切换到图标视图") : String(localized: "切换到画廊视图"), .viewToggleMode)))
                 .accessibilityLabel(other == .grid ? Text("切换到图标视图") : Text("切换到画廊视图"))
             } else {
                 HStack(spacing: 2) {
@@ -50,7 +50,7 @@ struct ViewSwitch: View {
         return SwitchSegment(symbol: Self.symbol(target), selected: selected, highlight: highlight) {
             onSelect(target)
         }
-        .help(target == .gallery ? Text("画廊视图（G）") : Text("图标视图（G）"))
+        .help(Text(verbatim: Shortcuts.help(target == .gallery ? String(localized: "画廊视图") : String(localized: "图标视图"), .viewToggleMode)))
         .accessibilityLabel(target == .gallery ? Text("画廊视图") : Text("图标视图"))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -318,7 +318,7 @@ struct GridSizeSlider: View {
                 Image(systemName: "square").font(.system(size: 9, weight: .medium)).frame(width: 12, height: 20).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(Text("缩小缩略图（⌘−）"))
+            .help(Text(verbatim: Shortcuts.help(String(localized: "缩小缩略图"), .zoomOut)))
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.22)).frame(height: 3)
                 Capsule().fill(Color.white.opacity(0.75)).frame(width: max(3, Self.track * size.fraction), height: 3)
@@ -343,7 +343,7 @@ struct GridSizeSlider: View {
                 Image(systemName: "square").font(.system(size: 12.5, weight: .medium)).frame(width: 16, height: 20).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(Text("放大缩略图（⌘+）"))
+            .help(Text(verbatim: Shortcuts.help(String(localized: "放大缩略图"), .zoomIn)))
         }
         .foregroundStyle(Theme.text2)
         .animation(.easeOut(duration: 0.12), value: size)
@@ -381,7 +381,7 @@ struct GridSummaryPanel: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .help(Text("关闭信息面板（I）"))
+                .help(Text(verbatim: Shortcuts.help(String(localized: "关闭信息面板", comment: "信息面板关闭按钮的悬停提示（KC-166）"), .info)))
                 .accessibilityLabel(Text("关闭"))
             }
             HStack {

@@ -35,6 +35,8 @@ struct SidebarOutline: NSViewRepresentable {
     let revealRevision: Int
     let keyboardSelection: NodeID?
     let keyboardFocus: Bool
+    /// 右键一行时的菜单（SB-159）；不弹返回 nil
+    let menuFor: (NodeID) -> NSMenu?
 
     func makeCoordinator() -> Coordinator { Coordinator(sidebar: sidebar) }
 
@@ -62,6 +64,7 @@ struct SidebarOutline: NSViewRepresentable {
         outline.setDraggingSourceOperationMask([.copy, .link, .generic], forLocal: false)
         outline.onClick = { [weak coordinator = context.coordinator] item in coordinator?.clicked(item) }
         outline.onDragRow = { [weak coordinator = context.coordinator] item, event in coordinator?.beginDrag(item, event: event) }
+        outline.menuForItem = { [weak coordinator = context.coordinator] item in coordinator?.menu(for: item) }
         context.coordinator.outline = outline
 
         let scroll = NSScrollView()
@@ -79,13 +82,17 @@ struct SidebarOutline: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let c = context.coordinator
+        let selectionMoved = c.keyboardSelection != keyboardSelection
         c.keyboardSelection = keyboardSelection
         c.keyboardFocus = keyboardFocus
+        c.menuFor = menuFor
         if c.lastRevision != revision { c.reload() } else { c.refreshRowStyles() }
         if c.lastReveal != revealRevision {
             c.lastReveal = revealRevision
             c.revealCurrent()
         }
+        // 键盘换了选中的行：滚到看得见（SB-134）
+        if selectionMoved, keyboardFocus { c.revealKeyboardSelection() }
     }
 
     @MainActor
@@ -96,6 +103,7 @@ struct SidebarOutline: NSViewRepresentable {
         var lastReveal = 0
         var keyboardSelection: NodeID?
         var keyboardFocus = false
+        var menuFor: ((NodeID) -> NSMenu?)?
         private var top: [SidebarItem] = []
         private var cache: [SidebarItem.Key: SidebarItem] = [:]
         /// 照模型的状态展开、收起时，代理放行（用户点三角时不直接展开，交给模型）
@@ -187,11 +195,26 @@ struct SidebarOutline: NSViewRepresentable {
             if let fallback { outline.scrollRowToVisible(fallback) }
         }
 
+        /// 滚到键盘选中的那一行
+        func revealKeyboardSelection() {
+            guard let outline, let selection = keyboardSelection, let item = cache[.folder(selection)] else { return }
+            let row = outline.row(forItem: item)
+            if row >= 0 { outline.scrollRowToVisible(row) }
+        }
+
         // MARK: 点
 
         func clicked(_ item: SidebarItem) {
             guard let id = item.nodeID else { return }
             sidebar.click(id)
+        }
+
+        // MARK: 右键（SB-159 至 SB-161）
+
+        /// 文件夹行（收藏、盘、子文件夹）才有菜单；组标题、说明行没有
+        func menu(for item: SidebarItem) -> NSMenu? {
+            guard let id = item.nodeID else { return nil }
+            return menuFor?(id)
         }
 
         // MARK: 数据源
@@ -344,6 +367,7 @@ struct SidebarOutline: NSViewRepresentable {
 final class SidebarOutlineView: NSOutlineView {
     var onClick: ((SidebarItem) -> Void)?
     var onDragRow: ((SidebarItem, NSEvent) -> Void)?
+    var menuForItem: ((SidebarItem) -> NSMenu?)?
 
     override var acceptsFirstResponder: Bool { false }
 
@@ -369,6 +393,11 @@ final class SidebarOutlineView: NSOutlineView {
         let row = self.row(at: p)
         guard row >= 0, let item = item(atRow: row) as? SidebarItem else { return }
         guard case .folder = item.key else { return }   // 组标题、说明行：什么都不做
+        // ⌃点按：和右键一样弹菜单，不打开（SB-160）
+        if event.modifierFlags.contains(.control) {
+            if let menu = menu(for: event) { NSMenu.popUpContextMenu(menu, with: event, for: self) }
+            return
+        }
         // 点三角：照系统展开、收起（代理把它交给模型）
         if frameOfOutlineCell(atRow: row).insetBy(dx: -3, dy: -3).contains(p) {
             super.mouseDown(with: event)
@@ -425,8 +454,15 @@ final class SidebarOutlineView: NSOutlineView {
         super.reloadData()
     }
 
-    /// 右键：这一版边栏的右键菜单还没接（第 5 行），什么都不弹，也不把事件交给看图区
-    override func rightMouseDown(with event: NSEvent) {}
+    /// 右键（SB-159 至 SB-161）：文件夹行弹菜单，那一行出现系统的环形外框（交给 NSTableView 画）；不打开、不把焦点移进边栏（SB-160）。
+    /// 组标题、说明行、空白处不弹
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let row = self.row(at: convert(event.locationInWindow, from: nil))
+        guard row >= 0, let item = item(atRow: row) as? SidebarItem, item.nodeID != nil,
+              let built = menuForItem?(item) else { return nil }
+        menu = built
+        return super.menu(for: event)
+    }
 
     override func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         context == .withinApplication ? [.link, .generic] : [.copy, .link, .generic]

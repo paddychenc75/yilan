@@ -12,7 +12,7 @@ struct ZoomControl: View {
     var body: some View {
         HStack(spacing: 0) {
             if !percentOnly {
-                ZoomStepButton(symbol: "minus", enabled: state.canZoomOut, help: "缩小（⌘−）") { onZoom(.zoomOut) }
+                ZoomStepButton(symbol: "minus", enabled: state.canZoomOut, help: Shortcuts.help(String(localized: "缩小"), .zoomOut)) { onZoom(.zoomOut) }
             }
             Menu {
                 if let note {
@@ -31,7 +31,7 @@ struct ZoomControl: View {
             .accessibilityLabel(Text("缩放比例"))
             .accessibilityValue(Text(verbatim: ZoomPercentLabel.text(state.percent)))
             if !percentOnly {
-                ZoomStepButton(symbol: "plus", enabled: state.canZoomIn, help: "放大（⌘+）") { onZoom(.zoomIn) }
+                ZoomStepButton(symbol: "plus", enabled: state.canZoomIn, help: Shortcuts.help(String(localized: "放大"), .zoomIn)) { onZoom(.zoomIn) }
             }
         }
         .padding(.horizontal, 4)
@@ -107,7 +107,7 @@ struct ZoomPercentLabel: View {
 struct ZoomStepButton: View {
     let symbol: String
     let enabled: Bool
-    let help: LocalizedStringKey
+    let help: String
     let action: () -> Void
     @State private var hovering = false
 
@@ -124,7 +124,7 @@ struct ZoomStepButton: View {
         .onHover { hovering = $0 }
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.3)
-        .help(Text(help))
+        .help(Text(verbatim: help))
     }
 }
 

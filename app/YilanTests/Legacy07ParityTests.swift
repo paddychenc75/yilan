@@ -292,6 +292,8 @@ struct Legacy07ParityTests {
                             || ([.copyPath, .exportJPEG].contains(new.action) && new.via == .key(0))
                             || ([.viewToggleMode, .videoFrameBack, .videoFrameForward].contains(new.action) && new.via == .derived)
                             || (grid && [.videoFrameBack, .videoFrameForward].contains(new.action))
+                            // 做了 KC10：⇧ 加评星键是“评星并跳”，0.7 没有（KC-172）
+                            || (BuildFeature.shiftRateAdvance.isBuilt && new.action.group == .rating && new.via == .derived)
                         #expect(allowed, "\(where_)：0.7 不认领，现在认成 \(new.action.rawValue)（\(new.via)）")
                     }
                     checked += 1
@@ -330,9 +332,9 @@ struct Legacy07ParityTests {
                                                      (37, .videoForward5), (46, .videoMute), (5, .viewToggleMode)]
         for (code, action) in shiftSame { #expect(a(abc, code, .shift) == action, "⇧ \(code)") }
         #expect(a(abc, 3, .shift) == .fillWindow && a(abc, 15, .shift) == .rotateLeft)
-        // ⌫ 没有派生键（KC-51）；⇧1 没做 KC10 时没有反应（KC-52）
+        // ⌫ 没有派生键（KC-51）；⇧1 没做 KC10 时没有反应（KC-52），做了是评 1 星并跳（KC-172）
         #expect(a(abc, 51, .shift) == nil && a(abc, 51, [.shift, .command]) == nil)
-        #expect(a(abc, 18, .shift) == nil)
+        #expect(a(abc, 18, .shift) == (BuildFeature.shiftRateAdvance.isBuilt ? .rate1 : nil))
         // ?、逗号、句号（KC-97；0.7 KeySymbolMatchTests 的各布局）
         #expect(a(abc, 44, .shift) == .cheatSheet && a(abc, 43, []) == .videoFrameBack && a(abc, 47, []) == .videoFrameForward)
         #expect(a(abc, 44, []) == nil && a(abc, 44, [.shift, .command]) == nil && a(abc, 43, .command) == nil && a(abc, 47, .option) == nil)
@@ -453,10 +455,5 @@ struct Legacy07ParityTests {
             let mine = keys.map { $0.label(in: layout) }
             #expect(Array(mine.prefix(labels.count)) == labels, "\(action.rawValue)：\(mine)")
         }
-        // 0.7 表里的键帽都在现在的代码里（K4 重写 ShortcutCatalog 时删掉这一条）
-        let texts = Set(ShortcutCatalog.sections.flatMap { $0.rows.flatMap { $0.keys.flatMap { $0.map { key -> String in
-            switch key { case .text(let s): s; case .symbol(_, let label): label }
-        } } } })
-        for labels in Self.catalog07.values { for label in labels { #expect(texts.contains(label), "\(label)") } }
     }
 }
