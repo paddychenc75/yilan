@@ -602,16 +602,35 @@ extension BrowserModel {
 
     func enqueueHint(_ card: HintCard) {
         if hint == nil {
+            // 顶部提示条和卡片在同一个位置：新的替换旧的，提示条立刻消失（DR-50，2026-12-15 验收时补）
+            if topToastShowing { hideTopToastForHint() }
             withAnimation(.easeOut(duration: 0.2)) { hint = card }
         } else if hint != card, !hintQueue.contains(card) {
             hintQueue.append(card)
         }
     }
 
-    /// 关闭卡片；传了 only 时只在当前卡片是它时关闭
+    /// 关闭卡片；传了 only 时只在当前卡片是它时关闭。排着的下一张等顶部提示条消失后再出（DR-50）
     func dismissHint(_ only: HintCard? = nil, fade: Double = 0.2) {
         guard let shown = hint, only == nil || only == shown else { return }
-        withAnimation(.easeOut(duration: fade)) { hint = hintQueue.isEmpty ? nil : hintQueue.removeFirst() }
+        withAnimation(.easeOut(duration: fade)) { hint = hintQueue.isEmpty || topToastShowing ? nil : hintQueue.removeFirst() }
+    }
+
+    /// 顶部正显示着提示条（缩略图栏上方的那种不算，不在一个位置）
+    var topToastShowing: Bool { toast.map { !$0.bottom } ?? false }
+
+    /// 顶部要出新的提示条：正显示的卡片让开（DR-50，照 VX-75“星级提示顶掉铺满的提示”的做法，新的替换旧的）。
+    /// 被顶掉的卡片不再回来（.xmp 说明、快捷键变化算已经出现过；相机预览图那张照 PV3-03 没点过不算看过，下次还会出）；
+    /// 排着的卡片等提示条消失后再出
+    func yieldHintToToast() {
+        guard hint != nil else { return }
+        withAnimation(.easeOut(duration: 0.15)) { hint = nil }
+    }
+
+    /// 提示条消失了：排着的卡片接着出
+    func showQueuedHint() {
+        guard hint == nil, !topToastShowing, !hintQueue.isEmpty else { return }
+        withAnimation(.easeOut(duration: 0.2)) { hint = hintQueue.removeFirst() }
     }
 
     /// 启动时：从 v0.2 升级来的用户显示快捷键变化（spec K-10）。跑测试时不显示
