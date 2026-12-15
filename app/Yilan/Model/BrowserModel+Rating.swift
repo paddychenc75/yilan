@@ -601,11 +601,11 @@ extension BrowserModel {
     // MARK: - 提示卡片
 
     func enqueueHint(_ card: HintCard) {
-        if hint == nil {
-            // 顶部提示条和卡片在同一个位置：新的替换旧的，提示条立刻消失（DR-50，2026-12-15 验收时补）
-            if topToastShowing { hideTopToastForHint() }
+        if hint == nil, !topToastShowing {
             withAnimation(.easeOut(duration: 0.2)) { hint = card }
         } else if hint != card, !hintQueue.contains(card) {
+            // 卡片之间一次一张、后来的排队（0.3 U2-03）；顶部提示条显示着时卡片也排队，等提示条消失后再出，
+            // 不和提示条叠在一起，也不顶掉提示条（警告条、撤销链接不会被盖掉，DR-50，2026-12-15 验收时补）
             hintQueue.append(card)
         }
     }
@@ -619,7 +619,7 @@ extension BrowserModel {
     /// 顶部正显示着提示条（缩略图栏上方的那种不算，不在一个位置）
     var topToastShowing: Bool { toast.map { !$0.bottom } ?? false }
 
-    /// 顶部要出新的提示条：正显示的卡片让开（DR-50，照 VX-75“星级提示顶掉铺满的提示”的做法，新的替换旧的）。
+    /// 顶部要出新的提示条：正显示的卡片让开（DR-50，照 VX-75“星级提示顶掉铺满的提示”的做法，提示条优先）。
     /// 被顶掉的卡片不再回来（.xmp 说明、快捷键变化算已经出现过；相机预览图那张照 PV3-03 没点过不算看过，下次还会出）；
     /// 排着的卡片等提示条消失后再出
     func yieldHintToToast() {

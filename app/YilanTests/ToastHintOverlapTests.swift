@@ -2,10 +2,10 @@ import Foundation
 import Testing
 @testable import Yilan
 
-// 顶部提示条和提示卡片不叠在一起（DR-50，2026-12-15 验收时补）：两者在同一个位置，新的替换旧的
-// （照 0.7 VX-75“星级提示顶掉铺满的提示”和 showToast 里“新的替换旧的”的做法）；卡片之间照旧一次一张、排队（0.3 U2-03）
+// 顶部提示条和提示卡片不叠在一起（DR-50，2026-12-15 验收时补）：两者在同一个位置，提示条优先——
+// 出提示条时卡片让开（照 0.7 VX-75“星级提示顶掉铺满的提示”），提示条显示着时卡片排队等它消失（照 0.3 U2-03 卡片排队）
 
-@Suite("顶部提示条和提示卡片：新的替换旧的，不叠在一起（DR-50）", .serialized)
+@Suite("顶部提示条和提示卡片：提示条优先，不叠在一起（DR-50）", .serialized)
 @MainActor
 struct ToastHintOverlapTests {
     private func model() throws -> (BrowserModel, URL) {
@@ -26,12 +26,14 @@ struct ToastHintOverlapTests {
         #expect(m.hint == nil)
     }
 
-    @Test("提示条显示着时出卡片：提示条立刻消失，只剩卡片")
-    func cardReplacesToast() throws {
+    @Test("提示条显示着时出卡片（批量评星的提示条、第一次建 .xmp）：提示条留着，卡片等它消失后再出")
+    func cardWaitsForToast() throws {
         let (m, root) = try model()
         defer { FV.cleanup(root) }
-        m.showToast(symbol: "folder", text: "已移动 1 项到“精修”", duration: 4)
+        m.showToast(symbol: "star", text: "已给 2 项评 3 星", duration: 4)
         m.enqueueHint(.sidecarCreated("aurora.xmp", isRaw: false))
+        #expect(m.toast?.text == "已给 2 项评 3 星" && m.hint == nil)
+        m.hideToast()
         #expect(m.toast == nil && m.hint == .sidecarCreated("aurora.xmp", isRaw: false))
     }
 

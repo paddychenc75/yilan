@@ -101,7 +101,8 @@ struct FavoriteCheckTests {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let name = "yilan-fv-\(UUID().uuidString)"
         let result = try checked(FV.beside(name), at: home)
-        #expect(result == .noPermission(parent: home.deletingLastPathComponent().lastPathComponent))
+        // 提示里写显示的名字（中文界面“/Users”写“用户”，SB-221）
+        #expect(result == .noPermission(parent: FolderDisplayName.name(of: home.deletingLastPathComponent())))
         #expect(!FV.exists(home.deletingLastPathComponent().appendingPathComponent(name)))
     }
 
