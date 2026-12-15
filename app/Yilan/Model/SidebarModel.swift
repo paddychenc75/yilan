@@ -537,7 +537,20 @@ final class SidebarModel {
     /// 建好了文件夹：上一级那一层读过就立刻插进去
     func folderCreated(_ url: URL) {
         let path = VolumeTable.normalized(url.standardizedFileURL.path)
+        markCreatedEmpty(path)
         updateLoaded(parentOf: path) { $0.contains(path) ? $0 : $0 + [path] }
+    }
+
+    /// 刚建的文件夹肯定没有子文件夹：当作读过、是空的，那一行不画三角（SB-14，画板 525 ⑧）。
+    /// 上一级在哪几个根下面出现（收藏和位置可能各有一份），新文件夹在每个根下面都记一份；已经有状态的不动
+    private func markCreatedEmpty(_ path: String) {
+        let parent = (path as NSString).deletingLastPathComponent
+        var roots = Set(tree.children.keys.filter { $0.path == parent }.map(\.root))
+        for row in tree.rows() { if case .folder(let id) = row.kind, id.path == parent { roots.insert(id.root) } }
+        for root in roots {
+            let id = NodeID(root: root, path: path)
+            if tree.children[id] == nil { tree.children[id] = .loaded([]) }
+        }
     }
 
     /// 新建文件夹建好后、边栏开着时（NF-24）：上一级那一行在边栏里看得到就展开它（没读过、读到一半的重读这一层），

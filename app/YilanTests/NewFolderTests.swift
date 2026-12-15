@@ -416,5 +416,10 @@ struct NewFolderTests {
         #expect(sb.tree.state(pictures) == .loaded(["/Users/t/Pictures/a", "/Users/t/Pictures/b", "/Users/t/Pictures/c"]))
         // 新文件夹不高亮
         #expect(!sb.tree.rows().contains { $0.isCurrent && $0.name == "c" })
+        // 刚建的文件夹没有子文件夹：当作读过、是空的，不画三角（SB-14，画板 525 ⑧）；没读过的 b 照旧画三角
+        let c = NodeID(root: pictures.root, path: "/Users/t/Pictures/c")
+        #expect(sb.tree.state(c) == .loaded([]))
+        #expect(sb.tree.rows().first { $0.name == "c" }?.disclosure == SidebarRow.Disclosure.none)
+        #expect(sb.tree.rows().first { $0.name == "b" }?.disclosure != SidebarRow.Disclosure.none)
     }
 }
