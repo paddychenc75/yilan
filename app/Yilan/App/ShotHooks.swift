@@ -71,6 +71,8 @@ enum ShotHooks {
     /// `--shot-keys-scroll=folders` 快捷键设置页的表滚到这一组（rating / tags / browsing / folders / viewing / files / video / unchangeable，画板 507）；
     /// 配合 `--shot-settings=browsing` 时写 `pairs`，浏览页滚到“同名文件”一组（画板 511）
     static let keysScroll: String? = value("shot-keys-scroll")
+    /// `--shot-screen-height=600` 设置窗口当作屏幕可用高度只有这么多（看矮屏幕上设置窗口缩小后的样子，K5）
+    static let screenHeight: CGFloat? = value("shot-screen-height").flatMap(Double.init).map { CGFloat($0) }
     /// 常用文件夹（v0.7 D4-1）：`confirm` / `copy` 对着当前选中的弹确认框；`missing` 最后一个常用文件夹不在的警告条；
     /// `unset` 没设下一个的提示条；`moved` 真的把当前这一张移到第一个常用文件夹（只对 /tmp 下的测试副本）
     static let favorite: String? = value("shot-favorite")
@@ -156,6 +158,7 @@ enum ShotHooks {
     static let keys: String? = nil
     static let shiftRate = false
     static let keysScroll: String? = nil
+    static let screenHeight: CGFloat? = nil
     static let favorite: String? = nil
     static let favoritesSeed: String? = nil
     static let favoritesEdit: String? = nil

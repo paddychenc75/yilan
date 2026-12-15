@@ -54,7 +54,7 @@ struct SidebarOutline: NSViewRepresentable {
         outline.allowsEmptySelection = true
         outline.backgroundColor = .clear
         outline.floatsGroupRows = false
-        outline.indentationPerLevel = 14
+        outline.indentationPerLevel = SidebarIndent.perLevel   // 最多缩 8 层，见 SidebarOutlineView.indentOverflow
         outline.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         outline.autoresizesOutlineColumn = false
         outline.dataSource = context.coordinator
@@ -71,7 +71,7 @@ struct SidebarOutline: NSViewRepresentable {
         scroll.documentView = outline
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
-        scroll.hasHorizontalScroller = false     // 不横向滚动，深的层靠省略名字放下（SB-12）
+        scroll.hasHorizontalScroller = false     // 不横向滚动，深的层靠省略名字放下；缩进最多 8 层（SB-12）
         scroll.autohidesScrollers = true
         scroll.horizontalScrollElasticity = .none
         scroll.automaticallyAdjustsContentInsets = false
@@ -123,11 +123,6 @@ struct SidebarOutline: NSViewRepresentable {
             outline.reloadData()
             syncExpansion(top, in: outline)
             syncing = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak outline] in
-                guard let outline, let sv = outline.enclosingScrollView else { return }
-                print("DBGOUT row0", outline.rect(ofRow: 0), "row1", outline.rect(ofRow: 1), "frame", outline.frame, "clip", sv.contentView.bounds, "insets", sv.contentInsets, sv.contentView.contentInsets, "svInWin", sv.convert(sv.bounds, to: nil), "outlineInWin", outline.convert(outline.bounds, to: nil), "rowH", outline.rowHeight, "outlineCell0", outline.frameOfOutlineCell(atRow: 1), "cell", outline.frameOfCell(atColumn: 0, row: 1), "spacing", outline.intercellSpacing)
-                fflush(stdout)
-            }
         }
 
         /// 把拍平的行按层级接回一棵树：组标题和根在最上层，说明行挂在它说明的那一行下面
@@ -288,9 +283,9 @@ struct SidebarOutline: NSViewRepresentable {
             case .folder: return base
             case .note:
                 // 说明行可以折行（找不到的那一句长）：按此刻的宽量。字从上一层图标的左边开始、离行右边 6（设计稿 .fr8.note），
-                // 说明行比它说明的那一行深一层，所以按 level - 1 算缩进
-                let level = CGFloat(max(0, outlineView.level(forItem: item) - 1))
-                let width = max(60, outlineView.bounds.width - level * outlineView.indentationPerLevel - SidebarNoteCell.textInset - 6)
+                // 说明行比它说明的那一行深一层，所以按 level - 1 算缩进；缩进最多 8 层（SB-184），和格子的位置一致
+                let indent = SidebarIndent.indent(level: outlineView.level(forItem: item) - 1)
+                let width = max(60, outlineView.bounds.width - indent - SidebarNoteCell.textInset - 6)
                 let text = SidebarNoteCell.plainText(item.row.kind)
                 let rect = (text as NSString).boundingRect(with: NSSize(width: width, height: 200), options: [.usesLineFragmentOrigin],
                                                            attributes: [.font: SidebarNoteCell.font])
@@ -452,17 +447,37 @@ final class SidebarOutlineView: NSOutlineView {
     /// source list 在第一行上面自带的空白（macOS 11 起是 10）
     static let sourceListTopPadding: CGFloat = 10
 
+    /// 缩进最多 8 层（SB-12、SB-184，负责人 2026-12-15 定）：系统按层级缩进，第 9 层起多出来的部分挪回来。
+    /// 展开三角和格子（图标、名字）挪同样多；说明行按它说明的那一行算，三者不错位
+    func indentOverflow(atRow row: Int) -> CGFloat {
+        guard row >= 0, let item = item(atRow: row) as? SidebarItem else { return 0 }
+        let isNote = if case .note = item.key { true } else { false }
+        return SidebarIndent.overflow(level: level(forRow: row), isNote: isNote)
+    }
+
+    /// 浅层三角相对“层数 × 14”和行顶的位置、大小：层很深时系统算出的三角超出这一列、返回空，照它推算
+    private var outlineCellTemplate: (dx: CGFloat, dy: CGFloat, size: NSSize)?
+
     override func frameOfOutlineCell(atRow row: Int) -> NSRect {
         var r = super.frameOfOutlineCell(atRow: row)
-        guard !r.isEmpty else { return r }
-        r.origin.x -= Self.leadingShift
+        let overflow = indentOverflow(atRow: row)
+        let level = CGFloat(level(forRow: row))
+        if r.isEmpty {
+            // 系统给空：没有三角的行（照样返回空），或者层太深、三角被挤出了这一列（挪回封顶的位置后照样画）
+            guard overflow > 0, let item = item(atRow: row), isExpandable(item), let t = outlineCellTemplate else { return r }
+            r = NSRect(x: t.dx + level * indentationPerLevel, y: rect(ofRow: row).minY + t.dy, width: t.size.width, height: t.size.height)
+        } else if overflow == 0 {
+            outlineCellTemplate = (r.minX - level * indentationPerLevel, r.minY - rect(ofRow: row).minY, r.size)
+        }
+        r.origin.x -= Self.leadingShift + overflow
         return r
     }
 
     override func frameOfCell(atColumn column: Int, row: Int) -> NSRect {
         var r = super.frameOfCell(atColumn: column, row: row)
-        r.origin.x -= Self.leadingShift
-        r.size.width += Self.leadingShift
+        let overflow = indentOverflow(atRow: row)
+        r.origin.x -= Self.leadingShift + overflow
+        r.size.width += Self.leadingShift + overflow
         // 右边也拉到行背景的右边：推出按钮、小锁 / 警告图标离行背景右边 6 点（画板 517 ⑥ ⑨）
         if let rowView = rowView(atRow: row, makeIfNecessary: false) {
             r.size.width = max(r.width, rowView.frame.maxX - r.minX)

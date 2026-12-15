@@ -797,9 +797,21 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         window.setFrame(frame, display: true, animate: true)
     }
 
+    /// 窗口上下至少离屏幕可用区域（去掉菜单栏和程序坞）的边多少
+    nonisolated static let screenMargin: CGFloat = 20
+
+    /// 设置窗口在矮屏幕上缩到放得下（负责人 2026-12-15 定）：屏幕可用高度（visibleFrame）放得下就照原高（760，文件格式页按内容），
+    /// 放不下就缩到可用高度 − 40；再矮也不低于 minHeight。各页的内容区本来就能上下滚（快捷键页是表格滚，标题和底部一行不动）
+    nonisolated static func fittedHeight(_ height: CGFloat, visibleHeight: CGFloat?) -> CGFloat {
+        guard let visibleHeight, visibleHeight.isFinite, visibleHeight > 0 else { return height }
+        return max(min(height, visibleHeight - screenMargin * 2), min(height, minHeight))
+    }
+
+    /// 缩到最矮：侧边栏（红绿灯、搜索框、五页）和快捷键页的标题、表头、底部一行加上几行表格还放得下
+    nonisolated static let minHeight: CGFloat = 420
+
     private static func clamped(_ size: CGSize, on screen: NSScreen?) -> CGSize {
-        guard let visible = screen?.visibleFrame else { return size }
-        return CGSize(width: size.width, height: min(size.height, visible.height - 40))
+        CGSize(width: size.width, height: fittedHeight(size.height, visibleHeight: ShotHooks.screenHeight ?? screen?.visibleFrame.height))
     }
 
 

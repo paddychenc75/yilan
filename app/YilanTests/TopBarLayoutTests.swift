@@ -88,4 +88,30 @@ struct SettingsPanesTests {
         #expect(!SettingsView.shownPanes.contains(.cache))
         #expect(SettingsView.shownPanes == [.general, .browsing, .video, .formats, .shortcuts])
     }
+
+    @Test("矮屏幕：屏幕可用高度放不下 760 时窗口缩到可用高度 − 40；够高时仍是 760（负责人 2026-12-15 定）")
+    func fitsShortScreen() {
+        let h = SettingsView.size.height
+        #expect(h == 760)
+        // 够高：照原高
+        #expect(SettingsWindow.fittedHeight(h, visibleHeight: 1415) == 760)
+        #expect(SettingsWindow.fittedHeight(h, visibleHeight: 800) == 760)
+        // 刚好：可用 800 − 40 = 760
+        #expect(SettingsWindow.fittedHeight(h, visibleHeight: 799) == 759)
+        // 13 寸笔记本放大显示（例如 1024 × 640，可用约 607）：缩到 567，上下各留 20
+        #expect(SettingsWindow.fittedHeight(h, visibleHeight: 607) == 567)
+        // 文件格式页按内容加高的也一样缩
+        #expect(SettingsWindow.fittedHeight(900, visibleHeight: 700) == 660)
+        // 再矮也不低于最矮 420（侧边栏、快捷键页标题和底部一行放得下）
+        #expect(SettingsWindow.fittedHeight(h, visibleHeight: 300) == SettingsWindow.minHeight)
+        // 读不到屏幕：照原高
+        #expect(SettingsWindow.fittedHeight(h, visibleHeight: nil) == 760)
+        #expect(SettingsWindow.fittedHeight(h, visibleHeight: .nan) == 760)
+        // 每一种屏幕高度：窗口要么是 760，要么放得下（不超过可用高度）
+        for visible in stride(from: CGFloat(460), through: 1600, by: 7) {
+            let fitted = SettingsWindow.fittedHeight(h, visibleHeight: visible)
+            #expect(fitted == 760 || fitted <= visible, "可用高度 \(visible)")
+            #expect(fitted <= 760)
+        }
+    }
 }

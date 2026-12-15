@@ -31,6 +31,38 @@ enum CheatSheetLayout {
     static func compact(width: CGFloat) -> Bool {
         contentWidth(width: width) + horizontalPadding + windowMargin * 2 > width
     }
+
+    /// 卡片的宽度（含左右内边距：平常 26、紧凑 20）
+    static func cardWidth(width: CGFloat) -> CGFloat {
+        contentWidth(width: width) + (compact(width: width) ? 40 : horizontalPadding)
+    }
+
+    // 让开红绿灯（负责人 2026-12-15 定）：窗口窄时卡片左边伸到红绿灯下面；窗口再矮，居中的卡片顶边就压在三个按钮上。
+    // 这时卡片整体往下挪，顶边不高于标题栏下沿（56，红绿灯在标题栏里垂直居中）；宽窗口卡片左边在红绿灯右边，位置不变（画板 508）
+
+    /// 卡片左边比这里靠左就算伸到红绿灯下面：红绿灯右边再留 12（= 顶部栏 trafficLightsEdge 84）
+    static let trafficLightsEdge: CGFloat = TopBarTier.trafficLightsEdge
+    /// 卡片顶边让开红绿灯时至少在这里（标题栏高度）
+    static let trafficLightsBottom: CGFloat = Theme.titleBarHeight
+
+    /// 卡片左边伸不伸到红绿灯下面（居中摆）
+    static func underTrafficLights(width: CGFloat) -> Bool {
+        (width - cardWidth(width: width)) / 2 < trafficLightsEdge
+    }
+
+    /// 卡片最高多少：平常窗口高 − 32（KH-09）；要让开红绿灯时窗口高 − 56 − 16
+    static func maxCardHeight(size: CGSize) -> CGFloat {
+        underTrafficLights(width: size.width)
+            ? size.height - trafficLightsBottom - windowMargin
+            : size.height - windowMargin * 2
+    }
+
+    /// 卡片顶边离窗口顶多少：平常在窗口里居中；伸到红绿灯下面时不高于标题栏下沿（往下挪，最多挪到底边离窗口 16）
+    static func cardTop(size: CGSize, cardHeight: CGFloat) -> CGFloat {
+        let centered = (size.height - cardHeight) / 2
+        guard underTrafficLights(width: size.width) else { return centered }
+        return max(centered, min(trafficLightsBottom, size.height - windowMargin - cardHeight))
+    }
 }
 
 /// 快捷键速查（KH1，设计稿 465、467；v0.8 画板 508、509）：盖在主窗口上，后面压暗 45%；点表以外的地方关掉（KH-12、KH-16）。
@@ -43,6 +75,8 @@ struct CheatSheetLayer: View {
     /// 表头、最下面一行的实际高度（算中间最多能有多高）
     @State private var headerHeight: CGFloat = 22
     @State private var footerHeight: CGFloat = 25
+    /// 卡片的实际高度（算让开红绿灯要往下挪多少）
+    @State private var cardHeight: CGFloat?
 
     var body: some View {
         ZStack {
@@ -50,6 +84,9 @@ struct CheatSheetLayer: View {
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onClose)
             card
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
+                // 居中摆；窗口窄又矮时往下挪，让开左上角的红绿灯（负责人 2026-12-15 定）
+                .offset(y: cardHeight.map { CheatSheetLayout.cardTop(size: size, cardHeight: $0) - (size.height - $0) / 2 } ?? 0)
         }
         .frame(width: size.width, height: size.height)
     }
@@ -60,8 +97,8 @@ struct CheatSheetLayer: View {
         let sections = Dictionary(ShortcutCatalog.current.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let spacing: CGFloat = compact ? 10 : 14
         let top: CGFloat = compact ? 16 : 20, bottom: CGFloat = compact ? 12 : 14
-        // 中间最多多高：卡片最高 = 窗口高 − 32（KH-09），减去内边距、表头、最下面一行和两道间距
-        let maxBody = max(40, size.height - CheatSheetLayout.windowMargin * 2 - top - bottom - headerHeight - footerHeight - spacing * 2)
+        // 中间最多多高：卡片最高 = 窗口高 − 32（KH-09；要让开红绿灯时 − 72），减去内边距、表头、最下面一行和两道间距
+        let maxBody = max(40, CheatSheetLayout.maxCardHeight(size: size) - top - bottom - headerHeight - footerHeight - spacing * 2)
         return VStack(alignment: .leading, spacing: spacing) {
             header
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
