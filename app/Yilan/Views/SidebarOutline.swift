@@ -966,7 +966,7 @@ final class SidebarFoldCell: NSTableCellView {
         label.maximumNumberOfLines = 1
         addSubview(badge)
         addSubview(label)
-        textField = label
+        // 不交给 textField：交给它后 source list 在键盘选中（强调色背景）时把字压到约 57%，设计稿要白
         applyColors()
     }
 
