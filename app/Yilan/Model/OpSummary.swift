@@ -291,7 +291,7 @@ enum OpSummary {
         switch place {
         case .inTrash: String(localized: "在废纸篓里", comment: "放不回去的提示框：文件现在的位置")
         case .inPlace: String(localized: "在原处：\(abbreviated(original.deletingLastPathComponent()))", comment: "放不回去的提示框：文件现在的位置；%@ 是文件夹路径")
-        case .inFolder(let url): String(localized: "在“\(url.deletingLastPathComponent().lastPathComponent)”里", comment: "放不回去的提示框：文件现在的位置；%@ 是目标文件夹名")
+        case .inFolder(let url): String(localized: "在“\(FolderDisplayName.name(of: url.deletingLastPathComponent()))”里", comment: "放不回去的提示框：文件现在的位置；%@ 是目标文件夹名")
         }
     }
 
@@ -326,7 +326,7 @@ enum OpSummary {
             message = String(localized: "\(failed) 没能移到废纸篓（\(why)），已经进了废纸篓的 \(other) 也没能放回原处。",
                              comment: "放不回去的提示框正文（删除，PR-119）：没移成的文件、原因、没能放回的文件")
         } else {
-            let target = folder?.lastPathComponent ?? ""
+            let target = folder.map { FolderDisplayName.name(of: $0) } ?? ""
             message = String(localized: "\(failed) 没能移动到“\(target)”（\(why)），已经移过去的 \(other) 也没能放回原处。",
                              comment: "放不回去的提示框正文（移动，PR-121）：没移成的文件、目标文件夹名、原因、没能放回的文件")
         }

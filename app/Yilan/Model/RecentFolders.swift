@@ -12,7 +12,8 @@ struct RecentFolder: Codable, Hashable, Sendable, Identifiable {
 
     var id: String { path }
     var url: URL { URL(fileURLWithPath: path) }
-    var name: String { url.lastPathComponent }
+    /// 显示的名字（SB-221、SB-222：“图片”、盘的根写卷名）
+    var name: String { FolderDisplayName.name(of: url) }
     /// 主目录显示成 ~，例如 ~/Pictures/2026 秋 · 旅行
     var displayPath: String { (path as NSString).abbreviatingWithTildeInPath }
 }

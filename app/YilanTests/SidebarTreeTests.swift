@@ -52,7 +52,9 @@ struct SidebarTreeTests {
         t.setCurrent("/Users/Shared/活动照片")
         #expect(t.bootRoot?.path == "/")
         #expect(t.currentRoot == t.bootRoot?.id)
-        #expect(outline(t) == ["# 个人收藏", "▸a", "▸图片", "▸桌面", "# 位置", "▾Macintosh HD", "  ▾Users", "    ▾Shared", "      ▸活动照片 *", "▸EOS_DIGITAL"])
+        // “/Users”“/Users/Shared”写系统本地化的名字，和访达一样（中文界面“用户”“共享”，SB-221，2026-12-15 验收时补）
+        let users = FolderDisplayName.name(ofPath: "/Users"), shared = FolderDisplayName.name(ofPath: "/Users/Shared")
+        #expect(outline(t) == ["# 个人收藏", "▸a", "▸图片", "▸桌面", "# 位置", "▾Macintosh HD", "  ▾\(users)", "    ▾\(shared)", "      ▸活动照片 *", "▸EOS_DIGITAL"])
         t.setCurrent("/Users/a/Pictures/2026")
         #expect(t.bootRoot == nil)
         #expect(!outline(t).contains("▾Macintosh HD"))

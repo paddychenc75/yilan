@@ -40,7 +40,7 @@ enum RawExport {
         let dir = raw.deletingLastPathComponent()
         do {
             guard FileManager.default.fileExists(atPath: raw.path) else { throw EditSaveError.vanished }
-            guard SafeReplace.isWritable(folder: dir) else { throw EditSaveError.notWritable(folder: dir.lastPathComponent) }
+            guard SafeReplace.isWritable(folder: dir) else { throw EditSaveError.notWritable(folder: FolderDisplayName.name(of: dir)) }
             let temp = SafeReplace.tempURL(for: dir.appendingPathComponent("x." + EditTarget.rawExport.pathExtension))
             // 成功时临时文件已经改名，这里删不到东西；失败时删掉写了一半的（spec C6-11）
             defer { try? FileManager.default.removeItem(at: temp) }

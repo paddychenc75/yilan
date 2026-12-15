@@ -227,7 +227,7 @@ extension BrowserModel {
         }
         trashBusy = false
         localChangeSerial += 1
-        let finish = TransferFinish(name: prepare.displayName ?? folder.lastPathComponent, newFolder: newFolder, count: count)
+        let finish = TransferFinish(name: prepare.displayName ?? FolderDisplayName.name(of: folder), newFolder: newFolder, count: count)
         switch mode {
         case .copy: finishCopy(result, added: outcome.1, to: folder, plan: plan, origin: origin, finish: finish)
         case .move: finishMove(result, to: folder, plan: plan, origin: origin, created: created, finish: finish)

@@ -94,7 +94,7 @@ enum RotationBackupStore {
                 }
                 return try EditWriter.setOrientation(url, to: old)
             }
-            guard SafeReplace.isWritable(folder: dir) else { throw EditSaveError.notWritable(folder: dir.lastPathComponent) }
+            guard SafeReplace.isWritable(folder: dir) else { throw EditSaveError.notWritable(folder: FolderDisplayName.name(of: dir)) }
             let temp = SafeReplace.tempURL(for: url)
             defer { try? fm.removeItem(at: temp) }
             try fm.copyItem(at: backup.copy, to: temp)

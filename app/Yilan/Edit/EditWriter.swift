@@ -138,7 +138,7 @@ enum EditSaveError: Error, Equatable {
     static func from(_ error: Error, folder: URL) -> EditSaveError {
         if let e = error as? EditSaveError { return e }
         switch SafeReplace.map(error) {
-        case .notWritable: return .notWritable(folder: folder.lastPathComponent)
+        case .notWritable: return .notWritable(folder: FolderDisplayName.name(of: folder))
         case .diskFull: return .diskFull
         case .vanished: return .vanished
         case .other(let reason), .unsupported(let reason): return .other(reason)
@@ -174,7 +174,7 @@ enum EditWriter {
         let dir = folder ?? plan.source.deletingLastPathComponent()
         do {
             guard FileManager.default.fileExists(atPath: plan.source.path) else { throw EditSaveError.vanished }
-            guard SafeReplace.isWritable(folder: dir) else { throw EditSaveError.notWritable(folder: dir.lastPathComponent) }
+            guard SafeReplace.isWritable(folder: dir) else { throw EditSaveError.notWritable(folder: FolderDisplayName.name(of: dir)) }
             let temp = SafeReplace.tempURL(for: dir.appendingPathComponent("x." + target.pathExtension))
             defer { try? FileManager.default.removeItem(at: temp) }
             try produce(plan, target: target, to: temp)
@@ -221,7 +221,7 @@ enum EditWriter {
         do {
             guard target.canReplaceOriginal else { throw EditSaveError.other(String(localized: "这个格式不能替换原图。")) }
             guard FileManager.default.fileExists(atPath: url.path) else { throw EditSaveError.vanished }
-            guard SafeReplace.isWritable(folder: dir) else { throw EditSaveError.notWritable(folder: dir.lastPathComponent) }
+            guard SafeReplace.isWritable(folder: dir) else { throw EditSaveError.notWritable(folder: FolderDisplayName.name(of: dir)) }
             let temp = SafeReplace.tempURL(for: url)
             defer { try? FileManager.default.removeItem(at: temp) }
             try produce(plan, target: target, to: temp)

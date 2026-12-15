@@ -581,7 +581,7 @@ extension BrowserModel {
             .init(title: String(localized: "缩小缩略图"), shortcut: menuShortcut(.zoomOut), enabled: gridSize != GridSize.allCases.first) { [weak self] in self?.stepGridSize(larger: false) },
         ]
         if let folder = folderURL {
-            entries += [.separator, .init(title: String(localized: "在访达中显示“\(folder.lastPathComponent)”", comment: "空白处右键菜单；%@ 是文件夹名")) {
+            entries += [.separator, .init(title: String(localized: "在访达中显示“\(FolderDisplayName.name(of: folder))”", comment: "空白处右键菜单；%@ 是文件夹名")) {
                 NSWorkspace.shared.activateFileViewerSelecting([folder])
             }]
         }

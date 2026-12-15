@@ -1196,7 +1196,8 @@ struct RootView: View {
 
     /// 标题：画廊视图是当前文件名；图标视图是文件夹名（spec V1-15）
     private var titleText: Text {
-        if model.isGrid, let folder = model.folderURL { return Text(verbatim: folder.lastPathComponent) }
+        // 文件夹名写显示的名字（SB-221、SB-222：“图片”、盘的根写卷名）
+        if model.isGrid, let folder = model.folderURL { return Text(verbatim: FolderDisplayName.name(of: folder)) }
         // 临时查看 RAW 时是 RAW 的名字（PR-229）
         return model.stageItem.map { Text(verbatim: $0.name) } ?? Text("一览")
     }
@@ -1204,7 +1205,7 @@ struct RootView: View {
     private var subtitle: String {
         if model.isGrid, model.folderURL != nil { return model.folderCountText }
         guard let folder = model.folderURL else { return model.hasOpenedFolder ? "" : String(localized: "欢迎", comment: "欢迎界面时标题栏的副标题") }
-        return folder.lastPathComponent
+        return FolderDisplayName.name(of: folder)
     }
 
     private var dockMeta: DockMeta {
@@ -1311,7 +1312,7 @@ struct RootView: View {
     }
 
     private var gridInfoBar: GridInfoBar {
-        let folder = model.folderURL?.lastPathComponent ?? ""
+        let folder = model.folderURL.map { FolderDisplayName.name(of: $0) } ?? ""
         if model.isMultiSelection {
             let s = model.selectionSummary
             return GridInfoBar(left: .summary(title: s.selectedText, detail: s.composition), trailing: s.totalText,
@@ -1365,7 +1366,7 @@ struct RootView: View {
             return GridSummaryPanel(title: s.selectedText, lines: [s.composition], totalSize: s.sizeText,
                                     onClose: { model.setInfoVisible(false) }, onReveal: { model.perform(.reveal) })
         }
-        return GridSummaryPanel(title: model.folderURL?.lastPathComponent ?? "", lines: [model.folderCountText],
+        return GridSummaryPanel(title: model.folderURL.map { FolderDisplayName.name(of: $0) } ?? "", lines: [model.folderCountText],
                                 totalSize: GridSummary(model.allItems, size: model.entryBytes).sizeText,
                                 onClose: { model.setInfoVisible(false) },
                                 onReveal: { if let folder = model.folderURL { NSWorkspace.shared.activateFileViewerSelecting([folder]) } })
@@ -1386,7 +1387,7 @@ struct RootView: View {
                 .onHover { model.setHovering("card", $0) }
         } else if model.hasOpenedFolder && model.allItems.isEmpty {
             DockedCardLayout(top: docked ? Self.dockedCardTop : 0) {
-                EmptyFolderCard(sidebarVisible: model.sidebarShown, folderName: model.folderURL?.lastPathComponent ?? "",
+                EmptyFolderCard(sidebarVisible: model.sidebarShown, folderName: model.folderURL.map { FolderDisplayName.name(of: $0) } ?? "",
                                 onOpen: model.showOpenPanel)
             }
         } else if model.showsEmptyFilterResult {

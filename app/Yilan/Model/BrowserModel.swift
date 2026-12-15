@@ -699,7 +699,7 @@ final class BrowserModel {
                     stopWatching()
                 }
                 if r.folderUnreadable {
-                    openError = String(localized: "没有权限读取“\(r.folder.lastPathComponent)”文件夹，只显示这一个文件。可在 系统设置 › 隐私与安全性 › 文件与文件夹 中允许一览访问。",
+                    openError = String(localized: "没有权限读取“\(FolderDisplayName.name(of: r.folder))”文件夹，只显示这一个文件。可在 系统设置 › 隐私与安全性 › 文件与文件夹 中允许一览访问。",
                                        comment: "打开文件时读不到所在文件夹；%@ 是文件夹名")
                 }
             case .failure(let error):
