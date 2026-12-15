@@ -87,6 +87,8 @@ struct GridCollection: NSViewRepresentable {
     let ratings: [URL: Int]
     let size: GridSize
     let viewport: CGSize
+    /// 格子离滚动区左右（GridMetrics.sideMargin）：边栏停靠时 8，其余 24（v0.8 SB-203）
+    var sideMargin: CGFloat = 24
     let scrollRequest: GridScrollRequest?
     /// 正在拖出去的文件：变淡（spec X8）
     var dimmed: Set<URL> = []
@@ -176,7 +178,7 @@ struct GridCollection: NSViewRepresentable {
 
         func update(_ p: GridCollection) {
             guard let view else { return }
-            let metrics = GridMetrics(size: p.size, width: max(p.viewport.width, 1))
+            let metrics = GridMetrics(size: p.size, width: max(p.viewport.width, 1), sideMargin: p.sideMargin)
             let metricsChanged = metrics != layout.metrics
             let itemsChanged = p.items != items
             // 拆合引起的重排（PR-17）：重排前记下锚点项和它离可见区顶端的距离

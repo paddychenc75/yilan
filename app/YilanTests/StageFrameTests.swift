@@ -1,0 +1,145 @@
+import AppKit
+import Foundation
+import Testing
+@testable import Yilan
+
+// v0.8 通栏：看图区（StageFrame）、缩略图栏和底栏的宽度（DockGeometry）、箭头和照片、图标视图格子
+// （技术方案第四部分第 5、11 节；SB-196 至 SB-204、SB-21、SB-29）
+
+private let window1280 = CGSize(width: 1280, height: 800)
+
+private func presentation(_ windowWidth: CGFloat, width: CGFloat = 232, user: Bool = true, info: Bool = false,
+                          overlay: Bool = false, suppressed: Bool = false) -> SidebarPresentation {
+    SidebarLayout.decide(.init(windowWidth: windowWidth, width: width, userWantsVisible: user, infoPanelOpen: info,
+                               suppressed: suppressed, overlayRequested: overlay))
+}
+
+/// RootView 的算法：看图区那一层的大小和看图区离它两边
+private func layout(_ windowWidth: CGFloat, height: CGFloat = 800, width: CGFloat = 232, user: Bool = true,
+                    mode: StageMode = .normal, panelOpen: Bool = false) -> (StageLayout, StageFrame) {
+    let p = presentation(windowWidth, width: width, user: user, suppressed: mode != .normal)
+    let stage = StageFrame.make(windowWidth: windowWidth, presentation: p)
+    let size = CGSize(width: windowWidth - stage.contentMinX, height: height)
+    return (StageLayout(size: size, mode: mode, panelOpen: panelOpen, stageInset: stage.contentInset), stage)
+}
+
+@Suite("通栏：看图区和缩略图栏的宽度")
+struct DockGeometryTests {
+    @Test("看图区：停靠时从边栏宽 + 16 到窗口宽 − 16；不停靠时整个窗口（SB-196）")
+    func stageFrame() {
+        let docked = StageFrame.make(windowWidth: 1280, presentation: presentation(1280))
+        #expect(docked == StageFrame(minX: 248, maxX: 1264, docked: true))
+        #expect(docked.contentMinX == 232 && docked.contentInset == 16)
+        let wide = StageFrame.make(windowWidth: 1440, presentation: presentation(1440, width: 360))
+        #expect(wide.minX == 376 && wide.maxX == 1424)
+        // 用户收起、自动收起、临时浮出、铺满：没有这两条线，照 0.7
+        for p in [presentation(1280, user: false), presentation(900), presentation(900, overlay: true),
+                  presentation(1280, suppressed: true)] {
+            let s = StageFrame.make(windowWidth: 1280, presentation: p)
+            #expect(s == StageFrame(minX: 0, maxX: 1280, docked: false))
+            #expect(s.contentMinX == 0 && s.contentInset == 0)
+        }
+    }
+
+    @Test("缩略图栏：停靠 1280 / 232 → 1016；收起 1280 → 900；窄窗口窗口宽 − 64；全屏照 0.7（SB-202）")
+    func widths() {
+        let docked = StageFrame.make(windowWidth: 1280, presentation: presentation(1280))
+        #expect(DockGeometry.width(window: 1280, stage: docked, fullScreen: false) == 1016)
+        let undocked = StageFrame(minX: 0, maxX: 1280, docked: false)
+        #expect(DockGeometry.width(window: 1280, stage: undocked, fullScreen: false) == 900)
+        #expect(DockGeometry.width(window: 800, stage: StageFrame(minX: 0, maxX: 800, docked: false), fullScreen: false) == 736)
+        #expect(DockGeometry.width(window: 1600, stage: StageFrame(minX: 0, maxX: 1600, docked: false), fullScreen: true) == 960)
+        #expect(DockGeometry.width(window: 900, stage: StageFrame(minX: 0, maxX: 900, docked: false), fullScreen: true) == 852)
+        // 停靠时不设最宽：1600 宽、边栏 232 → 1336
+        let big = StageFrame.make(windowWidth: 1600, presentation: presentation(1600))
+        #expect(DockGeometry.width(window: 1600, stage: big, fullScreen: false) == 1336)
+        // 用看图区那一层的坐标算，结果一样
+        #expect(DockGeometry.width(contentWidth: 1048, stageInset: 16, fullScreen: false) == 1016)
+        #expect(DockGeometry.width(contentWidth: 1280, stageInset: 0, fullScreen: false) == 900)
+    }
+
+    @Test("缩略图栏、图标视图底栏、右键判断、滚轮判断用同一个宽度（技术方案第四部分第 10 节）")
+    @MainActor
+    func sameWidthEverywhere() {
+        let cases: [(CGFloat, CGFloat, Bool)] = [(1280, 232, true), (1600, 300, true), (1280, 232, false), (800, 232, true)]
+        for (w, sidebar, user) in cases {
+            let (l, stage) = layout(w, width: sidebar, user: user)
+            let dock = l.dockWidth
+            #expect(dock == DockGeometry.width(window: w, stage: stage, fullScreen: false))
+            #expect(l.gridBarWidth == dock)
+            // 缩略图栏在这一层里居中：左右边正好是右键 / 滚轮判断的边界
+            let left = (l.size.width - dock) / 2, right = (l.size.width + dock) / 2
+            let y = l.size.height - 50
+            for (x, inside) in [(left + 1, true), (right - 1, true), (left - 1, false), (right + 1, false)] {
+                let stageHit = StageZones.isStage(x: x, yFromTop: y, size: l.size, mode: .normal, stripShown: true, topShown: true,
+                                                  infoVisible: false, stageInset: l.stageInset)
+                #expect(stageHit == !inside, "宽 \(w) x \(x)")
+                let wheel = StageZones.wheelTarget(x: x, yFromTop: y, layout: l, dockShown: true, stripVisible: true, barShown: false)
+                #expect((wheel == .strip) == inside, "宽 \(w) x \(x)")
+            }
+            // 窗口坐标：停靠时缩略图栏从看图区左边到右边
+            if stage.docked {
+                #expect(stage.contentMinX + left == stage.minX && stage.contentMinX + right == stage.maxX)
+            }
+        }
+    }
+}
+
+@Suite("通栏：箭头、照片、信息面板按看图区")
+struct StageFrameLayoutTests {
+    @Test("停靠 1280 / 232：左箭头 248–292、右箭头 1220–1264；照片最宽 280–1232（SB-200、SB-201）")
+    func dockedArrowsAndPhoto() {
+        let (l, stage) = layout(1280)
+        let x0 = stage.contentMinX
+        #expect(x0 + l.leftArrowX - StageLayout.arrowSize / 2 == 248)
+        #expect(x0 + l.rightArrowX + StageLayout.arrowSize / 2 == 1264)
+        let i = l.stageInsets(stripVisible: true, hasCurrent: true)
+        #expect(x0 + i.left == 280 && x0 + l.size.width - i.right == 1232)
+        #expect(i.top == 64 && i.bottom == 132)
+        #expect(l.stageInsets(stripVisible: false, hasCurrent: true).bottom == 24)
+        // 照片在看图区里居中：画面区中线就是看图区中线 756
+        #expect(x0 + l.stageCenter(stripVisible: true, hasCurrent: true).x == stage.midX)
+    }
+
+    @Test("收起时照 0.7：箭头离窗口边 20、照片左右 32、缩略图栏最宽 900（SB-29）")
+    func hiddenIs07() {
+        let (l, stage) = layout(1280, user: false)
+        let old = StageLayout(size: window1280, mode: .normal, panelOpen: false)
+        #expect(!stage.docked && l.size == window1280 && l.stageInset == 0)
+        #expect(l.leftArrowX == old.leftArrowX && l.rightArrowX == old.rightArrowX && l.edge == 20)
+        let a = l.stageInsets(stripVisible: true, hasCurrent: true), b = old.stageInsets(stripVisible: true, hasCurrent: true)
+        #expect(a.left == b.left && a.right == b.right && a.left == 32)
+        #expect(l.dockWidth == 900 && l.gridBarWidth == 900)
+        // 全屏：箭头 24、缩略图栏 960
+        let (fs, _) = layout(1600, mode: .fullScreen)
+        #expect(fs.edge == 24 && fs.dockWidth == 960)
+    }
+
+    @Test("信息面板浮在照片上：右边对齐看图区右边（离窗口右边 16），开关面板照片不动（SB-21）")
+    func infoPanel() {
+        let (closed, stage) = layout(1280)
+        let (open, _) = layout(1280, panelOpen: true)
+        #expect(stage.contentMinX + open.panelLeft + InfoPanel.width + InfoPanel.trailing == 1280)
+        #expect(1280 - InfoPanel.trailing == stage.maxX)
+        let a = closed.stageInsets(stripVisible: true, hasCurrent: true), b = open.stageInsets(stripVisible: true, hasCurrent: true)
+        #expect(a.left == b.left && a.right == b.right && a.top == b.top && a.bottom == b.bottom)
+    }
+}
+
+@Suite("通栏：图标视图格子对齐看图区（SB-203）")
+struct DockedGridMetricsTests {
+    @Test("1048 宽、sideMargin 8、中号：5 列，第一列缩略图区左边 16（窗口 248），最后一列右边差 1–3 点内到 1032（窗口 1264）")
+    func dockedColumns() {
+        let m = GridMetrics(size: .m, width: 1048, sideMargin: DockGeometry.gridSideMargin(docked: true))
+        #expect(m.columns == 5)
+        let first = m.cellFrame(at: 0), last = m.cellFrame(at: 4)
+        #expect(first.minX + GridMetrics.boxInset == 16)
+        #expect(232 + first.minX + GridMetrics.boxInset == 248)
+        let lastRight = last.maxX - GridMetrics.boxInset
+        #expect(lastRight <= 1032 && lastRight >= 1029, "\(lastRight)")
+        // 不停靠照 0.7：sideMargin 24，缩略图区离窗口边 32
+        let old = GridMetrics(size: .m, width: 1280)
+        #expect(old.sideMargin == 24 && DockGeometry.gridSideMargin(docked: false) == 24)
+        #expect(old.cellFrame(at: 0).minX + GridMetrics.boxInset == 32)
+    }
+}

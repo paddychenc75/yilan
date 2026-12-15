@@ -26,11 +26,14 @@ struct RootView: View {
     var body: some View {
         GeometryReader { geo in
             let full = geo.size
-            // 边栏停靠时看图区只占边栏右边（v0.8 SB-05）：背景铺满整个窗口，其余按剩下的宽度排，用 padding 推到右边
+            // 边栏停靠时看图区那一层只占边栏右边（v0.8 SB-05、SB-196）：背景铺满整个窗口，其余按剩下的宽度排，用 padding 推到右边；
+            // 看图区在这一层里再往里各缩 16（StageFrame），照片、箭头、缩略图栏、格子从它取位置。标题栏横贯整个窗口，
+            // 左上角一组单独一层（TitleBarLeadingGroup），右边的标题、中间一组、右边一组在这一层里按看图区摆
             let presentation = model.sidebarPresentation
-            let inset = presentation.inset
+            let stageFrame = StageFrame.make(windowWidth: full.width, presentation: presentation)
+            let inset = stageFrame.contentMinX
             let size = CGSize(width: max(0, full.width - inset), height: full.height)
-            let layout = StageLayout(size: size, mode: model.stageMode, panelOpen: showsInfoPanel)
+            let layout = StageLayout(size: size, mode: model.stageMode, panelOpen: showsInfoPanel, stageInset: stageFrame.contentInset)
             ZStack(alignment: .topLeading) {
             // 背景：铺满整个窗口（边栏下面也是同一片环境光）
             ZStack {
@@ -93,6 +96,15 @@ struct RootView: View {
             .padding(.leading, inset)
             // 边栏（停靠、或自动收起时临时浮出）：画在看图区上面，拖入遮罩、速查表下面
             sidebarLayer(presentation, size: full)
+            // 边栏停靠时，标题栏里边栏玻璃上方那一段也能拖窗口、双击照系统设置（SB-205）
+            if presentation.docked && model.edit == nil {
+                WindowDragStrip()
+                    .frame(width: inset, height: Theme.sidebarGlassTop)
+                    .allowsHitTesting(topVisible)
+            }
+            // 标题栏左上角一组（红绿灯、边栏按钮、视图切换，SB-195）：位置写死，开关边栏都不动；
+            // 画在边栏和临时浮出的暗层上面，看得见、点得到（SB-45）
+            titleBarLeadingGroup(layout, window: full)
             // 快捷键速查（KH1）：盖住顶部栏、卡片、提示条、筛选面板和边栏，在整个窗口里居中，栏数按整个窗口的宽算
             // （v0.8 画板 508：边栏开着时压暗也盖住边栏）；在拖入遮罩下面。
             // 出现和消失 0.12 秒淡入淡出，只作用在这一层；减弱动态效果时不动画
@@ -128,7 +140,7 @@ struct RootView: View {
             // 打开窗口时就是铺满的（VX-27）：顶部栏没出来，红绿灯也先藏着
             if model.stageMode == .fill { setTrafficLights(visible: topVisible) }
         }, onMouseExited: { model.edgeMouseExited() },
-           trafficLightLeft: model.sidebarPresentation.visible ? Theme.sidebarTrafficLightLeft : 20))
+           trafficLightLeft: TopBarTier.barLeading))
         .onAppear {
             monitors.install(model: model, window: { window })
             // 边栏：列卷、检查收藏、在后台重读展开过的层（受保护位置一律不碰，SB-91、SB-92）
@@ -181,10 +193,17 @@ struct RootView: View {
         model.infoVisible && model.edit == nil && (model.current != nil || (model.isGrid && model.hasOpenedFolder))
     }
 
-    /// 视图切换控件：打开了文件夹才有（spec V2-04）；窗口窄时缩成一个按钮
+    /// 视图切换控件：打开了文件夹才有（spec V2-04）；窗口窄时缩成一个按钮。
+    /// 窄不窄按看图区宽（边栏停靠时）或窗口宽（不停靠时）判断，和 0.7 一样（技术方案第四部分第 5 节）
     private func switchWidth(_ size: CGSize) -> CGFloat {
-        model.hasOpenedFolder ? ViewSwitch.width(single: size.width < ViewSwitch.narrowBelow) : 0
+        model.hasOpenedFolder ? ViewSwitch.width(single: switchIsSingle(size)) : 0
     }
+
+    /// size 是看图区那一层的大小；看图区比它左右各窄 contentInset
+    private func switchIsSingle(_ size: CGSize) -> Bool {
+        size.width - 2 * model.stageContentInset < ViewSwitch.narrowBelow
+    }
+
 
     // MARK: - 编辑模式（spec 21）
 
@@ -342,7 +361,8 @@ struct RootView: View {
             grid = source
         } else {
             guard let index = model.items.firstIndex(where: { $0.url == t.url }) else { return nil }
-            let metrics = GridMetrics(size: model.gridSize, width: max(gridWidth(size), 1))
+            let metrics = GridMetrics(size: model.gridSize, width: max(gridWidth(size), 1),
+                                      sideMargin: DockGeometry.gridSideMargin(docked: layout.docked))
             grid = ViewSwitchGeometry.predictedGridRect(index: index, count: model.items.count, metrics: metrics,
                                                         viewportHeight: size.height, aspect: t.thumbnailAspect)
         }
@@ -450,16 +470,18 @@ struct RootView: View {
     @ViewBuilder
     private func topBar(_ layout: StageLayout) -> some View {
         let size = layout.size
-        let compact = size.width < Theme.compactWidth
+        // 窄不窄按看图区宽（不停靠时就是窗口宽，0.7）
+        let compact = size.width - 2 * layout.stageInset < Theme.compactWidth
         let visible = topVisible
         let zoom = showsZoomControl ? model.zoomState : nil
         let widths = effectiveBarWidths(size)
+        // 这一层的中线就是看图区的中线（看图区在这一层里左右各缩同样多），中间一组按它居中（SB-198）
         let tier = TopBarTier.choose(width: size.width, widths: widths, hasZoom: zoom != nil)
         let center = tier.centerWidth(widths)
-        let switchW = switchWidth(size)
+        // 标题左边：停靠时对齐看图区左边，否则跟在左上角一组后面 14（SB-197）
+        let titleLeft = TopBarTier.titleLeft(widths)
         // 文件名最多到筛选组左边再留 14，长名字截断，不和中间重叠
-        let titleMax = max(0, size.width / 2 - center / 2 - TopBarTier.gap - (TopBarTier.leftEdge(sidebarDocked: widths.sidebarDocked) + 2)
-                           - (switchW > 0 ? switchW + 14 : 0))
+        let titleMax = max(0, size.width / 2 - center / 2 - TopBarTier.gap - titleLeft)
         let _ = ShotHooks.logTopBar(width: size.width, widths: widths, tier: tier)
         ZStack(alignment: .top) {
           if let session = model.edit {
@@ -468,18 +490,8 @@ struct RootView: View {
                        onZoom: { model.zoom($0) }, onCancel: { model.cancelEdit() },
                        onSave: { model.saveEdit() }, onReplace: { model.requestReplace() })
           } else {
-            // 标题栏（高 56）：红绿灯是系统的，这里只放文件名和右侧控件
+            // 标题栏（高 56）：红绿灯、边栏按钮、视图切换在左上角那一层（titleBarLeadingGroup），这里只放文件名和右侧控件
             HStack(spacing: 14) {
-                // 边栏停靠时红绿灯在边栏里，顶部栏最左就是边栏按钮；收起时红绿灯占位后面跟边栏按钮（SB-24）
-                if !widths.sidebarDocked {
-                    Color.clear.frame(width: 52, height: 12)   // 红绿灯占位
-                }
-                SidebarToggleButton(shown: model.sidebarShown, enabled: model.canToggleSidebar) { model.toggleSidebar() }
-                    .onHover { model.setHovering("sidebarToggle", $0) }
-                if switchW > 0 {
-                    ViewSwitch(mode: model.viewMode, single: size.width < ViewSwitch.narrowBelow) { model.setViewMode($0) }
-                        .onHover { model.setHovering("viewSwitch", $0) }
-                }
                 if !compact {
                     VStack(alignment: .leading, spacing: 1) {
                         titleText
@@ -520,7 +532,7 @@ struct RootView: View {
                 }
                 .onHover { model.setHovering("tools", $0) }
             }
-            .padding(.leading, widths.sidebarDocked ? TopBarTier.dockedLeading : TopBarTier.barLeading)
+            .padding(.leading, titleLeft)
             .padding(.trailing, 16)
             .frame(height: Theme.titleBarHeight)
 
@@ -558,6 +570,31 @@ struct RootView: View {
         .allowsHitTesting(visible)
     }
 
+    /// 标题栏左上角一组（SB-195、SB-24，技术方案第四部分第 5 节）：红绿灯占位 52（系统画）、边栏按钮、视图切换，
+    /// 左边 20、间距 14、高 56 里竖着居中，按钮左边在 86、视图切换左边在 132，开关边栏、自动收起、临时浮出都不动。
+    /// 和顶部栏一起显示、隐藏，全屏时一起往下让；编辑时不显示（编辑的顶部栏自己有左边）
+    @ViewBuilder
+    private func titleBarLeadingGroup(_ layout: StageLayout, window full: CGSize) -> some View {
+        if model.edit == nil {
+            let visible = topVisible
+            HStack(spacing: TopBarTier.gap) {
+                Color.clear.frame(width: 52, height: 12)   // 红绿灯占位
+                SidebarToggleButton(shown: model.sidebarShown, enabled: model.canToggleSidebar) { model.toggleSidebar() }
+                    .onHover { model.setHovering("sidebarToggle", $0) }
+                if model.hasOpenedFolder {
+                    ViewSwitch(mode: model.viewMode, single: switchIsSingle(layout.size)) { model.setViewMode($0) }
+                        .onHover { model.setHovering("viewSwitch", $0) }
+                }
+            }
+            .padding(.leading, TopBarTier.barLeading)
+            .frame(height: Theme.titleBarHeight)
+            .frame(width: full.width, height: full.height, alignment: .topLeading)
+            .offset(y: layout.fullScreen ? (visible ? menuBarHeight : -Theme.titleBarHeight) : 0)
+            .opacity(visible ? 1 : 0)
+            .allowsHitTesting(visible && updater.sheetRelease == nil)
+        }
+    }
+
     /// 更新说明表单：挂在窗口上，背景压暗 38%（spec U3）
     @ViewBuilder
     private func updateSheet(_ size: CGSize) -> some View {
@@ -580,7 +617,10 @@ struct RootView: View {
     private func effectiveBarWidths(_ size: CGSize) -> TopBarWidths {
         var widths = barWidths
         widths.viewSwitch = switchWidth(size)
-        widths.sidebarDocked = model.sidebarPresentation.topBarDocked
+        // 看图区左边、这一层左边（窗口坐标）：停靠时 248 / 232（1280 宽、边栏 232），其余 0
+        let presentation = model.sidebarPresentation
+        widths.barMinX = presentation.inset
+        widths.stageMinX = presentation.docked ? presentation.inset + StageFrame.gap : 0
         if model.isGrid {
             // 图标视图：计数和工具组是另一副样子（spec V1-14、V4a-01）
             widths.counter = gridCounter == nil ? 0 : gridCounterWidth
@@ -909,15 +949,13 @@ struct RootView: View {
 
     /// 缩略图栏那一层：跟 bottomVisible（平时随自动隐藏，铺满、全屏随边缘唤出）
     private func dockLayer(_ layout: StageLayout) -> some View {
-        let fs = layout.fullScreen
-        return ZStack(alignment: .bottom) {
+        ZStack(alignment: .bottom) {
             if model.stripVisible {
                 ThumbnailDock(
                     items: model.items,
                     current: model.current,
                     meta: dockMeta,
-                    width: fs ? min(Theme.dockFullScreenWidth, layout.size.width - 48)
-                        : min(layout.size.width - 64, Theme.dockMaxWidth),
+                    width: layout.dockWidth,
                     fresh: model.freshURLs,
                     ratings: model.displayRatings,
                     onSelect: { model.select($0) },
@@ -954,11 +992,11 @@ struct RootView: View {
         let size = layout.size
         // 箭头高度在画面区的中线上（照片和视频的画面区相同，切换时箭头不跳）
         let y = stageCenter(layout).y
-        // 全屏时离边 24，窗口里离边 20。信息面板打开时右箭头不移动，留在原处被面板盖住：
+        // 全屏时离边 24，窗口里离边 20；边栏停靠时贴看图区两边（SB-200）。信息面板打开时右箭头不移动，留在原处被面板盖住：
         // 同时淡出并且不接收点击，免得透过玻璃面板隐约看到它（跟面板一起动画，见 setInfoVisible 里的 withAnimation）
         return ZStack {
             NavArrow(isNext: false, enabled: model.canGoPrevious) { model.previous() }
-                .position(x: layout.leftArrowX - (model.sidebarInset > 0 ? TopBarTier.dockedArrowShift() : 0), y: y)
+                .position(x: layout.leftArrowX, y: y)
             NavArrow(isNext: true, enabled: model.canGoNext) { model.next() }
                 .position(x: layout.rightArrowX, y: y)
                 .opacity(layout.panelOpen ? 0 : 1)
@@ -1230,7 +1268,8 @@ struct RootView: View {
         return ZStack(alignment: .topLeading) {
             GridCollection(model: model, items: model.items, selection: model.grid.selection,
                            ratings: model.displayRatings, size: model.gridSize,
-                           viewport: CGSize(width: width, height: size.height), scrollRequest: model.gridScrollRequest,
+                           viewport: CGSize(width: width, height: size.height),
+                           sideMargin: DockGeometry.gridSideMargin(docked: layout.docked), scrollRequest: model.gridScrollRequest,
                            dimmed: model.gridDragging, hiddenThumbnail: gridHiddenThumbnail(layout),
                            previewSeen: model.cameraPreviewSeen, tags: model.displayTags,
                            protectedURLs: model.displayProtected, pairBadges: model.displayPairBadges)
@@ -1246,7 +1285,7 @@ struct RootView: View {
             .allowsHitTesting(false)
             if model.hasOpenedFolder {
                 gridInfoBar
-                    .frame(width: min(size.width - 64, Theme.dockMaxWidth))
+                    .frame(width: layout.gridBarWidth)
                     .padding(.bottom, 16)
                     .frame(width: size.width, height: size.height, alignment: .bottom)
             }
@@ -1384,6 +1423,9 @@ struct StageLayout {
     let size: CGSize
     let mode: StageMode
     let panelOpen: Bool
+    /// v0.8 通栏：看图区离这一层左右两边（StageFrame.contentInset）。边栏停靠时 16（这一层从边栏宽开始，看图区再往里 16）；
+    /// 其余 0，一切照 0.7（SB-29）
+    var stageInset: CGFloat = 0
 
     /// 全屏特有的处理（菜单栏高度的偏移、缩略图栏用全屏的宽度、顶部栏滑入滑出）仍按这个判断
     var fullScreen: Bool { mode == .fullScreen }
@@ -1397,10 +1439,16 @@ struct StageLayout {
     /// 面板左边剩下的宽度不足这个数时不让，面板盖在画面上（VX-91）
     nonisolated static let fillMinRegion: CGFloat = 320
 
-    /// 箭头离窗口边：全屏 24，窗口里 20
-    var edge: CGFloat { fullScreen ? 24 : 20 }
-    /// 图片区左右边距：和面板无关
-    var imageSideInset: CGFloat { edgeless ? 0 : Theme.imageInsetSide }
+    /// 边栏停靠着（看图区比这一层窄）
+    var docked: Bool { stageInset > 0 }
+    /// 箭头离这一层的边：边栏停靠时贴看图区边（左箭头左边对齐看图区左边，SB-200）；否则全屏 24，窗口里 20（0.7）
+    var edge: CGFloat { docked ? stageInset : fullScreen ? 24 : 20 }
+    /// 图片区左右边距：和面板无关。边栏停靠时离看图区边 32（SB-201），否则离窗口边 32（0.7）
+    var imageSideInset: CGFloat { edgeless ? 0 : Theme.imageInsetSide + stageInset }
+    /// 缩略图栏的宽（SB-202）：停靠时和看图区一样宽，否则照 0.7（DockGeometry）
+    var dockWidth: CGFloat { DockGeometry.width(contentWidth: size.width, stageInset: stageInset, fullScreen: fullScreen) }
+    /// 图标视图底栏的宽（SB-204）：停靠时和看图区一样宽，否则照 0.7 最宽 900（图标视图没有全屏的另一套）
+    var gridBarWidth: CGFloat { DockGeometry.width(contentWidth: size.width, stageInset: stageInset, fullScreen: false) }
     /// 面板左边的 x
     var panelLeft: CGFloat { size.width - InfoPanel.trailing - InfoPanel.width }
     /// 箭头中心的 x
@@ -1417,7 +1465,7 @@ struct StageLayout {
         switch mode {
         case .normal:
             let bottom = stripVisible && hasCurrent ? Theme.imageInsetBottom : Theme.imageInsetBottomNoStrip
-            return NSEdgeInsets(top: Theme.imageInsetTop, left: Theme.imageInsetSide, bottom: bottom, right: Theme.imageInsetSide)
+            return NSEdgeInsets(top: Theme.imageInsetTop, left: imageSideInset, bottom: bottom, right: imageSideInset)
         case .fill:
             return NSEdgeInsets(top: 0, left: 0, bottom: 0, right: avoidsPanel ? Self.fillPanelAvoid : 0)
         case .fullScreen:
@@ -1429,7 +1477,8 @@ struct StageLayout {
     /// 但画面还在铺满的位置上，过渡图要从铺满的画面区起飞；其余照当前形态
     func viewSwitchGalleryInsets(toGrid: Bool, fromFill: Bool, stripVisible: Bool) -> NSEdgeInsets {
         let mode: StageMode = toGrid && fromFill ? .fill : self.mode
-        return StageLayout(size: size, mode: mode, panelOpen: panelOpen).stageInsets(stripVisible: stripVisible, hasCurrent: true)
+        return StageLayout(size: size, mode: mode, panelOpen: panelOpen, stageInset: stageInset)
+            .stageInsets(stripVisible: stripVisible, hasCurrent: true)
     }
 
     /// 控制条（视频的、幻灯片的）和提示在哪块区域里水平居中：平时和全屏是整个窗口；
@@ -1505,15 +1554,16 @@ private struct FlashPlacing: ViewModifier {
 /// 铺满时没浮出来的顶部栏、缩略图栏的位置算大图区（topShown、stripShown 传「此刻在不在屏幕上」）；
 /// 全屏照 0.6：顶部不排除、缩略图栏按 T 的开关算
 enum StageZones {
+    /// stageInset：看图区离这一层左右两边（边栏停靠时 16，StageLayout.stageInset）
     static func isStage(x: CGFloat, yFromTop: CGFloat, size: CGSize, mode: StageMode,
-                        stripShown: Bool, topShown: Bool, infoVisible: Bool) -> Bool {
+                        stripShown: Bool, topShown: Bool, infoVisible: Bool, stageInset: CGFloat = 0) -> Bool {
         guard x >= 0, x <= size.width, yFromTop >= 0, yFromTop <= size.height else { return false }
         let fullScreen = mode == .fullScreen
         // 顶部栏
         if !fullScreen, topShown, yFromTop < Theme.titleBarHeight { return false }
         // 缩略图栏（它自己的缩略图各有右键，spec M2）
         if stripShown {
-            let dockWidth = fullScreen ? min(Theme.dockFullScreenWidth, size.width - 48) : min(size.width - 64, Theme.dockMaxWidth)
+            let dockWidth = DockGeometry.width(contentWidth: size.width, stageInset: stageInset, fullScreen: fullScreen)
             let inDockX = abs(x - size.width / 2) <= dockWidth / 2
             if inDockX, yFromTop > size.height - Theme.imageInsetBottom + 8 { return false }
         }
@@ -1547,7 +1597,7 @@ extension StageZones {
         }
         // 缩略图栏（信息行在里面，TW-01）：和 isStage 用同一条线
         if stripShown {
-            let dockWidth = layout.fullScreen ? min(Theme.dockFullScreenWidth, size.width - 48) : min(size.width - 64, Theme.dockMaxWidth)
+            let dockWidth = layout.dockWidth
             if abs(x - size.width / 2) <= dockWidth / 2, yFromTop > size.height - Theme.imageInsetBottom + 8 { return .strip }
         }
         return .stage
@@ -1660,7 +1710,7 @@ final class EventMonitors {
             guard StageZones.isStage(x: p.x, yFromTop: size.height - p.y, size: size, mode: model.stageMode,
                                      stripShown: model.stageMode == .fill ? model.stripVisible && model.edgeBottomRevealed : model.stripVisible,
                                      topShown: model.stageMode == .fill ? model.edgeTopRevealed || model.edgeTopPinned : true,
-                                     infoVisible: model.infoVisible) else { return event }
+                                     infoVisible: model.infoVisible, stageInset: model.stageContentInset) else { return event }
             ContextMenuPresenter.show(model.fileMenu(.single), openWith: { model.openWithItems() }) { model.perform($0) }
             return nil
         } as Any)
@@ -2018,4 +2068,22 @@ struct FolderSearchChip: View {
         .thickGlass(Capsule())
         .allowsHitTesting(false)
     }
+}
+
+/// 标题栏里边栏玻璃上方那一段（v0.8 SB-205）：边栏停靠时这里没有大图区接鼠标，放一块透明的视图——
+/// 按住拖动移动窗口，双击照系统设置（和大图区的标题栏那一段同一套，TitleBarDoubleClick）
+struct WindowDragStrip: NSViewRepresentable {
+    final class StripView: NSView {
+        override func mouseDown(with event: NSEvent) {
+            guard let window else { return }
+            if event.clickCount == 2 { TitleBarDoubleClick.perform(on: window) }
+            else if event.clickCount == 1 { window.performDrag(with: event) }
+        }
+        // 窗口不在前面时点一下也能直接拖（和标题栏一样）
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override var mouseDownCanMoveWindow: Bool { false }
+    }
+
+    func makeNSView(context: Context) -> StripView { StripView() }
+    func updateNSView(_ nsView: StripView, context: Context) {}
 }

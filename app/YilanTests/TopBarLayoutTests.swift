@@ -46,18 +46,45 @@ struct TopBarLayoutTests {
         #expect(enTier.fits(width: 1215, widths: en, hasZoom: true))
     }
 
-    @Test("v0.8 边栏按钮占的宽度：停靠时左边 58（负责人 2026-12-14 定）、收起时 134，筛选组靠左时从这里开始（SB-24）")
-    func sidebarButton() {
-        var docked = zh
-        docked.sidebarDocked = true
-        #expect(TopBarTier.leftEdge(docked) == 58)
-        #expect(TopBarTier.leftEdge(zh) == 134)
-        // 同样宽的看图区，停靠时左边省出 76，靠左那一档更放得下
+    @Test("v0.8 通栏：标题对齐看图区左边，边栏很窄时跟在左上角一组后面 14；收起时照 0.7 跟在后面（SB-197）")
+    func titleLeft() {
+        var w = zh
+        w.viewSwitch = 72
+        // 收起：视图切换 132–204，标题在 218
+        #expect(TopBarTier.titleLeft(w) == 218)
+        // 停靠：顶部栏这一层从边栏宽开始，标题在看图区左边（窗口 x = 边栏宽 + 16）
+        let cases: [(CGFloat, CGFloat)] = [(232, 248), (360, 376), (180, 218)]
+        for (sidebar, expected) in cases {
+            var d = w
+            d.barMinX = sidebar
+            d.stageMinX = sidebar + 16
+            #expect(TopBarTier.titleLeft(d) + d.barMinX == expected, "边栏 \(sidebar)")
+        }
+        // 欢迎页没有视图切换：停靠时也在看图区左边，收起时跟在边栏按钮后面 14（画板 516）
+        var welcome = TopBarWidths()
+        #expect(TopBarTier.titleLeft(welcome) == 132)
+        welcome.barMinX = 232
+        welcome.stageMinX = 248
+        #expect(TopBarTier.titleLeft(welcome) == 16)
+    }
+
+    @Test("v0.8 通栏：1280 宽、边栏 232 停靠时，中间一组的中线是看图区中线 756；靠左时从看图区左边开始（SB-198）")
+    func centerOnStage() {
+        let p = SidebarLayout.decide(.init(windowWidth: 1280))
+        let stage = StageFrame.make(windowWidth: 1280, presentation: p)
+        // 顶部栏这一层 232–1280，看图区在里面左右各缩 16，两个的中线一样
+        let barWidth = 1280 - p.inset
+        #expect(p.inset + barWidth / 2 == 756)
+        #expect(stage.midX == 756)
+        var d = zh
+        d.viewSwitch = 72
+        d.barMinX = p.inset
+        d.stageMinX = stage.minX
+        #expect(TopBarTier.leftEdge(d) + d.barMinX == 248)
+        // 靠左那一档放不放得下：照这一层的坐标算
         let left = TopBarTier.steps[6]
-        let w: CGFloat = 640
-        let rightStart = w - left.rightWidth(zh, hasZoom: true)
-        #expect(left.fits(width: w, widths: docked, hasZoom: true) == (58 + left.centerWidth(zh) + TopBarTier.gap <= rightStart))
-        #expect(left.fits(width: w, widths: zh, hasZoom: true) == (134 + left.centerWidth(zh) + TopBarTier.gap <= rightStart))
+        let rightStart = barWidth - left.rightWidth(d, hasZoom: true)
+        #expect(left.fits(width: barWidth, widths: d, hasZoom: true) == (16 + left.centerWidth(d) + TopBarTier.gap <= rightStart))
     }
 
     @Test("没有图片时不算缩放控件")
