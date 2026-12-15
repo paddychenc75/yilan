@@ -77,7 +77,7 @@ struct RootView: View {
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
                 topBar(layout)
-                cards(size)
+                cards(size, docked: stageFrame.docked)
                 overlays(layout)
                 updateSheet(size)
                 // 筛选面板画在提示卡片、提示条上面（spec R5-06）
@@ -1371,26 +1371,34 @@ struct RootView: View {
 
     // MARK: - 卡片
 
+    /// 边栏停靠时，欢迎卡片、空文件夹卡片在看图区里上下也居中：标题栏下沿（56）到窗口底的中间，
+    /// 1280 × 800 时卡片中线在 428（画板 516、524 的 .welc8 从 56 起）；不停靠时照 0.7 在整个窗口里居中
+    static let dockedCardTop: CGFloat = 56
+
     @ViewBuilder
-    private func cards(_ size: CGSize) -> some View {
+    private func cards(_ size: CGSize, docked: Bool) -> some View {
         if let failure = model.failure, let item = model.current {
             ErrorCard(name: item.name, failure: failure, hasNext: model.canGoNext,
                       onReveal: model.revealCurrentInFinder, onNext: model.next)
                 .offset(y: -34)
                 .onHover { model.setHovering("card", $0) }
         } else if model.hasOpenedFolder && model.allItems.isEmpty {
-            EmptyFolderCard(sidebarVisible: model.sidebarShown, folderName: model.folderURL?.lastPathComponent ?? "",
-                            onOpen: model.showOpenPanel)
+            DockedCardLayout(top: docked ? Self.dockedCardTop : 0) {
+                EmptyFolderCard(sidebarVisible: model.sidebarShown, folderName: model.folderURL?.lastPathComponent ?? "",
+                                onOpen: model.showOpenPanel)
+            }
         } else if model.showsEmptyFilterResult {
             EmptyFilterResultCard(condition: filterConditionText, onClear: model.clearFilterWithToast)
                 .onHover { model.setHovering("card", $0) }
         } else if !model.hasOpenedFolder {
-            WelcomeCard(
-                recents: model.recents.existing(limit: 3),
-                onOpen: model.showOpenPanel,
-                onOpenRecent: { model.open($0.url) },
-                onRemoveRecent: { model.recents.remove($0) }
-            )
+            DockedCardLayout(top: docked ? Self.dockedCardTop : 0) {
+                WelcomeCard(
+                    recents: model.recents.existing(limit: 3),
+                    onOpen: model.showOpenPanel,
+                    onOpenRecent: { model.open($0.url) },
+                    onRemoveRecent: { model.recents.remove($0) }
+                )
+            }
         }
     }
 
@@ -1405,6 +1413,29 @@ struct RootView: View {
                 window.standardWindowButton(kind)?.animator().alphaValue = visible ? 1 : 0
             }
         }
+    }
+}
+
+/// 欢迎卡片、空文件夹卡片的摆法：放得下时在“离顶 top 到底”这一段里上下居中，放不下（窗口很矮）时退回在整块里居中（0.7）；
+/// 左右总是居中。top 为 0 就是 0.7 的摆法
+struct DockedCardLayout: Layout {
+    var top: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for view in subviews {
+            let size = view.sizeThatFits(ProposedViewSize(bounds.size))
+            let y = Self.centerY(height: bounds.height, card: size.height, top: top)
+            view.place(at: CGPoint(x: bounds.midX, y: bounds.minY + y), anchor: .center, proposal: ProposedViewSize(bounds.size))
+        }
+    }
+
+    /// 卡片中线离这一块顶边多远
+    static func centerY(height: CGFloat, card: CGFloat, top: CGFloat) -> CGFloat {
+        card <= height - top ? top + (height - top) / 2 : height / 2
     }
 }
 
