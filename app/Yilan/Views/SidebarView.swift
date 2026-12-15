@@ -13,7 +13,7 @@ struct SidebarPanel: View {
     @State private var dragStart: CGFloat?
 
     /// 玻璃里面的留白（设计稿 .sbp8 padding 12 8 10）：上 12、左右 8、下 10。
-    /// source list 自己在第一行上面留的 10 点已经在 SidebarOutline 里抵掉（sourceListTopPadding 是 0），这里照设计稿留 12
+    /// source list 自己在第一行上面留了一段（sourceListTopPadding），从上边的 12 里扣掉，组标题才落在设计稿的位置
     static let innerTop: CGFloat = 12
     static let innerSide: CGFloat = 8
     static let innerBottom: CGFloat = 10

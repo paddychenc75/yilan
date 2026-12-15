@@ -98,9 +98,9 @@ struct SidebarOutline: NSViewRepresentable {
         scroll.autohidesScrollers = true
         scroll.horizontalScrollElasticity = .none
         scroll.automaticallyAdjustsContentInsets = false
-        // source list 在第一行上面自带 10 点空白：抵掉，第一个组标题的位置只由组标题行自己定（SB-208），外面的面板只管内边距
-        scroll.contentInsets = NSEdgeInsets(top: -SidebarOutlineView.builtInTopPadding, left: 0, bottom: 0, right: 0)
-        scroll.clipsToBounds = true
+        // source list 在第一行上面自带 10 点空白（sourceListTopPadding）：外面的面板从上内边距里扣掉它。
+        // 用负的上内边距抵掉不可靠：滚动位置会回到 0，空白又出来（合并通栏框架后实测第一行低了 10）
+        scroll.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
         context.coordinator.reload()
         return scroll
     }
@@ -489,11 +489,8 @@ final class SidebarOutlineView: NSOutlineView {
 
     /// 行距 29：行背景 28，行与行之间空 1（SB-02）
     static let rowPitch: CGFloat = 29
-    /// source list 在第一行上面自带的空白（macOS 11 起是 10；实验 X23 在小 / 中 / 大三档下都是 10）。SidebarOutline 用滚动区的
-    /// 上内边距把它抵掉了
-    static let builtInTopPadding: CGFloat = 10
-    /// 外面的面板还要为这段空白让多少：已经在里面抵掉，是 0（SidebarView 原来减它，留着这个名字免得两边对不上）
-    static let sourceListTopPadding: CGFloat = 0
+    /// source list 在第一行上面自带的空白（macOS 11 起是 10；实验 X23 在小 / 中 / 大三档下都是 10）。SidebarView 从玻璃的上内边距 12 里扣掉
+    static let sourceListTopPadding: CGFloat = 10
     /// 三角的位置：行背景左边 + 6 + 层级缩进，宽 12（SB-02、设计稿 .fr8 .dt）
     static let triangleInset: CGFloat = 6
     static let triangleWidth: CGFloat = 12
