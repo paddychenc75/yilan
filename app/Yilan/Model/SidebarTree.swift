@@ -441,7 +441,7 @@ struct SidebarTree: Equatable, Sendable {
         default: expanded ? .expanded : .collapsed
         }
         out.append(SidebarRow(kind: .folder(id), depth: depth, name: root?.name ?? displayName(id.path),
-                              symbol: root?.symbol, disclosure: disclosure, isCurrent: current == id.path,
+                              symbol: root?.symbol, disclosure: disclosure, isCurrent: isCurrentRow(id),
                               dimmed: root?.dimmed ?? false, ejectable: root?.ejectable ?? false, hint: root?.hint))
         guard disclosure == .expanded else { return }
         // 中间几层折起来（SB-212）：第 1 层下面先是折叠行，再是当前文件夹的上一级（缩进都和第 2 层一样），当前文件夹再缩一层
@@ -470,6 +470,10 @@ struct SidebarTree: Equatable, Sendable {
         case .missing: note(.missing)
         }
     }
+
+    /// 当前文件夹那一行（SB-69、SB-223）：同一个文件夹在树里出现不止一次时（“图片”在收藏里，又在个人文件夹下面展开着），
+    /// 只有它实际所在的那一棵（currentRoot，SB-71 选出的那一项）里的那一行高亮
+    func isCurrentRow(_ id: NodeID) -> Bool { current == id.path && (currentRoot == nil || id.root == currentRoot) }
 
     /// 路径上必须显示的、在 parent 正下方的那几层
     private func pinnedChildren(of parent: String) -> [String] {
