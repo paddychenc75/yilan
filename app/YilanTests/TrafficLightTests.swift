@@ -121,22 +121,17 @@ struct TrafficLightTests {
         w.close()
     }
 
-    @Test("v0.8 边栏停靠时红绿灯进边栏左上角（macOS 26 左 26 / macOS 15 左 18，中线不变），收起时回到 20（SB-03、SB-04、SB-24）")
-    func sidebarMove() async throws {
+    @Test("v0.8 通栏：红绿灯开关边栏都在 20（第一个按钮左边离窗口左边 20，中线不变，SB-195）")
+    func sidebarFixed() async throws {
         let w = makeWindow()
-        let keeper = TrafficLightKeeper(window: w)
+        let keeper = TrafficLightKeeper(window: w, left: TopBarTier.barLeading)
         await spin()
         let close = try #require(w.standardWindowButton(.closeButton))
-        let left = Theme.sidebarTrafficLightLeft
-        if #available(macOS 26.0, *) { #expect(left == 26) } else { #expect(left == 18) }
-        keeper.move(left: left)
-        await spin()
-        #expect(close.frame.minX + (close.frame.width - 12) / 2 == left)
-        #expect(close.frame.midY == (close.superview?.frame.height ?? 0) / 2)
-        #expect(!WindowStyler.trafficLightsNeedPlacing(w, left: left))
-        keeper.move(left: 20)
-        await spin()
+        #expect(TopBarTier.barLeading == 20)
         #expect(close.frame.minX + (close.frame.width - 12) / 2 == 20)
+        #expect(close.frame.midY == (close.superview?.frame.height ?? 0) / 2)
+        #expect(!WindowStyler.trafficLightsNeedPlacing(w, left: TopBarTier.barLeading))
+        _ = keeper
         w.close()
     }
 

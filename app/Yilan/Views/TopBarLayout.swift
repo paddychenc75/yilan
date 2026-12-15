@@ -16,8 +16,11 @@ struct TopBarWidths: Equatable {
     var viewSwitch: CGFloat = 0
     /// 计数只显示数量部分时的宽度（spec TB-04）；0 = 没有这一档
     var counterShort: CGFloat = 0
-    /// v0.8：边栏停靠着（红绿灯在边栏里，顶部栏最左是边栏按钮，SB-24）
-    var sidebarDocked = false
+    /// v0.8 通栏：看图区左边（窗口坐标，SB-196）；边栏不停靠时 0
+    var stageMinX: CGFloat = 0
+    /// 顶部栏这一层的左边在窗口里的 x：边栏停靠时这一层从边栏宽开始（StageFrame.contentMinX），其余 0。
+    /// TopBarTier 算出来的位置都是从这里量的
+    var barMinX: CGFloat = 0
 }
 
 /// 筛选按钮的样子：完整摘要 / “筛选 · 2” / 漏斗 + 徽标
@@ -49,40 +52,34 @@ struct TopBarTier: Equatable {
 
     /// 0.7 红绿灯区域的右边（设计稿：靠左时筛选组距左 84 = 左 20 + 红绿灯 52 + 12）
     static let trafficLightsEdge: CGFloat = 84
-    /// 顶部栏左边距（边栏停靠时边栏按钮就从这里开始）
+    /// 顶部栏左边距：红绿灯第一个按钮离窗口左边
     static let barLeading: CGFloat = 20
-    /// 边栏停靠时，边栏按钮离边栏右边 16，和右边顶部栏离窗口边一样
-    /// （负责人 2026-12-14 看真机后定，原设计稿 513 是离玻璃边 28；2026-12-15 定 macOS 15 也是 16）
-    static let dockedGapToSidebar: CGFloat = 16
-    /// 边栏停靠时顶部栏左边距（从看图区左边，即边栏这一列的右边算起）：减去边栏面板自己右边留的空。
-    /// macOS 26 边栏是浮着的玻璃，右边留 8（Theme.sidebarMargin），这里是 8；macOS 15 边栏贴边满高、不留空，这里是 16。
-    /// 左箭头跟着左移 barLeading − dockedLeading（26 上 12、15 上 4），和边栏按钮对齐
-    static func dockedLeading(sidebarMargin: CGFloat) -> CGFloat {
-        dockedGapToSidebar - sidebarMargin
-    }
-    /// 本机系统上的停靠左边距
-    static var dockedLeading: CGFloat { dockedLeading(sidebarMargin: Theme.sidebarMargin) }
-    /// 边栏停靠时左箭头左移多少，和边栏按钮左边对齐（箭头平时离看图区左边 20 = barLeading）
-    static func dockedArrowShift(sidebarMargin: CGFloat = Theme.sidebarMargin) -> CGFloat {
-        barLeading - dockedLeading(sidebarMargin: sidebarMargin)
-    }
-    /// v0.8 边栏按钮（36 宽）和它后面的间距（SB-24）
-    static let sidebarButtonWidth: CGFloat = 36
+    /// v0.8 通栏：标题栏左上角一组的位置写死，开关边栏都不动（SB-195、SB-24）。
+    /// 红绿灯 20–72，边栏按钮（32 宽）左边 86，视图切换左边 132
+    static let sidebarButtonWidth: CGFloat = 32
+    static let sidebarButtonX: CGFloat = 86
+    static let viewSwitchX: CGFloat = 132
 
-    /// 左边固定部分（红绿灯占位、边栏按钮）的右边：停靠时 macOS 26 是 8 + 36 + 14 = 58、macOS 15 是 16 + 36 + 14 = 66；
-    /// 收起时 84 + 36 + 14 = 134（技术方案第二部分第 8 节）
-    static func leftEdge(sidebarDocked: Bool, sidebarMargin: CGFloat = Theme.sidebarMargin) -> CGFloat {
-        (sidebarDocked ? dockedLeading(sidebarMargin: sidebarMargin) : trafficLightsEdge) + sidebarButtonWidth + gap
+    /// 左上角一组的右边（窗口坐标）：有视图切换时是视图切换的右边，没有（欢迎页）是边栏按钮的右边
+    static func leadingGroupRight(viewSwitch: CGFloat) -> CGFloat {
+        viewSwitch > 0 ? viewSwitchX + viewSwitch : sidebarButtonX + sidebarButtonWidth
     }
-    /// 边栏收起时的左缘
-    static let leftEdge: CGFloat = leftEdge(sidebarDocked: false)
+
+    /// 边栏收起时的左缘：84 + 32 + 14 = 130（中间一组靠左时从这里开始，没有视图切换时）
+    static let leftEdge: CGFloat = sidebarButtonX + sidebarButtonWidth + switchGap
     /// 视图切换和中间一组靠左时的间距
     static let switchGap: CGFloat = 12
 
-    /// 中间一组靠左时的左缘：有视图切换时紧跟在它右边（spec TB-03）
+    /// 中间一组靠左时的左缘（从顶部栏这一层的左边量）：跟在左上角一组后面 12（spec TB-03）；
+    /// 边栏停靠时再不早于看图区左边（SB-198 靠左时靠在标题的位置）
     static func leftEdge(_ w: TopBarWidths) -> CGFloat {
-        let base = leftEdge(sidebarDocked: w.sidebarDocked)
-        return w.viewSwitch > 0 ? base + 2 + w.viewSwitch + switchGap : base
+        max(leadingGroupRight(viewSwitch: w.viewSwitch) + switchGap, w.stageMinX) - w.barMinX
+    }
+
+    /// 标题（文件名 / 文件夹名）的左边（从顶部栏这一层的左边量，SB-197）：边栏停靠时对齐看图区左边；
+    /// 边栏拖得很窄、左上角一组右边再留 14 已经超过看图区左边时，跟在左上角一组后面 14。不停靠时照 0.7 跟在后面 14
+    static func titleLeft(_ w: TopBarWidths) -> CGFloat {
+        max(leadingGroupRight(viewSwitch: w.viewSwitch) + gap, w.stageMinX) - w.barMinX
     }
     /// 控件之间至少留的距离
     static let gap: CGFloat = 14

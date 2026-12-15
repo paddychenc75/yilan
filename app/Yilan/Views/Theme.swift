@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// 设计稿 01 设计规范里的取值
@@ -41,18 +42,13 @@ enum Theme {
     static let videoBarBottomNoStrip: CGFloat = 36
     static let videoBarBottomFill: CGFloat = 16
     static let compactWidth: CGFloat = 900              // 小于这个宽度：隐藏文件名，分段控件只显示图标
-    static let dockMaxWidth: CGFloat = 900
-    static let dockFullScreenWidth: CGFloat = 960      // 全屏时的缩略图栏宽度
+    // 缩略图栏的宽度（最宽 900、全屏 960）在 DockGeometry 里算（v0.8 通栏）
 
-    /// v0.8 边栏：macOS 26 上是离窗口上、下、左各 8 的浮动玻璃（SB-03）；macOS 15 上贴边满高（SB-04）
-    static var sidebarFloats: Bool {
-        if #available(macOS 26.0, *) { return true }
-        return false
-    }
-    /// 边栏面板离窗口边的距离
-    static var sidebarMargin: CGFloat { sidebarFloats ? 8 : 0 }
-    /// 边栏停靠或浮出时红绿灯第一个按钮的左边距：面板左边 + 内边距 10 + 8（macOS 26 是 26，macOS 15 是 18，SB-03、SB-04）
-    static var sidebarTrafficLightLeft: CGFloat { sidebarMargin + 18 }
+    /// v0.8 边栏（通栏，SB-03、SB-04）：标题栏下面的一块玻璃，左 16、上 64（和照片区、信息面板上边同一条线）、
+    /// 下 16（和缩略图栏下边同一条线），圆角 20。macOS 26 和 macOS 15 位置、大小、圆角都一样，只换材质
+    static let sidebarGlassInset: CGFloat = 16
+    static let sidebarGlassTop: CGFloat = imageInsetTop
+    static let sidebarGlassRadius: CGFloat = 20
 
     /// macOS 15 替代玻璃上加的黑色底（不透明度）
     static let legacyGlassTint: Double = 0.32
@@ -107,24 +103,47 @@ extension View {
         }
     }
 
-    /// v0.8 边栏的面板（设计稿 .sbp8，SB-03、SB-04）。macOS 26：浮在窗口里的一块玻璃，圆角 16、描边 1pt，
-    /// 玻璃上铺设计稿的深灰渐变（40,41,46 @72% → 28,29,33 @78%）；macOS 15：贴边满高，rgba(30,31,35,.96)，右边 1pt 分隔线
+    /// v0.8 边栏的面板（设计稿 .sbp8，SB-03、SB-04、SB-45）。
+    /// macOS 26：和顶部栏胶囊同一种玻璃（glassEffect .regular），不铺灰，只叠一层很淡的白色渐变（上 11%、160 处 5.5%、下 4%），
+    /// 描边 1pt 白 15%，阴影 0 8 28 黑 22%。macOS 15：系统边栏材质（SidebarMaterialView），描边白 10%。
+    /// raised（自动收起后临时浮出）：玻璃上铺深灰渐变 52,54,60 @86% → 34,35,40 @90%，大阴影 0 24 64 黑 60% 加一圈 0.5pt 黑 40%
     @ViewBuilder
     func sidebarPanel(raised: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.sidebarGlassRadius, style: .continuous)
+        let tint = raised
+            ? LinearGradient(colors: [Color(red: 52 / 255, green: 54 / 255, blue: 60 / 255).opacity(0.86),
+                                      Color(red: 34 / 255, green: 35 / 255, blue: 40 / 255).opacity(0.90)],
+                             startPoint: .top, endPoint: .bottom)
+            : LinearGradient(stops: [.init(color: .white.opacity(0.11), location: 0),
+                                     .init(color: .white.opacity(0.055), location: 0.25),
+                                     .init(color: .white.opacity(0.04), location: 1)],
+                             startPoint: .top, endPoint: .bottom)
         if #available(macOS 26.0, *) {
-            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-            background(shape.fill(LinearGradient(
-                colors: [Color(red: 40 / 255, green: 41 / 255, blue: 46 / 255).opacity(0.72),
-                         Color(red: 28 / 255, green: 29 / 255, blue: 33 / 255).opacity(0.78)],
-                startPoint: .top, endPoint: .bottom)))
+            background(shape.fill(tint))
             .glassEffect(.regular, in: shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(raised ? 0.16 : 0.10), lineWidth: 1))
+            .overlay(shape.strokeBorder(Color.white.opacity(0.15), lineWidth: 1))
             .clipShape(shape)
-            .shadow(color: .black.opacity(raised ? 0.6 : 0.28), radius: raised ? 30 : 15, y: raised ? 20 : 10)
+            .sidebarPanelShadow(raised: raised, shape: shape)
         } else {
-            background(Color(red: 30 / 255, green: 31 / 255, blue: 35 / 255).opacity(0.96))
-            .overlay(alignment: .trailing) { Color.white.opacity(0.10).frame(width: 1) }
-            .shadow(color: .black.opacity(raised ? 0.6 : 0), radius: raised ? 30 : 0, y: raised ? 20 : 0)
+            // macOS 15 没有 Liquid Glass：系统边栏材质（窗口内混合）；平时不另铺颜色，浮出时铺同样的深灰
+            background(ZStack {
+                SidebarMaterialView()
+                if raised { shape.fill(tint) }
+            })
+            .overlay(shape.strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+            .clipShape(shape)
+            .sidebarPanelShadow(raised: raised, shape: shape)
+        }
+    }
+
+    /// 边栏玻璃的阴影（CSS 的模糊半径换成 SwiftUI 的 radius 约一半）
+    @ViewBuilder
+    fileprivate func sidebarPanelShadow<S: Shape>(raised: Bool, shape: S) -> some View {
+        if raised {
+            overlay(shape.stroke(Color.black.opacity(0.4), lineWidth: 0.5).padding(-0.25))
+                .shadow(color: .black.opacity(0.6), radius: 32, y: 24)
+        } else {
+            shadow(color: .black.opacity(0.22), radius: 14, y: 8)
         }
     }
 
@@ -168,4 +187,22 @@ struct GlassCapsuleButtonStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .contentShape(Capsule())
     }
+}
+
+/// macOS 15 边栏的材质（技术方案第四部分第 9 节）：系统边栏材质、在窗口里混合（透出后面的照片），圆角 20。
+/// 只在 macOS 15 上用；macOS 26 用 glassEffect
+struct SidebarMaterialView: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .withinWindow
+        view.state = .active
+        view.wantsLayer = true
+        view.layer?.cornerRadius = Theme.sidebarGlassRadius
+        view.layer?.cornerCurve = .continuous
+        view.layer?.masksToBounds = true
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }

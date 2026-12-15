@@ -22,14 +22,15 @@ struct SidebarPresentation: Equatable, Sendable {
     /// 边栏这一列的宽度（180–360）
     var width: CGFloat = SidebarLayout.defaultWidth
 
-    /// 右边看图区往右让多少：只有停靠时等于边栏宽，其余都是 0（收起时看图区拿到的尺寸和 0.7 一样，SB-29）
+    /// 看图区那一层（标题栏右边部分、照片、缩略图栏、格子）往右让多少：只有停靠时等于边栏宽，其余都是 0
+    /// （收起时看图区拿到的尺寸和 0.7 一样，SB-29）。看图区本身再往里各缩 16（StageFrame，SB-196）
     var inset: CGFloat { state == .docked ? width : 0 }
     /// 边栏画不画出来（停靠或临时浮出）
     var visible: Bool { state == .docked || overlay }
     /// “显示 › 边栏”打勾、边栏按钮是按下的样子（SB-22、SB-24、SB-44）：停靠和临时浮出时
     var shown: Bool { visible }
-    /// 顶部栏的样子：停靠时边栏按钮在最左边（红绿灯已经移进边栏）；其余在红绿灯后面（SB-24）
-    var topBarDocked: Bool { state == .docked }
+    /// 看图区按边栏让开（SB-196）：只有停靠时。左上角一组（红绿灯、边栏按钮、视图切换）不管停不停靠都在原地（SB-195）
+    var docked: Bool { state == .docked }
 }
 
 enum SidebarLayout {
@@ -37,9 +38,11 @@ enum SidebarLayout {
     static let defaultWidth: CGFloat = 232
     static let minWidth: CGFloat = 180
     static let maxWidth: CGFloat = 360
-    /// 右边看图区至少要这么宽，不够就自动收起（SB-38）；信息面板开着时 1000（SB-39，第四部分第 4 条决定）
+    /// 看图区至少要这么宽，不够就自动收起（SB-38）；信息面板开着时 1000（SB-39，第四部分第 4 条决定）
     static let minMainWidth: CGFloat = 720
     static let minMainWidthWithInfo: CGFloat = 1000
+    /// 通栏：看图区离边栏玻璃 16、离窗口右边 16（SB-196），看图区宽 = 窗口宽 − 边栏宽 − 32
+    static let stageMargins: CGFloat = 32
     /// 右边缘左右各 4 的范围可以拖宽度（SB-08）
     static let resizeHandle: CGFloat = 4
 
@@ -67,9 +70,9 @@ enum SidebarLayout {
         return CGFloat(value)
     }
 
-    /// 窗口放不放得下边栏（SB-38、SB-39、SB-40）
+    /// 窗口放不放得下边栏（SB-38 至 SB-41）：按看图区算，默认 232 宽时界限是窗口 984（信息面板开着 1264）
     static func fits(windowWidth: CGFloat, width: CGFloat, infoPanelOpen: Bool) -> Bool {
-        windowWidth - clampWidth(width) >= (infoPanelOpen ? minMainWidthWithInfo : minMainWidth)
+        windowWidth - clampWidth(width) - stageMargins >= (infoPanelOpen ? minMainWidthWithInfo : minMainWidth)
     }
 
     static func decide(_ input: Input) -> SidebarPresentation {

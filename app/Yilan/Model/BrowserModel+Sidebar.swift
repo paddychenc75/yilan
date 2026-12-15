@@ -20,8 +20,11 @@ extension BrowserModel {
             infoPanelOpen: infoPanelShown, suppressed: sidebarSuppressed, overlayRequested: sidebar.overlayOpen))
     }
 
-    /// 右边看图区往右让多少（停靠时等于边栏宽，其余 0）。窗口坐标换成看图区坐标时减去它
+    /// 看图区那一层往右让多少（停靠时等于边栏宽，其余 0）。窗口坐标换成那一层的坐标时减去它
     var sidebarInset: CGFloat { sidebarPresentation.inset }
+
+    /// 看图区离那一层左右两边（通栏 SB-196，StageFrame.contentInset）：停靠时 16，其余 0
+    var stageContentInset: CGFloat { sidebarPresentation.docked ? StageFrame.gap : 0 }
 
     /// “显示 › 边栏”打勾（SB-22、SB-44）：停靠和临时浮出时
     var sidebarShown: Bool { sidebarPresentation.shown }
