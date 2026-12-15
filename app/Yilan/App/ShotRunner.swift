@@ -129,9 +129,12 @@ enum ShotRunner {
             // 右键菜单（v0.8 画板 534、536）：菜单弹出后会一直开着（系统的菜单循环），截完图按 Esc 关掉
             if let which = ShotHooks.contextMenu, let window = model.window {
                 try? await Task.sleep(for: .milliseconds(800))
-                let id = model.sidebar.tree.rows().first { $0.isCurrent }?.nodeID
+                // `sidebar:名字` 弹名字是这个的那一行（个人收藏里的项、存储卡，画板 521）；不写名字是当前文件夹那一行
+                let named = which.hasPrefix("sidebar:") ? String(which.dropFirst("sidebar:".count)) : nil
+                let id = model.sidebar.tree.rows().first { row in named.map { row.name == $0 } ?? row.isCurrent }?.nodeID
                 let menu: NSMenu? = switch which {
                 case "sidebar": id.map { SidebarPanel.contextMenu(model, $0) }
+                case _ where named != nil: id.map { SidebarPanel.contextMenu(model, $0) }
                 case "slots": id.flatMap { SidebarPanel.contextMenu(model, $0).items.last?.submenu }
                 // 画板 538：图标视图里选中几项的右键菜单；大图右键菜单里“评星 ›”的子菜单
                 case "grid": ContextMenuPresenter.make(model.fileMenu(.gridItem), perform: { _ in })

@@ -104,7 +104,7 @@ enum ShotHooks {
     /// v0.8 `--shot-sidebar=overlay` 窗口窄、边栏自动收起时摆出临时浮出的样子（等窗口按 --shot-window 改好大小之后）
     static let sidebar: String? = value("shot-sidebar")
     /// v0.8 `--shot-context-menu=single|sidebar|slots|grid|rating` 启动后弹出右键菜单（画板 534、536、538）：大图的右键菜单、
-    /// 边栏当前文件夹那一行的右键菜单、它的“设为常用文件夹 ›”子菜单、图标视图选中项的右键菜单、大图右键菜单的“评星 ›”子菜单。截图时程序不在前，合成的右键点不出菜单，所以直接弹
+    /// 边栏当前文件夹那一行的右键菜单（`sidebar:名字` 换成名字是这个的那一行）、它的“设为常用文件夹 ›”子菜单、图标视图选中项的右键菜单、大图右键菜单的“评星 ›”子菜单。截图时程序不在前，合成的右键点不出菜单，所以直接弹
     static let contextMenu: String? = value("shot-context-menu")
     /// v0.8 `--shot-eject-hover` 边栏里推出按钮摆成鼠标停在上面的样子（画板 517 ⑨）
     static let sidebarEjectHover = CommandLine.arguments.contains("--shot-eject-hover")

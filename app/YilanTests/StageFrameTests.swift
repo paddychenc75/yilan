@@ -25,6 +25,18 @@ private func layout(_ windowWidth: CGFloat, height: CGFloat = 800, width: CGFloa
 
 @Suite("通栏：看图区和缩略图栏的宽度")
 struct DockGeometryTests {
+    @Test("欢迎卡片、空文件夹卡片：停靠时在标题栏下沿到窗口底的中间（画板 516、524）；放不下或不停靠时照 0.7 在整块里居中")
+    func cardCenter() {
+        // 1280 × 800、停靠：中线 428（56 到 800 的中间）
+        #expect(DockedCardLayout.centerY(height: 800, card: 280, top: RootView.dockedCardTop) == 428)
+        // 不停靠：0.7 的 400
+        #expect(DockedCardLayout.centerY(height: 800, card: 280, top: 0) == 400)
+        // 窗口矮到放不下（440 高、卡片 475）：退回在整块里居中，不往下挤出窗口
+        #expect(DockedCardLayout.centerY(height: 440, card: 475, top: RootView.dockedCardTop) == 220)
+        // 正好放得下
+        #expect(DockedCardLayout.centerY(height: 440, card: 384, top: 56) == 248)
+    }
+
     @Test("看图区：停靠时从边栏宽 + 16 到窗口宽 − 16；不停靠时整个窗口（SB-196）")
     func stageFrame() {
         let docked = StageFrame.make(windowWidth: 1280, presentation: presentation(1280))
