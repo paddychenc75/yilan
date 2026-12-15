@@ -71,7 +71,7 @@ struct Subfolder: Equatable, Sendable {
 
 /// 列一层子文件夹的结果
 enum ListOutcome: Equatable, Sendable {
-    /// 已按名字排好（FolderIO.sortedNames 的规则，SB-13）
+    /// 已按显示的名字排好（FolderDisplayName.sorted 的规则，SB-13、SB-221）
     case listed([Subfolder])
     case failed(FolderIOProblem)
 }
@@ -260,7 +260,10 @@ enum FolderIO {
                 guard let v = try? child.resourceValues(forKeys: Set(keys)) else { continue }
                 if let folder = subfolder(child, v) { folders.append(folder) }
             }
-            folders.sort { nameLess($0.name, $1.name) }
+            // 按显示的名字排（SB-13、SB-221、GO-12：和访达、边栏一样）
+            let order = FolderDisplayName.sorted(folders.map { $0.url.standardizedFileURL.path })
+            let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+            folders.sort { (rank[$0.url.standardizedFileURL.path] ?? 0) < (rank[$1.url.standardizedFileURL.path] ?? 0) }
             return .listed(folders)
         } catch {
             return .failed(problem(for: error, onNetworkVolume: isOnNetworkVolume(url.path)))

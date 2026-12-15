@@ -55,7 +55,7 @@ struct FolderDialog: Equatable {
         case .readOnly?:
             return String(localized: "“\(volumeName)”是只读的，不能在这里新建文件夹。", comment: "新建文件夹对话框说明：位置只读（NF-T13）；%@ 是盘名")
         case .denied?:
-            return String(localized: "没有权限在“\(parent.lastPathComponent)”里新建文件夹。",
+            return String(localized: "没有权限在“\(FolderDisplayName.name(of: parent))”里新建文件夹。",
                           comment: "新建文件夹对话框说明：打开时就知道没有权限（NF-T14）；%@ 是文件夹名")
         case nil:
             return nameProblem.flatMap { Self.text(for: $0, name: FolderName.trimmed(name)) }
@@ -221,7 +221,7 @@ extension BrowserModel {
         let volumes = sidebar.volumes
         folderDialog = FolderDialog(kind: kind, parent: parent, serial: serial,
                                     placeName: Self.placeName(parent: parent, volumes: volumes),
-                                    volumeName: Self.volume(of: parent, in: volumes)?.name ?? parent.lastPathComponent,
+                                    volumeName: Self.volume(of: parent, in: volumes)?.name ?? FolderDisplayName.name(of: parent),
                                     name: FolderName.baseName)
         let probe = folderProbe
         Task {
@@ -305,7 +305,7 @@ extension BrowserModel {
         let message: String
         switch error {
         case .failed(.denied):
-            message = String(localized: "没有权限在“\(parent.lastPathComponent)”里新建文件夹。磁盘上什么都没有改。",
+            message = String(localized: "没有权限在“\(FolderDisplayName.name(of: parent))”里新建文件夹。磁盘上什么都没有改。",
                              comment: "提示框正文：没有权限建文件夹（NF-T17）；%@ 是文件夹名")
         case .alreadyExists(let isDirectory):
             // 打开对话框之后别人刚建了同名的（NF-50）：用对话框里同一句说明原因
@@ -347,9 +347,10 @@ extension BrowserModel {
     /// 本机磁盘上写文件夹名；别的盘上写“盘名 › 文件夹名”；盘的根上只写盘名（NF-07）
     nonisolated static func placeName(parent: URL, volumes: [VolumeInfo]) -> String {
         let path = VolumeTable.normalized(parent.standardizedFileURL.path)
-        guard let v = volume(of: parent, in: volumes) else { return parent.lastPathComponent }
+        // 文件夹名写显示的名字（SB-221、SB-222：在“应用程序”里写“应用程序”，启动盘的根写“Macintosh HD”）
+        guard let v = volume(of: parent, in: volumes) else { return FolderDisplayName.name(of: parent) }
         if VolumeTable.normalized(v.mountPoint) == path { return v.name }
-        return "\(v.name) › \(parent.lastPathComponent)"
+        return "\(v.name) › \(FolderDisplayName.name(of: parent))"
     }
 
     // MARK: - 按键（NF-21）

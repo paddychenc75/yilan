@@ -39,6 +39,23 @@ private func node(_ root: SidebarRoot, _ path: String) -> NodeID { NodeID(root: 
 
 @Suite("边栏：文件夹树")
 struct SidebarTreeTests {
+    @Test("当前文件夹在树里出现两次（“图片”在收藏里，又在展开着的个人文件夹下面）：只有实际所在的那一行（收藏里的“图片”）高亮（SB-223，2026-12-15 验收时补）")
+    func onlyActualRowIsCurrent() {
+        var t = tree()
+        t.home = "/Users/a"
+        t.children[node(homeRoot, "/Users/a")] = .loaded(["/Users/a/Pictures", "/Users/a/项目"])
+        t.userExpanded.insert(node(homeRoot, "/Users/a"))
+        t.setCurrent("/Users/a/Pictures")
+        let current = t.rows().filter(\.isCurrent)
+        #expect(current.count == 1)
+        #expect(current.first?.nodeID == node(pictures, "/Users/a/Pictures"))
+        // 更深的一层也一样：只在“图片”那棵里高亮，个人文件夹下面用户自己展开着的那一份不高亮
+        t.children[node(homeRoot, "/Users/a/Pictures")] = .loaded(["/Users/a/Pictures/2026"])
+        t.userExpanded.insert(node(homeRoot, "/Users/a/Pictures"))
+        t.setCurrent("/Users/a/Pictures/2026")
+        #expect(t.rows().filter(\.isCurrent).map(\.nodeID) == [node(pictures, "/Users/a/Pictures/2026")])
+    }
+
     @Test("选根：路径最长的；一样长取收藏里靠前的；都不是就临时用本机磁盘，回到某一项下面后拿掉（SB-71、SB-72、GO-34）")
     func pickRoot() {
         let roots = [homeRoot, pictures, desktop, card]
@@ -52,7 +69,9 @@ struct SidebarTreeTests {
         t.setCurrent("/Users/Shared/活动照片")
         #expect(t.bootRoot?.path == "/")
         #expect(t.currentRoot == t.bootRoot?.id)
-        #expect(outline(t) == ["# 个人收藏", "▸a", "▸图片", "▸桌面", "# 位置", "▾Macintosh HD", "  ▾Users", "    ▾Shared", "      ▸活动照片 *", "▸EOS_DIGITAL"])
+        // “/Users”“/Users/Shared”写系统本地化的名字，和访达一样（中文界面“用户”“共享”，SB-221，2026-12-15 验收时补）
+        let users = FolderDisplayName.name(ofPath: "/Users"), shared = FolderDisplayName.name(ofPath: "/Users/Shared")
+        #expect(outline(t) == ["# 个人收藏", "▸a", "▸图片", "▸桌面", "# 位置", "▾Macintosh HD", "  ▾\(users)", "    ▾\(shared)", "      ▸活动照片 *", "▸EOS_DIGITAL"])
         t.setCurrent("/Users/a/Pictures/2026")
         #expect(t.bootRoot == nil)
         #expect(!outline(t).contains("▾Macintosh HD"))

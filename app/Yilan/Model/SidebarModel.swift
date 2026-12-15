@@ -138,6 +138,7 @@ final class SidebarModel {
         width = store.width
         favorites = store.favorites()
         grants = store.grants()
+        tree.home = self.home
         rebuildRoots()
         if BuildFeature.watchFolders.isBuilt {
             watchers = FolderWatchers { [weak self] paths in
@@ -205,6 +206,10 @@ final class SidebarModel {
         bootVolume = snapshot.boot
         volumesKnown = true
         if let boot = snapshot.boot { tree.bootName = boot.name }
+        // 标题栏、提示条里盘的根写卷名（SB-222）
+        var names = Dictionary(volumes.map { ($0.mountPoint, $0.name) }, uniquingKeysWith: { a, _ in a })
+        if let boot = snapshot.boot { names[boot.mountPoint] = boot.name }
+        FolderDisplayName.setVolumeNames(names)
         let mounted = Set(volumes.map(\.mountPoint))
         unreachableVolumes.formIntersection(mounted)
         suspendedVolumes.formIntersection(Set(volumes.map { VolumeTable.normalized($0.mountPoint) }))
@@ -271,7 +276,7 @@ final class SidebarModel {
         if let listing, listing.target == path, let root = tree.currentRoot {
             let parent = NodeID(root: root, path: listing.parent)
             switch tree.state(parent) {
-            case .unread, .pathOnly: tree.children[parent] = .loaded(SidebarTree.sortedPaths(listing.children))
+            case .unread, .pathOnly: tree.children[parent] = .loaded(SidebarTree.sortedPaths(listing.children, home: home))
             default: break
             }
         }
@@ -586,7 +591,7 @@ final class SidebarModel {
         var changed = false
         for (id, state) in tree.children where id.path == parent {
             if case .loaded(let list) = state {
-                tree.children[id] = .loaded(SidebarTree.sortedPaths(change(list)))
+                tree.children[id] = .loaded(SidebarTree.sortedPaths(change(list), home: home))
                 changed = true
             }
         }
@@ -1022,7 +1027,7 @@ final class SidebarModel {
     private func reloadedQuietly(_ path: String, _ outcome: ListOutcome, gone: [String]) {
         pendingReads -= 1
         guard case .listed(let folders) = outcome else { return }
-        let paths = SidebarTree.sortedPaths(folders.map { Self.childPath(path, $0.name) })
+        let paths = SidebarTree.sortedPaths(folders.map { Self.childPath(path, $0.name) }, home: home)
         var changed = false
         for old in gone {
             if let id = fileIDs[old], let match = folders.first(where: { $0.fileID == id }) {

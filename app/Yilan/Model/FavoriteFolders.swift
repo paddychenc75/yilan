@@ -71,7 +71,8 @@ struct FavoriteFolder: Codable, Equatable, Sendable {
     /// 菜单、提示条、确认框里用的名字：固定的是文件夹自己的名字，不能另起（TF-06、FV-17）；相对位置是填的名字
     var displayName: String {
         switch place {
-        case .fixed: fixedURL?.lastPathComponent ?? ""
+        // 固定的写显示的名字（SB-221、SB-222：设成 ~/Pictures 写“图片”）
+        case .fixed: fixedURL.map { FolderDisplayName.name(of: $0) } ?? ""
         case .inside, .beside: relativeName ?? ""
         }
     }
@@ -525,11 +526,8 @@ extension FavoriteFolders {
         return facts
     }
 
-    /// 文件夹在提示里的名字
-    nonisolated static func displayName(_ url: URL) -> String {
-        let path = url.standardizedFileURL.path
-        return path == "/" ? "/" : url.lastPathComponent
-    }
+    /// 文件夹在提示里的名字：显示的名字（SB-221、SB-222，“图片”、盘的根写卷名）
+    nonisolated static func displayName(_ url: URL) -> String { FolderDisplayName.name(of: url) }
 
     /// 连不上、读不到盘名时写的盘名：取挂载表里它所在的挂载点的名字（getfsstat，不向文件系统要数据，断线时不卡）
     nonisolated static func volumeLabel(_ url: URL, facts: FavoritePathFacts) -> String {

@@ -699,7 +699,7 @@ final class BrowserModel {
                     stopWatching()
                 }
                 if r.folderUnreadable {
-                    openError = String(localized: "没有权限读取“\(r.folder.lastPathComponent)”文件夹，只显示这一个文件。可在 系统设置 › 隐私与安全性 › 文件与文件夹 中允许一览访问。",
+                    openError = String(localized: "没有权限读取“\(FolderDisplayName.name(of: r.folder))”文件夹，只显示这一个文件。可在 系统设置 › 隐私与安全性 › 文件与文件夹 中允许一览访问。",
                                        comment: "打开文件时读不到所在文件夹；%@ 是文件夹名")
                 }
             case .failure(let error):
@@ -1437,6 +1437,8 @@ final class BrowserModel {
         // 顶部的提示条和铺满窗口的提示（VX-36、VX-40）都在画面上方，会叠在一起：新的替换旧的。
         // 规格没写两者之间的规则，按 VX-75（星级提示顶掉它）的做法：铺满的提示立刻消失、不再回来
         if !bottom { dismissFillHint() }
+        // 顶部的提示卡片（.xmp 说明、快捷键变化等）也在这个位置：提示条优先，卡片立刻让开（DR-50，2026-12-15 验收时补）
+        if !bottom { yieldHintToToast() }
         // 顶部深色警告条（受保护、拆成两项等长句）：放不下「窗口宽度减 32」时折成两行（PR-145）；放得下时和 0.6 一样
         let wraps = solid && tone == .warning && !bottom
         toast = Toast(symbol: symbol, text: text, detail: detail, action: action, tone: tone, solid: solid,
@@ -1454,6 +1456,7 @@ final class BrowserModel {
             while toastHovered, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
             guard !Task.isCancelled else { return }
             toast = nil
+            showQueuedHint()
         }
     }
 
@@ -1472,11 +1475,13 @@ final class BrowserModel {
         }
         guard !Task.isCancelled else { return }
         toast = nil
+        showQueuedHint()
     }
 
     func hideToast() {
         toastTask?.cancel()
         toast = nil
+        showQueuedHint()
     }
 
     func performToastAction(_ action: ToastAction) {

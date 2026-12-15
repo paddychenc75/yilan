@@ -158,6 +158,8 @@ struct SidebarTree: Equatable, Sendable {
     /// 本机磁盘的名字和图标（卷名取到以后由边栏设）
     var bootName = "Macintosh HD"
     var bootSymbol = "internaldrive"
+    /// 个人文件夹：子文件夹行的显示名按它认系统文件夹（SB-221；测试里换成临时目录）
+    var home = NSHomeDirectory()
 
     var children: [NodeID: Children] = [:]
     /// 用户点开的（存设置，SB-79）
@@ -399,17 +401,20 @@ struct SidebarTree: Equatable, Sendable {
     mutating func finishLoading(_ id: NodeID, token: Int, _ outcome: Children) -> Bool {
         guard case .loading(let t, _, _) = state(id), t == token else { return false }
         switch outcome {
-        case .loaded(let paths): children[id] = .loaded(Self.sortedPaths(paths))
+        case .loaded(let paths): children[id] = .loaded(Self.sortedPaths(paths, home: home))
         case .denied, .unreachable, .missing: children[id] = outcome
         case .unread, .pathOnly, .loading: children[id] = nil
         }
         return true
     }
 
-    /// 子文件夹路径按名字排（SB-13，规则同 FolderIO.sortedNames）
-    static func sortedPaths(_ paths: [String]) -> [String] {
-        paths.sorted { FolderIO.nameLess(($0 as NSString).lastPathComponent, ($1 as NSString).lastPathComponent) }
+    /// 子文件夹路径按显示的名字排（SB-13、SB-221：和访达一样，“桌面”按“桌面”排；规则同 FolderIO.sortedNames）
+    static func sortedPaths(_ paths: [String], home: String = NSHomeDirectory()) -> [String] {
+        FolderDisplayName.sorted(paths, home: home)
     }
+
+    /// 子文件夹行显示的名字（SB-221）：系统文件夹写本地化的名字，盘的根写卷名，其余是文件夹名
+    func displayName(_ path: String) -> String { FolderDisplayName.name(ofPath: path, home: home) }
 
     // MARK: 拍平
 
@@ -435,20 +440,20 @@ struct SidebarTree: Equatable, Sendable {
         case .pathOnly: .expanded
         default: expanded ? .expanded : .collapsed
         }
-        out.append(SidebarRow(kind: .folder(id), depth: depth, name: root?.name ?? (id.path as NSString).lastPathComponent,
-                              symbol: root?.symbol, disclosure: disclosure, isCurrent: current == id.path,
+        out.append(SidebarRow(kind: .folder(id), depth: depth, name: root?.name ?? displayName(id.path),
+                              symbol: root?.symbol, disclosure: disclosure, isCurrent: isCurrentRow(id),
                               dimmed: root?.dimmed ?? false, ejectable: root?.ejectable ?? false, hint: root?.hint))
         guard disclosure == .expanded else { return }
         // 中间几层折起来（SB-212）：第 1 层下面先是折叠行，再是当前文件夹的上一级（缩进都和第 2 层一样），当前文件夹再缩一层
         if let fold = visibleFold, fold.anchor == id {
-            let names = fold.hidden.map { ($0.path as NSString).lastPathComponent }
+            let names = fold.hidden.map { displayName($0.path) }
             out.append(SidebarRow(kind: .fold(fold.hidden[0], count: fold.hidden.count), depth: depth + 1,
                                   name: names.joined(separator: " › "), hint: names.joined(separator: " › ")))
             emit(fold.resume, depth: depth + 1, root: nil, into: &out)
             return
         }
         func emitChildren(_ list: [String]) {
-            for child in Self.sortedPaths(Array(Set(list).union(pinned))) {
+            for child in Self.sortedPaths(Array(Set(list).union(pinned)), home: home) {
                 emit(NodeID(root: id.root, path: child), depth: depth + 1, root: nil, into: &out)
             }
         }
@@ -465,6 +470,10 @@ struct SidebarTree: Equatable, Sendable {
         case .missing: note(.missing)
         }
     }
+
+    /// 当前文件夹那一行（SB-69、SB-223）：同一个文件夹在树里出现不止一次时（“图片”在收藏里，又在个人文件夹下面展开着），
+    /// 只有它实际所在的那一棵（currentRoot，SB-71 选出的那一项）里的那一行高亮
+    func isCurrentRow(_ id: NodeID) -> Bool { current == id.path && (currentRoot == nil || id.root == currentRoot) }
 
     /// 路径上必须显示的、在 parent 正下方的那几层
     private func pinnedChildren(of parent: String) -> [String] {

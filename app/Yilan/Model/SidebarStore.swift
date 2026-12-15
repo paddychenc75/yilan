@@ -56,9 +56,12 @@ struct SidebarFavorite: Codable, Equatable, Sendable, Identifiable {
         case .downloads: return String(localized: "sidebar.favorite.downloads", defaultValue: "下载", comment: "边栏默认收藏（SB-T10）")
         case .pictures: return String(localized: "sidebar.favorite.pictures", defaultValue: "图片", comment: "边栏默认收藏（SB-T11）")
         case .folder:
-            if let name, !name.isEmpty { return name }
+            // 存的名字就是文件夹名（加入时、改名后记的）时按显示的名字写：拖进来的“文稿”写“文稿”，盘的根写卷名（SB-221、SB-222）；
+            // 存的是卷名（盘本身拖进来，SB-189）照写
             let p = VolumeTable.normalized(path)
-            return p == "/" ? "/" : (p as NSString).lastPathComponent
+            let last = p == "/" ? "/" : (p as NSString).lastPathComponent
+            if let name, !name.isEmpty, name != last { return name }
+            return FolderDisplayName.name(ofPath: p, home: home)
         }
     }
 

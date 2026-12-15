@@ -227,7 +227,7 @@ extension BrowserModel {
         }
         trashBusy = false
         localChangeSerial += 1
-        let finish = TransferFinish(name: prepare.displayName ?? folder.lastPathComponent, newFolder: newFolder, count: count)
+        let finish = TransferFinish(name: prepare.displayName ?? FolderDisplayName.name(of: folder), newFolder: newFolder, count: count)
         switch mode {
         case .copy: finishCopy(result, added: outcome.1, to: folder, plan: plan, origin: origin, finish: finish)
         case .move: finishMove(result, to: folder, plan: plan, origin: origin, created: created, finish: finish)
@@ -259,8 +259,9 @@ extension BrowserModel {
         let text: String
         switch made {
         case .success(let c):
-            // 边栏展开着上一级时立即插入这一行（FV-65）
-            sidebar.folderCreated(c.url)
+            // 边栏里：上一级那一行读过就立即插进这一行；边栏开着时像新建文件夹（NF-24）一样展开上一级（一般就是当前文件夹那一行），
+            // 新文件夹出现在它下面，不高亮（FV-65，2026-12-15 验收时补，画板 535）
+            revealCreatedFolder(c.url)
             return .created(c)
         case .failure(.alreadyExists(isDirectory: true)):
             return .existing

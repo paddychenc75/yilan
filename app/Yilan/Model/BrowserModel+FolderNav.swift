@@ -261,7 +261,8 @@ extension BrowserModel {
                 openSibling(target, parent: parent, folders: folders)
                 return
             }
-            guard let name = Self.nextSiblingName(after: search.anchor, in: names, forward: search.forward) else {
+            guard let name = Self.nextSiblingName(after: search.anchor, in: names, forward: search.forward,
+                                                  parent: VolumeTable.normalized(parent.standardizedFileURL.path)) else {
                 if search.found != nil {
                     // 后面没有了：停在最后找到的那一个
                     search.stepsLeft = 0
@@ -307,10 +308,14 @@ extension BrowserModel {
         return cached?.probe ?? .no
     }
 
-    /// 排好的同级里，anchor 后面（前面）的那一个名字。anchor 不在列表里（当前文件夹已经被删了）也按它该在的位置找（GO-72）
-    nonisolated static func nextSiblingName(after anchor: String, in names: [String], forward: Bool) -> String? {
-        if forward { return names.first { FolderIO.nameLess(anchor, $0) } }
-        return names.last { FolderIO.nameLess($0, anchor) }
+    /// 排好的同级里，anchor 后面（前面）的那一个名字。anchor 不在列表里（当前文件夹已经被删了）也按它该在的位置找（GO-72）。
+    /// 给了 parent 时按显示的名字比（SB-221：和边栏、访达的顺序一样，“图片”按“图片”排）
+    nonisolated static func nextSiblingName(after anchor: String, in names: [String], forward: Bool, parent: String? = nil) -> String? {
+        let less: (String, String) -> Bool = parent.map { p in
+            { FolderDisplayName.less(SidebarModel.childPath(p, $0), SidebarModel.childPath(p, $1)) }
+        } ?? FolderIO.nameLess
+        if forward { return names.first { less(anchor, $0) } }
+        return names.last { less($0, anchor) }
     }
 
     private func openSibling(_ target: URL, parent: URL, folders: [Subfolder]) {
@@ -327,7 +332,7 @@ extension BrowserModel {
             open(parent, asFolder: true, via: .sibling)
             return
         case .denied:
-            text = String(localized: "没有权限读取“\(parent.lastPathComponent)”", comment: "GO-T13：找上一个 / 下一个文件夹时上一级没有权限读；%@ 是上一级的名字")
+            text = String(localized: "没有权限读取“\(FolderDisplayName.name(of: parent))”", comment: "GO-T13：找上一个 / 下一个文件夹时上一级没有权限读；%@ 是上一级的名字")
         case .unreachable, .other:
             text = String(localized: "sidebar.note.unreachable", defaultValue: "这个位置现在连不上", comment: "边栏：连不上的说明行（SB-T15）")
         }
