@@ -71,6 +71,7 @@ private func names(_ m: SidebarModel) -> [String] {
         case .header(let g): return g == .favorites ? "#收藏" : "#位置"
         case .note(_, let n): return String(repeating: " ", count: row.depth) + "(\(n))"
         case .folder: return String(repeating: " ", count: row.depth) + row.name + (row.dimmed ? "[淡]" : "")
+        case .fold(_, let count): return String(repeating: " ", count: row.depth) + "⋯\(count)"
         }
     }
 }

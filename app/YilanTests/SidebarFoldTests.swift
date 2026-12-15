@@ -46,7 +46,7 @@ struct SidebarFoldTreeTests {
         var t = tree()
         t.setCurrent(deepPath(4))
         #expect(t.visibleFold == nil)
-        #expect(!t.rows().contains(where: \.isFold))
+        #expect(!t.rows().contains { $0.isFold })
         #expect(locations(t) == ["studio-nas", "  L1", "    L2", "      L3", "        L4 *"])
 
         t.setCurrent(deepPath(5))
@@ -59,7 +59,7 @@ struct SidebarFoldTreeTests {
         var t = tree()
         t.setCurrent(wedding)
         #expect(locations(t) == ["studio-nas", "  2026", "    ⋯3：客户 › 婚礼 › 2026-10-12 张三 李四", "    精修", "      选片 第一轮 *"])
-        let fold = try #require(t.rows().first(where: \.isFold))
+        let fold = try #require(t.rows().first { $0.isFold })
         // 身份是折起来的第一层（第 2 层那个文件夹），键盘能停（SB-220）
         #expect(fold.nodeID == id("/Volumes/studio-nas/2026/客户"))
         #expect(fold.isKeyboardSelectable)
@@ -85,7 +85,7 @@ struct SidebarFoldTreeTests {
         // 点开后 20 层都显示，每层一行
         t.unfold()
         #expect(locations(t).count == 21)
-        #expect(!t.rows().contains(where: \.isFold))
+        #expect(!t.rows().contains { $0.isFold })
     }
 
     @Test("SB-210 ②：第 1 层或中间某层已经列全过（读过）就不折")
@@ -118,7 +118,7 @@ struct SidebarFoldTreeTests {
             u.expand(id(walk))
             walk += "/" + part
         }
-        #expect(!u.rows().contains(where: \.isFold))
+        #expect(!u.rows().contains { $0.isFold })
         #expect(locations(u).last == "            选片 第一轮")
     }
 
@@ -132,7 +132,7 @@ struct SidebarFoldTreeTests {
         #expect(locations(t) == ["studio-nas", "  2026", "    客户", "      婚礼", "        2026-10-12 张三 李四", "          精修",
                                  "            选片 第一轮 *"])
         // 折叠行原来那一行变成第 2 层那个文件夹（身份一样，键盘选中的行不用换）
-        let foldIndex = before.firstIndex(where: \.isFold)!
+        let foldIndex = before.firstIndex { $0.isFold }!
         #expect(t.rows()[foldIndex].nodeID == before[foldIndex].nodeID)
         // 点开不算用户自己展开过的层（不进记住的展开状态，SB-79）
         #expect(t.userExpanded.isEmpty)
@@ -156,16 +156,17 @@ struct SidebarFoldTreeTests {
     func touchingUnfolds() {
         var t = tree()
         t.setCurrent(wedding)
-        #expect(t.toggle(id("/Volumes/studio-nas/2026")))   // 只列着路径的第 1 层：这时才读它
+        let reads = t.toggle(id("/Volumes/studio-nas/2026"))   // 只列着路径的第 1 层：这时才读它
+        #expect(reads)
         #expect(t.visibleFold == nil)
         #expect(t.unfoldedThisSession.contains(id("/Volumes/studio-nas/2026/客户/婚礼")))
-        #expect(!t.rows().contains(where: \.isFold))
+        #expect(!t.rows().contains { $0.isFold })
 
         var u = tree()
         u.setCurrent(wedding)
         u.expand(id("/Volumes/studio-nas/2026/客户/婚礼"))
         #expect(u.visibleFold == nil)
-        #expect(!u.rows().contains(where: \.isFold))
+        #expect(!u.rows().contains { $0.isFold })
         u.setCurrent(wedding)
         #expect(u.visibleFold == nil)
 
@@ -202,7 +203,7 @@ struct SidebarFoldTreeTests {
         t.setCurrent(wedding)
         t.unpin(inside: "/Volumes/studio-nas/2026/客户/婚礼")
         #expect(t.visibleFold == nil)
-        #expect(!t.rows().contains(where: \.isFold))
+        #expect(!t.rows().contains { $0.isFold })
     }
 
     @Test("收起第 1 层（← 或点三角收起）后折叠不再画；收藏里那一棵也照样折（第 0 层是收藏里的那一项）")
@@ -269,7 +270,7 @@ struct SidebarFoldModelTests {
         m.refresh()
         await settle(m)
         #expect(m.tree.rows() == unfolded)
-        #expect(!m.tree.rows().contains(where: \.isFold))
+        #expect(!m.tree.rows().contains { $0.isFold })
     }
 
     @Test("SB-218：监视只看读过并展开着的层：折起来的层不监视，点开前后监视的层一样多")
@@ -374,10 +375,14 @@ struct SidebarFoldKeysTests {
         let m = try browser()
         let folder = m.folderURL
         try toFold(m)
+        let hidden = m.sidebar.tree.visibleFold?.hidden.first
+        #expect(m.sidebar.keyboardSelection == hidden)
         #expect(m.handleKey(try key(KeyCode.returnKey)))
         #expect(m.sidebarHasKeyboardFocus)
         #expect(m.sidebar.tree.visibleFold == nil)
-        #expect(m.sidebar.keyboardSelection?.path == "/Users/t/Pictures/2026/客户")
+        // 选中的行落在展开出来的那个文件夹上（折叠行原来的身份），它现在是普通文件夹行
+        #expect(m.sidebar.keyboardSelection == hidden)
+        #expect(m.sidebar.tree.keyboardRows().contains { $0.kind == .folder(hidden!) })
         #expect(m.folderURL == folder)
         #expect(m.sidebar.pendingKeyOpen == nil)
         // 这时选中的是普通文件夹行：回车回到图片（等着的打开没有，什么都不开）
