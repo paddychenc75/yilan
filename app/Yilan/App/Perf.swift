@@ -70,6 +70,15 @@ enum Perf {
         if enabled { out(String(format: "[perf] %@ at %.0f ms since launch", "\(name)", msSinceProcessStart())) }
     }
 
+    static func now() -> CFTimeInterval { CACurrentMediaTime() }
+
+    /// 边栏展开一层：开始读 → 结果放进边栏的耗时（技术方案第二部分第 5 节，SB-177、SB-178）
+    static func sidebarListed(_ url: URL, count: Int, since start: CFTimeInterval) {
+        guard enabled else { return }
+        out(String(format: "[perf] sidebar listed %@: %d folders in %.0f ms", url.lastPathComponent, count,
+                   (CACurrentMediaTime() - start) * 1000))
+    }
+
     /// 拍摄信息第一遍读完（文件数、用时）
     static func captureDone(files: Int, elapsed: Duration) {
         signposter.emitEvent("capture done")

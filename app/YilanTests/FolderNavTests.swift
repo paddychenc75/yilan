@@ -263,6 +263,12 @@ struct FolderNavTests {
         m.pendingDelete = m.current
         #expect(!m.canGoEnclosing && !m.canGoSibling && !m.canRefresh)
         m.pendingDelete = nil
+        // PRD 第 5 节 4.4：批量删除进行中“下一个文件夹”是灰的，按键不换
+        m.batchProgress = BatchProgress(kind: .trash, total: 3)
+        #expect(!m.canGoEnclosing && !m.canGoSibling)
+        _ = m.handleKey(try key(KeyCode.down, [.command, .option]))
+        #expect(m.folderSearch == nil && name(m.folderURL) == "2026-02")
+        m.batchProgress = nil
         m.mainWindowIsKey = false
         #expect(!m.canGoEnclosing && !m.canRefresh)
     }

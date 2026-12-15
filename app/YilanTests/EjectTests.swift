@@ -232,4 +232,42 @@ struct EjectTests {
             Issue.record("-36 应该算别的原因")
         }
     }
+
+    @Test("真的推出 APFS 映像：推的是合成容器盘底下的物理盘，推完 hdiutil 里不再挂着（验收发现：原来只推合成盘，物理盘还在）")
+    func ejectsAPFSPhysicalStore() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("yilan-eject-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let image = root.appendingPathComponent("apfs.dmg"), mount = root.appendingPathComponent("mnt")
+        func hdiutil(_ args: [String]) -> (Int32, String) {
+            let p = Process(), pipe = Pipe()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+            p.arguments = args
+            p.standardOutput = pipe
+            p.standardError = FileHandle.nullDevice
+            do { try p.run() } catch { return (-1, "") }
+            let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            p.waitUntilExit()
+            return (p.terminationStatus, out)
+        }
+        guard hdiutil(["create", "-size", "20m", "-fs", "APFS", "-volname", "YILAN_EJECT", image.path]).0 == 0 else {
+            Issue.record("hdiutil create 不能用，跳过"); return
+        }
+        try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
+        let attached = hdiutil(["attach", "-nobrowse", "-mountpoint", mount.path, image.path])
+        guard attached.0 == 0 else {
+            Issue.record("hdiutil attach 不能用，跳过"); return
+        }
+        // 收尾按物理盘卸（第一行是 /dev/diskN）：没推干净时挂载点已经没了，按挂载点卸不掉
+        let device = attached.1.split(separator: "\n").first?.split(whereSeparator: { $0 == " " || $0 == "\t" }).first.map(String.init)
+        defer { if let device { _ = hdiutil(["detach", device, "-force"]) } }
+        #expect(hdiutil(["info"]).1.contains(image.path))
+        #expect(FolderIO.eject(mountPoint: mount.path, isNetwork: false) == .ejected)
+        var gone = false
+        for _ in 0..<50 where !gone {
+            gone = !hdiutil(["info"]).1.contains(image.path)
+            if !gone { Thread.sleep(forTimeInterval: 0.1) }
+        }
+        #expect(gone, "推出后映像还挂着（只推了 APFS 合成盘）")
+    }
 }
