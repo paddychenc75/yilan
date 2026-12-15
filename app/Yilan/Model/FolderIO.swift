@@ -608,14 +608,39 @@ extension FolderIO {
         }, unmount.context)
         let unmounted = unmount.wait()
         if let status = unmounted.status { return classify(daStatus: status, message: unmounted.message) }
+        // APFS 的卷挂在系统合成出来的容器盘上（例如 disk9），推它推不掉底下真正的盘（disk8）：
+        // 要推的是装着这个容器的物理盘，和访达、diskutil eject 一样（验收发现：APFS 的移动硬盘、映像推出后还挂着）
+        let target = physicalStore(of: whole, session: session) ?? whole
         let eject = DACall()
-        DADiskEject(whole, DADiskEjectOptions(kDADiskEjectOptionDefault), { _, dissenter, context in
+        DADiskEject(target, DADiskEjectOptions(kDADiskEjectOptionDefault), { _, dissenter, context in
             DACall.from(context).finish(dissenter)
         }, eject.context)
         let ejected = eject.wait()
         // 卷已经卸下、只是整块盘推不出（读卡器里的卡常见）：照样算推出了，卷已经从“位置”消失
         if ejected.status != nil { Log.app.error("卷已卸下，推出整块盘失败：\(ejected.message ?? "", privacy: .public)") }
         return .ejected
+    }
+
+    /// APFS 合成盘底下的物理盘：顺着 IOKit 的服务树往上找第一个“整块盘”的 IOMedia（合成盘 → 容器 → 分区 → 物理盘）。
+    /// 不是 APFS 合成盘（上面没有别的整块盘）时返回 nil，照旧推 `whole`
+    static func physicalStore(of whole: DADisk, session: DASession) -> DADisk? {
+        let media = DADiskCopyIOMedia(whole)
+        guard media != 0 else { return nil }
+        var entry = media
+        IOObjectRetain(entry)
+        defer { IOObjectRelease(media) }
+        while true {
+            var parent: io_registry_entry_t = 0
+            let got = IORegistryEntryGetParentEntry(entry, kIOServicePlane, &parent)
+            IOObjectRelease(entry)
+            guard got == KERN_SUCCESS else { return nil }
+            if IOObjectConformsTo(parent, "IOMedia") != 0,
+               (IORegistryEntryCreateCFProperty(parent, "Whole" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool) == true {
+                defer { IOObjectRelease(parent) }
+                return DADiskCreateFromIOMedia(kCFAllocatorDefault, session, parent)
+            }
+            entry = parent
+        }
     }
 
     /// DiskArbitration 回的状态分成“被占用”和其他（实验 X15：被占用时回的是 unix_err(EBUSY) = 0xC010，不是 kDAReturnBusy）
