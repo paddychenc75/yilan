@@ -853,7 +853,8 @@ final class SidebarFolderCell: NSTableCellView {
         addSubview(name)
         addSubview(accessory)
         addSubview(eject)
-        imageView = icon
+        // 不把 icon 设成 imageView 出口：macOS 15 的 source list 会接管出口里图标的颜色，一律画成系统边栏的灰，
+        // 当前文件夹的强调色（SB-16）就没了（2026-12-15 虚拟机实测；不设出口时 contentTintColor 照常生效）
         textField = name
     }
 
