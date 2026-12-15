@@ -51,6 +51,40 @@ struct CheatSheetLayoutTests {
         #expect(CheatSheetLayout.compact(width: 640))
         #expect(CheatSheetLayout.contentWidth(width: 640) + 40 + 32 <= 640)
     }
+
+    @Test("最窄 / 很矮的窗口：卡片左边伸到红绿灯下面时整体往下挪，顶边不高于标题栏下沿 56，底边仍离窗口 16；宽窗口位置不变（画板 508，负责人 2026-12-15 定）")
+    func avoidsTrafficLights() {
+        // 640 × 440：卡片 606 宽，左边离窗口 17，在红绿灯（右边 72，再留 12）下面
+        let small = CGSize(width: 640, height: 440)
+        #expect(CheatSheetLayout.cardWidth(width: 640) == 606)
+        #expect(CheatSheetLayout.underTrafficLights(width: 640))
+        // 卡片最高 440 − 56 − 16 = 368；撑满时顶边 56、底边离窗口 16
+        let maxHeight = CheatSheetLayout.maxCardHeight(size: small)
+        #expect(maxHeight == 368)
+        #expect(CheatSheetLayout.cardTop(size: small, cardHeight: maxHeight) == 56)
+        #expect(CheatSheetLayout.cardTop(size: small, cardHeight: maxHeight) + maxHeight == CGFloat(440 - 16))
+        // 卡片矮一些：居中时顶边 50 压在红绿灯上，挪到 56；再矮到居中已经在 56 下面就照常居中
+        #expect(CheatSheetLayout.cardTop(size: small, cardHeight: 340) == 56)
+        #expect(CheatSheetLayout.cardTop(size: small, cardHeight: 300) == 70)
+        // 窗口窄但够高：居中的顶边本来就在 56 下面，照常居中
+        let tall = CGSize(width: 640, height: 1000)
+        #expect(CheatSheetLayout.cardTop(size: tall, cardHeight: 600) == 200)
+        #expect(CheatSheetLayout.maxCardHeight(size: tall) == CGFloat(1000 - 72))
+        // 1280 × 800（画板 508）：卡片 1066 宽，左边 107 在红绿灯右边，照常居中、最高 800 − 32
+        let wide = CGSize(width: 1280, height: 800)
+        #expect(!CheatSheetLayout.underTrafficLights(width: 1280))
+        #expect(CheatSheetLayout.maxCardHeight(size: wide) == 768)
+        #expect(CheatSheetLayout.cardTop(size: wide, cardHeight: 700) == 50)
+        // 1199 宽两栏：卡片 618 宽，左边 290，也不让
+        #expect(!CheatSheetLayout.underTrafficLights(width: 1199))
+        // 让开的范围：每一个宽度上，要么卡片左边在红绿灯右边，要么顶边不高于 56
+        for w in stride(from: CGFloat(640), through: 1600, by: 10) {
+            let size = CGSize(width: w, height: 440)
+            let h = CheatSheetLayout.maxCardHeight(size: size)
+            let left = (w - CheatSheetLayout.cardWidth(width: w)) / 2
+            #expect(left >= TopBarTier.trafficLightsEdge || CheatSheetLayout.cardTop(size: size, cardHeight: h) >= 56, "宽 \(w)")
+        }
+    }
 }
 
 @Suite("快捷键速查：开关和按键（D4-2）", .serialized)
