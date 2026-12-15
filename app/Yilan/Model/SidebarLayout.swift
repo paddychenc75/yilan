@@ -85,3 +85,29 @@ enum SidebarLayout {
         return SidebarPresentation(state: .docked, width: width)
     }
 }
+
+/// 边栏每层的缩进（SB-12、SB-184）：每深一层往右 14，最多缩 8 层（112）；第 9 层起不再往右缩，
+/// 名字至少能显示 6–8 个字（负责人 2026-12-15 定）。纯函数，方便测试
+enum SidebarIndent {
+    /// 每层缩进（NSOutlineView.indentationPerLevel）
+    static let perLevel: CGFloat = 14
+    /// 最多缩进几层
+    static let maxLevels = 8
+
+    /// 封顶后的层数：0 是最上层（收藏、盘本身），负数按 0
+    static func cappedLevel(_ level: Int) -> Int {
+        min(max(0, level), maxLevels)
+    }
+
+    /// 实际缩进（不含最上层自带的那一份）
+    static func indent(level: Int) -> CGFloat {
+        CGFloat(cappedLevel(level)) * perLevel
+    }
+
+    /// 系统按大纲层级已经往右缩了 level × 14，超过封顶的部分要挪回来：文件夹行按自己的层算；
+    /// 说明行比它说明的那一行深一层（字和那一行的图标对齐），按那一行的层算，保证两行一起挪、不错位
+    static func overflow(level: Int, isNote: Bool) -> CGFloat {
+        let anchor = isNote ? level - 1 : level
+        return CGFloat(max(0, anchor) - cappedLevel(anchor)) * perLevel
+    }
+}
