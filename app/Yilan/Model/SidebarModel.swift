@@ -350,8 +350,11 @@ final class SidebarModel {
             self.bump()
         }
         Task { [weak self] in
+            let start = Perf.now()
             let outcome = await DiskQueues.shared.run(for: url, priority: priority) { io.listSubfolders(url) }
             self?.finish(id, token: token, outcome)
+            // 技术方案第二部分第 5 节：展开一层 → 列出来的耗时（只在 --perf 时打印，验收 SB-177、SB-178 用）
+            if case .listed(let folders) = outcome { Perf.sidebarListed(url, count: folders.count, since: start) }
         }
     }
 
