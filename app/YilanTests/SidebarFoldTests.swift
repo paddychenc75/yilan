@@ -411,6 +411,22 @@ struct SidebarFoldKeysTests {
     }
 }
 
+@Suite("边栏：折叠行在界面里的身份")
+struct SidebarFoldItemTests {
+    @Test("SB-161、SB-217、DR-05：折叠行没有文件夹身份（不弹右键菜单、不接拖放、不能拖出去），但键盘能停在它上面")
+    @MainActor
+    func noFolderIdentity() throws {
+        var t = SidebarTree(roots: [nas])
+        t.setCurrent(wedding)
+        let row = try #require(t.rows().first { $0.isFold })
+        guard case .fold(let id, _) = row.kind else { Issue.record("不是折叠行"); return }
+        let item = SidebarItem(key: .fold(id), row: row)
+        #expect(item.nodeID == nil)
+        #expect(item.selectionID == id)
+        #expect(item.isFold)
+    }
+}
+
 @Suite("边栏：折叠行的文字")
 struct SidebarFoldTextTests {
     @Test("SB-T36、SB-T37：“中间 3 层”；悬停和读屏“折起来的 3 层：客户 › 婚礼 › 2026-10-12 张三 李四”")
