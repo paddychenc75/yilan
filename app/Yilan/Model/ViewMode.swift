@@ -247,10 +247,17 @@ enum GridSelection {
 /// 图标视图的排列（spec V1-08）：一行放几列、每格多大。纯计算，视图和键盘共用
 struct GridMetrics: Equatable, Sendable {
     let size: GridSize
-    /// 可用宽度（窗口宽，信息面板打开时减去面板）
+    /// 可用宽度（滚动区的宽：边栏停靠时是边栏右边到窗口右边，否则窗口宽）
     let width: CGFloat
+    /// 格子外框离滚动区左右（v0.8 通栏 SB-203）：0.7 是 24；边栏停靠时 8，第一列、最后一列的缩略图区对齐看图区两条线
+    var sideMargin: CGFloat = 24
 
-    static let sideMargin: CGFloat = 24
+    init(size: GridSize, width: CGFloat, sideMargin: CGFloat = 24) {
+        self.size = size
+        self.width = width
+        self.sideMargin = sideMargin
+    }
+
     static let minColumnGap: CGFloat = 8
     static let rowGap: CGFloat = 10
     /// 缩略图区四周各留 8
@@ -265,7 +272,7 @@ struct GridMetrics: Equatable, Sendable {
     var cellHeight: CGFloat { size.boxHeight + Self.boxInset * 2 + Self.nameGap + Self.nameHeight }
 
     var columns: Int {
-        let usable = width - Self.sideMargin * 2
+        let usable = width - sideMargin * 2
         return max(1, Int((usable + Self.minColumnGap) / (cellWidth + Self.minColumnGap)))
     }
 
@@ -273,7 +280,7 @@ struct GridMetrics: Equatable, Sendable {
     var columnGap: CGFloat {
         let n = columns
         guard n > 1 else { return 0 }
-        return max(Self.minColumnGap, ((width - Self.sideMargin * 2 - CGFloat(n) * cellWidth) / CGFloat(n - 1)).rounded(.down))
+        return max(Self.minColumnGap, ((width - sideMargin * 2 - CGFloat(n) * cellWidth) / CGFloat(n - 1)).rounded(.down))
     }
 
     var rowStride: CGFloat { cellHeight + Self.rowGap }
@@ -294,7 +301,7 @@ struct GridMetrics: Equatable, Sendable {
     func cellFrame(at index: Int) -> CGRect {
         let cols = columns
         let row = index / cols, col = index % cols
-        return CGRect(x: Self.sideMargin + CGFloat(col) * (cellWidth + columnGap),
+        return CGRect(x: sideMargin + CGFloat(col) * (cellWidth + columnGap),
                       y: Self.topInset + CGFloat(row) * rowStride,
                       width: cellWidth, height: cellHeight)
     }

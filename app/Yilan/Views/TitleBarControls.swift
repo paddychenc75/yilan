@@ -313,8 +313,9 @@ struct SortMarkButton<Pill: View>: View {
 
 // MARK: - 边栏按钮（v0.8 SB-24 至 SB-26、SB-33，设计稿 .sbtog）
 
-/// 顶部栏最左边的边栏按钮：36 × 36 圆形。边栏开着时是按下的样子（白 22% 底）；收起时平常的样子；
-/// 悬停变亮（白 26% → 14% 渐变）；铺满、全屏里叫出的顶部栏上灰 45%、点了没反应，悬停提示照常（SB-33）
+/// 标题栏左上角红绿灯后面的边栏按钮（v0.8 通栏 SB-24，设计稿 .tg9）：32 × 32 圆形，不带胶囊，图标白 82%。
+/// 边栏停靠或临时浮出时是按下的样子（白 16% 底、图标白）；收起时没有底；悬停白 22% 底、图标白。
+/// 铺满、全屏里叫出的顶部栏上灰 45%、点了没反应，悬停提示照常（SB-33）
 struct SidebarToggleButton: View {
     /// 边栏看得见（停靠或临时浮出）：按下的样子，提示“隐藏边栏”
     let shown: Bool
@@ -322,12 +323,13 @@ struct SidebarToggleButton: View {
     let action: () -> Void
     @State private var hovering = false
 
-    static let size: CGFloat = 36
+    static let size: CGFloat = TopBarTier.sidebarButtonWidth
 
     var body: some View {
+        let lit = (hovering && enabled) || shown
         Image(systemName: "sidebar.left")
             .font(.system(size: 15, weight: .regular))
-            .foregroundStyle(Color.white.opacity(0.86))
+            .foregroundStyle(Color.white.opacity(lit ? 1 : 0.82))
             .frame(width: Self.size, height: Self.size)
             .background(background)
             .contentShape(Circle())
@@ -344,9 +346,9 @@ struct SidebarToggleButton: View {
     @ViewBuilder
     private var background: some View {
         if hovering && enabled {
-            Circle().fill(LinearGradient(colors: [Color.white.opacity(0.26), Color.white.opacity(0.14)], startPoint: .top, endPoint: .bottom))
-        } else if shown {
             Circle().fill(Color.white.opacity(0.22))
+        } else if shown {
+            Circle().fill(Color.white.opacity(0.16))
         } else {
             Color.clear
         }

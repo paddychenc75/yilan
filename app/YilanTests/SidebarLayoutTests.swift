@@ -24,24 +24,30 @@ struct SidebarLayoutTests {
         #expect(SidebarLayout.storedWidth(300) == 300)
     }
 
-    @Test("1280 宽、默认宽度：停靠，右边 1048（SB-05、SB-06）")
+    @Test("1280 宽、默认宽度：停靠，看图区那一层 1048、看图区 1016（SB-05、SB-06、SB-196）")
     func docked1280() {
         let p = decide(1280)
         #expect(p.state == .docked)
         #expect(p.inset == 232)
         #expect(1280 - p.inset == 1048)
-        #expect(p.shown && p.topBarDocked)
+        #expect(p.shown && p.docked)
+        let stage = StageFrame.make(windowWidth: 1280, presentation: p)
+        #expect(stage.minX == 248 && stage.maxX == 1264 && stage.width == 1016)
     }
 
-    @Test("右边不到 720 自动收起；信息面板开着时界限是 1000（SB-38、SB-39）")
+    @Test("看图区（窗口宽 − 边栏宽 − 32）不到 720 自动收起；信息面板开着时界限是 1000（SB-38 至 SB-41，通栏 984 / 1264）")
     func autoCollapse() {
-        #expect(decide(952).state == .docked)          // 952 − 232 = 720
-        #expect(decide(951).state == .hiddenAuto)
-        #expect(decide(1232, info: true).state == .docked)
-        #expect(decide(1231, info: true).state == .hiddenAuto)
+        #expect(decide(984).state == .docked)          // 984 − 232 − 32 = 720
+        #expect(decide(983).state == .hiddenAuto)
+        #expect(decide(1264, info: true).state == .docked)
+        #expect(decide(1263, info: true).state == .hiddenAuto)
+        // 默认 1280 × 800 两个都开也不收（SB-40）
+        #expect(decide(1280, info: true).state == .docked)
+        // 拉宽回来自动回来（SB-41）
+        #expect(decide(983).state == .hiddenAuto && decide(984).state == .docked)
         // 拖宽到 360：界限跟着变
-        #expect(decide(1080, width: 360).state == .docked)
-        #expect(decide(1079, width: 360).state == .hiddenAuto)
+        #expect(decide(1112, width: 360).state == .docked)
+        #expect(decide(1111, width: 360).state == .hiddenAuto)
         // 640 宽（最窄窗口）
         #expect(decide(640).state == .hiddenAuto)
         #expect(decide(640).inset == 0)
@@ -52,7 +58,7 @@ struct SidebarLayoutTests {
         let hidden = decide(1600, user: false)
         #expect(hidden.state == .hiddenByUser)
         #expect(hidden.inset == 0)
-        #expect(!hidden.shown && !hidden.topBarDocked)
+        #expect(!hidden.shown && !hidden.docked)
         // 窄了自动收起，拉宽回来又停靠（用户的选择一直是“显示”）
         #expect(decide(800).state == .hiddenAuto)
         #expect(decide(1280).state == .docked)
@@ -64,7 +70,7 @@ struct SidebarLayoutTests {
         #expect(p.state == .hiddenAuto)
         #expect(p.overlay && p.visible && p.shown)
         #expect(p.inset == 0)
-        #expect(!p.topBarDocked)
+        #expect(!p.docked)
         #expect(p.width == 232)
         // 拉宽到放得下：变回停靠，浮出自然没了（SB-47）
         let wide = decide(1280, overlay: true)
@@ -82,38 +88,33 @@ struct SidebarLayoutTests {
         #expect(decide(1600, user: false, suppressed: false).state == .hiddenByUser)
     }
 
-    @Test("顶部栏左边：停靠 58 = 8 + 36 + 14（边栏按钮离边栏玻璃 16，负责人 2026-12-14 定），收起 134 = 84 + 36 + 14（SB-24）")
-    func leftEdge() {
-        #expect(TopBarTier.leftEdge(sidebarDocked: true, sidebarMargin: 8) == 58)
-        #expect(Theme.sidebarMargin + TopBarTier.dockedLeading == 16)
-        #expect(TopBarTier.leftEdge(sidebarDocked: false) == 134)
-        #expect(TopBarTier.leftEdge == 134)
+    @Test("左上角一组位置写死：红绿灯 20、边栏按钮 86（32 宽）、视图切换 132，开关边栏都一样（SB-195、SB-24）")
+    func leadingGroup() {
+        #expect(TopBarTier.barLeading == 20)
+        #expect(TopBarTier.sidebarButtonX == 86 && TopBarTier.sidebarButtonWidth == 32)
+        #expect(TopBarTier.viewSwitchX == 132)
+        // 红绿灯 20–72，隔 14 是按钮，再隔 14 是视图切换
+        #expect(TopBarTier.barLeading + 52 + TopBarTier.gap == TopBarTier.sidebarButtonX)
+        #expect(TopBarTier.sidebarButtonX + TopBarTier.sidebarButtonWidth + TopBarTier.gap == TopBarTier.viewSwitchX)
+        #expect(SidebarToggleButton.size == 32)
+        // 收起时中间一组靠左的左缘：84 + 32 + 14 = 130；有视图切换时跟在它后面 12
+        #expect(TopBarTier.leftEdge == 130)
         var w = TopBarWidths()
-        w.sidebarDocked = true
-        #expect(TopBarTier.leftEdge(w) == 58)
+        #expect(TopBarTier.leftEdge(w) == 130)
         w.viewSwitch = 72
-        #expect(TopBarTier.leftEdge(w) == 58 + 2 + 72 + TopBarTier.switchGap)
+        #expect(TopBarTier.leftEdge(w) == 132 + 72 + TopBarTier.switchGap)
     }
 
-    @Test("macOS 15 边栏贴边、不留空：停靠时边栏按钮离边栏也是 16，左边 66 = 16 + 36 + 14，左箭头左移 4 和按钮对齐（SB-24，负责人 2026-12-15 定）")
-    func leftEdgeMacOS15() {
-        // macOS 26：边栏玻璃右边自己留 8（Theme.sidebarMargin），顶部栏再空 8
-        #expect(TopBarTier.dockedLeading(sidebarMargin: 8) == 8)
-        #expect(TopBarTier.dockedArrowShift(sidebarMargin: 8) == 12)
-        // macOS 15：边栏贴窗口边、满高，右边不留空，顶部栏自己空 16
-        #expect(TopBarTier.dockedLeading(sidebarMargin: 0) == 16)
-        #expect(TopBarTier.leftEdge(sidebarDocked: true, sidebarMargin: 0) == 66)
-        #expect(TopBarTier.dockedArrowShift(sidebarMargin: 0) == 4)
-        // 两个系统上按钮离边栏一样远；箭头左边（看图区左边 20 − 左移）和按钮左边对齐
-        for margin: CGFloat in [0, 8] {
-            #expect(margin + TopBarTier.dockedLeading(sidebarMargin: margin) == 16)
-            #expect(TopBarTier.barLeading - TopBarTier.dockedArrowShift(sidebarMargin: margin) == TopBarTier.dockedLeading(sidebarMargin: margin))
-        }
-        // 收起时和系统无关
-        #expect(TopBarTier.leftEdge(sidebarDocked: false, sidebarMargin: 0) == 134)
-        // 本机系统用的就是 Theme.sidebarMargin 对应的那一套
-        #expect(TopBarTier.dockedLeading == TopBarTier.dockedLeading(sidebarMargin: Theme.sidebarMargin))
-        #expect(Theme.sidebarMargin == (Theme.sidebarFloats ? 8 : 0))
+    @Test("边栏玻璃：左 16、上 64、下 16，宽 = 边栏宽 − 16，圆角 20；浮出时压暗 30%（SB-03、SB-07、SB-45）")
+    func glassGeometry() {
+        let g = SidebarGlassGeometry(width: 232, windowHeight: 800)
+        #expect(g.frame == CGRect(x: 16, y: 64, width: 216, height: 720))
+        #expect(g.frame.maxY == 784)
+        #expect(SidebarGlassGeometry(width: 180, windowHeight: 800).frame.width == 164)
+        #expect(SidebarGlassGeometry(width: 360, windowHeight: 800).frame.maxX == 360)
+        #expect(Theme.sidebarGlassRadius == 20)
+        #expect(Theme.sidebarGlassTop == Theme.imageInsetTop)
+        #expect(SidebarGlassGeometry.overlayDim == 0.30)
     }
 }
 

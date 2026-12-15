@@ -646,28 +646,7 @@ final class ImageStageView: NSView {
     /// 双击标题栏：按系统设置（桌面与程序坞 › 连按窗口标题栏）缩放、填充、最小化窗口或什么都不做
     private func performTitleBarDoubleClick() {
         guard let window else { return }
-        switch TitleBarDoubleClick.action() {
-        case .minimize: window.performMiniaturize(nil)
-        case .none: break
-        case .zoom: window.performZoom(nil)
-        case .fill: fill(window)
-        }
-    }
-
-    /// 填充前的窗口位置：再双击一次时恢复
-    private var frameBeforeFill: NSRect?
-
-    /// “填充”：铺满所在屏幕的可用区域（不进全屏）；已经铺满时恢复原来的大小
-    private func fill(_ window: NSWindow) {
-        guard let screen = window.screen ?? NSScreen.main else { return }
-        let target = screen.visibleFrame
-        if TitleBarDoubleClick.isFilled(window.frame, in: target), let previous = frameBeforeFill {
-            frameBeforeFill = nil
-            window.setFrame(previous, display: true, animate: true)
-        } else {
-            frameBeforeFill = window.frame
-            window.setFrame(target, display: true, animate: true)
-        }
+        TitleBarDoubleClick.perform(on: window)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -823,6 +802,33 @@ enum TitleBarDoubleClick: Equatable {
         case "None": return .none
         case "Fill": return .fill
         default: return .zoom
+        }
+    }
+
+    /// 填充前的窗口位置（按窗口记）：再双击一次时恢复。大图区和边栏上方的拖窗口那一段（WindowDragStrip）共用
+    @MainActor private static var frameBeforeFill: [ObjectIdentifier: NSRect] = [:]
+
+    /// 照系统设置执行双击标题栏：大图区的标题栏那一段、边栏上方那一段（v0.8 SB-205）都走这里
+    @MainActor static func perform(on window: NSWindow) {
+        switch action() {
+        case .minimize: window.performMiniaturize(nil)
+        case .none: break
+        case .zoom: window.performZoom(nil)
+        case .fill: fill(window)
+        }
+    }
+
+    /// “填充”：铺满所在屏幕的可用区域（不进全屏）；已经铺满时恢复原来的大小
+    @MainActor private static func fill(_ window: NSWindow) {
+        guard let screen = window.screen ?? NSScreen.main else { return }
+        let target = screen.visibleFrame
+        let key = ObjectIdentifier(window)
+        if isFilled(window.frame, in: target), let previous = frameBeforeFill[key] {
+            frameBeforeFill[key] = nil
+            window.setFrame(previous, display: true, animate: true)
+        } else {
+            frameBeforeFill[key] = window.frame
+            window.setFrame(target, display: true, animate: true)
         }
     }
 
