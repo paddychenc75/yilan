@@ -117,30 +117,47 @@ struct SidebarLayoutTests {
     }
 }
 
-@Suite("边栏缩进最多 8 层（SB-12、SB-184，负责人 2026-12-15 定）")
+@Suite("边栏缩进每层 10、最多 6 层（SB-12、SB-184，2026-12-15 通栏）")
 struct SidebarIndentTests {
-    @Test("每层 14，到第 8 层（112）封顶；第 9 层起不再往右缩")
+    @Test("每层 10，到第 6 层（60）封顶；第 7 层起不再往右缩，和第 6 层对齐")
     func cap() {
-        #expect(SidebarIndent.perLevel == 14)
+        #expect(SidebarIndent.perLevel == 10)
+        #expect(SidebarIndent.maxLevels == 6)
         #expect(SidebarIndent.indent(level: 0) == 0)
-        #expect(SidebarIndent.indent(level: 1) == 14)
-        #expect(SidebarIndent.indent(level: 8) == 112)
-        for level in 9...30 { #expect(SidebarIndent.indent(level: level) == 112, "第 \(level) 层") }
+        #expect(SidebarIndent.indent(level: 1) == 10)
+        #expect(SidebarIndent.indent(level: 6) == 60)
+        for level in 7...30 { #expect(SidebarIndent.indent(level: level) == 60, "第 \(level) 层") }
+        #expect(SidebarIndent.indent(level: 20) == SidebarIndent.indent(level: 6))
         #expect(SidebarIndent.indent(level: -1) == 0)
     }
 
-    @Test("系统按层级多缩的部分挪回来：8 层以内不挪；更深的每层挪 14；文件夹行和它下面的说明行挪得一样多（不错位）")
+    @Test("系统按层级多缩的部分挪回来：6 层以内不挪；更深的每层挪 10；文件夹行和它下面的说明行挪得一样多（不错位）")
     func overflow() {
-        for level in 0...8 { #expect(SidebarIndent.overflow(level: level, isNote: false) == 0) }
-        #expect(SidebarIndent.overflow(level: 9, isNote: false) == 14)
-        #expect(SidebarIndent.overflow(level: 20, isNote: false) == CGFloat(12 * 14))
-        // 挪回来以后：任意深的文件夹行，格子左边 = 系统缩进 − 挪回 = 封顶缩进
+        for level in 0...6 { #expect(SidebarIndent.overflow(level: level, isNote: false) == 0) }
+        #expect(SidebarIndent.overflow(level: 7, isNote: false) == 10)
+        #expect(SidebarIndent.overflow(level: 20, isNote: false) == CGFloat(14 * 10))
         for level in 0...30 {
             let system = CGFloat(level) * SidebarIndent.perLevel
             #expect(system - SidebarIndent.overflow(level: level, isNote: false) == SidebarIndent.indent(level: level))
-            // 说明行在它说明的那一行下面一层：挪回同样多，仍然比那一行深一层（字和那一行的图标对齐）
             let note = CGFloat(level + 1) * SidebarIndent.perLevel - SidebarIndent.overflow(level: level + 1, isNote: true)
             #expect(note == SidebarIndent.indent(level: level) + SidebarIndent.perLevel, "第 \(level) 层的说明行")
         }
+    }
+
+    @Test("一行里的位置（SB-02、SB-209，画板 517、539）：三角在行背景左边 6 + 缩进、宽 12；图标再往右 6、名字在图标后 6；说明行的字和上一行图标对齐")
+    @MainActor
+    func rowGeometry() {
+        #expect(SidebarOutlineView.rowPitch == 29)
+        #expect(SidebarOutlineView.triangleX(level: 0) == 6)
+        #expect(SidebarOutlineView.cellX(level: 0) == 18)
+        #expect(SidebarOutlineView.iconX(level: 0) == 24)
+        #expect(SidebarOutlineView.cellX(level: 0) + SidebarFolderCell.nameLeading == 46)
+        #expect(SidebarOutlineView.triangleX(level: 3) == 36)
+        #expect(SidebarOutlineView.iconX(level: 6) == 84)
+        // 第 7 层起和第 6 层对齐
+        #expect(SidebarOutlineView.iconX(level: 14) == SidebarOutlineView.iconX(level: 6))
+        // 默认宽度 232：玻璃 216、左右内边距 8，行背景 200；第 0 层名字能用 200 − 46 − 6 ≈ 148（设计稿“约 146”）
+        #expect(200 - (SidebarOutlineView.cellX(level: 0) + SidebarFolderCell.nameLeading) - SidebarFolderCell.trailing == 148)
+        #expect(SidebarHeaderCell.firstHeight == 20 && SidebarHeaderCell.laterHeight == 32)
     }
 }
