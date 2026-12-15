@@ -44,6 +44,11 @@ extension BrowserModel {
         guard sidebarHasKeyboardFocus else { return nil }
         let mods = chord.mods
         switch chord.key {
+        // 回车在折叠行上：等于点它，焦点留在边栏，选中的行落在展开出来的第 2 层那个文件夹上（SB-220）
+        case .code(KeyCode.returnKey) where mods.isEmpty && sidebar.keyboardSelectionIsFold,
+             .code(KeyCode.keypadEnter) where mods.isEmpty && sidebar.keyboardSelectionIsFold:
+            if !isRepeat { sidebar.unfold() }
+            return true
         // ⇥、⇧⇥、回车：回到图片；还在等 0.5 秒的那一行立即打开（SB-131、SB-137）
         case .code(KeyCode.tab) where mods.subtracting(.shift).isEmpty,
              .code(KeyCode.returnKey) where mods.isEmpty,
@@ -80,7 +85,8 @@ extension BrowserModel {
 
     /// 焦点在边栏时的“在访达中显示”（SB-142）：显示边栏里选中的文件夹
     func revealSidebarSelection() {
-        guard let id = sidebar.keyboardSelection else { return }
+        // 选中的是折叠行：没有反应（SB-142、SB-220）
+        guard let id = sidebar.keyboardSelection, !sidebar.keyboardSelectionIsFold else { return }
         revealSidebarFolder(id)
     }
 

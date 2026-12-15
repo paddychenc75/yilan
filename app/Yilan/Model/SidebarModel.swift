@@ -61,6 +61,8 @@ final class SidebarModel {
     var keyboardSelection: NodeID?
     /// 键盘选中后还在等 0.5 秒才打开的那一行（SB-134）
     @ObservationIgnored private(set) var pendingKeyOpen: NodeID?
+    /// 鼠标在边栏玻璃里（SB-207：这时所有行的展开三角变亮）。SidebarPanel 的悬停报上来
+    var pointerInGlass = false
 
     // MARK: 树
 
@@ -288,6 +290,19 @@ final class SidebarModel {
     func adoptListingWhenOpened(_ target: URL, parent: URL, children: [Subfolder]) {
         let p = VolumeTable.normalized(parent.standardizedFileURL.path)
         listingOnArrival = (VolumeTable.normalized(target.standardizedFileURL.path), p, children.map { Self.childPath(p, $0.name) })
+    }
+
+    // MARK: - 很深的路径中间折起来（SB-210 至 SB-220，技术方案第四部分第 8 节）
+
+    /// 键盘选中的是折叠行
+    var keyboardSelectionIsFold: Bool { keyboardSelection.map(tree.isFold) ?? false }
+
+    /// 点了折叠行（单击、回车、→、读屏的“按下”，SB-214、SB-219、SB-220）：中间几层原地展开。不打开文件夹、当前文件夹不变、
+    /// 焦点不动；键盘选中的行身份不变（折叠行的身份就是展开后第 2 层那个文件夹）
+    func unfold() {
+        guard tree.visibleFold != nil else { return }
+        tree.unfold()
+        bump()
     }
 
     // MARK: - 展开、收起、读取（做法 A5）
@@ -766,12 +781,18 @@ final class SidebarModel {
             next = down ? 0 : ids.count - 1
         }
         keyboardSelection = ids[next]
-        scheduleKeyOpen(ids[next])
+        // 停在折叠行上不打开任何东西（SB-220）
+        if tree.isFold(ids[next]) { cancelKeyOpen() } else { scheduleKeyOpen(ids[next]) }
     }
 
     /// →（SB-136）：展开选中的这一层，列出全部子文件夹；已经展开着、读过没有子文件夹的不动
     func expandKeyboardSelection() {
         guard let id = keyboardSelection else { return }
+        // 折叠行上按 → 等于点它（SB-136、SB-220）
+        if tree.isFold(id) {
+            unfold()
+            return
+        }
         switch tree.state(id) {
         case .pathOnly: toggleDisclosure(id)   // 只列着一条路径：这时读这一层，列全
         case .loaded(let list) where list.isEmpty: return
@@ -783,7 +804,8 @@ final class SidebarModel {
 
     /// ←（SB-136）：收起选中的这一层；已经收起的不动
     func collapseKeyboardSelection() {
-        guard let id = keyboardSelection, tree.isExpanded(id) else { return }
+        // 折叠行上按 ← 不动（SB-220）：它的身份是折起来的第 2 层，那一层“展开着”，不能把它收起
+        guard let id = keyboardSelection, !tree.isFold(id), tree.isExpanded(id) else { return }
         collapse(id)
     }
 

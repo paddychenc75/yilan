@@ -23,12 +23,13 @@ struct SidebarPanel: View {
             Color.clear.frame(height: lightsArea)
             SidebarOutline(sidebar: sidebar, revision: sidebar.revision, revealRevision: sidebar.revealRevision,
                            keyboardSelection: sidebar.keyboardSelection, keyboardFocus: model.sidebarHasKeyboardFocus,
-                           menuFor: { [model] id in Self.contextMenu(model, id) })
+                           menuFor: { [model] id in Self.contextMenu(model, id) }, pointerInGlass: sidebar.pointerInGlass)
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
         .frame(width: panelWidth, height: max(0, height - 2 * margin))
         .sidebarPanel(raised: presentation.overlay)
+        .onHover { model.sidebar.pointerInGlass = $0 }   // 鼠标进了玻璃，三角变亮（SB-207）
         .overlay(alignment: .trailing) { resizeHandle }
         .padding(margin)
         .frame(width: presentation.width, height: height, alignment: .topLeading)

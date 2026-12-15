@@ -69,12 +69,25 @@ enum SidebarNote: Equatable, Sendable {
     case missing
 }
 
+/// 很深的路径自动展开时中间折起来的那几层（SB-210 至 SB-219，技术方案第四部分第 8 节）。
+/// 不是节点：树里的数据一点不变，只影响拍平出来的行
+struct SidebarFold: Equatable, Sendable {
+    /// 第 1 层：折叠行挂在它下面
+    var anchor: NodeID
+    /// 折起来的几层（第 2 层到当前文件夹的上上一级），从上到下，至少 2 个
+    var hidden: [NodeID]
+    /// 当前文件夹的上一级：接在折叠行下面
+    var resume: NodeID
+}
+
 /// 拍平后的一行（界面只照这个画）
 struct SidebarRow: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case header(SidebarGroup)
         case folder(NodeID)
         case note(NodeID, SidebarNote)
+        /// 折叠行“⋯ 中间 N 层”（SB-213）：身份用折起来的第一层（第 2 层那个文件夹），展开后键盘选中的行自然落在它上面（SB-220）
+        case fold(NodeID, count: Int)
     }
 
     enum Disclosure: Equatable, Sendable {
@@ -94,20 +107,28 @@ struct SidebarRow: Equatable, Sendable {
     var isCurrent = false
     var dimmed = false
     var ejectable = false
-    /// 悬停提示；nil 时悬停显示全名
+    /// 悬停提示；nil 时悬停显示全名。折叠行是折掉的几层名字，从上到下用“ › ”连起来（SB-T37 冒号后面那一段）
     var hint: String?
 
-    /// 键盘能走到的行：跳过组标题和说明行
+    /// 键盘能走到的行：跳过组标题和说明行；折叠行也停（SB-134、SB-220）
     var isKeyboardSelectable: Bool {
-        if case .folder = kind { return true }
-        return false
+        switch kind {
+        case .folder, .fold: true
+        case .header, .note: false
+        }
     }
 
     var nodeID: NodeID? {
         switch kind {
-        case .folder(let id), .note(let id, _): id
+        case .folder(let id), .note(let id, _), .fold(let id, _): id
         case .header: nil
         }
+    }
+
+    /// 是折叠行
+    var isFold: Bool {
+        if case .fold = kind { return true }
+        return false
     }
 }
 
@@ -149,6 +170,12 @@ struct SidebarTree: Equatable, Sendable {
     private(set) var current: String?
     /// 当前文件夹是从哪一项展开的（⇥ 进入时落在这一棵里，SB-130）
     private(set) var currentRoot: SidebarRootID?
+    /// 这次自动展开时中间折起来的几层（SB-210）；只在 setCurrent 里算，用户点三角、按 → 不会产生折叠（SB-216）
+    private(set) var fold: SidebarFold?
+    /// 这次打开一览以来点开过的折叠层（SB-215）：不存设置，退出就没了；也不算“用户自己展开过的层”（不进 userExpanded）
+    private(set) var unfoldedThisSession: Set<NodeID> = []
+    /// 当前文件夹在第几层（组里那一项是第 0 层）起才折：固定，不跟边栏宽度变（SB-210 ①、SB-211）
+    static let foldMinLevel = 5
 
     init(roots: [SidebarRoot] = []) {
         self.roots = Self.ordered(roots)
@@ -227,6 +254,42 @@ struct SidebarTree: Equatable, Sendable {
             case .unread, .pathOnly, .denied, .unreachable, .missing: children[id] = .pathOnly(next)
             }
         }
+        fold = foldFor(chain)
+    }
+
+    /// 自动展开到当前文件夹时中间折哪几层（SB-210、SB-212）。chain[0] 是组里那一项（第 0 层），chain[n] 是当前文件夹。
+    /// 三条都满足才折：① n ≥ 5；② 第 1 层到当前文件夹的上上一级都只列着路径（这一步刚设成 .pathOnly 的；读过、列全过的不折）；
+    /// ③ 要折的几层这次没点开过（SB-215），也不是用户自己展开过的（SB-216）
+    private func foldFor(_ chain: [NodeID]) -> SidebarFold? {
+        let n = chain.count - 1
+        guard n >= Self.foldMinLevel else { return nil }
+        for id in chain[1...(n - 2)] {
+            guard case .pathOnly = state(id) else { return nil }
+        }
+        let hidden = Array(chain[2...(n - 2)])
+        guard hidden.allSatisfy({ !unfoldedThisSession.contains($0) && !userExpanded.contains($0) }) else { return nil }
+        return SidebarFold(anchor: chain[1], hidden: hidden, resume: chain[n - 1])
+    }
+
+    /// 现在画得出来的折叠：两次 setCurrent 之间状态可能变了（收起、读开、删掉、点开），拍平前再查一次，不对就不折
+    var visibleFold: SidebarFold? {
+        guard let fold, fold.hidden.count >= 2, case .pathOnly = state(fold.anchor) else { return nil }
+        for id in fold.hidden {
+            guard case .pathOnly = state(id), !unfoldedThisSession.contains(id), !userExpanded.contains(id) else { return nil }
+        }
+        // 路径上必须显示的几层（SB-77）：中间某层被删了（unpin）就不再硬画，折叠也不画
+        guard (fold.hidden + [fold.resume]).allSatisfy({ pinnedPaths.contains($0.path) }) else { return nil }
+        return fold
+    }
+
+    /// 这一行身份是不是现在画着的折叠行
+    func isFold(_ id: NodeID) -> Bool { visibleFold?.hidden.first == id }
+
+    /// 点开折叠行（SB-214、SB-215）：中间几层原地展开，这次运行内这几层不再折。那几层本来就只列着路径，拍平时照常一层层写出来
+    mutating func unfold() {
+        guard let fold else { return }
+        unfoldedThisSession.formUnion(fold.hidden)
+        self.fold = nil
     }
 
     /// 从根到 path 经过的每一层（含根和 path 自己）
@@ -253,6 +316,10 @@ struct SidebarTree: Equatable, Sendable {
     /// 当前文件夹（或它路径上的某一层）在访达里被改名（SB-127）：换成新路径，照样只展开这一条、高亮
     mutating func currentPathRenamed(from old: String, to new: String) {
         guard let path = current, Self.isInside(path, old) else { return }
+        // 点开过的折叠层跟着改名（SB-218）：改名后照样不再折
+        unfoldedThisSession = Set(unfoldedThisSession.map { id in
+            Self.isInside(id.path, old) ? NodeID(root: id.root, path: new + String(id.path.dropFirst(old.count))) : id
+        })
         setCurrent(new + String(path.dropFirst(old.count)))
     }
 
@@ -265,6 +332,7 @@ struct SidebarTree: Equatable, Sendable {
 
     /// 点三角（SB-74、SB-75）。返回 true = 要读这一层
     mutating func toggle(_ id: NodeID) -> Bool {
+        unfoldIfTouched(id)
         // 只列着一条路径的层：这时才读这一层，列出全部，保持展开（不是收起）
         if case .pathOnly = state(id) {
             userExpanded.insert(id)
@@ -280,11 +348,19 @@ struct SidebarTree: Equatable, Sendable {
     /// 展开。返回 true = 要读这一层（没读过、没有权限、连不上、找不到的都重读，SB-99）
     @discardableResult
     mutating func expand(_ id: NodeID) -> Bool {
+        unfoldIfTouched(id)
         userExpanded.insert(id)
         switch state(id) {
         case .loaded, .loading: return false
         case .unread, .pathOnly, .denied, .unreachable, .missing: return true
         }
+    }
+
+    /// 第 1 层的三角被点了（这一层列全，SB-74），或者读屏、⌥ 点之类的路子展开了折起来的某一层：折叠行同时原地展开，
+    /// 算作点开过（SB-216）
+    private mutating func unfoldIfTouched(_ id: NodeID) {
+        guard let fold = visibleFold, id == fold.anchor || fold.hidden.contains(id) else { return }
+        unfold()
     }
 
     /// 收起。正在读的那次结果作废（SB-109）：读完回来时 token 对不上就扔掉
@@ -363,6 +439,14 @@ struct SidebarTree: Equatable, Sendable {
                               symbol: root?.symbol, disclosure: disclosure, isCurrent: current == id.path,
                               dimmed: root?.dimmed ?? false, ejectable: root?.ejectable ?? false, hint: root?.hint))
         guard disclosure == .expanded else { return }
+        // 中间几层折起来（SB-212）：第 1 层下面先是折叠行，再是当前文件夹的上一级（缩进都和第 2 层一样），当前文件夹再缩一层
+        if let fold = visibleFold, fold.anchor == id {
+            let names = fold.hidden.map { ($0.path as NSString).lastPathComponent }
+            out.append(SidebarRow(kind: .fold(fold.hidden[0], count: fold.hidden.count), depth: depth + 1,
+                                  name: names.joined(separator: " › "), hint: names.joined(separator: " › ")))
+            emit(fold.resume, depth: depth + 1, root: nil, into: &out)
+            return
+        }
         func emitChildren(_ list: [String]) {
             for child in Self.sortedPaths(Array(Set(list).union(pinned))) {
                 emit(NodeID(root: id.root, path: child), depth: depth + 1, root: nil, into: &out)

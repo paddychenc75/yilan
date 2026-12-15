@@ -2,7 +2,9 @@ import AppKit
 import SwiftUI
 
 // 边栏本体：AppKit 的 NSOutlineView（source list 样式，访达边栏同一种）包一层放进 SwiftUI（技术方案第二部分做法 A2）。
-// 行高、字号、图标大小、展开三角都用系统边栏控件自己的，跟随“系统设置 › 外观 › 边栏图标大小”（SB-02）。
+// 2026-12-15 通栏（技术方案第四部分第 4 节、实验 X23）：行用一览自己定的尺寸，不跟“系统设置 › 外观 › 边栏图标大小”变（SB-02）：
+// 行距 29（行背景 28）、名字 13、图标 16 灰色（只有当前文件夹强调色）、三角是自己画的按钮（平时很浅，鼠标进玻璃或焦点在边栏时变亮）。
+// 一行从左到右（行背景左边算 0）：6 + 层级缩进、三角 12、空 6、图标 16、空 6、名字。
 // 界面只把 SidebarTree 拍平的行照着画；点名字打开、点三角展开都交回 SidebarModel。这里不碰盘。
 
 /// 大纲里的一项（NSOutlineView 按对象身份认行，所以按键复用）
@@ -11,6 +13,8 @@ final class SidebarItem: NSObject {
         case header(SidebarGroup)
         case folder(NodeID)
         case note(NodeID)
+        /// 很深的路径中间折起来的那一行（SB-213），身份是折起来的第一层
+        case fold(NodeID)
     }
 
     let key: Key
@@ -22,9 +26,23 @@ final class SidebarItem: NSObject {
         self.row = row
     }
 
+    /// 文件夹行的身份；组标题、说明行、折叠行没有（不弹菜单、不接拖放、不能拖，SB-161、SB-217）
     var nodeID: NodeID? {
         if case .folder(let id) = key { return id }
         return nil
+    }
+
+    /// 键盘能停的行（文件夹行、折叠行）的身份，和 SidebarModel.keyboardSelection 比
+    var selectionID: NodeID? {
+        switch key {
+        case .folder(let id), .fold(let id): id
+        case .header, .note: nil
+        }
+    }
+
+    var isFold: Bool {
+        if case .fold = key { return true }
+        return false
     }
 }
 
@@ -37,6 +55,8 @@ struct SidebarOutline: NSViewRepresentable {
     let keyboardFocus: Bool
     /// 右键一行时的菜单（SB-159）；不弹返回 nil
     let menuFor: (NodeID) -> NSMenu?
+    /// 鼠标在边栏玻璃里（SB-207：三角变亮）
+    var pointerInGlass = false
 
     func makeCoordinator() -> Coordinator { Coordinator(sidebar: sidebar) }
 
@@ -48,13 +68,16 @@ struct SidebarOutline: NSViewRepresentable {
         outline.outlineTableColumn = column
         outline.headerView = nil
         outline.style = .sourceList
-        outline.rowSizeStyle = .default           // 跟随系统的“边栏图标大小”（SB-02）
+        // 行距固定 29，不跟系统的“边栏图标大小”（SB-02；实验 X23：.custom 下小 / 中 / 大三档行高、字号、左边距一样）
+        outline.rowSizeStyle = .custom
+        outline.rowHeight = SidebarOutlineView.rowPitch
+        outline.intercellSpacing = .zero          // 行与行之间的 1 靠行背景上下各缩 0.5，点在两行之间也算点到行上
         outline.selectionHighlightStyle = .none   // 选中的样子全由行背景自己画（SB-15、SB-16）
         outline.allowsTypeSelect = false          // 按字母不跳到同名文件夹（SB-141）
         outline.allowsEmptySelection = true
         outline.backgroundColor = .clear
         outline.floatsGroupRows = false
-        outline.indentationPerLevel = SidebarIndent.perLevel   // 最多缩 8 层，见 SidebarOutlineView.indentOverflow
+        outline.indentationPerLevel = SidebarIndent.perLevel   // 每层 10、最多缩 6 层，位置见 SidebarOutlineView.frameOfCell
         outline.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         outline.autoresizesOutlineColumn = false
         outline.dataSource = context.coordinator
@@ -71,11 +94,13 @@ struct SidebarOutline: NSViewRepresentable {
         scroll.documentView = outline
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
-        scroll.hasHorizontalScroller = false     // 不横向滚动，深的层靠省略名字放下；缩进最多 8 层（SB-12）
+        scroll.hasHorizontalScroller = false     // 不横向滚动，深的层靠省略名字放下；缩进最多 6 层（SB-12）
         scroll.autohidesScrollers = true
         scroll.horizontalScrollElasticity = .none
         scroll.automaticallyAdjustsContentInsets = false
-        scroll.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 8, right: 0)
+        // source list 在第一行上面自带 10 点空白：抵掉，第一个组标题的位置只由组标题行自己定（SB-208），外面的面板只管内边距
+        scroll.contentInsets = NSEdgeInsets(top: -SidebarOutlineView.builtInTopPadding, left: 0, bottom: 0, right: 0)
+        scroll.clipsToBounds = true
         context.coordinator.reload()
         return scroll
     }
@@ -86,6 +111,8 @@ struct SidebarOutline: NSViewRepresentable {
         c.keyboardSelection = keyboardSelection
         c.keyboardFocus = keyboardFocus
         c.menuFor = menuFor
+        // 三角变亮：鼠标在玻璃里，或者焦点在边栏里（SB-207）
+        c.outline?.trianglesBright = pointerInGlass || keyboardFocus || ShotHooks.sidebarHover != nil
         if c.lastRevision != revision { c.reload() } else { c.refreshRowStyles() }
         if c.lastReveal != revealRevision {
             c.lastReveal = revealRevision
@@ -135,6 +162,7 @@ struct SidebarOutline: NSViewRepresentable {
                 case .header(let g): .header(g)
                 case .folder(let id): .folder(id)
                 case .note(let id, _): .note(id)
+                case .fold(let id, _): .fold(id)
                 }
                 let item = cache[key] ?? SidebarItem(key: key, row: row)
                 item.row = row
@@ -144,7 +172,8 @@ struct SidebarOutline: NSViewRepresentable {
                 case .header:
                     newTop.append(item)
                     stack = []
-                case .folder:
+                case .folder, .fold:
+                    // 折叠行挂在第 1 层下面、是当前文件夹上一级的哥哥（SB-212）：和文件夹行一样按层级接，自己没有孩子
                     if row.depth == 0 || stack.count < row.depth {
                         newTop.append(item)
                         stack = [item]
@@ -197,7 +226,7 @@ struct SidebarOutline: NSViewRepresentable {
 
         /// 滚到键盘选中的那一行
         func revealKeyboardSelection() {
-            guard let outline, let selection = keyboardSelection, let item = cache[.folder(selection)] else { return }
+            guard let outline, let selection = keyboardSelection, let item = cache[.folder(selection)] ?? cache[.fold(selection)] else { return }
             let row = outline.row(forItem: item)
             if row >= 0 { outline.scrollRowToVisible(row) }
         }
@@ -205,6 +234,11 @@ struct SidebarOutline: NSViewRepresentable {
         // MARK: 点
 
         func clicked(_ item: SidebarItem) {
+            // 折叠行：中间几层原地展开，不打开文件夹、焦点不动（SB-214）
+            if item.isFold {
+                sidebar.unfold()
+                return
+            }
             guard let id = item.nodeID else { return }
             sidebar.click(id)
         }
@@ -275,22 +309,27 @@ struct SidebarOutline: NSViewRepresentable {
 
         // MARK: 行和格子
 
+        /// 行高（技术方案第四部分第 4 节）：文件夹行、折叠行 29；组标题第一组 20、后面的 32（设计稿 .gh 的上下留空，SB-208）；
+        /// 说明行按字算高（11.5 号，放不下折行，SB-209）
         func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
-            let base = outlineView.rowHeight
+            let base = SidebarOutlineView.rowPitch
             guard let item = item as? SidebarItem else { return base }
             switch item.key {
-            case .header: return max(24, base - 4)
-            case .folder: return base
+            case .header(let group): return group == .favorites ? SidebarHeaderCell.firstHeight : SidebarHeaderCell.laterHeight
+            case .folder, .fold: return base
             case .note:
-                // 说明行可以折行（找不到的那一句长）：按此刻的宽量。字从上一层图标的左边开始、离行右边 6（设计稿 .fr8.note），
-                // 说明行比它说明的那一行深一层，所以按 level - 1 算缩进；缩进最多 8 层（SB-184），和格子的位置一致
-                let indent = SidebarIndent.indent(level: outlineView.level(forItem: item) - 1)
-                let width = max(60, outlineView.bounds.width - indent - SidebarNoteCell.textInset - 6)
-                let text = SidebarNoteCell.plainText(item.row.kind)
-                let rect = (text as NSString).boundingRect(with: NSSize(width: width, height: 200), options: [.usesLineFragmentOrigin],
-                                                           attributes: [.font: SidebarNoteCell.font])
-                return max(22, ceil(rect.height) + 8)
+                // 字从它说明的那一行的图标左边开始、离行右边 6（设计稿 .fr8.note），说明行比那一行深一层，按 level - 1 算缩进
+                let level = outlineView.level(forItem: item) - 1
+                let width = max(60, outlineView.bounds.width - SidebarOutlineView.iconX(level: level) - 6)
+                return SidebarNoteCell.height(SidebarNoteCell.plainText(item.row.kind), width: width)
             }
+        }
+
+        /// 截图用（`--shot-sidebar-hover=名字`）：行出现时摆成鼠标停在上面
+        func outlineView(_ outlineView: NSOutlineView, didAdd rowView: NSTableRowView, forRow row: Int) {
+            guard let name = ShotHooks.sidebarHover, !name.isEmpty, let item = outlineView.item(atRow: row) as? SidebarItem,
+                  (name == "fold" && item.isFold) || (item.nodeID != nil && item.row.name == name) else { return }
+            (outlineView as? SidebarOutlineView)?.markHovered(row)
         }
 
         func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
@@ -321,17 +360,24 @@ struct SidebarOutline: NSViewRepresentable {
                 let cell = outlineView.makeView(withIdentifier: SidebarNoteCell.identifier, owner: nil) as? SidebarNoteCell ?? SidebarNoteCell()
                 cell.configure(item.row.kind)
                 return cell
+            case .fold:
+                let cell = outlineView.makeView(withIdentifier: SidebarFoldCell.identifier, owner: nil) as? SidebarFoldCell ?? SidebarFoldCell()
+                cell.configure(item.row)
+                cell.onPress = { [weak self] in self?.sidebar.unfold() }
+                style(nil, cell: cell, item: item)
+                return cell
             }
         }
 
-        /// 行背景：当前文件夹灰（白 12%，SB-15）；焦点在边栏时键盘选中的那一行强调色、图标和文字变白（SB-16）
+        /// 行背景：当前文件夹灰（白 13%，SB-15）；焦点在边栏时键盘选中的那一行强调色、图标、三角和文字变白（SB-16、SB-220）
         private func style(_ rowView: SidebarRowView?, cell: NSView?, item: SidebarItem) {
-            let focused = keyboardFocus && item.nodeID != nil && item.nodeID == keyboardSelection
+            let focused = keyboardFocus && item.selectionID != nil && item.selectionID == keyboardSelection
             if let rowView {
                 rowView.isCurrent = item.row.isCurrent
                 rowView.isFocused = focused
             }
             (cell as? SidebarFolderCell)?.setFocused(focused)
+            (cell as? SidebarFoldCell)?.focused = focused
         }
 
         // MARK: 拖文件夹进“个人收藏”（SB-54 至 SB-57）
@@ -441,55 +487,64 @@ final class SidebarOutlineView: NSOutlineView {
 
     override var acceptsFirstResponder: Bool { false }
 
-    /// source list 给最上层的行也留了一层缩进；设计稿（.fr8）里三角的中线离行背景左边 15（画板 513：行 18、三角 28–38）。
-    /// 整体往左挪这么多，层与层之间的缩进照系统
-    static let leadingShift: CGFloat = 4
-    /// source list 在第一行上面自带的空白（macOS 11 起是 10）
-    static let sourceListTopPadding: CGFloat = 10
+    /// 行距 29：行背景 28，行与行之间空 1（SB-02）
+    static let rowPitch: CGFloat = 29
+    /// source list 在第一行上面自带的空白（macOS 11 起是 10；实验 X23 在小 / 中 / 大三档下都是 10）。SidebarOutline 用滚动区的
+    /// 上内边距把它抵掉了
+    static let builtInTopPadding: CGFloat = 10
+    /// 外面的面板还要为这段空白让多少：已经在里面抵掉，是 0（SidebarView 原来减它，留着这个名字免得两边对不上）
+    static let sourceListTopPadding: CGFloat = 0
+    /// 三角的位置：行背景左边 + 6 + 层级缩进，宽 12（SB-02、设计稿 .fr8 .dt）
+    static let triangleInset: CGFloat = 6
+    static let triangleWidth: CGFloat = 12
 
-    /// 缩进最多 8 层（SB-12、SB-184，负责人 2026-12-15 定）：系统按层级缩进，第 9 层起多出来的部分挪回来。
-    /// 展开三角和格子（图标、名字）挪同样多；说明行按它说明的那一行算，三者不错位
-    func indentOverflow(atRow row: Int) -> CGFloat {
-        guard row >= 0, let item = item(atRow: row) as? SidebarItem else { return 0 }
-        let isNote = if case .note = item.key { true } else { false }
-        return SidebarIndent.overflow(level: level(forRow: row), isNote: isNote)
+    /// 第 level 层的三角左边（行背景左边是 0）
+    static func triangleX(level: Int) -> CGFloat { triangleInset + SidebarIndent.indent(level: level) }
+    /// 第 level 层的格子左边 = 三角右边：图标在格子里 +6，名字 +28
+    static func cellX(level: Int) -> CGFloat { triangleX(level: level) + triangleWidth }
+    /// 第 level 层的图标左边（说明行的字和它对齐，SB-209）
+    static func iconX(level: Int) -> CGFloat { cellX(level: level) + SidebarFolderCell.iconLeading }
+
+    /// 三角变亮（SB-207）：鼠标在边栏玻璃里，或者焦点在边栏里。变了就把看得见的三角都重画一遍（不重排、不重载）
+    var trianglesBright = false {
+        didSet {
+            guard oldValue != trianglesBright else { return }
+            for case let button as SidebarDisclosureButton in disclosureButtons where button.superview != nil { button.needsDisplay = true }
+        }
     }
 
-    /// 浅层三角相对“层数 × 14”和行顶的位置、大小：层很深时系统算出的三角超出这一列、返回空，照它推算
-    private var outlineCellTemplate: (dx: CGFloat, dy: CGFloat, size: NSSize)?
-
+    /// 缩进每层 10、最多 6 层（SB-12、SB-184）：系统按层级算的位置不用，三角和格子都按封顶后的层级自己放，第 7 层起和第 6 层对齐。
+    /// 说明行按它说明的那一行算（字和那一行的图标对齐），组标题占满一行
     override func frameOfOutlineCell(atRow row: Int) -> NSRect {
-        var r = super.frameOfOutlineCell(atRow: row)
-        let overflow = indentOverflow(atRow: row)
-        let level = CGFloat(level(forRow: row))
-        if r.isEmpty {
-            // 系统给空：没有三角的行（照样返回空），或者层太深、三角被挤出了这一列（挪回封顶的位置后照样画）
-            guard overflow > 0, let item = item(atRow: row), isExpandable(item), let t = outlineCellTemplate else { return r }
-            r = NSRect(x: t.dx + level * indentationPerLevel, y: rect(ofRow: row).minY + t.dy, width: t.size.width, height: t.size.height)
-        } else if overflow == 0 {
-            outlineCellTemplate = (r.minX - level * indentationPerLevel, r.minY - rect(ofRow: row).minY, r.size)
-        }
-        r.origin.x -= Self.leadingShift + overflow
-        return r
+        guard row >= 0, let item = item(atRow: row), isExpandable(item) else { return .zero }
+        let r = rect(ofRow: row)
+        return NSRect(x: Self.triangleX(level: level(forRow: row)), y: r.minY, width: Self.triangleWidth, height: r.height)
     }
 
     override func frameOfCell(atColumn column: Int, row: Int) -> NSRect {
-        var r = super.frameOfCell(atColumn: column, row: row)
-        let overflow = indentOverflow(atRow: row)
-        r.origin.x -= Self.leadingShift + overflow
-        r.size.width += Self.leadingShift + overflow
-        // 右边也拉到行背景的右边：推出按钮、小锁 / 警告图标离行背景右边 6 点（画板 517 ⑥ ⑨）
-        if let rowView = rowView(atRow: row, makeIfNecessary: false) {
-            r.size.width = max(r.width, rowView.frame.maxX - r.minX)
+        let r = rect(ofRow: row)
+        guard row >= 0, let item = item(atRow: row) as? SidebarItem else { return super.frameOfCell(atColumn: column, row: row) }
+        let x: CGFloat = switch item.key {
+        case .header: 0
+        case .folder, .fold: Self.cellX(level: level(forRow: row))
+        case .note: Self.cellX(level: level(forRow: row) - 1)
         }
-        return r
+        // 右边拉到行背景的右边：推出按钮、小锁 / 警告图标离行背景右边 6 点（画板 517 ⑥ ⑨）
+        return NSRect(x: x, y: r.minY, width: max(0, r.maxX - x), height: r.height)
     }
 
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         let row = self.row(at: p)
         guard row >= 0, let item = item(atRow: row) as? SidebarItem else { return }
-        guard case .folder = item.key else { return }   // 组标题、说明行：什么都不做
+        // 组标题、说明行：什么都不做
+        switch item.key {
+        case .folder: break
+        case .fold:
+            // 折叠行（SB-214、SB-217）：⌃点按不弹菜单；双击也只算一次；不能拖
+            guard !event.modifierFlags.contains(.control), event.clickCount == 1 else { return }
+        case .header, .note: return
+        }
         // ⌃点按：和右键一样弹菜单，不打开（SB-160）
         if event.modifierFlags.contains(.control) {
             if let menu = menu(for: event) { NSMenu.popUpContextMenu(menu, with: event, for: self) }
@@ -510,13 +565,13 @@ final class SidebarOutlineView: NSOutlineView {
             }
             let q = convert(next.locationInWindow, from: nil)
             if hypot(q.x - p.x, q.y - p.y) > 4 {
-                onDragRow?(item, event)
+                if !item.isFold { onDragRow?(item, event) }
                 return
             }
         }
     }
 
-    // MARK: 悬停（设计稿 .fr8.hov：白 7% 底）
+    // MARK: 悬停（设计稿 .fr8.hov：白 6% 底）
 
     private var hoveredRow = -1
 
@@ -529,17 +584,18 @@ final class SidebarOutlineView: NSOutlineView {
 
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
-        setHovered(row(at: convert(event.locationInWindow, from: nil)))
+        markHovered(row(at: convert(event.locationInWindow, from: nil)))
     }
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
-        setHovered(-1)
+        markHovered(-1)
     }
 
-    private func setHovered(_ row: Int) {
+    /// 这一行变亮（鼠标停在上面）；-1 = 都不亮
+    func markHovered(_ row: Int) {
         var target = row
-        if target >= 0, let item = item(atRow: target) as? SidebarItem, item.nodeID == nil { target = -1 }   // 组标题、说明行不变亮
+        if target >= 0, let item = item(atRow: target) as? SidebarItem, item.selectionID == nil { target = -1 }   // 组标题、说明行不变亮
         guard target != hoveredRow else { return }
         if hoveredRow >= 0, hoveredRow < numberOfRows { (rowView(atRow: hoveredRow, makeIfNecessary: false) as? SidebarRowView)?.isHovered = false }
         hoveredRow = target
@@ -552,7 +608,7 @@ final class SidebarOutlineView: NSOutlineView {
         super.reloadData()
     }
 
-    // MARK: 展开三角按钮复用（v0.8 内存）
+    // MARK: 展开三角按钮：自己画（SB-207），并且复用（v0.8 内存）
 
     /// 要过的展开三角按钮。NSOutlineView 每次 reloadData 都给有三角的行新建按钮，旧按钮被系统的通知观察者留着、
     /// 一直不放（macOS 27 实测；单独的 NSOutlineView 也一样）。边栏换一次文件夹整个重载一次，13 行有三角就多 13 个，
@@ -561,12 +617,20 @@ final class SidebarOutlineView: NSOutlineView {
     /// 刚给出去、还没装到行上的按钮（不能马上再给一次）。装上了就划掉；整个重载时全部划掉
     private var disclosureHandedOut: Set<ObjectIdentifier> = []
 
+    /// 系统的三角颜色改不了，换成自己画的 SidebarDisclosureButton（实验 X23）：系统按钮的点击动作（target、action）照搬过来，
+    /// 点、⌥ 点（展开全部）、读屏的“按下”仍走大纲自己的处理，交给代理的 shouldExpandItem / shouldCollapseItem
     override func makeView(withIdentifier identifier: NSUserInterfaceItemIdentifier, owner: Any?) -> NSView? {
         guard identifier == NSOutlineView.disclosureButtonIdentifier else { return super.makeView(withIdentifier: identifier, owner: owner) }
         for button in disclosureButtons where button.superview != nil { disclosureHandedOut.remove(ObjectIdentifier(button)) }
         let reused = disclosureButtons.first { $0.superview == nil && !disclosureHandedOut.contains(ObjectIdentifier($0)) }
-        guard let button = reused ?? super.makeView(withIdentifier: identifier, owner: owner) else { return nil }
-        if reused == nil { disclosureButtons.append(button) }
+        let button: NSView
+        if let reused {
+            button = reused
+        } else {
+            guard let system = super.makeView(withIdentifier: identifier, owner: owner) as? NSButton else { return nil }
+            button = SidebarDisclosureButton(copying: system)
+            disclosureButtons.append(button)
+        }
         disclosureHandedOut.insert(ObjectIdentifier(button))
         return button
     }
@@ -575,7 +639,7 @@ final class SidebarOutlineView: NSOutlineView {
     var disclosureButtonCount: Int { disclosureButtons.count }
 
     /// 右键（SB-159 至 SB-161）：文件夹行弹菜单，那一行出现系统的环形外框（交给 NSTableView 画）；不打开、不把焦点移进边栏（SB-160）。
-    /// 组标题、说明行、空白处不弹
+    /// 组标题、说明行、折叠行、空白处不弹
     override func menu(for event: NSEvent) -> NSMenu? {
         let row = self.row(at: convert(event.locationInWindow, from: nil))
         guard row >= 0, let item = item(atRow: row) as? SidebarItem, item.nodeID != nil,
@@ -592,25 +656,85 @@ final class SidebarOutlineView: NSOutlineView {
     override func drawBackground(inClipRect clipRect: NSRect) {}
 }
 
-/// 行背景（设计稿 .fr8）：圆角 7；当前文件夹白 12%；焦点在边栏时键盘选中的那一行强调色
+/// 展开三角（设计稿 .fr8 .dt）：12 宽的位置里画一个 9 点的 ›（线宽 0.9，圆头），展开时朝下。
+/// 颜色（SB-207）：平时白 26%；鼠标进了边栏玻璃或焦点在边栏里白 55%；键盘选中的行、拖放落点的行白色。
+/// 按钮样式仍是 .disclosure：读屏照样读成“展开三角”、值是展开 / 收起（实验 X23）
+final class SidebarDisclosureButton: NSButton {
+    init(copying system: NSButton) {
+        super.init(frame: system.frame)
+        identifier = system.identifier
+        target = system.target
+        action = system.action
+        setButtonType(.pushOnPushOff)
+        bezelStyle = .disclosure
+        title = ""
+        state = system.state
+        focusRingType = .none
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var state: NSControl.StateValue { didSet { if oldValue != state { needsDisplay = true } } }
+
+    private var rowView: SidebarRowView? { superview as? SidebarRowView }
+
+    var color: NSColor {
+        if let rowView, rowView.isFocused || rowView.isTargetForDropOperation { return .white }
+        let bright = (rowView?.superview as? SidebarOutlineView)?.trianglesBright ?? false
+        return NSColor.white.withAlphaComponent(bright ? 0.55 : 0.26)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        // 设计稿的 › 是 24 格的 M9 6 l6 6 -6 6，画在 9 点里：缩放 0.375，居中
+        let scale: CGFloat = 9 / 24
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: -3 * scale, y: -6 * scale))
+        path.line(to: NSPoint(x: 3 * scale, y: 0))
+        path.line(to: NSPoint(x: -3 * scale, y: 6 * scale))
+        path.lineWidth = 2.4 * scale
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        var t = AffineTransform(translationByX: bounds.midX, byY: bounds.midY)
+        if state == .on { t.rotate(byDegrees: isFlipped ? 90 : -90) }   // 展开：朝下
+        path.transform(using: t)
+        color.setStroke()
+        path.stroke()
+    }
+}
+
+/// 行背景（设计稿 .fr8）：高 28（上下各缩 0.5）、圆角 8；当前文件夹白 13%；悬停白 6%；焦点在边栏时键盘选中的那一行强调色
 final class SidebarRowView: NSTableRowView {
     var isCurrent = false { didSet { if oldValue != isCurrent { needsDisplay = true } } }
-    var isFocused = false { didSet { if oldValue != isFocused { needsDisplay = true } } }
-    var isHovered = false { didSet { if oldValue != isHovered { needsDisplay = true } } }
+    var isFocused = false { didSet { if oldValue != isFocused { needsDisplay = true; redrawTriangle() } } }
+    var isHovered = false {
+        didSet {
+            guard oldValue != isHovered else { return }
+            needsDisplay = true
+            for case let cell as SidebarFoldCell in subviews { cell.hovered = isHovered }
+        }
+    }
+
+    static let radius: CGFloat = 8
+
+    private var backgroundRect: NSRect { bounds.insetBy(dx: 0, dy: 0.5) }
 
     override func drawBackground(in dirtyRect: NSRect) {
-        let rect = bounds.insetBy(dx: 0, dy: 1)
-        let path = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
+        let path = NSBezierPath(roundedRect: backgroundRect, xRadius: Self.radius, yRadius: Self.radius)
         if isFocused {
             NSColor.controlAccentColor.setFill()
             path.fill()
         } else if isCurrent {
-            NSColor.white.withAlphaComponent(0.12).setFill()
+            NSColor.white.withAlphaComponent(0.13).setFill()
             path.fill()
         } else if isHovered {
-            NSColor.white.withAlphaComponent(0.07).setFill()
+            NSColor.white.withAlphaComponent(0.06).setFill()
             path.fill()
         }
+    }
+
+    private func redrawTriangle() {
+        for case let button as SidebarDisclosureButton in subviews { button.needsDisplay = true }
     }
 
     override func drawSelection(in dirtyRect: NSRect) {}
@@ -622,40 +746,48 @@ final class SidebarRowView: NSTableRowView {
         didSet {
             guard oldValue != isTargetForDropOperation else { return }
             needsDisplay = true
+            redrawTriangle()
             for case let cell as SidebarFolderCell in subviews { cell.setDropTarget(isTargetForDropOperation) }
         }
     }
 
     override func drawDraggingDestinationFeedback(in dirtyRect: NSRect) {
-        let rect = bounds.insetBy(dx: 2, dy: 3)
-        let glow = NSBezierPath(roundedRect: rect.insetBy(dx: -2, dy: -2), xRadius: 9, yRadius: 9)
-        NSColor(srgbRed: 10 / 255, green: 132 / 255, blue: 1, alpha: 0.45).setFill()
+        let rect = backgroundRect.insetBy(dx: 2, dy: 2)
+        let glow = NSBezierPath(roundedRect: rect.insetBy(dx: -2, dy: -2), xRadius: Self.radius + 2, yRadius: Self.radius + 2)
+        NSColor(srgbRed: 10 / 255, green: 132 / 255, blue: 1, alpha: 0.4).setFill()
         glow.fill()
         NSColor.controlAccentColor.setFill()
-        NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7).fill()
+        NSBezierPath(roundedRect: rect, xRadius: Self.radius, yRadius: Self.radius).fill()
     }
 }
 
 // MARK: - 格子
 
-/// 组标题（SB-50）：灰色 11 号字，不能点、不能收起
+/// 组标题（SB-50、SB-208）：11 号半粗、白 42%，左边和第 0 层的三角对齐（设计稿 .gh：离行背景左边 8）。
+/// 第一组的标题行高 20（字离玻璃上边 14 = 面板内边距 12 + 2），后面的 32（离上一组最后一行 14）；字下面离这一组第一行 5
 final class SidebarHeaderCell: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("sidebar.header")
+    static let firstHeight: CGFloat = 20
+    static let laterHeight: CGFloat = 32
+    static let textLeading: CGFloat = 8
+    /// 字（行高 13）的下边离行的下边
+    static let textBottom: CGFloat = 5
 
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
         let label = NSTextField(labelWithString: "")
         label.font = .systemFont(ofSize: 11, weight: .semibold)
-        label.textColor = NSColor.white.withAlphaComponent(0.44)
+        label.textColor = NSColor.white.withAlphaComponent(0.42)
+        label.lineBreakMode = .byTruncatingTail
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
-        // 不交给 textField：source list 会把它的字号按行高改大
+        // 不交给 textField：source list 会按行高改字号
         NSLayoutConstraint.activate([
-            // 字的左边和第一层三角的左边对齐（画板 513 .gh：离行背景左边 8）
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: -13),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.textLeading),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -6),
+            // 11 号字的框比 CSS 的行高 13 高约 1，下边对齐时往下多让 1
+            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -(Self.textBottom - 1)),
         ])
         headerLabel = label
     }
@@ -670,13 +802,18 @@ final class SidebarHeaderCell: NSTableCellView {
     required init?(coder: NSCoder) { fatalError() }
 }
 
-/// 文件夹行（设计稿 .fr8）：三角（大纲自带）、图标（SF Symbols，强调色）、名字（从中间省略，SB-10；悬停全名，SB-11）、
-/// 右边的小锁 / 警告 / 转圈。变淡的行图标和名字 45%（SB-62、SB-110）
+/// 文件夹行（设计稿 .fr8，SB-206）：图标 16（灰色 58%，当前文件夹强调色）、名字 13 号（白 86%，当前文件夹白色；从中间省略，SB-10；
+/// 悬停全名，SB-11）、右边的小锁 / 警告（白 42%）和推出按钮。变淡的行图标和名字 45%（SB-62、SB-110）。
+/// 格子左边就是三角的右边：图标在 +6，名字在 +28；名字右边离行背景右边至少 6，和右边的小图标之间空 6
 final class SidebarFolderCell: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("sidebar.folder")
-    /// 图标中线、名字左边离格子左边多少（格子左边 = 三角中线 + 6）
-    static let iconCenter: CGFloat = 15.5
-    static let nameLeading: CGFloat = 30
+    static let iconLeading: CGFloat = 6
+    static let iconSize: CGFloat = 16
+    static let nameLeading: CGFloat = 28
+    static let trailing: CGFloat = 6
+    static let font = NSFont.systemFont(ofSize: 13)
+    /// 文字框自带左右各 2 点的留白（实测：字比框的左边靠右 2 点），框往左挪 2，字才落在设计稿的位置
+    static let textFieldInset: CGFloat = 2
 
     private let icon = NSImageView()
     private let name = NSTextField(labelWithString: "")
@@ -684,31 +821,24 @@ final class SidebarFolderCell: NSTableCellView {
     /// 推出按钮（SB-151、SB-152，尽量做）：只有可推出的盘那一行有
     private let eject = SidebarEjectButton()
     private var dimmed = false
+    private var current = false
     private var focused = false
     private var dropTarget = false
     /// 点了推出按钮（挂载点）
     var onEject: ((String) -> Void)?
     private var ejectMountPoint: String?
-    private var accessoryToEject: NSLayoutConstraint?
-    private var nameToEject: NSLayoutConstraint?
-    private var ejectWidth: NSLayoutConstraint?
-    private var accessoryToEdge: NSLayoutConstraint?
 
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
         icon.imageScaling = .scaleProportionallyDown
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        icon.setContentHuggingPriority(.required, for: .horizontal)
+        icon.symbolConfiguration = .init(pointSize: 13, weight: .regular)
+        name.font = Self.font
         name.lineBreakMode = .byTruncatingMiddle
         name.cell?.truncatesLastVisibleLine = true
         name.maximumNumberOfLines = 1
-        name.translatesAutoresizingMaskIntoConstraints = false
-        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        accessory.translatesAutoresizingMaskIntoConstraints = false
-        accessory.contentTintColor = NSColor.white.withAlphaComponent(0.44)
         accessory.symbolConfiguration = .init(pointSize: 11, weight: .medium)
-        eject.translatesAutoresizingMaskIntoConstraints = false
+        accessory.imageScaling = .scaleProportionallyDown
         eject.target = self
         eject.action = #selector(ejectClicked)
         eject.isHidden = true
@@ -718,36 +848,29 @@ final class SidebarFolderCell: NSTableCellView {
         addSubview(eject)
         imageView = icon
         textField = name
-        // 推出按钮在最右（设计稿 .fr8 .aux：行的右内边距 6，和小锁、警告之间 4）
-        let toEject = accessory.trailingAnchor.constraint(equalTo: eject.leadingAnchor, constant: -4)
-        // 没有推出按钮时：小锁、警告图形的中线离行右边约 15（画板 517 ⑤ ⑥）
-        let toEdge = accessory.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -9)
-        accessoryToEject = toEject
-        accessoryToEdge = toEdge
-        // 没有推出按钮的行，名字一直可以写到行右边 6 处（不给看不见的推出按钮留位置）
-        let nameToEject = name.trailingAnchor.constraint(lessThanOrEqualTo: eject.leadingAnchor, constant: 0)
-        let ejectWidth = eject.widthAnchor.constraint(equalToConstant: 0)
-        self.nameToEject = nameToEject
-        self.ejectWidth = ejectWidth
-        let nameLead = name.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.nameLeading)
-        nameLead.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            // 图标中线、名字左边按设计稿 .fr8 放（画板 513：三角中线 33、图标中线 54.5、名字 69），不随各个图标的宽窄变；
-            // 系统边栏图标调大时名字不压图标（图标框本身比图形宽一圈）
-            icon.centerXAnchor.constraint(equalTo: leadingAnchor, constant: Self.iconCenter),
-            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            nameLead,
-            name.leadingAnchor.constraint(greaterThanOrEqualTo: icon.trailingAnchor),
-            name.centerYAnchor.constraint(equalTo: centerYAnchor),
-            nameToEject,
-            accessory.leadingAnchor.constraint(greaterThanOrEqualTo: name.trailingAnchor, constant: 4),
-            toEdge,
-            accessory.centerYAnchor.constraint(equalTo: centerYAnchor),
-            eject.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-            eject.centerYAnchor.constraint(equalTo: centerYAnchor),
-            ejectWidth,
-            eject.heightAnchor.constraint(equalToConstant: SidebarEjectButton.side),
-        ])
+    }
+
+    /// 位置按设计稿算好直接摆（不用约束）：行高、字号固定，不随系统设置变
+    override func layout() {
+        super.layout()
+        let h = bounds.height
+        icon.frame = NSRect(x: Self.iconLeading, y: (h - Self.iconSize) / 2, width: Self.iconSize, height: Self.iconSize)
+        // 右边一组（设计稿 .fr8 .aux）：小锁 / 警告、推出按钮，之间空 4，离行背景右边 6
+        var auxLeft = bounds.width - Self.trailing
+        if !eject.isHidden {
+            auxLeft -= SidebarEjectButton.side
+            eject.frame = NSRect(x: auxLeft, y: (h - SidebarEjectButton.side) / 2, width: SidebarEjectButton.side, height: SidebarEjectButton.side)
+        }
+        if !accessory.isHidden {
+            let side: CGFloat = 13
+            auxLeft -= (eject.isHidden ? 0 : 4) + side
+            accessory.frame = NSRect(x: auxLeft, y: (h - side) / 2, width: side, height: side)
+        }
+        let hasAux = !eject.isHidden || !accessory.isHidden
+        let nameRight = hasAux ? auxLeft - 6 : bounds.width - Self.trailing
+        let nameHeight = ceil(name.intrinsicContentSize.height)
+        let nameX = Self.nameLeading - Self.textFieldInset
+        name.frame = NSRect(x: nameX, y: ((h - nameHeight) / 2).rounded(), width: max(0, nameRight + Self.textFieldInset - nameX), height: nameHeight)
     }
 
     @objc private func ejectClicked() {
@@ -759,13 +882,10 @@ final class SidebarFolderCell: NSTableCellView {
         ejectMountPoint = mountPoint
         let shown = mountPoint != nil
         eject.isHidden = !shown
-        accessoryToEdge?.isActive = !shown
-        accessoryToEject?.isActive = shown
-        ejectWidth?.constant = shown ? SidebarEjectButton.side : 0
-        nameToEject?.constant = shown ? -4 : 0
         let title = BrowserModel.ejectTitle(name)
         eject.toolTip = shown ? title : nil
         eject.setAccessibilityLabel(shown ? title : nil)
+        needsLayout = true
     }
 
     func setDropTarget(_ on: Bool) {
@@ -786,6 +906,7 @@ final class SidebarFolderCell: NSTableCellView {
         toolTip = row.hint ?? row.name
         name.toolTip = row.hint ?? row.name
         dimmed = row.dimmed
+        current = row.isCurrent
         // 右边：没有权限的小锁（SB-97）、连不上的警告（SB-110）
         switch state {
         case .denied: accessory.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)
@@ -795,6 +916,7 @@ final class SidebarFolderCell: NSTableCellView {
         accessory.isHidden = accessory.image == nil
         applyColors()
         setAccessibilityLabel(row.name)
+        needsLayout = true
     }
 
     func setFocused(_ on: Bool) {
@@ -803,20 +925,111 @@ final class SidebarFolderCell: NSTableCellView {
         applyColors()
     }
 
+    /// 颜色（技术方案第四部分第 4 节的表）：键盘选中、拖放落点都白；当前文件夹名字白、图标强调色；其余名字白 86%、图标白 58%
     private func applyColors() {
         let strong = focused || dropTarget
-        icon.contentTintColor = strong ? .white : .controlAccentColor
-        name.textColor = .white
-        accessory.contentTintColor = strong ? .white : NSColor.white.withAlphaComponent(0.44)
+        icon.contentTintColor = strong ? .white : current ? .controlAccentColor : NSColor.white.withAlphaComponent(0.58)
+        name.textColor = strong || current ? .white : NSColor.white.withAlphaComponent(0.86)
+        accessory.contentTintColor = strong ? .white : NSColor.white.withAlphaComponent(0.42)
+        eject.onStrongRow = strong
         icon.alphaValue = dimmed ? 0.45 : 1
         name.alphaValue = dimmed ? 0.45 : 1
     }
 }
 
-/// 推出按钮（画板 517 ⑨、设计稿 .fr8 .ej）：20 × 20、圆角 6，图标灰（白 60%）；悬停白 12% 底、图标变白（SB-152）
+/// 很深的路径中间折起来的那一行（设计稿 .fr8.fold，SB-213）：没有三角；16 × 16、圆角 5 的小方块（白 12%）里一个“⋯”（白 75%）；
+/// 文字 SB-T36（白 50%，放不下末尾省略）。悬停：小方块白 20%、“⋯”变白；键盘选中：小方块白 28%、字和“⋯”白。
+/// 悬停提示和读屏都是 SB-T37；读屏当它是一个按钮，“按下”等于点它（SB-219）
+final class SidebarFoldCell: NSTableCellView {
+    static let identifier = NSUserInterfaceItemIdentifier("sidebar.fold")
+    private let badge = SidebarFoldBadge()
+    private let label = NSTextField(labelWithString: "")
+    var onPress: (() -> Void)?
+    var hovered = false { didSet { if oldValue != hovered { applyColors() } } }
+    var focused = false { didSet { if oldValue != focused { applyColors() } } }
+
+    init() {
+        super.init(frame: .zero)
+        identifier = Self.identifier
+        label.font = SidebarFolderCell.font
+        label.lineBreakMode = .byTruncatingTail
+        label.maximumNumberOfLines = 1
+        addSubview(badge)
+        addSubview(label)
+        textField = label
+        applyColors()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        let h = bounds.height
+        let side = SidebarFolderCell.iconSize
+        badge.frame = NSRect(x: SidebarFolderCell.iconLeading, y: (h - side) / 2, width: side, height: side)
+        let textHeight = ceil(label.intrinsicContentSize.height)
+        let x = SidebarFolderCell.nameLeading - SidebarFolderCell.textFieldInset
+        label.frame = NSRect(x: x, y: ((h - textHeight) / 2).rounded(),
+                             width: max(0, bounds.width - x - SidebarFolderCell.trailing + SidebarFolderCell.textFieldInset), height: textHeight)
+    }
+
+    /// 文字：“中间 3 层”（SB-T36）；悬停和读屏：“折起来的 3 层：客户 › 婚礼 › 2026-10-12 张三 李四”（SB-T37）
+    func configure(_ row: SidebarRow) {
+        guard case .fold(_, let count) = row.kind else { return }
+        label.stringValue = Self.title(count: count)
+        let help = Self.help(count: count, names: row.hint ?? "")
+        toolTip = help
+        label.toolTip = help
+        setAccessibilityLabel(help)
+    }
+
+    static func title(count: Int) -> String {
+        String(localized: "中间 \(count) 层", comment: "边栏折叠行的文字（SB-T36）：很深的路径中间折起来的层数，至少 2")
+    }
+
+    static func help(count: Int, names: String) -> String {
+        String(localized: "折起来的 \(count) 层：\(names)", comment: "边栏折叠行的悬停提示和读屏（SB-T37）：层数和折掉的几层名字（用“ › ”连起来，名字原样写）。层数至少 2，英文不用分单复数")
+    }
+
+    private func applyColors() {
+        label.textColor = focused ? .white : NSColor.white.withAlphaComponent(0.5)
+        badge.fill = NSColor.white.withAlphaComponent(focused ? 0.28 : hovered ? 0.2 : 0.12)
+        badge.dots = focused || hovered ? .white : NSColor.white.withAlphaComponent(0.75)
+    }
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityPerformPress() -> Bool {
+        onPress?()
+        return true
+    }
+}
+
+/// 折叠行里的小方块和“⋯”（设计稿 more：24 格里 x = 6、12、18 的三个半径 1.4 的点，画在 12 点里）
+final class SidebarFoldBadge: NSView {
+    var fill = NSColor.white.withAlphaComponent(0.12) { didSet { needsDisplay = true } }
+    var dots = NSColor.white.withAlphaComponent(0.75) { didSet { needsDisplay = true } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        fill.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill()
+        let scale: CGFloat = 12 / 24
+        let r = 1.4 * scale
+        dots.setFill()
+        for dx in [-6.0, 0, 6] as [CGFloat] {
+            let c = NSPoint(x: bounds.midX + dx * scale, y: bounds.midY)
+            NSBezierPath(ovalIn: NSRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)).fill()
+        }
+    }
+}
+
+/// 推出按钮（画板 517 ⑨、设计稿 .fr8 .ej，SB-206、SB-152）：20 × 20、圆角 6，图标白 42%；悬停白 14% 底、图标变白；
+/// 在键盘选中的行上是白色
 final class SidebarEjectButton: NSButton {
     static let side: CGFloat = 20
     private var hovered = false { didSet { if oldValue != hovered { needsDisplay = true; updateTint() } } }
+    var onStrongRow = false { didSet { if oldValue != onStrongRow { updateTint() } } }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -824,8 +1037,8 @@ final class SidebarEjectButton: NSButton {
         bezelStyle = .regularSquare
         imagePosition = .imageOnly
         title = ""
-        image = NSImage(systemSymbolName: "eject", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
+        image = NSImage(systemSymbolName: "eject.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
         image?.isTemplate = true
         setButtonType(.momentaryChange)
         updateTint()
@@ -835,7 +1048,7 @@ final class SidebarEjectButton: NSButton {
     required init?(coder: NSCoder) { fatalError() }
 
     private func updateTint() {
-        contentTintColor = hovered ? .white : NSColor.white.withAlphaComponent(0.6)
+        contentTintColor = hovered || onStrongRow ? .white : NSColor.white.withAlphaComponent(0.42)
     }
 
     override func updateTrackingAreas() {
@@ -854,30 +1067,48 @@ final class SidebarEjectButton: NSButton {
 
     override func draw(_ dirtyRect: NSRect) {
         if hovered {
-            NSColor.white.withAlphaComponent(0.12).setFill()
+            NSColor.white.withAlphaComponent(0.14).setFill()
             NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
         }
         super.draw(dirtyRect)
     }
 }
 
-/// 说明行（SB-T13 至 SB-T16）：灰色小字；“正在读取…”带转圈；没有权限的“打开系统设置”是强调色链接（SB-97、SB-98）。
-/// 不能选、不能右键（SB-161）
+/// 说明行（SB-T13 至 SB-T16，SB-209）：11.5 号灰字（白 45%），字的左边和它说明的那一行的图标左边对齐，放不下折行；
+/// “正在读取…”带转圈；没有权限的“打开系统设置”是强调色链接（SB-97、SB-98）。不能选、不能右键（SB-161）。
+/// 格子左边 = 上一行的格子左边，字在 +6（= 上一行图标的左边）
 final class SidebarNoteCell: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("sidebar.note")
     static let font = NSFont.systemFont(ofSize: 11.5)
-    /// 第一层的说明行，字离大纲左边多远（行背景左边 0，字 28：画板 517 ⑤ 行 18、字 46）
-    static let textInset: CGFloat = 28
+    static let textLeading = SidebarFolderCell.iconLeading
+    /// 设计稿 .fr8.note：上 1、下 5，行高 1.4
+    static let lineHeight: CGFloat = 16
+    static let topPadding: CGFloat = 1
+    static let bottomPadding: CGFloat = 5
 
     private let label = NSTextField(wrappingLabelWithString: "")
     private let spinner = NSProgressIndicator()
     private let link = NSButton(title: "", target: nil, action: nil)
 
+    /// 字的样式（行高 16）
+    static var attributes: [NSAttributedString.Key: Any] {
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = lineHeight
+        style.maximumLineHeight = lineHeight
+        return [.font: font, .paragraphStyle: style, .foregroundColor: NSColor.white.withAlphaComponent(0.45)]
+    }
+
+    /// 这一行的高：按此刻的宽量，放不下折行
+    static func height(_ text: String, width: CGFloat) -> CGFloat {
+        let rect = (text as NSString).boundingRect(with: NSSize(width: width, height: 400), options: [.usesLineFragmentOrigin], attributes: attributes)
+        return max(lineHeight, ceil(rect.height)) + topPadding + bottomPadding
+    }
+
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
         label.font = Self.font
-        label.textColor = NSColor.white.withAlphaComponent(0.44)
+        label.textColor = NSColor.white.withAlphaComponent(0.45)
         label.translatesAutoresizingMaskIntoConstraints = false
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         spinner.style = .spinning
@@ -894,9 +1125,8 @@ final class SidebarNoteCell: NSTableCellView {
         addSubview(spinner)
         addSubview(link)
         NSLayoutConstraint.activate([
-            // 和上一层的图标左边对齐（画板 517 ⑤：行 18、字 46）：格子比上一层深一层（14），图标左边在上一层格子 +7
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarFolderCell.iconCenter - 8.5 - 14),
-            label.topAnchor.constraint(equalTo: topAnchor, constant: 3),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.textLeading),
+            label.topAnchor.constraint(equalTo: topAnchor, constant: Self.topPadding),
             label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -6),
             spinner.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 6),
             spinner.centerYAnchor.constraint(equalTo: label.centerYAnchor),
@@ -926,18 +1156,20 @@ final class SidebarNoteCell: NSTableCellView {
         guard case .note(_, let note) = kind else { return }
         spinner.stopAnimation(nil)
         link.isHidden = true
+        let text: String
         switch note {
         case .loading:
-            label.stringValue = String(localized: "sidebar.note.loading", defaultValue: "正在读取…", comment: "边栏：正在读取的说明行（SB-T13）")
+            text = String(localized: "sidebar.note.loading", defaultValue: "正在读取…", comment: "边栏：正在读取的说明行（SB-T13）")
             spinner.startAnimation(nil)
         case .denied:
-            label.stringValue = String(localized: "sidebar.note.denied", defaultValue: "没有权限访问 · ", comment: "边栏：没有权限的说明行，后面接“打开系统设置”链接（SB-T14）")
+            text = String(localized: "sidebar.note.denied", defaultValue: "没有权限访问 · ", comment: "边栏：没有权限的说明行，后面接“打开系统设置”链接（SB-T14）")
             link.isHidden = false
         case .unreachable:
-            label.stringValue = String(localized: "sidebar.note.unreachable", defaultValue: "这个位置现在连不上", comment: "边栏：连不上的说明行（SB-T15）")
+            text = String(localized: "sidebar.note.unreachable", defaultValue: "这个位置现在连不上", comment: "边栏：连不上的说明行（SB-T15）")
         case .missing:
-            label.stringValue = String(localized: "找不到这个文件夹，它所在的磁盘可能没有接上。")
+            text = String(localized: "找不到这个文件夹，它所在的磁盘可能没有接上。")
         }
+        label.attributedStringValue = NSAttributedString(string: text, attributes: Self.attributes)
     }
 
     /// 打开“系统设置 › 隐私与安全性 › 文件与文件夹”（SB-98）；打不开退回“隐私与安全性”首页（实验 X13 的退路）
