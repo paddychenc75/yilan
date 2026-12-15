@@ -24,12 +24,13 @@ struct SidebarPanel: View {
         let geometry = SidebarGlassGeometry(width: presentation.width, windowHeight: height)
         SidebarOutline(sidebar: sidebar, revision: sidebar.revision, revealRevision: sidebar.revealRevision,
                        keyboardSelection: sidebar.keyboardSelection, keyboardFocus: model.sidebarHasKeyboardFocus,
-                       menuFor: { [model] id in Self.contextMenu(model, id) })
+                       menuFor: { [model] id in Self.contextMenu(model, id) }, pointerInGlass: sidebar.pointerInGlass)
         .padding(.top, topPadding)
         .padding(.horizontal, Self.innerSide)
         .padding(.bottom, Self.innerBottom)
         .frame(width: geometry.frame.width, height: geometry.frame.height)
         .sidebarPanel(raised: presentation.overlay)
+        .onHover { model.sidebar.pointerInGlass = $0 }   // 鼠标进了玻璃，三角变亮（SB-207）
         .overlay(alignment: .trailing) { resizeHandle }
         .padding(.leading, geometry.frame.minX)
         .padding(.top, geometry.frame.minY)

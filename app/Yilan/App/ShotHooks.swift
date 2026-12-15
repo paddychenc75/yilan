@@ -108,6 +108,12 @@ enum ShotHooks {
     static let contextMenu: String? = value("shot-context-menu")
     /// v0.8 `--shot-eject-hover` 边栏里推出按钮摆成鼠标停在上面的样子（画板 517 ⑨）
     static let sidebarEjectHover = CommandLine.arguments.contains("--shot-eject-hover")
+    /// v0.8 通栏（画板 517、539）：`--shot-sidebar-hover=名字` 摆成鼠标在边栏玻璃里、停在名字是这个的行上（三角变亮、那一行白 6%）；
+    /// 写 `fold` 停在折叠行上；写空（`--shot-sidebar-hover=`）只是鼠标在玻璃里
+    static let sidebarHover: String? = value("shot-sidebar-hover")
+    /// v0.8 通栏（画板 518、539 ④）：`--shot-sidebar-keys=tab,down,down` 启动后按这几个键（tab 进边栏、up / down / left / right / return），
+    /// 键盘停下后不自动打开（等 0.5 秒打开的那一步不做）
+    static let sidebarKeys: [String]? = value("shot-sidebar-keys").map { $0.split(separator: ",").map(String.init) }
     /// v0.8 送到常用文件夹之后的提示条（画板 535）：`--shot-fav-send=0` 启动后按一次第 1 个常用文件夹的键（从 0 数），
     /// `--shot-fav-send=0,0` 按两次（第二次出「已经有这张了」）。走真的送出流程，只对 /tmp 下的测试副本生效；
     /// 配合 `--shot-hold-flash` 让提示条一直留着。`--shot-fav-nocount` 摆成「那里现在有 N 项」半秒内没数完（网络盘慢）
@@ -124,6 +130,8 @@ enum ShotHooks {
     static let sidebar: String? = nil
     static let contextMenu: String? = nil
     static let sidebarEjectHover = false
+    static let sidebarHover: String? = nil
+    static let sidebarKeys: [String]? = nil
     static let folderSearch: String? = nil
     static let view: String? = nil
     static let select: String? = nil

@@ -27,6 +27,7 @@ private func outline(_ t: SidebarTree) -> [String] {
         switch row.kind {
         case .header(let g): return g == .favorites ? "# 个人收藏" : "# 位置"
         case .note(_, let n): return String(repeating: "  ", count: row.depth) + "(\(n))"
+        case .fold(_, let count): return String(repeating: "  ", count: row.depth) + "⋯\(count)"
         case .folder:
             let mark = switch row.disclosure { case .none: " "; case .collapsed: "▸"; case .expanded: "▾" }
             return String(repeating: "  ", count: row.depth) + mark + row.name + (row.isCurrent ? " *" : "")
@@ -147,15 +148,19 @@ struct SidebarTreeTests {
         #expect(!outline(t).contains { $0.contains("片子.fcpbundle") })
     }
 
-    @Test("20 层深：自动展开 20 层（SB-184）")
+    @Test("20 层深：自动展开时中间 17 层折成一行，当前文件夹显示在第 3 层的缩进；点开后 20 层都显示（SB-184，2026-12-15 通栏）")
     func deep() {
         var t = tree()
         let parts = (1...20).map { "层\($0)" }
         t.setCurrent("/Volumes/EOS_DIGITAL/" + parts.joined(separator: "/"))
         let rows = t.rows().filter(\.isKeyboardSelectable)
         let last = rows.last { $0.isCurrent }
-        #expect(last?.depth == 20)
+        #expect(last?.depth == 3)
         #expect(last?.name == "层20")
+        #expect(rows.contains { if case .fold(_, 17) = $0.kind { true } else { false } })
+        t.unfold()
+        let all = t.rows().filter(\.isKeyboardSelectable)
+        #expect(all.last { $0.isCurrent }?.depth == 20)
     }
 
     @Test("三角：没读过的一律画；读过、没有子文件夹的不画（SB-14）")

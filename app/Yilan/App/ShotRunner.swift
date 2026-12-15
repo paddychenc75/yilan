@@ -152,6 +152,22 @@ enum ShotRunner {
             if let count = ShotHooks.copyNames { model.showCopiedNamesToast(count) }
             // 正在找上一个 / 下一个文件夹的提示（v0.8 画板 523）：真的找太快，直接摆出来
             if let way = ShotHooks.folderSearch { model.folderSearchChip = way != "prev" }
+            // 边栏的键盘焦点（v0.8 画板 518、539 ④）：后台截图收不到真按键，直接按这几个键；停下后不自动打开
+            if let keys = ShotHooks.sidebarKeys {
+                model.sidebar.keyOpenDelay = .seconds(3600)
+                try? await Task.sleep(for: .milliseconds(600))
+                for key in keys {
+                    switch key {
+                    case "tab": _ = model.enterSidebarKeyboardFocus()
+                    case "up": _ = model.handleSidebarKey(KeyChord(.code(KeyCode.up)), isRepeat: false)
+                    case "down": _ = model.handleSidebarKey(KeyChord(.code(KeyCode.down)), isRepeat: false)
+                    case "left": _ = model.handleSidebarKey(KeyChord(.code(KeyCode.left)), isRepeat: false)
+                    case "right": _ = model.handleSidebarKey(KeyChord(.code(KeyCode.right)), isRepeat: false)
+                    case "return": _ = model.handleSidebarKey(KeyChord(.code(KeyCode.returnKey)), isRepeat: false)
+                    default: break
+                    }
+                }
+            }
             // 新建文件夹的对话框（v0.8 画板 525、526）：主窗口不是 key、菜单项是灰的，直接摆出来
             if let state = ShotHooks.newFolder { await showNewFolder(state, model: model) }
             // 实况播放中（v0.7 C13）：等后台验明出标记，播到约 1.2 秒停住，标记停在「1.2 / 总长」
