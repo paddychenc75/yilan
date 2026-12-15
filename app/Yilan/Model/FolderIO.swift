@@ -261,9 +261,20 @@ enum FolderIO {
                 if let folder = subfolder(child, v) { folders.append(folder) }
             }
             // 按显示的名字排（SB-13、SB-221、GO-12：和访达、边栏一样）
-            let order = FolderDisplayName.sorted(folders.map { $0.url.standardizedFileURL.path })
-            let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
-            folders.sort { (rank[$0.url.standardizedFileURL.path] ?? 0) < (rank[$1.url.standardizedFileURL.path] ?? 0) }
+            // 每个文件夹的路径和显示的名字只算一次再排：原来在比较里算 standardizedFileURL，2,000 个要比两万多次，
+            // 列一层慢到 1 秒以上（SB-177 的测试 2026-12-15 抓到）
+            let home = NSHomeDirectory()
+            folders = folders
+                .map { folder -> (folder: Subfolder, shown: String, name: String) in
+                    let path = folder.url.standardizedFileURL.path
+                    return (folder, FolderDisplayName.name(ofPath: path, home: home), (path as NSString).lastPathComponent)
+                }
+                .sorted { a, b in
+                    let r = a.shown.localizedStandardCompare(b.shown)
+                    if r != .orderedSame { return r == .orderedAscending }
+                    return nameLess(a.name, b.name)
+                }
+                .map(\.folder)
             return .listed(folders)
         } catch {
             return .failed(problem(for: error, onNetworkVolume: isOnNetworkVolume(url.path)))
