@@ -763,7 +763,7 @@ final class SidebarRowView: NSTableRowView {
 
 // MARK: - 格子
 
-/// 组标题（SB-50、SB-208）：11 号半粗、白 42%，左边和第 0 层的三角对齐（设计稿 .gh：离行背景左边 8）。
+/// 组标题（SB-50、SB-208）：11 号半粗、白 60% 垫淡暗影（设计稿白 42%，亮照片上读不出来才调），左边和第 0 层的三角对齐（设计稿 .gh：离行背景左边 8）。
 /// 第一组的标题行高 20（字离玻璃上边 14 = 面板内边距 12 + 2），后面的 32（离上一组最后一行 14）；字下面离这一组第一行 5
 final class SidebarHeaderCell: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("sidebar.header")
@@ -772,13 +772,23 @@ final class SidebarHeaderCell: NSTableCellView {
     static let textLeading: CGFloat = 8
     /// 字（行高 13）的下边离行的下边
     static let textBottom: CGFloat = 5
+    /// 设计稿白 42%；很亮的照片上对比只有约 1.7:1 读不出来，提到 60% 再垫暗影（2026-12-15，见验收 对照.md）
+    static let textAlpha: CGFloat = 0.6
+    static let haloAlpha: CGFloat = 0.45
 
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
         let label = NSTextField(labelWithString: "")
         label.font = .systemFont(ofSize: 11, weight: .semibold)
-        label.textColor = NSColor.white.withAlphaComponent(0.42)
+        label.textColor = NSColor.white.withAlphaComponent(Self.textAlpha)
+        // 很亮的照片上玻璃变成浅灰，白字只靠不透明度读不出来：字后面垫一圈很淡的暗影（暗照片上看不出来）
+        let halo = NSShadow()
+        halo.shadowColor = NSColor.black.withAlphaComponent(Self.haloAlpha)
+        halo.shadowBlurRadius = 3
+        halo.shadowOffset = .zero
+        label.wantsLayer = true
+        label.shadow = halo
         label.lineBreakMode = .byTruncatingTail
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
