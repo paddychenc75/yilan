@@ -145,6 +145,8 @@ struct RootView: View {
             monitors.install(model: model, window: { window })
             // 边栏：列卷、检查收藏、在后台重读展开过的层（受保护位置一律不碰，SB-91、SB-92）
             model.sidebar.start()
+            // 截图参数 `--shot-sidebar=hidden`：边栏收起（会记进 --defaults-suite 指定的独立设置域）
+            if ShotHooks.sidebar == "hidden" { model.sidebar.userWantsVisible = false }
             if ShotHooks.sidebar == "overlay" {
                 Task {
                     try? await Task.sleep(for: .seconds(1.5))
