@@ -131,3 +131,37 @@ struct GridFolderActionsTests {
         #expect(menu.items.last?.isEnabled == false)
     }
 }
+
+@Suite("菜单栏“信息面板”什么时候灰（GF-29、UI-110）")
+@MainActor
+struct GridFolderInfoMenuTests {
+    @Test("图标视图只选了文件夹格子时灰，选了照片、什么都没选时能点；面板开着时能点它关掉")
+    func infoMenu() throws {
+        let folder = try GridFolderFixture.make(subfolders: ["1"], photos: ["aurora.jpg"])
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder)
+        m.deselectAllInGrid()
+        #expect(m.canToggleInfoFromMenu)
+        m.gridClick(m.subfolders[0].url, command: false, shift: false)
+        #expect(!m.canToggleInfoFromMenu)
+        m.setInfoVisible(true)
+        #expect(!m.infoVisible)
+        m.gridClick(m.items[0].url, command: false, shift: false)
+        #expect(m.canToggleInfoFromMenu)
+        m.mainWindowIsKey = false
+        #expect(!m.canToggleInfoFromMenu)
+    }
+
+    @Test("画廊视图里打不开的图片上灰；换到能打开的照片能点")
+    func infoMenuOnFailure() async throws {
+        let folder = try MetaFixtures.copy(["aurora.jpg", "broken.jpg"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let m = try T5.model(folder, initial: 1)
+        #expect(!m.isGrid && m.current?.name == "broken.jpg")
+        await T5.waitFor { m.failure != nil }
+        #expect(m.failure != nil && !m.canToggleInfoFromMenu)
+        m.goPrevious()
+        await T5.waitFor { m.failure == nil && m.current?.name == "aurora.jpg" }
+        #expect(m.canToggleInfoFromMenu)
+    }
+}

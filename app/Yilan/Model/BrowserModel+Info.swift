@@ -3,14 +3,26 @@ import SwiftUI
 
 /// 信息面板：开关、读取当前文件的信息、拷贝
 extension BrowserModel {
-    /// 图标视图里只选了文件夹格子时没有反应（GF-29）
-    func toggleInfo() {
-        if !infoVisible, gridSelectsOnlyFolders { return }
-        setInfoVisible(!infoVisible)
+    /// 菜单栏“信息面板”能不能点：图标视图打开了文件夹、或者有当前项时能点；只选了文件夹格子时灰（GF-29），
+    /// 打不开的图片上灰（UI-110，和标题栏信息按钮一致）；面板已经开着时都能点它关掉
+    var canToggleInfoFromMenu: Bool {
+        guard mainWindowIsKey, !isEditing else { return false }
+        if infoVisible { return true }
+        if isGrid { return hasOpenedFolder && !gridSelectsOnlyFolders }
+        return current != nil && failure == nil
     }
+
+    func toggleInfo() { setInfoVisible(!infoVisible) }
+
+    /// 现在打不开信息面板：画廊视图里当前项打不开（UI-110）
+    var infoOpenBlocked: Bool { !isGrid && current != nil && failure != nil }
 
     func setInfoVisible(_ visible: Bool) {
         guard visible != infoVisible else { return }
+        // 画廊视图里打不开的图片：信息按钮灰，按 I 打不开面板（v0.8 UI-110，画板 553）；已经开着的照样能关
+        if visible, infoOpenBlocked { return }
+        // 只选了文件夹格子：按 I、点信息按钮、菜单都打不开（GF-29）
+        if visible, gridSelectsOnlyFolders { return }
         withAnimation(.easeInOut(duration: 0.25)) { infoVisible = visible }
         if visible { refreshInfo() } else { infoTask?.cancel() }
     }

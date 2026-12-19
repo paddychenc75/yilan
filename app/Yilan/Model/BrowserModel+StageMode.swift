@@ -247,6 +247,8 @@ enum FloatingBarHold: Hashable, Sendable {
     case hover, scrub, volume, speedMenu, wheel, menu
     /// 幻灯片暂停着（含确认框开着）：控制条一直显示，光标不藏（SL-91）
     case slideshowPaused
+    /// 鼠标停在跟着控制条的翻页键上（v0.8 UI-106）。不和控制条自己的 .hover 共用：两处共用时一处的“放开”会抵掉另一处的“按住”（实验 E5）
+    case pager
 }
 
 /// 浮动控制条的显隐（VX-09 至 VX-20；技术方案第二部分 3.3）。和「自动隐藏控件」那套完全分开，互不读对方的状态

@@ -36,7 +36,7 @@ extension RootView {
         let size = layout.size
         let window = windowWidth(size)
         let visible = topVisible
-        let zoom = showsZoomControl ? model.zoomState : nil
+        let zoom = titleZoom
         let widths = effectiveBarWidths(size)
         let tier = TopBarTier.choose(width: size.width, widths: widths, hasZoom: zoom != nil)
         let center = tier.centerWidth(widths)
@@ -113,13 +113,19 @@ extension RootView {
 
     /// 右边一组（UI-32 至 UI-35）：缩放、计数、竖线、旋转、编辑、信息、⋯，之间隔 4；空文件夹只写“0 项”
     @ViewBuilder
-    func rightGroup(_ layout: StageLayout, tier: TopBarTier, zoom: ZoomState?) -> some View {
+    func rightGroup(_ layout: StageLayout, tier: TopBarTier, zoom: TitleZoom?) -> some View {
         if titleBarEmptyFolder {
             Text(verbatim: model.folderCountText).modifier(CounterText(sorted: false))
         } else {
             HStack(spacing: TopBarTier.rightSpacing) {
                 if let zoom, tier.zoom != .menu, !tier.compactTools {
-                    ZoomControl(state: zoom, percentOnly: true, note: cameraPreviewZoomNote, titleBar: true) { model.zoom($0) }
+                    // 看视频、打不开时灰的（UI-110、UI-112，画板 552、553）
+                    switch zoom {
+                    case .active(let state):
+                        ZoomControl(state: state, percentOnly: true, note: cameraPreviewZoomNote, titleBar: true) { model.zoom($0) }
+                    case .disabled(let percent):
+                        DisabledTitleZoom(percent: percent)
+                    }
                 }
                 if model.isGrid {
                     if let content = gridCounter {
@@ -198,7 +204,7 @@ extension RootView {
         } else if model.currentIndex == nil { widths.counter = 0; widths.counterShort = 0 }
         if !model.hasOpenedFolder { widths.tools = 0; widths.toolsCompact = 0 }
         // 窄窗：中间一组靠左时后面还空着的地方让给文件名一行（画板 546 文件名整个写得下）
-        widths.identity = TopBarTier.identityWithRoom(width: size.width, widths: widths, hasZoom: showsZoomControl && model.zoomState != nil,
+        widths.identity = TopBarTier.identityWithRoom(width: size.width, widths: widths, hasZoom: titleZoom != nil,
                                                       fileLineShortfall: fileLineShortfall)
         return widths
     }
@@ -209,17 +215,27 @@ extension RootView {
     /// 文件名一行此刻显示着
     var titleFileLineShown: Bool { !model.isGrid && !model.stripVisible && model.current != nil }
 
-    /// 缩放控件只在有可显示的图片时出现（spec E1-07）
+    /// 缩放控件只在有可显示的图片时能用（spec E1-07）
     var showsZoomControl: Bool {
         // 临时查看 RAW 时对着 RAW 的画面（v0.7 PR12，设计稿 456）
         !model.isGrid && model.current != nil && model.failure == nil && model.displayedItem == model.stageItem
     }
 
+    /// 标题栏的缩放：照片能用；看视频、打不开时显示成灰的（v0.8 UI-110、UI-112）；图标视图没有
+    var titleZoom: TitleZoom? {
+        TitleZoom.make(grid: model.isGrid, hasCurrent: model.current != nil, failed: model.failure != nil,
+                       video: model.current?.kind == .video, showsActive: showsZoomControl, state: model.zoomState)
+    }
+
     func toolGroup(zoomInMenu: Bool, grid: Bool? = nil, compact: Bool = false) -> ToolGroup {
         let grid = grid ?? model.isGrid
         return ToolGroup(
-            // 图标视图里信息按钮一直可用（spec TB-05）；只选了文件夹格子时灰（GF-29、GF-32）
-            enabled: grid ? !model.gridSelectsOnlyFolders : (model.current != nil && model.failure == nil),
+            // 看视频、打不开时旋转灰（UI-110、UI-112）
+            rotateEnabled: !grid && model.current?.kind != .video && model.current != nil && model.failure == nil,
+            // 图标视图里信息按钮一直可用（spec TB-05），只选了文件夹格子时灰（GF-29、GF-32）；
+            // 打不开时灰（UI-110），面板已经开着时还能点它关掉
+            infoEnabled: grid ? (!model.gridSelectsOnlyFolders || model.infoVisible)
+                              : (model.current != nil && (model.failure == nil || model.infoVisible)),
             infoSelected: showsInfoPanel,
             rotateSelected: model.rotation != 0,
             editUnsupported: model.editUnsupported,
@@ -232,8 +248,9 @@ extension RootView {
             onInfo: model.toggleInfo,
             moreItems: model.fileMenu(.more),
             onAction: { model.perform($0) },
-            zoomState: model.zoomState,
+            zoomState: titleZoom?.state ?? (model.failure == nil ? model.zoomState : nil),
             zoomInMenu: zoomInMenu,
+            zoomEnabled: titleZoom?.isEnabled ?? true,
             onZoom: { model.zoom($0) },
             updateVersion: updater.dotVisible ? updater.available?.version : nil,
             onUpdate: { updater.showNotes() },
@@ -274,7 +291,7 @@ extension RootView {
     @ViewBuilder
     func conditionList(size: CGSize) -> some View {
         let widths = effectiveBarWidths(size)
-        let tier = TopBarTier.choose(width: size.width, widths: widths, hasZoom: showsZoomControl && model.zoomState != nil)
+        let tier = TopBarTier.choose(width: size.width, widths: widths, hasZoom: titleZoom != nil)
         let summary = model.filterSummary
         if summary.isActive, !(summary.writtenInFull && tier.filter == .full) {
             let left = filterButtonLeft(size: size, tier: tier, widths: widths)
@@ -289,7 +306,8 @@ extension RootView {
 
     /// 筛选面板：从按钮下方展开，在按钮下面居中（画板 548）；碰到窗口左右边时往里挪，离边至少 16，不出窗口（spec R5-06、E1-13）
     @ViewBuilder
-    func filterPanel(size: CGSize, tier: TopBarTier, widths: TopBarWidths) -> some View {
+    /// topOffset：面板整体往下挪了多少（全屏时让开菜单栏）
+    func filterPanel(size: CGSize, tier: TopBarTier, widths: TopBarWidths, topOffset: CGFloat = 0) -> some View {
         let computed = TopBarTier.popoverLeft(buttonLeft: filterButtonLeft(size: size, tier: tier, widths: widths),
                                               buttonWidth: tier.filterButtonWidth(widths), panelWidth: FilterPanel.width,
                                               layerWidth: size.width)
@@ -306,8 +324,9 @@ extension RootView {
                     onToggleProtection: { model.toggleProtectionFilter() },
                     onClear: { model.clearFilterWithToast() },
                     canClear: model.canClearFilter,
-                    // 面板从顶部 54 开始，离窗口底边至少留 16；头部、「排序」一行和底部大约 140；中间最高 420（FL-31）
-                    maxSectionsHeight: max(80, min(420, size.height - 54 - 16 - 140)),
+                    // 面板最低到窗口底上面 12（UI-115，画板 548）：中间一块按头部、「排序」一行和底部量到的高让出来，最高 420（FL-31）
+                    maxSectionsHeight: 420,
+                    maxHeight: size.height - Self.filterPopoverTop - topOffset - Self.filterPanelBottomGap,
                     table: model.factsTable(),
                     captureProgress: model.captureProgress,
                     onCapture: { model.toggleCaptureValue($0) },
@@ -334,6 +353,8 @@ extension RootView {
 
     /// 筛选面板、条件列表离窗口顶（筛选按钮 31 高、在 56 里居中，下面再空 8）
     static let filterPopoverTop: CGFloat = 52
+    /// 筛选面板最低到窗口底上面这么多（UI-115）
+    static let filterPanelBottomGap: CGFloat = 12
 
     /// 隐藏的测量视图：量出各控件每种样子的宽度（文字随语言变化），供 TopBarTier 选档
     func topBarMeasurer(window: CGFloat, layout: StageLayout) -> some View {

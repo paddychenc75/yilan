@@ -250,7 +250,7 @@ struct AppCommands: Commands {
                 set: { model.setInfoVisible($0) }
             ))
             .keyboardShortcut(key(.info))
-            .disabled((model.current == nil && !(model.isGrid && model.hasOpenedFolder)) || !model.mainWindowIsKey || model.isEditing)
+            .disabled(!model.canToggleInfoFromMenu)
             Divider()
             // 刷新（v0.8 MN-07、SB-116）：单独一组
             Button(String(localized: "刷新", comment: "“显示”菜单（SB-T02）")) { model.refresh() }

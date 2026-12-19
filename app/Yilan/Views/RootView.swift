@@ -88,8 +88,8 @@ struct RootView: View {
                 if model.filterPanelOpen && model.hasOpenedFolder && topVisible {
                     let widths = effectiveBarWidths(size)
                     let tier = TopBarTier.choose(width: size.width, widths: widths,
-                                                 hasZoom: showsZoomControl && model.zoomState != nil)
-                    filterPanel(size: size, tier: tier, widths: widths)
+                                                 hasZoom: titleZoom != nil)
+                    filterPanel(size: size, tier: tier, widths: widths, topOffset: layout.fullScreen ? menuBarHeight : 0)
                         .offset(y: layout.fullScreen ? menuBarHeight : 0)
                 } else if hoveringFilterButton && model.hasOpenedFolder && topVisible {
                     conditionList(size: size)

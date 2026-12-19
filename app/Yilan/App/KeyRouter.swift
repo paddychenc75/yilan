@@ -138,7 +138,10 @@ final class KeyRouter {
         case .main:
             // 按任意键铺满的提示立刻消失，这次按键照常起作用（VX-38）
             model.dismissFillHint()
-            return model.handleKey(event) ? nil : event
+            guard model.handleKey(event) else { return event }
+            // 路径菜单开着时执行了键（⌃⌘S 等）：照常执行，并关掉菜单（v0.8 GO-92）
+            PathMenu.closeIfOpen()
+            return nil
         case .swallow:
             return nil
         case .pass:
