@@ -1,11 +1,14 @@
 import SwiftUI
 
-/// 底部缩略图栏（设计稿 .dock）：上面一行文件信息，下面横向缩略图
+/// 底部缩略图栏（v0.8 第二轮界面 UI-53 至 UI-55，设计稿 material.css `.film`）：不带玻璃底、外框和阴影；
+/// 上面一行居中的文件信息（高 40），下面横向缩略图（高 72）；整栏高 116。窗口矮于 550 时 34 / 66 / 102
 struct ThumbnailDock: View {
     let items: [MediaItem]
     let current: MediaItem?
     let meta: DockMeta
     let width: CGFloat
+    /// 窗口矮于 550（UI-53、UI-54、UI-55）
+    var short = false
     /// 文件夹里刚出现的文件：高亮 2 秒
     var fresh: Set<URL> = []
     /// 星级（左上角角标，spec R3-01）
@@ -35,18 +38,53 @@ struct ThumbnailDock: View {
     var onDragOut: ((Int) -> Void)? = nil
 
     var body: some View {
-        VStack(spacing: 6) {
+        let metrics = StripMetrics.make(short: short)
+        VStack(spacing: 0) {
             // v0.8 SP11：信息行不再有能点的星（SP-28、SP-34）
-            MetaLine(meta: meta, previewPopover: previewPopover, tagsPanel: tagsPanel, onPeek: onPeek)
-            ThumbnailStrip(items: items, current: current, fresh: fresh, ratings: ratings, previewSeen: previewSeen,
+            MetaLine(meta: meta, compact: short, previewPopover: previewPopover, tagsPanel: tagsPanel, onPeek: onPeek)
+            ThumbnailStrip(items: items, current: current, metrics: metrics, fresh: fresh, ratings: ratings, previewSeen: previewSeen,
                            tags: tags, protectedURLs: protectedURLs, pairBadges: pairBadges, onSelect: onSelect, onContext: onContext,
                            onScrollView: onStripScrollView, onScroller: onStripScroller, onDragOut: onDragOut)
-                .frame(height: 62)
+                .frame(height: metrics.railHeight)
         }
-        .padding(EdgeInsets(top: 9, leading: 12, bottom: 10, trailing: 12))
-        .frame(width: width)
-        .regularGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .frame(width: width, height: metrics.dockHeight, alignment: .top)
     }
+}
+
+/// 缩略图条的尺寸（UI-55）：平时缩略图 78 × 52、当前那张 90 × 60（左右各多留 3）、间隔 11、条高 72；
+/// 窗口矮于 550 时 66 × 44、78 × 52、间隔 9、条高 66。左右内边距 6，下面 4
+struct StripMetrics: Equatable {
+    var thumb: CGSize
+    var selected: CGSize
+    var selectedMargin: CGFloat = 3
+    var spacing: CGFloat
+    var railHeight: CGFloat
+    var metaHeight: CGFloat
+    var dockHeight: CGFloat
+    var sidePadding: CGFloat = 6
+    var bottomPadding: CGFloat = 4
+
+    static let regular = StripMetrics(thumb: CGSize(width: 78, height: 52), selected: CGSize(width: 90, height: 60),
+                                      spacing: 11, railHeight: 72, metaHeight: 40, dockHeight: 116)
+    static let short = StripMetrics(thumb: CGSize(width: 66, height: 44), selected: CGSize(width: 78, height: 52),
+                                    spacing: 9, railHeight: 66, metaHeight: 34, dockHeight: 102)
+
+    static func make(short: Bool) -> StripMetrics { short ? .short : .regular }
+
+    /// 当前那一格在条里占的宽（含左右多留的 3）
+    var selectedSlot: CGFloat { selected.width + 2 * selectedMargin }
+
+    /// 第 index 格的中心离条内容左边多远：当前那格变宽以后，后面的格子都往后挪（技术方案第五部分 3.7）
+    func centerX(of index: Int, selected current: Int?) -> CGFloat {
+        var x = sidePadding
+        for i in 0..<index {
+            x += (i == current ? selectedSlot : thumb.width) + spacing
+        }
+        return x + (index == current ? selectedSlot : thumb.width) / 2
+    }
+
+    /// 两端渐隐的宽：还能往那边滚多少（最多 40，设计稿 `--fade-l` / `--fade-r`）
+    static func fade(_ remaining: CGFloat) -> CGFloat { min(max(remaining, 0), 40).rounded() }
 }
 
 /// 缩略图栏上方的一行：左边文件名 + 尺寸，右边 时长 · 大小 · 格式
@@ -85,8 +123,11 @@ struct DockMeta: Equatable {
     }
 
     /// 右边一段：实况照片在格式段前面插一个图标、RAW + JPEG 的格式段可以点，所以分成格式段前、格式段两段
-    var trailingHead: String { liveFormat == nil && peek == nil ? trailing : trailing + " · " }
+    var trailingHead: String { liveFormat == nil && peek == nil ? trailing : trailing + Look.metaSeparator }
     var trailingFormat: String { liveFormat ?? peek?.format ?? "" }
+
+    /// 有「大小 · 格式」那一段（打不开的图片只写「无法读取」，没有这一段）
+    var hasTrailing: Bool { !trailing.isEmpty || liveFormat != nil || peek != nil }
 
     /// 文件名后面跟着的东西（小锁、色点、黄标、「正在看 RAW」）：算文件名的一部分，始终完整显示（TG1-07）
     var hasMarks: Bool { tag != nil || !tagColors.isEmpty || locked || peek?.chip != nil }
@@ -117,7 +158,7 @@ struct PeekChip: View {
             Text(state == .loading ? String(localized: "正在载入 RAW…", comment: "信息行文件名后的小标：临时查看 RAW、RAW 还没解出来（PR-228）")
                                    : String(localized: "正在看 RAW", comment: "信息行文件名后的小标：正在临时查看 RAW（PR-229）"))
             if state == .viewing {
-                Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).opacity(0.8)
+                Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).opacity(Look.peekChipGlyphOpacity)
             }
         }
         .font(.system(size: 10.5, weight: .semibold))
@@ -141,13 +182,13 @@ struct InfoRowLock: View {
     var body: some View {
         Image(systemName: "lock")
             .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(.white.opacity(0.72))
+            .foregroundStyle(Look.metaLockGlyph)
             .frame(width: Self.width)
             .help(help.map { Text(verbatim: $0) } ?? Text("已保护（文件已锁定）", comment: "信息面板、小锁悬停提示（TX-L02）"))
     }
 }
 
-/// 缩略图左上角的小锁（设计稿 314）：和星标同一种深色小角标，16 × 16，圆角 5，底 #000 78%，白色实心小锁
+/// 缩略图左上角的小锁（设计稿 314；v0.8 第二轮界面 VP-30）：16 × 16 的玻璃胶囊（参数表 badge），白色实心小锁
 struct LockBadge: View {
     static let size: CGFloat = 16
 
@@ -156,7 +197,7 @@ struct LockBadge: View {
             .font(.system(size: 8.5, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: Self.size, height: Self.size)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.black.opacity(0.78)))
+            .lookBadgeCapsule()
             .accessibilityLabel(Text("已保护（文件已锁定）", comment: "信息面板、小锁悬停提示（TX-L02）"))
     }
 }
@@ -187,20 +228,20 @@ struct PreviewTag: View {
             .frame(height: 16)
             .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Theme.yellow.opacity(fill)))
             .overlay {
-                if stroke { RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Theme.previewTag.opacity(0.6), lineWidth: 1) }
+                if stroke { RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Look.previewTagStroke, lineWidth: 1) }
             }
             .fixedSize()
     }
 }
 
-/// 信息行让位规则（spec R2-06，2026-11-18 改定）：左边只放名称，尺寸永远在右边一组
-/// 「4032 × 3024 · 2.3 MB · JPEG」。右边放不下时先隐藏「大小 · 格式」，再隐藏尺寸；
-/// 名称放不下就中间截断（悬停显示全名）。左右两半互不影响。
-/// v0.8 SP-29：中间不再给星留位置，左右两半各占整行宽的一半减 8（两半之间至少 16）
+/// 信息行让位规则（spec R2-06，2026-11-18 改定；v0.8 第二轮界面 UI-54 改成居中排）：
+/// 左边一组是名称和它后面的标记，右边一组是「4032 × 3024　·　2.3 MB　·　JPEG」，中间一条竖线，整行居中。
+/// 每组最多占整行宽的一半减去竖线那一段的一半。右边放不下时先隐藏「大小 · 格式」，再隐藏尺寸；
+/// 名称放不下就中间截断（悬停显示全名）。两组互不影响
 struct InfoRowLayout: Equatable {
     var showDims: Bool
     var showTrailing: Bool
-    /// 每一半最多多宽
+    /// 每一组最多多宽
     var side: CGFloat
     /// 文件名后面的标签放得下（spec C1-07：标签在尺寸之后让位，文件名最后才截断）
     var showTag = false
@@ -211,11 +252,12 @@ struct InfoRowLayout: Equatable {
     /// 标签显示时文件名至少留多宽，不够就不显示标签
     static let minNameWithTag: CGFloat = 72
 
-    /// 左右两半之间至少留的空
-    static let gap: CGFloat = 16
+    /// 两组之间：竖线（1 像素）两边各隔 12（UI-54）
+    static let gap: CGFloat = 2 * Look.metaGap + 1
+    /// 文件名和它后面的标记之间
     static let spacing: CGFloat = 8
-    /// 尺寸和「大小 · 格式」之间的「·」多占的宽度
-    static let separator: CGFloat = 14
+    /// 尺寸和「大小 · 格式」之间的「　·　」多占的宽度（12 号字约 26）
+    static let separator: CGFloat = 26
 
     /// keepsTrailing：合成的一项（v0.7 PR-56、设计稿 443）：「大小 · RAW + JPEG」留着，尺寸先让位
     static func decide(width: CGFloat, dims: CGFloat?, trailing: CGFloat, tag: CGFloat = 0, name: CGFloat = 0,
@@ -223,7 +265,7 @@ struct InfoRowLayout: Equatable {
         let side = max(0, width / 2 - gap / 2)
         var layout: InfoRowLayout
         if let d = dims {
-            if d + separator + spacing + trailing <= side {
+            if d + separator + trailing <= side {
                 layout = .init(showDims: true, showTrailing: true, side: side)
             } else if keepsTrailing, trailing <= side {
                 layout = .init(showDims: false, showTrailing: true, side: side)
@@ -243,9 +285,11 @@ struct InfoRowLayout: Equatable {
     }
 }
 
-/// 缩略图栏上方一行：左（名称和标记）、右（尺寸 · 时长 · 大小 · 格式）
+/// 缩略图栏上方一行（UI-54，设计稿 material.css `.film .details`）：居中排，文件名和标记、一条竖线、尺寸 · 大小 · 格式。
+/// 文件名 13 号中等，尺寸那段 12 号；compact（窗口矮于 550）时行高 34、12 号、尺寸那段 11 号
 struct MetaLine: View {
     let meta: DockMeta
+    var compact = false
     /// 黄色标签可以点（PV2）
     var previewPopover: PreviewPopoverHook? = nil
     var tagsPanel: TagsPanelHook? = nil
@@ -260,14 +304,19 @@ struct MetaLine: View {
     @State private var peekChipWidth: CGFloat = 0
     /// 鼠标停在可以点的格式段上（PR-227：这一段变亮）
     @State private var peekFormatHovered = ShotHooks.peek == "hover"
+    @Environment(\.displayScale) private var displayScale
+
+    static func height(compact: Bool) -> CGFloat { compact ? 34 : 40 }
 
     var body: some View {
         GeometryReader { geo in
             let hasDims = meta.failed || meta.dimensions != nil
             let layout = InfoRowLayout.decide(width: geo.size.width, dims: hasDims ? dimsWidth : nil, trailing: trailingWidth,
                                               tag: marksWidth, name: nameWidth, keepsTrailing: meta.keepsTrailing)
+            let showsTrailing = layout.showTrailing && meta.hasTrailing
+            let showsRight = layout.showDims || showsTrailing
             ZStack {
-                HStack(spacing: 0) {
+                HStack(spacing: Look.metaGap) {
                     HStack(spacing: InfoRowLayout.spacing) {
                         nameText
                             .truncationMode(.middle)
@@ -288,21 +337,24 @@ struct MetaLine: View {
                             .fixedSize()
                         }
                     }
-                    .frame(maxWidth: layout.side, alignment: .leading)
-                    Spacer(minLength: 0)
-                    HStack(spacing: InfoRowLayout.spacing) {
-                        if layout.showDims { dimsView.fixedSize() }
-                        if layout.showDims, layout.showTrailing {
-                            Text(verbatim: "·").font(Theme.mono(11, .regular)).foregroundStyle(Theme.text2)
+                    if showsRight {
+                        Rectangle().fill(Look.metaDivider)
+                            .frame(width: Look.hairline(displayScale), height: Look.metaDividerHeight)
+                        HStack(spacing: 0) {
+                            if layout.showDims { dimsView.fixedSize() }
+                            if layout.showDims, showsTrailing { Text(verbatim: Look.metaSeparator).fixedSize() }
+                            if showsTrailing { trailing.fixedSize() }
                         }
-                        if layout.showTrailing { trailing.fixedSize() }
+                        .font(detailFont)
+                        .foregroundStyle(Look.metaDetail)
                     }
                 }
+                .frame(width: geo.size.width)
                 // 测量用，不显示
                 ZStack {
                     nameText.fixedSize().measure { nameWidth = $0 }
-                    dimsView.fixedSize().measure { dimsWidth = $0 }
-                    trailing.fixedSize().measure { trailingWidth = $0 }
+                    dimsView.font(detailFont).fixedSize().measure { dimsWidth = $0 }
+                    trailing.font(detailFont).fixedSize().measure { trailingWidth = $0 }
                     if let tag = meta.tag { PreviewTag(text: tag).measure { tagWidth = $0 } }
                     if let chip = meta.peek?.chip { PeekChip(state: chip).measure { peekChipWidth = $0 } }
                 }
@@ -314,9 +366,11 @@ struct MetaLine: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
-        .padding(.horizontal, 4)
-        .frame(height: 16)
+        .padding(.bottom, 2)
+        .frame(height: Self.height(compact: compact))
     }
+
+    private var detailFont: Font { .system(size: compact ? 11 : 12).monospacedDigit() }
 
     /// 色点、黄标一起的宽度（之间距 6）
     private var marksWidth: CGFloat {
@@ -327,16 +381,17 @@ struct MetaLine: View {
 
     private var nameText: some View {
         Text(meta.name)
-            .font(.system(size: 11.5, weight: .semibold))
-            .foregroundStyle(.white)
+            .font(.system(size: compact ? 12 : 13, weight: .medium))
+            .foregroundStyle(Look.metaName)
             .lineLimit(1)
     }
 
+    /// 尺寸那一段；打不开的图片写「无法读取」（UI-T10）
     @ViewBuilder private var dimsView: some View {
         if meta.failed {
-            Text("无法读取").font(.system(size: 11.5)).foregroundStyle(Theme.text2)
+            Text("无法读取")
         } else if let d = meta.dimensions {
-            Text(d).font(Theme.mono(11, .regular)).foregroundStyle(Theme.text2)
+            Text(verbatim: d)
         }
     }
 
@@ -353,10 +408,10 @@ struct MetaLine: View {
                 if let onPeek {
                     Button(action: onPeek) {
                         Text(peek.format)
-                            .foregroundStyle(peekFormatHovered ? Color.white : Theme.text2)
+                            .foregroundStyle(peekFormatHovered ? Color.white : Look.metaDetail)
                             .padding(.horizontal, 5).padding(.vertical, 2)
                             .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .fill(.white.opacity(peekFormatHovered ? 0.22 : 0)))
+                                .fill(peekFormatHovered ? Look.fillPress : .clear))
                             .padding(.horizontal, -5).padding(.vertical, -2)
                             .contentShape(Rectangle())
                     }
@@ -369,8 +424,6 @@ struct MetaLine: View {
                 }
             }
         }
-        .font(Theme.mono(11, .regular))
-        .foregroundStyle(Theme.text2)
         .lineLimit(1)
     }
 }
@@ -379,6 +432,7 @@ struct MetaLine: View {
 struct ThumbnailStrip: View {
     let items: [MediaItem]
     let current: MediaItem?
+    var metrics: StripMetrics = .regular
     let fresh: Set<URL>
     var ratings: [URL: Int] = [:]
     var previewSeen: Set<URL> = []
@@ -397,44 +451,52 @@ struct ThumbnailStrip: View {
     /// 缩略图条的滚动位置（绑在 ScrollView 上，跟着居中、触控板滚动一起变）。滚轮横滚经由它，不在 SwiftUI 背后直接改 NSClipView：
     /// 否则 macOS 15 上缩略图条一刷新，就把位置拉回 SwiftUI 记着的地方（滚轮滚缩略图栏时来回抽搐，TW-06）
     @State private var position = ScrollPosition()
-    @State private var fadeLeading = false
-    @State private var fadeTrailing = false
+    /// 两端渐隐的宽（还能往那边滚多少，最多 40）
+    @State private var fadeLeading: CGFloat = 0
+    @State private var fadeTrailing: CGFloat = 0
     /// 鼠标位置记在引用里，不是界面状态：鼠标每动一下都改它，不能因此重画整条缩略图栏；只有 tipsHidden 变了才重画
     @State private var tipGate = StripTipGate.Box()
     @State private var tipsHidden = false
+    /// 鼠标按着的那一格
+    @State private var pressedIndex: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 6) {
+                    LazyHStack(spacing: metrics.spacing) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                            // 被两端 28pt 渐隐区遮住的格子不画星级角标（spec R3-03）
-                            ThumbnailCell(item: item, selected: item == current, fresh: fresh.contains(item.url),
+                            // 被两端渐隐区遮住的格子不画星级角标（spec R3-03）
+                            ThumbnailCell(item: item, selected: item == current, metrics: metrics, fresh: fresh.contains(item.url),
                                           rating: ratings[item.url] ?? 0,
-                                          badgeZone: (fadeLeading ? 28 : 0)...(geo.size.width - (fadeTrailing ? 28 : 0)),
+                                          badgeZone: fadeLeading...max(fadeLeading, geo.size.width - fadeTrailing),
                                           previewSeen: previewSeen.contains(item.url),
                                           tagColors: FinderTags.dotColors(tags[item.url] ?? []),
                                           locked: protectedURLs.contains(item.url), pairBadge: pairBadges[item.url],
-                                          tipHidden: tipsHidden)
+                                          tipHidden: tipsHidden, pressed: pressedIndex == index)
                                 .id(item.id)
                                 .onTapGesture { onSelect(index) }
+                                // 按下缩到 97%（UI-55）：和点按同一层、同时识别，不挡点按和拖出
+                                .simultaneousGesture(DragGesture(minimumDistance: 0)
+                                    .onChanged { _ in if pressedIndex != index { pressedIndex = index } }
+                                    .onEnded { _ in pressedIndex = nil })
                                 .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in onDragOut?(index) },
                                                      including: onDragOut == nil ? .subviews : .all)
                                 .onRightClick { onContext(index) }
                         }
                     }
-                    .padding(.horizontal, 8)
-                    .frame(height: 62)
+                    .padding(.horizontal, metrics.sidePadding)
+                    .frame(height: metrics.railHeight - metrics.bottomPadding)
+                    .padding(.bottom, metrics.bottomPadding)
                     // 数量少时整体居中
                     .frame(minWidth: geo.size.width)
                     .background(EnclosingScrollViewFinder(found: onScrollView))
                 }
                 .scrollIndicators(.never)
                 .coordinateSpace(name: ThumbnailStrip.space)
-                .onScrollGeometryChange(for: [Bool].self) { g in
-                    [g.contentOffset.x > 1, g.contentOffset.x + g.containerSize.width < g.contentSize.width - 1]
+                .onScrollGeometryChange(for: [CGFloat].self) { g in
+                    [StripMetrics.fade(g.contentOffset.x), StripMetrics.fade(g.contentSize.width - g.containerSize.width - g.contentOffset.x)]
                 } action: { _, edges in
                     fadeLeading = edges[0]
                     fadeTrailing = edges[1]
@@ -467,7 +529,7 @@ struct ThumbnailStrip: View {
         }
     }
 
-    static let space = "thumbnailStrip"
+    nonisolated static let space = "thumbnailStrip"
 
     private func scroll(_ proxy: ScrollViewProxy, animated: Bool) {
         guard let id = current?.id else { return }
@@ -489,14 +551,17 @@ struct ThumbnailStrip: View {
         }
     }
 
-    /// 两端还有更多缩略图时渐隐 28pt（设计稿 .strip.fl / .fr）
+    /// 两端还有更多缩略图时渐隐，宽度是还能往那边滚多少、最多 40（设计稿 material.css `#rail` 的 mask：
+    /// 从渐隐宽的 15% 处开始由透明变到不透明）
     private var edgeMask: some View {
         HStack(spacing: 0) {
-            LinearGradient(colors: [fadeLeading ? .clear : .black, .black], startPoint: .leading, endPoint: .trailing)
-                .frame(width: 28)
+            LinearGradient(stops: [.init(color: .clear, location: 0.15), .init(color: .black, location: 1)],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(width: fadeLeading)
             Color.black
-            LinearGradient(colors: [.black, fadeTrailing ? .clear : .black], startPoint: .leading, endPoint: .trailing)
-                .frame(width: 28)
+            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .clear, location: 0.85)],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(width: fadeTrailing)
         }
     }
 }
@@ -528,10 +593,12 @@ struct StripTipGate: Equatable {
     }
 }
 
-/// 一个缩略图格子（设计稿 .th）：76 × 52，圆角 10；选中放大 1.12 + 2pt 白圈
+/// 一个缩略图格子（UI-55、VP-29）：78 × 52，圆角 6，内圈 1 像素白 14%，没选中的 83%；
+/// 当前那张 90 × 60，外面先一圈 2 点深色、再一圈 2 点白（参数表 thumbSelected）；悬停上移 2，按下缩到 97%
 struct ThumbnailCell: View {
     let item: MediaItem
     let selected: Bool
+    var metrics: StripMetrics = .regular
     var fresh = false
     var rating = 0
     /// 格子完整露出时才画星级角标：允许的横向范围（缩略图栏坐标）
@@ -546,6 +613,8 @@ struct ThumbnailCell: View {
     var pairBadge: TypeBadge? = nil
     /// 先不给悬停提示（缩略图栏刚重新居中、鼠标还没动，见 StripTipGate）
     var tipHidden = false
+    /// 鼠标按在这一格上（缩略图条在点按手势旁边同时记下，格子里不另加手势，免得挡住点按）
+    var pressed = false
 
     /// 星标的宽度（色点让位时算，spec TG1-04）
     static let ratingBadgeWidth: CGFloat = 30
@@ -555,12 +624,14 @@ struct ThumbnailCell: View {
     @State private var thumbVersion: ThumbnailStore.Version?
     @State private var hovering = false
     @State private var fullyVisible = true
+    @Environment(\.displayScale) private var displayScale
 
-    init(item: MediaItem, selected: Bool, fresh: Bool = false, rating: Int = 0,
+    init(item: MediaItem, selected: Bool, metrics: StripMetrics = .regular, fresh: Bool = false, rating: Int = 0,
          badgeZone: ClosedRange<CGFloat> = -CGFloat.infinity...CGFloat.infinity, previewSeen: Bool = false,
-         tagColors: [TagColor] = [], locked: Bool = false, pairBadge: TypeBadge? = nil, tipHidden: Bool = false) {
+         tagColors: [TagColor] = [], locked: Bool = false, pairBadge: TypeBadge? = nil, tipHidden: Bool = false, pressed: Bool = false) {
         self.item = item
         self.selected = selected
+        self.metrics = metrics
         self.fresh = fresh
         self.rating = rating
         self.badgeZone = badgeZone
@@ -569,13 +640,18 @@ struct ThumbnailCell: View {
         self.locked = locked
         self.pairBadge = pairBadge
         self.tipHidden = tipHidden
+        self.pressed = pressed
         // 内存里有就同步拿到，避免闪一下占位格
         let hit = ThumbnailStore.shared.cached(item)
         _thumb = State(initialValue: hit)
         _thumbVersion = State(initialValue: hit == nil ? nil : ThumbnailStore.Version(item))
     }
 
+    private var size: CGSize { selected ? metrics.selected : metrics.thumb }
+    private var radius: CGFloat { Look.radiusThumb }
+
     var body: some View {
+        let sel = Look.thumbSelected
         ZStack(alignment: .bottomTrailing) {
             content
             badge.padding(4)
@@ -583,7 +659,7 @@ struct ThumbnailCell: View {
                 // 设计稿 .th.new：左下角“● 新”角标
                 Badge {
                     HStack(spacing: 3) {
-                        Circle().fill(Theme.accent).frame(width: 5, height: 5)
+                        Circle().fill(Look.accent).frame(width: 5, height: 5)
                         Text("新", comment: "缩略图角标：刚出现在文件夹里的文件")
                     }
                 }
@@ -592,24 +668,31 @@ struct ThumbnailCell: View {
                 .transition(.opacity)
             }
         }
-        .frame(width: 76, height: 52)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .frame(width: size.width, height: size.height)
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        // 所有缩略图的内圈（thumbEdge）
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .strokeBorder(Look.thumbEdge, lineWidth: Look.hairline(displayScale)))
         .overlay {
             if selected {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(.white, lineWidth: 2)
-                    .padding(-2)
+                // 外面先一圈 2 点深色隔开，再一圈 2 点白：黑白照片挨着也分得清（UI-55）
+                RoundedRectangle(cornerRadius: radius + sel.separationWidth, style: .continuous)
+                    .strokeBorder(sel.separation, lineWidth: sel.separationWidth)
+                    .padding(-sel.separationWidth)
+                RoundedRectangle(cornerRadius: radius + sel.ringGap + sel.ringWidth, style: .continuous)
+                    .strokeBorder(sel.ring, lineWidth: sel.ringWidth)
+                    .padding(-(sel.ringGap + sel.ringWidth))
             } else if fresh {
                 // 设计稿：1.5pt 白 75% 圈 + 18pt 白 28% 光晕
-                RoundedRectangle(cornerRadius: 11.5, style: .continuous)
-                    .strokeBorder(.white.opacity(0.75), lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: radius + 1.5, style: .continuous)
+                    .strokeBorder(Look.thumbFreshRing, lineWidth: 1.5)
                     .padding(-1.5)
-                    .shadow(color: .white.opacity(0.28), radius: 9)
+                    .shadow(color: Look.thumbFreshGlow, radius: 9)
                     .transition(.opacity)
             }
         }
-        .shadow(color: .black.opacity(selected ? 0.5 : 0), radius: 8, y: 6)
-        .opacity(selected || fresh ? 1 : (hovering ? 0.95 : 0.66))
+        .modifier(SelectedThumbShadow(on: selected))
+        .opacity(selected || fresh || hovering ? 1 : Look.thumbDimmed)
         // 星级角标画在压暗之后：不跟着格子变暗（设计稿“缩略图角标”）
         // 小锁紧跟在星标右边（间距 3），没有星标时在最左上角；同样不压暗；缩略图没出来、读不出来时不显示（LK1-02）
         .overlay(alignment: .topLeading) {
@@ -624,7 +707,7 @@ struct ThumbnailCell: View {
         .overlay(alignment: .topTrailing) {
             if !tagColors.isEmpty, thumb?.image != nil {
                 let left = 4 + (rating > 0 ? Self.ratingBadgeWidth + 3 : 0) + (locked ? LockBadge.size + 3 : 0)
-                let n = TagDotStyle.thumbnail.fitting(tagColors.count, in: 76 - 4 - left)
+                let n = TagDotStyle.thumbnail.fitting(tagColors.count, in: size.width - 4 - left)
                 if n > 0 { TagDots(colors: Array(tagColors.prefix(n)), shadow: true).padding(.top, 4).padding(.trailing, 4) }
             }
         }
@@ -632,13 +715,18 @@ struct ThumbnailCell: View {
         .overlay(alignment: .bottomTrailing) {
             if typeBadge == .cameraPreview { PreviewBadge().padding(4) }
         }
-        .scaleEffect(selected ? 1.12 : 1)
+        // 悬停上移 2、按下缩到 97%（当前那张不动）
+        .offset(y: hovering && !selected ? -Look.thumbHoverLift : 0)
+        .scaleEffect(pressed ? Look.thumbPressScale : 1)
+        .padding(.horizontal, selected ? metrics.selectedMargin : 0)
         .onGeometryChange(for: Bool.self) { proxy in
             let f = proxy.frame(in: .named(ThumbnailStrip.space))
             return f.minX >= badgeZone.lowerBound - 0.5 && f.maxX <= badgeZone.upperBound + 0.5
         } action: { fullyVisible = $0 }
         .zIndex(selected ? 1 : 0)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: selected)
+        .animation(.easeOut(duration: 0.17), value: hovering)
+        .animation(.easeOut(duration: 0.12), value: pressed)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         // 路径不变、内容变了（修改时间或大小变了）也重新取；取到之前先留着旧图，不闪占位格
@@ -668,12 +756,12 @@ struct ThumbnailCell: View {
                     .resizable()
                     .interpolation(.high)
                     .scaledToFill()
-                    .frame(width: 76, height: 52)
+                    .frame(width: size.width, height: size.height)
                     .clipped()
             } else {
                 // 无法读取（设计稿 .th.err）
                 ZStack {
-                    Color(red: 42 / 255, green: 43 / 255, blue: 48 / 255)
+                    Look.thumbErrorFill
                     Image(systemName: "exclamationmark.triangle")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(Theme.yellow)
@@ -683,9 +771,9 @@ struct ThumbnailCell: View {
             // 生成中（设计稿 .th.load）
             LinearGradient(
                 stops: [
-                    .init(color: Color(red: 37 / 255, green: 38 / 255, blue: 43 / 255), location: 0.3),
-                    .init(color: Color(red: 52 / 255, green: 53 / 255, blue: 59 / 255), location: 0.5),
-                    .init(color: Color(red: 37 / 255, green: 38 / 255, blue: 43 / 255), location: 0.7),
+                    .init(color: Look.thumbLoadingDark, location: 0.3),
+                    .init(color: Look.thumbLoadingLight, location: 0.5),
+                    .init(color: Look.thumbLoadingDark, location: 0.7),
                 ],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             )
@@ -700,7 +788,8 @@ struct ThumbnailCell: View {
         case .duration(let d):
             Badge {
                 HStack(spacing: 2) {
-                    Image(systemName: "play.fill").font(.system(size: 6.5))
+                    // 三角 7 点，比数字小（第三轮细节第 36 条）
+                    Image(systemName: "play.fill").font(.system(size: 5.5))
                     Text(Formatting.duration(d))
                 }
             }
@@ -720,13 +809,13 @@ struct PreviewBadge: View {
         Text("预览", comment: "缩略图角标：这张 RAW 显示的是相机预览图（TX-P01）")
             .font(.system(size: 9.5, weight: .semibold))
             .foregroundStyle(Theme.previewTag)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 5)
             .frame(height: 15)
             .background(
-                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.black.opacity(0.62))
-                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Theme.yellow.opacity(0.24)))
+                Capsule().fill(Look.previewBadgeBase)
+                    .overlay(Capsule().fill(Look.previewBadgeTint))
             )
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Theme.previewTag.opacity(0.38), lineWidth: 1))
+            .overlay(Capsule().strokeBorder(Look.previewBadgeStroke, lineWidth: 1))
             .fixedSize()
     }
 }
@@ -738,49 +827,71 @@ struct LiveBadge: View {
             Image(systemName: "livephoto").font(.system(size: 9, weight: .semibold))
             Text(String(localized: "badge.live", defaultValue: "实况", comment: "缩略图、图标格子的角标：实况照片（英文 LIVE）"))
         }
-        .font(.system(size: 9.5, weight: .semibold))
+        .font(Look.badge.font())
         .foregroundStyle(.white)
-        .padding(.leading, 3)
-        .padding(.trailing, 5)
+        .padding(.leading, 4)
+        .padding(.trailing, 6)
         .frame(height: 15)
-        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.black.opacity(0.58)))
+        .lookBadgeCapsule()
         .fixedSize()
     }
 }
 
-/// 缩略图角标（设计稿 .bdg）
+/// 缩略图角标（v0.8 第二轮界面 VP-30，参数表 badge）：玻璃胶囊，字 10 号半粗、等宽数字
 struct Badge<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
         content
-            .font(.system(size: 9.5, weight: .semibold))
+            .font(Look.badge.font())
             .foregroundStyle(.white)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 5)
             .frame(height: 15)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.black.opacity(0.58)))
+            .lookBadgeCapsule()
     }
 }
 
-// MARK: - 接口 B（v0.8 第二轮界面，技术方案第五部分 8.5）：丙的图标视图底栏单选那一行用，乙实现
+/// 缩略图栏当前那一张的阴影（参数表 thumbSelected：`0 4 12 黑 45%`）
+private struct SelectedThumbShadow: ViewModifier {
+    let on: Bool
 
-/// 文件信息行的排法（UI-53、UI-54）：乙把 MetaLine 改成居中排时把排法抽到这里。
-/// TODO(乙)：准备提交里只存着输入，丙照这个签名接
+    func body(content: Content) -> some View {
+        let shadow = Look.thumbSelected.shadow[0]
+        content.shadow(color: on ? shadow.color : .clear, radius: shadow.radius, y: on ? shadow.y : 0)
+    }
+}
+
+// MARK: - 接口 B（v0.8 第二轮界面，技术方案第五部分 8.5）：丙的图标视图底栏单选那一行用
+
+/// 文件信息行的排法（UI-53、UI-54）：居中排，文件名和标记、竖线、「尺寸　·　大小　·　格式」。
+/// 放不下时先省略什么照 InfoRowLayout（两组各占一半减去竖线那一段；右边先去「大小 · 格式」再去尺寸，文件名从中间省略）
 struct MetaLineContent: Equatable {
     let meta: DockMeta
     let maxWidth: CGFloat
+    /// 窗口矮于 550 时的小一号（行高 34、字 12 / 11）
+    var compact = false
 
-    init(meta: DockMeta, maxWidth: CGFloat) {
+    init(meta: DockMeta, maxWidth: CGFloat, compact: Bool = false) {
         self.meta = meta
         self.maxWidth = maxWidth
+        self.compact = compact
+    }
+
+    /// 给定各段量出来的宽度时，哪些段显示（纯计算，同 MetaLine 里用的）
+    func layout(name: CGFloat, dims: CGFloat?, trailing: CGFloat, marks: CGFloat = 0) -> InfoRowLayout {
+        InfoRowLayout.decide(width: maxWidth, dims: dims, trailing: trailing, tag: marks, name: name, keepsTrailing: meta.keepsTrailing)
     }
 }
 
-/// 按 MetaLineContent 画的信息行。TODO(乙)：准备提交里先照现在的 MetaLine 画
+/// 按 MetaLineContent 画的信息行（和缩略图栏上面那一行同一个视图）
 struct MetaLineView: View {
     let content: MetaLineContent
+    var previewPopover: PreviewPopoverHook? = nil
+    var tagsPanel: TagsPanelHook? = nil
+    var onPeek: (() -> Void)? = nil
 
     var body: some View {
-        MetaLine(meta: content.meta)
+        MetaLine(meta: content.meta, compact: content.compact, previewPopover: previewPopover, tagsPanel: tagsPanel, onPeek: onPeek)
+            .frame(width: content.maxWidth)
     }
 }

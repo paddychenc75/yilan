@@ -113,14 +113,15 @@ struct PairDisplayTests {
 
     @Test("PR-56、设计稿 443：合成的一项窗口窄时尺寸先让位，「大小 · RAW + JPEG」留着；普通文件仍按 0.6 先收右边")
     func narrowInfoRow() {
-        // v0.8 SP-29 中间不再给星留位置，负责人 2026-12-14 定（SP11）：每一半是一半减 8，640 宽窗口（信息行 552 宽、每一半 268）
-        // 两样都放得下；让位顺序不变，换成更窄的 440 宽（每一半 212）来看
-        #expect(InfoRowLayout.decide(width: 552, dims: 80, trailing: 135, keepsTrailing: true) == .init(showDims: true, showTrailing: true, side: 268))
+        // v0.8 SP-29 中间不再给星留位置，负责人 2026-12-14 定（SP11）；第二轮界面 UI-54 中间是竖线那一段 25：
+        // 640 宽窗口（信息行 552 宽、每一半 263.5）
+        // 两样都放得下；让位顺序不变，换成更窄的 440 宽（每一半 207.5）来看
+        #expect(InfoRowLayout.decide(width: 552, dims: 80, trailing: 135, keepsTrailing: true) == .init(showDims: true, showTrailing: true, side: 263.5))
         let pair = InfoRowLayout.decide(width: 440, dims: 80, trailing: 135, keepsTrailing: true)
         #expect(!pair.showDims && pair.showTrailing)
         let plain = InfoRowLayout.decide(width: 440, dims: 80, trailing: 135)
         #expect(plain.showDims && !plain.showTrailing)
-        #expect(InfoRowLayout.decide(width: 1000, dims: 80, trailing: 135, keepsTrailing: true) == .init(showDims: true, showTrailing: true, side: 492))
+        #expect(InfoRowLayout.decide(width: 1000, dims: 80, trailing: 135, keepsTrailing: true) == .init(showDims: true, showTrailing: true, side: 487.5))
     }
 
     @Test("选中合计按项算：合成的一项算两个文件（PR-55）")
