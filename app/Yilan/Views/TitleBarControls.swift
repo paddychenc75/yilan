@@ -251,29 +251,6 @@ struct ToolButtonLabel: View {
     }
 }
 
-/// 左右切换箭头（设计稿 .nav）：44pt 圆形玻璃
-struct NavArrow: View {
-    let isNext: Bool
-    let enabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: isNext ? "chevron.right" : "chevron.left")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .regularGlass(Circle(), interactive: enabled)
-        .opacity(enabled ? 1 : 0.35)
-        .allowsHitTesting(enabled)
-        .help(isNext ? "下一个（→ ↓）" : "上一个（← ↑）")
-        .accessibilityLabel(isNext ? "下一个" : "上一个")
-    }
-}
-
 // MARK: - 计数旁的排序标记（v0.7 ST-38 至 ST-47，设计稿 424）
 
 /// 数字前面的小上下箭头：和文字同色，不用强调色（ST-38）
@@ -362,4 +339,68 @@ struct SidebarToggleButton: View {
 
     /// 读屏（SB-T05、SB-T06）
     static func spoken(shown: Bool) -> String { title(shown: shown) }
+}
+
+// MARK: - 图标视图的计数（v0.8 第二轮界面准备提交从 GridChrome.swift 挪过来）
+
+/// 图标视图右上角的计数（spec V1-14）：选中一张「10 / 46」；没有选中「46 项」；多选是强调色底的「已选 5 项」
+struct GridCounterPill: View {
+    enum Content: Equatable {
+        case position(index: Int, total: Int)
+        case total(Int)
+        case selected(Int)
+    }
+
+    let content: Content
+    /// 放不下时只显示数量部分（spec TB-04）
+    var short = false
+    /// 排序和默认不一样时的标记（v0.7 ST-38）
+    var sortMark: SortMark? = nil
+    var onSortMark: () -> Void = {}
+
+    var body: some View {
+        SortMarkButton(mark: sortMark, action: onSortMark) { pill }
+    }
+
+    private var pill: some View {
+        HStack(spacing: 0) {
+            if sortMark != nil { SortMarkIcon() }
+            Text(verbatim: short ? shortText : text)
+        }
+            .font(isSelection ? .system(size: 12, weight: .semibold) : Theme.mono(12))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .background { if isSelection { Capsule().fill(Theme.accent) } }
+            .modifier(GlassUnless(plain: isSelection))
+            .help(sortMark != nil ? "" : short ? text : "")
+            .accessibilityLabel(Text(verbatim: text))
+    }
+
+    private var isSelection: Bool {
+        if case .selected = content { return true }
+        return false
+    }
+
+    var text: String {
+        switch content {
+        case .position(let index, let total): "\(Formatting.count(index + 1)) / \(Formatting.count(total))"
+        case .total(let n): String(localized: "\(n) 项", comment: "图标视图没有选中时右上角的计数；%lld 是数量")
+        case .selected(let n): String(localized: "已选 \(n) 项", comment: "多选时的计数；%lld 是数量")
+        }
+    }
+
+    private var shortText: String {
+        switch content {
+        case .position(let index, _): Formatting.count(index + 1)
+        case .total(let n), .selected(let n): Formatting.count(n)
+        }
+    }
+}
+
+private struct GlassUnless: ViewModifier {
+    let plain: Bool
+    func body(content: Content) -> some View {
+        if plain { content.clipShape(Capsule()) } else { content.regularGlass(Capsule()) }
+    }
 }

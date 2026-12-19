@@ -22,6 +22,8 @@ import Foundation
 /// 编辑模式（spec 21）：`--shot-edit=default|ratio|rotated|resize|savemenu|replace|saved|rotation|failed`，
 /// 配合 `--shot-crop=0.3,0.16,0.46,0.62`（裁切框占图片的比例 x,y,w,h）、`--shot-ratio=square|r4x3|r3x2|r16x9|original`、
 /// `--shot-resize=40`（缩小到 40%）。v0.8 `--shot-sidebar=overlay|hidden` 边栏临时浮出 / 收起。saved 会真的另存副本（只对 /tmp 下的测试副本生效）。
+/// v0.8 第二轮界面加的参数（`--shot-sidebar-pref`、`--shot-sidebar=docked`、`--shot-path-menu`、`--shot-zoom`、`--shot-ambient`、
+/// `--shot-sidebar-drop`、`--shot-sort`、`--shot-error`）见下面“第二轮界面”一段。
 enum ShotHooks {
     #if DEBUG
     private static func value(_ name: String) -> String? {
@@ -123,7 +125,33 @@ enum ShotHooks {
     static let favoriteSet: Int? = value("shot-fav-set").flatMap(Int.init)
     /// v0.8 `--shot-folder-search=next|prev` 摆出底部“正在找下一个 / 上一个文件夹…”（画板 523，GO-19）
     static let folderSearch: String? = value("shot-folder-search")
+
+    // MARK: v0.8 第二轮界面（技术方案第五部分 7.2）：准备提交里先只解析，各包在 ShotRunner 末尾自己那一段里摆
+
+    /// `--shot-sidebar-pref=none|shown|hidden` 当作边栏偏好是“没存过 / 显示 / 收起”，不写进设置（画板 540、547）。
+    /// TODO(甲)：还没有效果。`--shot-sidebar=docked`（上面 `sidebar` 的第三种值，画板 542 起）也归甲：默认改成收起以后要摆成停靠
+    static let sidebarPref: String? = value("shot-sidebar-pref")
+    /// `--shot-path-menu` 启动后弹出路径菜单（画板 541）；`--shot-path-menu=dump` 把菜单项和键打印到标准输出。
+    /// TODO(甲)：还没有效果
+    static let pathMenu: String? = value("shot-path-menu") ?? (CommandLine.arguments.contains("--shot-path-menu") ? "show" : nil)
+    /// `--shot-sidebar-drop=3` 摆成拖放目标指在边栏第 3 行（UI-44，画板 543）。TODO(甲)：还没有效果
+    static let sidebarDrop: Int? = value("shot-sidebar-drop").flatMap(Int.init)
+    /// `--shot-sort=name-desc` 摆成排序改过（画板 548，计数的排序标记）。TODO(甲)：还没有效果
+    static let sort: String? = value("shot-sort")
+    /// `--shot-zoom=1` 启动后放大到 100%（画板 555；数值是倍数）。TODO(乙)：还没有效果
+    static let zoom: Double? = value("shot-zoom").flatMap(Double.init)
+    /// `--shot-ambient=off` 当作“环境光背景”关，不写进设置（UI-50）。TODO(乙)：还没有效果
+    static let ambientOff = value("shot-ambient") == "off"
+    /// `--shot-error=unreadable` 当前项摆成打不开（画板 553，也可以直接用坏文件）。TODO(丙)：还没有效果
+    static let error: String? = value("shot-error")
     #else
+    static let sidebarPref: String? = nil
+    static let pathMenu: String? = nil
+    static let sidebarDrop: Int? = nil
+    static let sort: String? = nil
+    static let zoom: Double? = nil
+    static let ambientOff = false
+    static let error: String? = nil
     static let favoriteSend: [Int]? = nil
     static let favoriteNoCount = false
     static let favoriteSet: Int? = nil
@@ -186,6 +214,12 @@ enum ShotHooks {
         guard ProcessInfo.processInfo.environment["YILAN_LOG_TOPBAR"] != nil else { return }
         print("topbar w=\(width) \(widths) -> \(tier)")
         #endif
+    }
+
+    /// v0.8 第二轮界面的截图参数有没有给（ShotRunner.run 看到它才去等文件夹打开、再交给各包摆）
+    static var round2Shot: Bool {
+        sidebarPref != nil || sidebar == "docked" || pathMenu != nil || sidebarDrop != nil || sort != nil || zoom != nil
+            || ambientOff || error != nil
     }
 
     /// 截图时不让控件自动隐藏

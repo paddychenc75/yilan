@@ -101,3 +101,15 @@ extension BrowserModel {
         sidebar.ejectVolume = { [weak self] mountPoint in self?.ejectVolume(mountPoint) }
     }
 }
+
+// MARK: - 接口 A（v0.8 第二轮界面，技术方案第五部分 8.5）：丙的空文件夹卡片用，甲实现
+
+extension BrowserModel {
+    /// 空文件夹卡片上的“显示文件夹边栏”（UI-84、UI-85）。
+    /// TODO(甲)：UI-85 的做法；准备提交里先是空的，丙照这个签名接
+    func showSidebarFromCard() {}
+
+    /// 空文件夹卡片要不要出“显示文件夹边栏”按钮时看的“边栏此刻显示着”。
+    /// TODO(甲)：照 UI-84 定；准备提交里先等于 sidebarShown
+    var sidebarShownForCards: Bool { sidebarShown }
+}

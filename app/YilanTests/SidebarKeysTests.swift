@@ -38,6 +38,8 @@ private func key(_ code: UInt16, _ chars: String = "", _ mods: NSEvent.ModifierF
 private func browser() throws -> BrowserModel {
     let m = try T5.model(try MetaFixtures.copy(["aurora.jpg", "harbor_night.png", "IMG_2034.jpg"]))
     m.sidebar.keyOpenDelay = .seconds(60)
+    // 边栏显示着（不依赖“没存过时显示”的默认值，v0.8 第二轮界面改成默认收起，UI-01）
+    m.sidebar.userWantsVisible = true
     return m
 }
 

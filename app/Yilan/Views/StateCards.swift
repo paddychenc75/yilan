@@ -299,3 +299,36 @@ struct RawDecodingChip: View {
     }
 }
 
+// MARK: - 筛选结果为空（v0.8 第二轮界面准备提交从 FilterViews.swift 挪过来）
+
+/// 结果为空（设计稿“没有符合条件的文件”，spec F-05）
+struct EmptyFilterResultCard: View {
+    let condition: String
+    let onClear: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            FunnelIcon(size: 26)
+                .foregroundStyle(.white)
+                .frame(width: 52, height: 52)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.1)))
+                .padding(.bottom, 2)
+            Text("没有符合条件的文件")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.top, 6)
+            (Text("当前筛选：\(condition)", comment: "空结果卡片；%@ 是类型和条件，例如“视频 · ≥5 星”") + Text(verbatim: "\n")
+             + Text("放宽条件，或清除筛选后查看全部文件。"))
+                .font(.system(size: 13))
+                .lineSpacing(4)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Theme.text2)
+            Button("清除筛选", action: onClear)
+                .buttonStyle(PrimaryButtonStyle())
+                .padding(.top, 12)
+        }
+        .padding(EdgeInsets(top: 30, leading: 32, bottom: 26, trailing: 32))
+        .frame(width: 420)
+        .thickGlass(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+}

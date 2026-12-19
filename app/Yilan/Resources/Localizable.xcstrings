@@ -17008,6 +17008,182 @@
           }
         }
       }
+    },
+    "切换视图" : {
+      "comment" : "视图切换合成一个按钮时的悬停提示，后面由 Shortcuts.help 接上键（UI-T02）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch view"
+          }
+        }
+      }
+    },
+    "%@ · 前往文件夹" : {
+      "comment" : "标题里文件夹名按钮的悬停提示和读屏；%@ 是当前文件夹的显示名（UI-T03）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Go to Folder"
+          }
+        }
+      }
+    },
+    "恢复默认排序" : {
+      "comment" : "排序改过时，计数按钮的悬停提示（UI-T08）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset sort"
+          }
+        }
+      }
+    },
+    "照片信息" : {
+      "comment" : "信息面板标题：照片（UI-T11）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo Info"
+          }
+        }
+      }
+    },
+    "视频信息" : {
+      "comment" : "信息面板标题：视频（UI-T11）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video Info"
+          }
+        }
+      }
+    },
+    "文件信息" : {
+      "comment" : "信息面板标题：其他文件（UI-T11）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File Info"
+          }
+        }
+      }
+    },
+    "所选项目" : {
+      "comment" : "信息面板标题：图标视图多选（UI-T11）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selection"
+          }
+        }
+      }
+    },
+    "合计 %@" : {
+      "comment" : "图标视图底栏右边，多选时；%@ 是文件大小（UI-T14）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Total %@"
+          }
+        }
+      }
+    },
+    "打开照片、视频或文件夹，开始浏览。" : {
+      "comment" : "欢迎页副标题（UI-T16）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a photo, video or folder to start browsing."
+          }
+        }
+      }
+    },
+    "设置默认打开方式…" : {
+      "comment" : "欢迎页最下面的链接，打开“设置 › 文件格式”（UI-T20）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default app settings…"
+          }
+        }
+      }
+    },
+    "可以在边栏里继续浏览子文件夹。" : {
+      "comment" : "空文件夹说明，有子文件夹时（UI-T21）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browse subfolders from the sidebar."
+          }
+        }
+      }
+    },
+    "试试打开其他文件夹。" : {
+      "comment" : "空文件夹说明，没有子文件夹时（UI-T22）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try opening another folder."
+          }
+        }
+      }
+    },
+    "显示文件夹边栏" : {
+      "comment" : "空文件夹卡片的主按钮（UI-T23）；路径菜单最后一项，边栏没显示时，键另外显示（GO-T15）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Folder Sidebar"
+          }
+        }
+      }
+    },
+    "无法打开这张图片" : {
+      "comment" : "打不开的图片，卡片标题（UI-T24）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to open image"
+          }
+        }
+      }
+    },
+    "文件可能已损坏或格式不受支持。" : {
+      "comment" : "打不开的图片，没有具体原因时的说明（UI-T25）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file may be damaged or unsupported."
+          }
+        }
+      }
+    },
+    "上层文件夹" : {
+      "comment" : "路径菜单的分组标题（GO-T14）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enclosing Folders"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
