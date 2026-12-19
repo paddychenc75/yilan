@@ -394,32 +394,16 @@ struct NewFolderTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: mount.path) == before)
     }
 
-    @Test("建好后边栏：上一级读过就立刻插进去；边栏开着时展开上一级（NF-24）")
+    @Test("建好后边栏不展开、不读、不多出行，新文件夹不高亮（第六部分改 NF-24：一层边栏）")
     func sidebarReveal() async throws {
         let disk = FakeSidebarDisk()
-        disk.listings["/Users/t/Pictures"] = listed("b")
         let (sb, _) = makeSidebar(disk)
-        let pictures = NodeID(root: SidebarRootID(kind: .favorite, key: "pictures"), path: "/Users/t/Pictures")
-        // 没展开、没读过：展开并读这一层（读到的就有新文件夹）
-        #expect(!sb.tree.isExpanded(pictures))
-        disk.listings["/Users/t/Pictures"] = listed("a", "b")
-        sb.expandParent(of: URL(fileURLWithPath: "/Users/t/Pictures/a"))
+        let model = BrowserModel(settings: T5.settings(), recents: RecentFolders(defaults: T5.suite().defaults))
+        let before = model.sidebar.list.rows()
+        model.sidebarFolderCreated(URL(fileURLWithPath: "/Users/t/Pictures/a"))
+        #expect(model.sidebar.list.rows() == before)
+        #expect(!model.sidebar.list.rows().contains { $0.isCurrent })
         await settle(sb)
-        #expect(sb.tree.isExpanded(pictures))
-        #expect(sb.tree.state(pictures) == .loaded(["/Users/t/Pictures/a", "/Users/t/Pictures/b"]))
-        // 读过、展开着：只插进去，不重读
-        let reads = disk.touched.count
-        sb.folderCreated(URL(fileURLWithPath: "/Users/t/Pictures/c"))
-        sb.expandParent(of: URL(fileURLWithPath: "/Users/t/Pictures/c"))
-        await settle(sb)
-        #expect(disk.touched.count == reads)
-        #expect(sb.tree.state(pictures) == .loaded(["/Users/t/Pictures/a", "/Users/t/Pictures/b", "/Users/t/Pictures/c"]))
-        // 新文件夹不高亮
-        #expect(!sb.tree.rows().contains { $0.isCurrent && $0.name == "c" })
-        // 刚建的文件夹没有子文件夹：当作读过、是空的，不画三角（SB-14，画板 525 ⑧）；没读过的 b 照旧画三角
-        let c = NodeID(root: pictures.root, path: "/Users/t/Pictures/c")
-        #expect(sb.tree.state(c) == .loaded([]))
-        #expect(sb.tree.rows().first { $0.name == "c" }?.disclosure == SidebarRow.Disclosure.none)
-        #expect(sb.tree.rows().first { $0.name == "b" }?.disclosure != SidebarRow.Disclosure.none)
+        #expect(disk.touched.isEmpty)
     }
 }

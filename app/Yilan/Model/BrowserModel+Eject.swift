@@ -22,16 +22,13 @@ extension BrowserModel {
             return
         }
         ejectingVolumes.insert(mountPoint)
-        // 停下一览自己对这个盘的使用（SB-153）：监视、大图（视频、实况、解码）。
-        // 边栏在途的读取不用管：推出成功后这个盘的根被拿掉，晚到的结果对不上号就扔掉（SidebarTree.setRoots、finishLoading）；
-        // O_EVTONLY 的监视本来就不挡推出（实验 X15），照规格先停、推不出去再恢复
+        // 停下一览自己对这个盘的使用（SB-153）：当前文件夹的监视、大图（视频、实况、解码）。边栏只有一层，不读、不监视任何层
+        // （v0.8 第六部分），没有要停的。O_EVTONLY 的监视本来就不挡推出（实验 X15），照规格先停、推不出去再恢复
         let here = folderURL.map { VolumeTable.mountPoint(for: $0.standardizedFileURL.path, in: [mountPoint]) != nil } ?? false
         if here {
             stopWatching()
             suspendStage()
         }
-        // 边栏对这个盘上展开的层的监视（FT22）也先停（SB-153），推不出去时恢复
-        sidebar.suspendWatching(volume: mountPoint)
         let ejector = volumeEjector
         let retryDelay = ejectRetryDelay
         let isNetwork = volume.isNetwork
@@ -56,7 +53,6 @@ extension BrowserModel {
             if stillHere { closeFolder() }
         case .busy, .failed:
             // 推不出去：恢复监视、重新显示正在看的那一张（SB-153、SB-157）
-            sidebar.resumeWatching(volume: volume.mountPoint)
             let stillHere = folderURL.map { VolumeTable.mountPoint(for: $0.standardizedFileURL.path, in: [volume.mountPoint]) != nil } ?? false
             if wasCurrent, stillHere, let folder = folderURL {
                 startWatching(folder)

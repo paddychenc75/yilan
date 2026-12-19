@@ -128,9 +128,9 @@ extension BrowserModel {
 // MARK: - 接口 A（v0.8 第二轮界面，技术方案第五部分 8.5）：丙的空文件夹卡片用，甲实现
 
 extension BrowserModel {
-    /// 路径菜单上的“显示边栏”、空文件夹卡片上的“显示文件夹边栏”（UI-10、UI-84、UI-85，GO-86）：和点边栏按钮一样——
+    /// 路径菜单上的“显示边栏”（UI-10，GO-86）：和点边栏按钮一样——
     /// 宽窗里变成停靠、记成用户选“显示”；窄窗里浮出、不改用户的选择。只有边栏没显示时才有这个入口，所以调了一定是“打开”。
-    /// 打开以后把当前文件夹那一行滚到看得见（不读没读过的层，SB-93 照旧）。
+    /// 打开以后把高亮的那一行滚到看得见（SB-235；不读任何文件夹，SB-225）。
     /// v0.8 第六部分第 0 步从 showSidebarFromCard 改名：空卡片上的按钮要去掉（UI7，甲），路径菜单里的还在
     func showSidebarFromMenu() {
         guard !sidebarPresentation.visible else { return }
@@ -142,19 +142,16 @@ extension BrowserModel {
     var sidebarShownForCards: Bool { sidebarPresentation.visible }
 }
 
-// MARK: - 告诉边栏：打开了文件夹、建好 / 删掉了文件夹（v0.8 第六部分第 0 步，技术方案 10.1 第 2、3 条）
+// MARK: - 告诉边栏：打开了文件夹、建好 / 删掉了文件夹（v0.8 第六部分第 0 步定的转接，技术方案 10.1 第 2、3 条）
 //
-// 甲的文件（BrowserModel.open、BrowserModel+FolderNav、+PathMenu、+NewFolder、+Transfer）只调下面这几个函数，
-// 不再直接调边栏树的接口（expandWhenOpened、adoptListingWhenOpened、folderCreated、expandParent、folderRemoved）。
-// 乙改一层边栏时只改这里：函数名和参数不变，函数体里调树的那几句删掉（可以变成空函数），不用碰甲的文件。
-// 第 0 步里函数体照旧调树，所以行为和改之前一样。
+// 甲的文件（BrowserModel.open、BrowserModel+FolderNav、+PathMenu、+NewFolder、+Transfer）只调下面这几个函数，不直接调边栏。
+// 边栏只有一层（第六部分乙）：不展开、不读、不插行，后面三个只留着名字和参数，什么都不做。
 
 extension BrowserModel {
-    /// BrowserModel.open 开始读一个文件夹时（接口 A 的“开始”）
+    /// BrowserModel.open 开始读一个文件夹时（接口 A 的“开始”）：从边栏点的那一行 0.2 秒后出“正在读取…”（SB-237）。
+    /// 怎么打开的边栏不管：⌘↑、路径菜单里选上层文件夹之后，边栏只按 SB-227 更新高亮，不展开（SB-236）
     func sidebarOpenBegan(_ url: URL, via route: OpenRoute) {
         sidebar.openBegan(url)
-        // 第 0 步过渡（乙删树时删）：⌘↑、路径菜单里选上层文件夹，换过去后边栏展开它（GO-30、GO-83 ②）
-        if route == .enclosing { sidebar.expandWhenOpened(url) }
     }
 
     /// BrowserModel.open 结束时（接口 A 的“结束”）：成功、读不了、被新的打开顶掉都调一次
@@ -162,22 +159,12 @@ extension BrowserModel {
         sidebar.openEnded(url, outcome: outcome)
     }
 
-    /// 找上一个 / 下一个文件夹时读过了上一级，接着就要打开 target（GO-27）
-    func sidebarSiblingsListed(target: URL, parent: URL, folders: [Subfolder]) {
-        // 第 0 步过渡（乙删树时删）：边栏的上一级直接用这份列表，列出全部同级，不再读一次
-        sidebar.adoptListingWhenOpened(target, parent: parent, children: folders)
-    }
+    /// 找上一个 / 下一个文件夹时读过了上一级，接着就要打开 target（GO-27）。边栏不列任何层，用不上（SB-236）
+    func sidebarSiblingsListed(target: URL, parent: URL, folders: [Subfolder]) {}
 
-    /// 一览自己建好了一个文件夹（新建文件夹、用所选项新建、送到常用文件夹时自动建，NF-24、NF-41、FV-65）
-    func sidebarFolderCreated(_ url: URL) {
-        // 第 0 步过渡（乙删树时删）：上一级那一层读过就插进去；边栏开着时把上一级展开，新文件夹出现在它下面，不高亮
-        sidebar.folderCreated(url)
-        if sidebarShown { sidebar.expandParent(of: url) }
-    }
+    /// 一览自己建好了一个文件夹（新建文件夹、用所选项新建、送到常用文件夹时自动建）。边栏不展开、不插行（NF-24 改，见规格 8.20）
+    func sidebarFolderCreated(_ url: URL) {}
 
-    /// 一览自己删掉了刚建、已经空了的文件夹（NF-45、FV-62）
-    func sidebarFolderRemoved(_ url: URL) {
-        // 第 0 步过渡（乙删树时删）：边栏展开着上一级时去掉这一行
-        sidebar.folderRemoved(url)
-    }
+    /// 一览自己删掉了刚建、已经空了的文件夹（NF-45、FV-62）。边栏没有这一行，什么都不做
+    func sidebarFolderRemoved(_ url: URL) {}
 }

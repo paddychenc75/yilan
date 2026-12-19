@@ -93,29 +93,3 @@ enum SidebarLayout {
         return SidebarPresentation(state: input.userWantsVisible ? .docked : .hiddenByUser, width: width)
     }
 }
-
-/// 边栏每层的缩进（SB-12、SB-184，v0.8 第二轮 UI-42）：边栏宽 214 以上每层 14，更窄时每层 10；最多缩 6 层，
-/// 第 7 层起不再往右缩，和第 6 层对齐。纯函数，方便测试
-enum SidebarIndent {
-    /// 宽边栏、窄边栏的每层缩进，和分界的宽度
-    static let wide: CGFloat = 14
-    static let narrow: CGFloat = 10
-    static let wideFrom: CGFloat = 214
-    /// 最多缩进几层
-    static let maxLevels = 6
-
-    /// 每层缩进（NSOutlineView.indentationPerLevel）：边栏宽 ≥ 214 时 14，否则 10
-    static func perLevel(sidebarWidth: CGFloat) -> CGFloat {
-        sidebarWidth >= wideFrom ? wide : narrow
-    }
-
-    /// 封顶后的层数：0 是最上层（收藏、盘本身），负数按 0
-    static func cappedLevel(_ level: Int) -> Int {
-        min(max(0, level), maxLevels)
-    }
-
-    /// 实际缩进（不含最上层自带的那一份）
-    static func indent(level: Int, perLevel: CGFloat = wide) -> CGFloat {
-        CGFloat(cappedLevel(level)) * perLevel
-    }
-}

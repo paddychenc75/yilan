@@ -77,14 +77,8 @@ struct SidebarFavorite: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
-/// 用户展开过的一层（SB-79）：按“根 + 路径”记，同一个文件夹在两棵树里的展开状态不串
-struct SidebarExpandedRecord: Codable, Hashable, Sendable {
-    /// "fav:<收藏的 id>" 或 "vol:<卷的 UUID，没有就是挂载点>"
-    var root: String
-    var path: String
-}
-
-/// 读写边栏的五个设置键（AppSettings.Key.sidebar*）
+/// 读写边栏的四个设置键（AppSettings.Key.sidebar*）。一层边栏不再存“展开过的层”（SB-243）：旧的 0.8 开发版存下的
+/// sidebarExpanded 不读、不写、不删（AppSettings.retiredKeys）
 @MainActor
 struct SidebarStore {
     let defaults: UserDefaults
@@ -126,20 +120,6 @@ struct SidebarStore {
             else { return nil }
             return fav
         }
-    }
-
-    // MARK: 展开过的层
-
-    /// 没有或坏了 → 都不展开（SB-173）
-    func expanded() -> [SidebarExpandedRecord] {
-        guard let data = defaults.data(forKey: AppSettings.Key.sidebarExpanded),
-              let list = try? JSONDecoder().decode([SidebarExpandedRecord].self, from: data) else { return [] }
-        return list
-    }
-
-    func saveExpanded(_ list: [SidebarExpandedRecord]) {
-        let sorted = list.sorted { ($0.root, $0.path) < ($1.root, $1.path) }
-        defaults.set(Self.encode(sorted), forKey: AppSettings.Key.sidebarExpanded)
     }
 
     // MARK: 授权记录

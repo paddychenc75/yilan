@@ -57,7 +57,7 @@ struct FavoriteCreateTests {
         #expect(m.settings.favoriteFolders == slots)
     }
 
-    @Test("自动建好的文件夹在边栏里看得见：边栏开着、当前文件夹那一行收着时，像新建文件夹一样把它展开、读出来，“精修”在它下面，不高亮（FV-65，2026-12-15 验收时补，画板 535）")
+    @Test("自动建好的文件夹：一层边栏不展开、不多出行，当前文件夹那一项照样高亮（第六部分 SB-224、SB-236 改 FV-65）")
     func sidebarRevealsCreated() async throws {
         let root = try FV.root()
         defer { FV.cleanup(root) }
@@ -68,17 +68,19 @@ struct FavoriteCreateTests {
         #expect(m.sidebarShown)
         let here = VolumeTable.normalized(zhang.standardizedFileURL.path)
         func row(_ path: String) -> SidebarRow? {
-            m.sidebar.tree.rows().first { if case .folder(let id) = $0.kind { id.path == path } else { false } }
+            m.sidebar.list.rows().first { if case .folder(let id) = $0.kind { id.path == path } else { false } }
         }
-        let id = try #require(row(here)?.nodeID)
-        #expect(!m.sidebar.tree.isExpanded(id))
+        // 当前文件夹加进了个人收藏：它那一行高亮
+        _ = m.sidebar.addFavorites([URL(fileURLWithPath: zhang.path, isDirectory: true)])
+        #expect(row(here)?.isCurrent == true)
+        let before = m.sidebar.list.rows()
         #expect(m.handleKey(try FV.optionDigit(0)))
         #expect(await FV.settle(m))
         let jx = here + "/精修"
-        #expect(await T5.waitFor { m.sidebar.pendingReads == 0 && row(jx) != nil })
-        #expect(m.sidebar.tree.isExpanded(id))
-        #expect(m.sidebar.tree.state(id) == .loaded([jx]))
-        #expect(row(jx)?.isCurrent == false && row(here)?.isCurrent == true)
+        #expect(FileManager.default.fileExists(atPath: jx))
+        #expect(row(jx) == nil)
+        #expect(m.sidebar.list.rows() == before)
+        #expect(row(here)?.isCurrent == true)
     }
 
     @Test("SP4 第 2 条：“当前文件夹旁边的‘精修’、移动”，在“张三 / 底片”里按键 → 张三 / 精修；提示条“已移动 1 项到“精修”（新建）· 那里现在有 1 项”、显示下一张；⌘Z 回原处、空了的“精修”被删掉（FV-51、FV-66、FV-67、FV-68、FV-110）")

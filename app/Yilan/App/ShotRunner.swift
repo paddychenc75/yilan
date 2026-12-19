@@ -692,8 +692,17 @@ extension ShotRunner {
 // MARK: - 乙（第六部分：边栏一层）
 
 extension ShotRunner {
-    /// 乙：`--shot-sidebar-drop=folder-between:N` / `folder-below`（画板 560）。第 0 步还没有效果
-    static func arrangeFlatSidebar(model: BrowserModel) async {}
+    /// 乙：`--shot-sidebar-drop=folder-between:N` / `folder-below`（画板 560）：摆成有一个文件夹格子拖到个人收藏的这个落点，
+    /// 边栏画出插入线（VP-54）。拖动图和旁边“1 初选 · 加入个人收藏”的说明归拖动源（甲的文件夹格子），这里不画
+    static func arrangeFlatSidebar(model: BrowserModel) async {
+        guard let drop = ShotHooks.sidebarFolderDrop else { return }
+        try? await Task.sleep(for: .milliseconds(300))
+        let count = model.sidebar.favorites.count
+        model.sidebar.previewFavoriteInsertion = switch drop {
+        case .between(let n): min(n, count)
+        case .below: count
+        }
+    }
 
     /// `--shot-context-menu=sidebar|sidebar:名字|slots` 是不是边栏行的右键菜单（画板 534、536、521）
     static func isSidebarContextMenu(_ which: String) -> Bool {
@@ -704,15 +713,17 @@ extension ShotRunner {
     /// 不写名字是当前文件夹那一行；slots 是它的“设为常用文件夹 ›”子菜单
     static func sidebarContextMenu(_ which: String, model: BrowserModel) -> NSMenu? {
         let named = which.hasPrefix("sidebar:") ? String(which.dropFirst("sidebar:".count)) : nil
-        let id = model.sidebar.tree.rows().first { row in named.map { row.name == $0 } ?? row.isCurrent }?.nodeID
+        let id = model.sidebar.list.rows().first { row in row.nodeID != nil && (named.map { row.name == $0 } ?? row.isCurrent) }?.nodeID
+        // 右键的那一行外面一圈强调色细线（VP-55，画板 559 边栏行菜单）：菜单是直接弹的，不经过边栏，这里摆出来
+        model.sidebar.menuTarget = id
         return switch which {
         case "slots": id.flatMap { SidebarPanel.contextMenu(model, $0).items.last?.submenu }
         default: id.map { SidebarPanel.contextMenu(model, $0) }
         }
     }
 
-    /// `--shot-sidebar-keys=tab,down,down`（画板 518、539 ④，第 0 步从 run() 原样挪过来）：后台截图收不到真按键，直接按这几个键；
-    /// 停下后不自动打开
+    /// `--shot-sidebar-keys=tab,down,down`（画板 518，第 0 步从 run() 原样挪过来）：后台截图收不到真按键，直接按这几个键；
+    /// 停下后不自动打开。left / right 在一层边栏里什么都不做（SB-233）
     static func pressSidebarKeys(_ keys: [String], model: BrowserModel) async {
         model.sidebar.keyOpenDelay = .seconds(3600)
         try? await Task.sleep(for: .milliseconds(600))
