@@ -103,19 +103,6 @@ struct GridChromeTests {
         #expect(!card(true, false).showsSidebarButton)
     }
 
-    @Test("有没有子文件夹：边栏读过按边栏的结论，没读过返回 nil 交给第一层查看（UI-84）")
-    func subfolderGuess() {
-        #expect(BrowserModel.knownSubfolders(.unread) == nil)
-        #expect(BrowserModel.knownSubfolders(.loading(token: 1, noteVisible: false, previous: nil)) == nil)
-        #expect(BrowserModel.knownSubfolders(.pathOnly("02 仪式")) == true)
-        #expect(BrowserModel.knownSubfolders(.loaded(["02 仪式", "03 晚宴"])) == true)
-        #expect(BrowserModel.knownSubfolders(.loaded([])) == false)
-        #expect(BrowserModel.knownSubfolders(.loading(token: 1, noteVisible: false, previous: [])) == false)
-        #expect(BrowserModel.knownSubfolders(.denied) == false)
-        #expect(BrowserModel.knownSubfolders(.unreachable) == false)
-        #expect(BrowserModel.knownSubfolders(.missing) == false)
-    }
-
     @Test("第一层查看：有子文件夹算有；只有文件、隐藏文件夹、.app 包都不算（UI-84）")
     func subfolderProbe() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("probe-\(UUID().uuidString)")

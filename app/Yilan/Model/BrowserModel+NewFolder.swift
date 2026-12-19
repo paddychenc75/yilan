@@ -329,10 +329,9 @@ extension BrowserModel {
         folderCreateFailure = nil
     }
 
-    /// 建好了：边栏里上一级那一行读过就插进去；边栏开着时把上一级展开（读这一层），新文件夹出现在它下面，不高亮（NF-24、NF-41）
+    /// 建好了：告诉边栏（NF-24、NF-41；边栏那一侧怎么显示在 BrowserModel+Sidebar 的 sidebarFolderCreated）
     func revealCreatedFolder(_ url: URL) {
-        sidebar.folderCreated(url)
-        if sidebarShown { sidebar.expandParent(of: url) }
+        sidebarFolderCreated(url)
     }
 
     // MARK: - “建在…”一行（NF-07）

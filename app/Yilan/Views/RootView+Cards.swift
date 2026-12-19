@@ -157,7 +157,7 @@ extension RootView {
                 EmptyFolderCard(sidebarVisible: model.sidebarShownForCards,
                                 folderName: model.folderURL.map { FolderDisplayName.name(of: $0) } ?? "",
                                 hasSubfolders: model.emptyFolderHasSubfolders,
-                                onShowSidebar: model.showSidebarFromCard,
+                                onShowSidebar: model.showSidebarFromMenu,
                                 onOpen: model.showOpenPanel)
             }
         } else if model.showsEmptyFilterResult {

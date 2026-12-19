@@ -660,6 +660,8 @@ final class BrowserModel {
         }
         // 从边栏点的读不了时保持原样（SB-88、SB-89）：读成功了再清
         if via != .sidebar { openError = nil }
+        // 告诉边栏开始读了（v0.8 第六部分接口 A）；下面每一条出口都配一次 sidebarOpenEnded
+        sidebarOpenBegan(url, via: via)
         saveRecentCover()
         rememberPosition()   // 离开这个文件夹：记下停在哪一张（RM-01）
         Perf.mark("open")
@@ -673,7 +675,10 @@ final class BrowserModel {
                 let result = Result { try FolderScanner.open(url) }
                 return (result, (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true)
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                sidebarOpenEnded(url, outcome: .cancelled)
+                return
+            }
             switch result {
             case .success(let r):
                 if via == .sidebar { openError = nil; sidebarOpenSucceeded(url) }   // 浮出的边栏：打开成功才收回（v0.8 UI-04）
@@ -702,11 +707,15 @@ final class BrowserModel {
                     openError = String(localized: "没有权限读取“\(FolderDisplayName.name(of: r.folder))”文件夹，只显示这一个文件。可在 系统设置 › 隐私与安全性 › 文件与文件夹 中允许一览访问。",
                                        comment: "打开文件时读不到所在文件夹；%@ 是文件夹名")
                 }
+                sidebarOpenEnded(url, outcome: .opened(r.folder))
             case .failure(let error):
                 Log.app.error("打开失败 \(error.localizedDescription, privacy: .public)")
+                let problem = FolderIO.problem(for: error, onNetworkVolume: FolderIO.isOnNetworkVolume(url.path))
+                // 边栏（接口 A）：先报结束，下面几条出口都不再报
+                sidebarOpenEnded(url, outcome: SidebarOpenOutcome(problem))
                 sidebar.closeOverlayOnOpen = nil   // 打开不成功：浮出的边栏留着，那一行下面显示原因（v0.8 UI-04）
                 // 后退 / 前进取出的文件夹已经不在了：跳过它，接着取再前（再后）一个；都不在时不换（GO-41）
-                if via == .history, FolderIO.problem(for: error, onNetworkVolume: FolderIO.isOnNetworkVolume(url.path)) == .missing {
+                if via == .history, problem == .missing {
                     historyTargetMissing(url)
                     return
                 }
@@ -717,7 +726,6 @@ final class BrowserModel {
                 }
                 // 从边栏点的、没有权限或连不上：不换右边、不出“无法打开”，只让边栏把这一行标出来（SB-88、SB-89）
                 if via == .sidebar {
-                    let problem = FolderIO.problem(for: error, onNetworkVolume: FolderIO.isOnNetworkVolume(url.path))
                     // 找不到：只有收藏本身才在边栏里变淡、说明（SB-62）；别的照 0.7 出“无法打开”
                     if problem == .denied || problem == .unreachable || (problem == .missing && sidebar.isFavorite(url.path)) {
                         sidebarOpenFailed(url, problem: problem)

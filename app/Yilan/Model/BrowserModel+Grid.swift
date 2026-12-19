@@ -372,23 +372,9 @@ extension BrowserModel {
     /// 第一层（只在没有图片和视频、要显示这张卡片时看，结果按文件夹和这次扫描记住，不往下读子层）
     var emptyFolderHasSubfolders: Bool {
         guard let folder = folderURL else { return false }
-        let tree = sidebar.tree
-        if let path = tree.current, let root = tree.currentRoot,
-           let known = Self.knownSubfolders(tree.state(NodeID(root: root, path: path))) {
-            return known
-        }
+        // 边栏读过这一层的结论（SidebarModel.currentFolderHasSubfolders，v0.8 第六部分第 0 步挪过去，这里不再碰边栏的树）
+        if let known = sidebar.currentFolderHasSubfolders { return known }
         return SubfolderProbe.shared.hasSubfolders(folder, version: itemsVersion)
-    }
-
-    /// 边栏读到的这一层：有结论时返回有没有子文件夹；还没读过（或正在第一次读）返回 nil
-    nonisolated static func knownSubfolders(_ state: Children) -> Bool? {
-        switch state {
-        case .unread: nil
-        case .pathOnly: true
-        case .loaded(let list): !list.isEmpty
-        case .loading(_, _, let previous): previous.map { !$0.isEmpty }
-        case .denied, .unreachable, .missing: false
-        }
     }
 
     /// 「46 个项目」：文件夹里的总数，不随筛选变（spec V1-15）
