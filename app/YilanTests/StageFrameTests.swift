@@ -129,7 +129,7 @@ struct StageFrameLayoutTests {
         #expect(fs.edge == 24 && fs.dockWidth == 960)
     }
 
-    @Test("信息面板：右边离窗口右边 16；适应窗口的照片右边让到 348，不让位时照片不动（UI-60、SB-21）")
+    @Test("信息面板：右边离窗口右边 16；浮在照片上，开关时照片区不变（SB-21，UI-60 已取消）")
     func infoPanel() {
         let (closed, stage) = layout(1280)
         let (open, _) = layout(1280, panelOpen: true)
@@ -137,10 +137,6 @@ struct StageFrameLayoutTests {
         #expect(1280 - InfoPanel.trailing == stage.maxX)
         let a = closed.stageInsets(stripVisible: true, hasCurrent: true), b = open.stageInsets(stripVisible: true, hasCurrent: true)
         #expect(a.left == b.left && a.right == b.right && a.top == b.top && a.bottom == b.bottom)
-        let c = open.stageInsets(stripVisible: true, hasCurrent: true, avoidPanel: true)
-        #expect(c.right == 348 && c.left == a.left && c.top == a.top && c.bottom == a.bottom)
-        // 让位后照片区右边 = 面板左边 − 32（面板宽 300 + 右边 16 + 再留 32）
-        #expect(open.size.width - c.right == open.panelLeft - 32)
         // 右键贴着面板左边 16
         #expect(open.rightArrowX + StageLayout.arrowSize / 2 == open.panelLeft - 16)
     }

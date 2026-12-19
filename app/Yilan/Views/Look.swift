@@ -370,7 +370,7 @@ extension View {
 
 /// 乙包（大图区）用到、参数表里有但上面没建的常量，以及规格 7.1 里写着“补充”的底色（出处见各行注释）
 extension Look {
-    // MARK: 边距、照片区（参数表 edgeInset，UI-52、UI-60、UI-63）
+    // MARK: 边距、照片区（参数表 edgeInset，UI-52、UI-63）
 
     /// 浮在窗口里的东西离窗口边 / 边栏边 / 信息面板边：翻页键、信息面板、选中缩略图外圈
     static let edgeInset: CGFloat = 16
@@ -379,8 +379,6 @@ extension Look {
     /// 照片区下边（缩略图栏显示时）：平时 132，矮窗 116
     static let photoBottomWithStrip: CGFloat = 132
     static let photoBottomWithStripShort: CGFloat = 116
-    /// 信息面板给照片让位时照片区的右边距：面板宽 300 + 离窗口右边 16 + 32（UI-60）
-    static let panelAvoidRight: CGFloat = 348
 
     // MARK: 翻页键（参数表 pagerSize、pagerGlass、pagerHover / pagerPress、pagerDisabled、pagerRestRule、pagerPeek）
 

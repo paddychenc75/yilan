@@ -41,8 +41,7 @@ extension RootView {
                               onCropChanged: { rect in model.edit?.crop = rect },
                               onMake: { model.stageView = $0 })
         }
-        // 适应窗口的照片给信息面板让位（UI-60）：只改 insets，ImageStageView.fitInsets 带 0.25 秒动画重排；
-        // 解码尺寸只看屏幕（displayDidChange），和照片区大小无关，开关面板不重新解码
+        // 信息面板浮在照片上，照片区不跟着面板变（SB-21）；解码尺寸只看屏幕（displayDidChange）
         return ImageStage(
             content: stageContent,
             insets: galleryInsets(layout),
@@ -93,27 +92,21 @@ extension RootView {
         }
     }
 
-    /// 浏览时图片区距窗口四边：照片和视频相同（VX-01），铺满和全屏四边为 0（VX-22）；适应窗口的照片给信息面板让位（UI-60）
+    /// 浏览时图片区距窗口四边：照片和视频相同（VX-01），铺满和全屏四边为 0（VX-22）。
+    /// 信息面板浮在照片上，开关时照片不动、不缩放（SB-21；2026-12-19 负责人定，取消 UI-60 的让位）
     func galleryInsets(_ layout: StageLayout) -> NSEdgeInsets {
-        layout.stageInsets(stripVisible: model.stripVisible, hasCurrent: model.current != nil, avoidPanel: avoidsInfoPanel)
-    }
-
-    /// 照片给信息面板让位（UI-60 至 UI-62）：画廊、适应窗口、照片、平时，面板开着。放大着时不让（比例和位置不变）
-    var avoidsInfoPanel: Bool {
-        StageLayout.panelAvoidance(panelOpen: showsInfoPanel, mode: model.stageMode, isGrid: model.isGrid,
-                                   isFit: model.zoomState?.isFit ?? true, isVideo: isVideo,
-                                   slideshow: model.slideshow != nil, editing: model.edit != nil)
+        layout.stageInsets(stripVisible: model.stripVisible, hasCurrent: model.current != nil)
     }
 
     /// “环境光背景”开着（`--shot-ambient=off` 当作关，不写进设置）
     var ambientOn: Bool { model.settings.ambientBackground && !ShotHooks.ambientOff }
 
     /// 当前照片适应窗口时在这一层里的位置：按像素尺寸和旋转算，不看大图区回报（放大、拖动时环境光和翻页键的判断不跟着跑）
-    func fittedPhotoRect(_ layout: StageLayout, avoidPanel: Bool) -> CGRect? {
+    func fittedPhotoRect(_ layout: StageLayout) -> CGRect? {
         guard let content = stageContent else { return nil }
         let turns = model.edit?.turns ?? model.stageRotation
         let px = turns % 2 != 0 ? CGSize(width: content.pixelSize.height, height: content.pixelSize.width) : content.pixelSize
-        let area = layout.mediaRect(stripVisible: model.stripVisible, avoidPanel: avoidPanel)
+        let area = layout.mediaRect(stripVisible: model.stripVisible)
         let upscale = content.allowsUpscale || (model.displayedItem.map { BrowserModel.upscalesToEdge(mode: layout.mode, kind: $0.kind) } ?? false)
         let rect = StageLayout.fittedRect(pixelSize: px, in: area, allowsUpscale: upscale)
         return rect.width > 0 ? rect : nil
@@ -128,7 +121,7 @@ extension RootView {
             if model.edit != nil {
                 AmbientEditBackdrop(image: image, id: model.ambientItemURL)
             } else if layout.mode == .normal, !isVideo, model.slideshow == nil,
-                      let photo = fittedPhotoRect(layout, avoidPanel: avoidsInfoPanel) {
+                      let photo = fittedPhotoRect(layout) {
                 AmbientGlow(image: image, id: model.ambientItemURL, photo: photo, layer: layout.size,
                             turns: model.stageRotation)
             }
@@ -143,8 +136,7 @@ extension RootView {
     /// 过渡图的起点和终点。算不出来（那一张不在列表里、矩形不在窗口里）时为 nil，这次只淡入淡出
     func viewSwitchRects(_ t: ViewSwitchTransition, _ layout: StageLayout) -> (from: CGRect, to: CGRect)? {
         let size = layout.size
-        let insets = layout.viewSwitchGalleryInsets(toGrid: t.toGrid, fromFill: t.fromFill, stripVisible: model.stripVisible,
-                                                    avoidPanel: showsInfoPanel && !isVideo && model.slideshow == nil)
+        let insets = layout.viewSwitchGalleryInsets(toGrid: t.toGrid, fromFill: t.fromFill, stripVisible: model.stripVisible)
         let area = ViewSwitchGeometry.galleryArea(size: size, insets: insets)
         let gallery = ViewSwitchGeometry.galleryRect(area: area, pixelSize: t.galleryPixelSize, aspect: t.thumbnailAspect,
                                                      allowsUpscale: t.galleryAllowsUpscale)
@@ -405,7 +397,7 @@ extension RootView {
         // 箭头高度在画面区的中线上（照片和视频的画面区相同，切换时箭头不跳）
         let y = stageCenter(layout).y
         let zoomed = !(model.zoomState?.isFit ?? true)
-        let photo = model.failure != nil ? nil : fittedPhotoRect(layout, avoidPanel: avoidsInfoPanel)
+        let photo = model.failure != nil ? nil : fittedPhotoRect(layout)
         let rests = layout.pagerRests(photo: photo, zoomed: zoomed)
         return StagePagers(
             size: layout.size, y: y,
@@ -655,7 +647,7 @@ extension RootView {
 }
 
 /// 舞台布局规则。平时：照片区上 64、左右 32（边栏停靠时离看图区边 32）、下 132 或 24（UI-52）；
-/// 适应窗口的照片给信息面板让位，右边让到 348（UI-60，条件见 RootView.avoidsInfoPanel）；放大、视频、铺满、全屏不让（UI-61、UI-62）。
+/// 平时信息面板浮在照片上，照片区不变（SB-21；UI-60 的让位 2026-12-19 取消）。
 /// 铺满窗口（v0.7 VX-89 至 VX-92）：面板开着、面板左边还够 320 时，画面和控制条让到面板左边那块里居中。
 /// 所有数字集中在这里（纯计算，能单独测），RootView 不再自己加减
 struct StageLayout {
@@ -718,31 +710,20 @@ struct StageLayout {
         mode == .fill && panelOpen && size.width - Self.fillPanelAvoid >= Self.fillMinRegion
     }
 
-    /// 信息面板让位的条件（UI-60 至 UI-62）：平时、画廊、适应窗口、当前是照片（不是视频）、没在幻灯片和编辑里，面板开着
-    nonisolated static func panelAvoidance(panelOpen: Bool, mode: StageMode, isGrid: Bool, isFit: Bool, isVideo: Bool,
-                                           slideshow: Bool, editing: Bool) -> Bool {
-        panelOpen && mode == .normal && !isGrid && isFit && !isVideo && !slideshow && !editing
-    }
-
     /// 接口 C（v0.8 第二轮界面，技术方案第五部分 8.5）：照片区，这一层的坐标（左上角为原点）。丙的卡片按它居中。
-    /// avoidPanel：信息面板让位（UI-60），右边让到 348
-    func mediaRect(stripVisible: Bool, avoidPanel: Bool) -> CGRect {
-        let insets = stageInsets(stripVisible: stripVisible, hasCurrent: true, avoidPanel: avoidPanel)
+    /// 和信息面板开没开无关（SB-21）
+    func mediaRect(stripVisible: Bool) -> CGRect {
+        let insets = stageInsets(stripVisible: stripVisible, hasCurrent: true)
         return CGRect(x: insets.left, y: insets.top, width: max(0, size.width - insets.left - insets.right),
                       height: max(0, size.height - insets.top - insets.bottom))
     }
 
-    /// 解码尺寸按不让位的照片区算（技术方案第五部分 3.5）：开关信息面板不重新解码
-    func decodeRect(stripVisible: Bool) -> CGRect { mediaRect(stripVisible: stripVisible, avoidPanel: false) }
-
     /// 画面可以占的区域离窗口四边（给 ImageStage 的 insets）。和「是不是视频」「在不在播」无关（VX-01、VX-08）；
-    /// avoidPanel 只在平时起作用（UI-60），由调用方按 panelAvoidance 算好
-    func stageInsets(stripVisible: Bool, hasCurrent: Bool, avoidPanel: Bool = false) -> NSEdgeInsets {
+    func stageInsets(stripVisible: Bool, hasCurrent: Bool) -> NSEdgeInsets {
         switch mode {
         case .normal:
             let bottom = stripVisible && hasCurrent ? stripBottomInset : Theme.imageInsetBottomNoStrip
-            let right = avoidPanel ? Look.panelAvoidRight : imageSideInset
-            return NSEdgeInsets(top: Theme.imageInsetTop, left: imageSideInset, bottom: bottom, right: right)
+            return NSEdgeInsets(top: Theme.imageInsetTop, left: imageSideInset, bottom: bottom, right: imageSideInset)
         case .fill:
             return NSEdgeInsets(top: 0, left: 0, bottom: 0, right: avoidsPanel ? Self.fillPanelAvoid : 0)
         case .fullScreen:
@@ -776,10 +757,10 @@ struct StageLayout {
 
     /// 切换视图的过渡图在画廊那一端的画面区（VX-88）：铺满时按 G 回图标视图，开关在那一刻已经关掉，
     /// 但画面还在铺满的位置上，过渡图要从铺满的画面区起飞；其余照当前形态
-    func viewSwitchGalleryInsets(toGrid: Bool, fromFill: Bool, stripVisible: Bool, avoidPanel: Bool = false) -> NSEdgeInsets {
+    func viewSwitchGalleryInsets(toGrid: Bool, fromFill: Bool, stripVisible: Bool) -> NSEdgeInsets {
         let mode: StageMode = toGrid && fromFill ? .fill : self.mode
         return StageLayout(size: size, mode: mode, panelOpen: panelOpen, stageInset: stageInset)
-            .stageInsets(stripVisible: stripVisible, hasCurrent: true, avoidPanel: avoidPanel && mode == .normal)
+            .stageInsets(stripVisible: stripVisible, hasCurrent: true)
     }
 
     /// 控制条（视频的、幻灯片的）和提示在哪块区域里水平居中：平时和全屏是整个窗口；
@@ -968,7 +949,7 @@ struct AmbientGlow: View {
         .clipped()
         .allowsHitTesting(false)
         .animation(.easeInOut(duration: reduceMotion ? 0.15 : 0.5), value: id)
-        // 信息面板让位时照片带 0.25 秒动画重排（UI-60），色光一起动
+        // 照片位置变了（窗口改大小、缩略图栏开关）时色光跟着动
         .animation(.easeInOut(duration: 0.25), value: photo)
     }
 

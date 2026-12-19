@@ -210,7 +210,7 @@ struct StageLayoutTests {
     }
 }
 
-/// v0.8 第二轮界面：照片区四周（UI-52）、信息面板让位（UI-60 至 UI-62）、矮窗（UI-53）、翻页键常驻还是靠近才出现
+/// v0.8 第二轮界面：照片区四周（UI-52）、信息面板浮在照片上（SB-21）、矮窗（UI-53）、翻页键常驻还是靠近才出现
 /// （第三轮细节第 48–53 条）、环境光的摆放（UI-50）
 @Suite("大图区布局（第二轮界面）")
 struct StageLayoutRound2Tests {
@@ -219,29 +219,27 @@ struct StageLayoutRound2Tests {
     @Test("照片区：上 64、左右 32、下 132；矮于 550 时下 116；没有缩略图栏时下 24（UI-52）")
     func mediaRect() {
         let l = StageLayout(size: window, mode: .normal, panelOpen: false)
-        #expect(l.mediaRect(stripVisible: true, avoidPanel: false) == CGRect(x: 32, y: 64, width: 1216, height: 604))
-        #expect(l.mediaRect(stripVisible: false, avoidPanel: false).maxY == CGFloat(800 - 24))
+        #expect(l.mediaRect(stripVisible: true) == CGRect(x: 32, y: 64, width: 1216, height: 604))
+        #expect(l.mediaRect(stripVisible: false).maxY == CGFloat(800 - 24))
         let short = StageLayout(size: CGSize(width: 640, height: 440), mode: .normal, panelOpen: false)
         #expect(short.short && short.stripBottomInset == 116 && short.dockHeight == 102 && short.dockBottom == 10)
-        #expect(short.mediaRect(stripVisible: true, avoidPanel: false).maxY == CGFloat(440 - 116))
+        #expect(short.mediaRect(stripVisible: true).maxY == CGFloat(440 - 116))
         #expect(!l.short && l.dockHeight == 116 && l.dockBottom == 8 && l.dockTop == 124)
-        // 解码按不让位的照片区算：开关面板不重新解码
-        let open = StageLayout(size: window, mode: .normal, panelOpen: true)
-        #expect(open.decodeRect(stripVisible: true) == l.mediaRect(stripVisible: true, avoidPanel: false))
     }
 
-    @Test("让位：平时、适应窗口、照片、面板开着才让；放大、视频、铺满、全屏、图标视图、幻灯片、编辑都不让（UI-60 至 UI-62）")
-    func avoidance() {
-        func avoid(open: Bool = true, mode: StageMode = .normal, grid: Bool = false, fit: Bool = true, video: Bool = false,
-                   slideshow: Bool = false, editing: Bool = false) -> Bool {
-            StageLayout.panelAvoidance(panelOpen: open, mode: mode, isGrid: grid, isFit: fit, isVideo: video,
-                                       slideshow: slideshow, editing: editing)
-        }
-        #expect(avoid())
-        #expect(!avoid(open: false) && !avoid(mode: .fill) && !avoid(mode: .fullScreen) && !avoid(grid: true))
-        #expect(!avoid(fit: false) && !avoid(video: true) && !avoid(slideshow: true) && !avoid(editing: true))
-        let l = StageLayout(size: window, mode: .normal, panelOpen: true)
-        #expect(l.mediaRect(stripVisible: true, avoidPanel: true) == CGRect(x: 32, y: 64, width: 1280 - 32 - 348, height: 604))
+    @Test("信息面板浮在照片上：开着和关着时照片区、照片大小位置都一样（SB-21；UI-60 的让位 2026-12-19 取消）")
+    func panelFloats() {
+        let closed = StageLayout(size: window, mode: .normal, panelOpen: false)
+        let open = StageLayout(size: window, mode: .normal, panelOpen: true)
+        #expect(open.mediaRect(stripVisible: true) == closed.mediaRect(stripVisible: true))
+        #expect(open.mediaRect(stripVisible: true) == CGRect(x: 32, y: 64, width: 1216, height: 604))
+        let docked = StageLayout(size: window, mode: .normal, panelOpen: true, stageInset: 16)
+        #expect(docked.mediaRect(stripVisible: true).maxX == CGFloat(1280 - 48))
+        let px = CGSize(width: 6000, height: 4000)
+        #expect(StageLayout.fittedRect(pixelSize: px, in: open.mediaRect(stripVisible: true), allowsUpscale: false)
+                == StageLayout.fittedRect(pixelSize: px, in: closed.mediaRect(stripVisible: true), allowsUpscale: false))
+        // 右翻页键仍然靠在面板左边 16，不被面板盖住
+        #expect(open.rightArrowX + StageLayout.arrowSize / 2 == open.panelLeft - 16)
     }
 
     @Test("适应窗口的照片：按比例最大、不放大超过 100%、居中")
@@ -258,11 +256,11 @@ struct StageLayoutRound2Tests {
     func pagerRests() {
         let l = StageLayout(size: window, mode: .normal, panelOpen: false)
         // 3:2 照片在 1216 × 604 里 906 宽：两边各留 187，常驻
-        let photo = StageLayout.fittedRect(pixelSize: CGSize(width: 6000, height: 4000), in: l.mediaRect(stripVisible: true, avoidPanel: false),
+        let photo = StageLayout.fittedRect(pixelSize: CGSize(width: 6000, height: 4000), in: l.mediaRect(stripVisible: true),
                                            allowsUpscale: false)
         #expect(l.pagerRests(photo: photo, zoomed: false) == (true, true))
         // 全景照片贴到照片区左右（离边 32）：不够 68，靠近才出现
-        let pano = StageLayout.fittedRect(pixelSize: CGSize(width: 12000, height: 2000), in: l.mediaRect(stripVisible: true, avoidPanel: false),
+        let pano = StageLayout.fittedRect(pixelSize: CGSize(width: 12000, height: 2000), in: l.mediaRect(stripVisible: true),
                                           allowsUpscale: false)
         #expect(l.pagerRests(photo: pano, zoomed: false) == (false, false))
         #expect(l.pagerRests(photo: photo, zoomed: true) == (false, false))

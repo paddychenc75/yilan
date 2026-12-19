@@ -4,7 +4,7 @@ import SwiftUI
 /// 玻璃外框（VP-32：glassStroke、glassSheen、shadowPanel）。顶上是标题“照片信息”和 ×；往下依次是拍摄、星级和标签、文件，
 /// 再接现有的其他组（两个文件、视频、位置）；底部“在访达中显示”“拷贝信息”排成一行。
 /// 高度随内容，最多到底部控件上沿再留 12；放不下时中间部分滚动。
-/// 适应窗口的照片给它让位（UI-60，布局见 StageLayout），放大时它浮在照片上
+/// 它浮在照片上，开关时照片不动、不缩放（SB-21；2026-12-19 负责人定，取消 UI-60 的让位）
 struct InfoPanel: View {
     nonisolated static let width: CGFloat = 300
     /// 距窗口右边、顶边（矮窗 56，UI-63）
