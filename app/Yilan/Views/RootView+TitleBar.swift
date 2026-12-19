@@ -261,8 +261,7 @@ extension RootView {
                                        selected: model.browseFilter.format.pairKinds, onToggle: { model.togglePairKind($0) }))
     }
 
-    /// 筛选面板：从按钮下方 8 展开，左缘对齐按钮；窗口窄时往左挪，不出窗口（spec R5-06、E1-13）。
-    /// 筛选按钮左缘的 x
+    /// 筛选按钮左缘的 x（从顶部栏这一层的左边量）
     func filterButtonLeft(size: CGSize, tier: TopBarTier, widths: TopBarWidths) -> CGFloat {
         let center = tier.centerWidth(widths)
         let groupLeft = tier.leftAligned ? TopBarTier.leftEdge(widths) : TopBarTier.centerX(width: size.width, widths: widths) - center / 2
@@ -286,12 +285,15 @@ extension RootView {
         }
     }
 
+    /// 筛选面板：从按钮下方展开，在按钮下面居中（画板 548）；碰到窗口左右边时往里挪，离边至少 16，不出窗口（spec R5-06、E1-13）
     @ViewBuilder
     func filterPanel(size: CGSize, tier: TopBarTier, widths: TopBarWidths) -> some View {
-        let buttonLeft = filterButtonLeft(size: size, tier: tier, widths: widths)
-        let computed = max(8, min(buttonLeft, size.width - FilterPanel.width - 8))
+        let computed = TopBarTier.popoverLeft(buttonLeft: filterButtonLeft(size: size, tier: tier, widths: widths),
+                                              buttonWidth: tier.filterButtonWidth(widths), panelWidth: FilterPanel.width,
+                                              layerWidth: size.width)
         // 打开期间位置不动：按钮上的摘要变长变短会让按钮挪动，面板仍留在打开时的位置（窗口变窄时仍不出界）
-        let left = min(panelAnchor ?? computed, max(8, size.width - FilterPanel.width - 8))
+        let margin = TopBarTier.popoverMargin
+        let left = min(panelAnchor ?? computed, max(margin, size.width - FilterPanel.width - margin))
         FilterPanel(filter: model.browseFilter, type: model.filter, facets: model.filterFacets,
                     loadingRatings: !model.ratingsLoaded && model.browseFilter.rating.isActive,
                     onRating: { model.setRatingCriterion($0) },

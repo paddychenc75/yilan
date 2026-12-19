@@ -145,8 +145,8 @@ struct SettingsPanesTests {
     }
 }
 
-/// v0.8 第二轮合并后验收：640 宽文件名被挤成“IM…G”（画板 546）
-@Suite("顶部栏：最窄那一档的标题")
+/// v0.8 第二轮合并后验收：640 宽文件名被挤成“IM…G”（画板 546）、筛选面板没在按钮下居中（画板 548）
+@Suite("顶部栏：最窄那一档的标题、筛选面板的位置")
 struct TopBarMicroTests {
     /// 640 宽英文实测（2026-12-19 Debug 版 YILAN_LOG_TOPBAR）：文件夹名按钮只有图标和箭头 54，文件名一行 118.5
     private func widths640(titleGap: CGFloat) -> TopBarWidths {
@@ -197,5 +197,21 @@ struct TopBarMicroTests {
         let t = TopBarTier.choose(width: 1280, widths: w, hasZoom: true)
         #expect(!t.leftAligned)
         #expect(TopBarTier.identityWithRoom(width: 1280, widths: w, hasZoom: true, fileLineShortfall: 40) == w.identity)
+    }
+
+    @Test("筛选面板在筛选按钮下面居中（画板 548：按钮 724.2 宽 65，面板 597.7–915.7），碰边往里挪，离边至少 16")
+    func popoverPlacement() {
+        let left = TopBarTier.popoverLeft(buttonLeft: 724.2, buttonWidth: 65, panelWidth: 318, layerWidth: 1280)
+        #expect(abs(left - 597.7) < 0.01)
+        #expect(abs(left + 159 - (724.2 + 32.5)) < 0.01)
+        // 984 宽停靠边栏：这一层 752 宽，按钮靠右时面板右边离窗口右边 16
+        #expect(TopBarTier.popoverLeft(buttonLeft: 600, buttonWidth: 34, panelWidth: 318, layerWidth: 752) == CGFloat(752 - 318 - 16))
+        // 按钮靠左：面板左边离这一层左边 16
+        #expect(TopBarTier.popoverLeft(buttonLeft: 20, buttonWidth: 34, panelWidth: 318, layerWidth: 640) == 16)
+        // 这一层放不下面板加两边 16：靠左 16
+        #expect(TopBarTier.popoverLeft(buttonLeft: 100, buttonWidth: 34, panelWidth: 318, layerWidth: 300) == 16)
+        // 按钮宽按这一档的样子取
+        let w = TopBarWidths(filterFull: 84, filterCount: 70, filterIcon: 36)
+        #expect(TopBarTier.steps[0].filterButtonWidth(w) == 70 && TopBarTier.steps[1].filterButtonWidth(w) == 36)
     }
 }

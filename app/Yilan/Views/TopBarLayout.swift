@@ -131,14 +131,29 @@ struct TopBarTier: Equatable {
     /// 中间一组（类型切换 + 筛选按钮）的宽度
     func centerWidth(_ w: TopBarWidths) -> CGFloat {
         let seg = segSlim ? w.segSlim : w.segFull
-        let filterWidth: CGFloat = switch filter {
+        let filterWidth = filterButtonWidth(w)
+        return filterWidth > 0 ? seg + Self.groupSpacing + filterWidth : seg
+    }
+
+    /// 这一档筛选按钮的宽；没有筛选按钮时 0
+    func filterButtonWidth(_ w: TopBarWidths) -> CGFloat {
+        switch filter {
         case .full: w.filterFull
         case .count: w.filterCount
         case .icon: w.filterIcon
         }
-        return filterWidth > 0 ? seg + Self.groupSpacing + filterWidth : seg
     }
 
+    /// 筛选面板离窗口左右边至少留这么多（画板 548）
+    static let popoverMargin: CGFloat = 16
+
+    /// 筛选面板的左边（从顶部栏这一层的左边量，画板 548、UI-90）：在筛选按钮下面居中；
+    /// 碰到这一层左右边时往里挪，离边至少 16（这一层右边就是窗口右边；停靠时左边是边栏右边，不停靠时是窗口左边）。
+    /// 这一层比面板加两边留白还窄时靠左边 16
+    static func popoverLeft(buttonLeft: CGFloat, buttonWidth: CGFloat, panelWidth: CGFloat, layerWidth: CGFloat) -> CGFloat {
+        let centered = buttonLeft + buttonWidth / 2 - panelWidth / 2
+        return max(popoverMargin, min(centered, layerWidth - panelWidth - popoverMargin))
+    }
 
     /// 右边一组（缩放、计数、工具）加右边距
     func rightWidth(_ w: TopBarWidths, hasZoom: Bool) -> CGFloat {
