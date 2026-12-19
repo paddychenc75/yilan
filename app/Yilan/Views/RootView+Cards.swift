@@ -112,7 +112,8 @@ extension RootView {
         if model.isMultiSelection {
             let s = model.selectionSummary
             return GridSummaryPanel(title: String(localized: "所选项目", comment: "信息面板标题：图标视图多选（UI-T11）"),
-                                    lines: [s.composition.isEmpty ? s.selectedText : s.selectedText + " · " + s.composition],
+                                    // 选了几项只在标题栏右边写一次（UI-71），面板里只写构成“4 张图片 · 1 个视频”
+                                    lines: [s.composition],
                                     totalSize: s.sizeText,
                                     onClose: { model.setInfoVisible(false) }, onReveal: { model.perform(.reveal) })
         }
@@ -124,8 +125,9 @@ extension RootView {
 
     // MARK: - 卡片
 
-    /// 边栏停靠时，欢迎卡片、空文件夹卡片在看图区里上下也居中：标题栏下沿（56）到窗口底的中间，
-    /// 1280 × 800 时卡片中线在 428（画板 516、524 的 .welc8 从 56 起）；不停靠时照 0.7 在整个窗口里居中
+    /// 欢迎页、空文件夹、筛选为空的卡片上下居中在“标题栏下沿（56）到窗口底”这一段：1280 × 800 时卡片中线在 428
+    /// （画板 516、524 的 .welc8 从 56 起；第二轮画板 547、551 量出来也是 428）。
+    /// v0.8 第二轮起边栏停不停靠都这样排（规格 7.11 作废了 SB-29“收起时和 0.7 一样”）
     static let dockedCardTop: CGFloat = 56
 
     /// 窗口矮于 550 时欢迎页用紧凑的排法（style.css `#app.short`）
@@ -144,7 +146,7 @@ extension RootView {
             VacantBackdrop()
                 .frame(width: size.width, height: size.height)
                 .zIndex(-1)
-            DockedCardLayout(top: docked ? Self.dockedCardTop : 0) {
+            DockedCardLayout(top: Self.dockedCardTop) {
                 EmptyFolderCard(sidebarVisible: model.sidebarShownForCards,
                                 folderName: model.folderURL.map { FolderDisplayName.name(of: $0) } ?? "",
                                 hasSubfolders: model.emptyFolderHasSubfolders,
@@ -152,13 +154,15 @@ extension RootView {
                                 onOpen: model.showOpenPanel)
             }
         } else if model.showsEmptyFilterResult {
-            EmptyFilterResultCard(condition: filterConditionText, onClear: model.clearFilterWithToast)
-                .onHover { model.setHovering("card", $0) }
+            DockedCardLayout(top: Self.dockedCardTop) {
+                EmptyFilterResultCard(condition: filterConditionText, onClear: model.clearFilterWithToast)
+                    .onHover { model.setHovering("card", $0) }
+            }
         } else if !model.hasOpenedFolder {
             WelcomeBackdrop()
                 .frame(width: size.width, height: size.height)
                 .zIndex(-1)
-            DockedCardLayout(top: docked ? Self.dockedCardTop : 0) {
+            DockedCardLayout(top: Self.dockedCardTop) {
                 WelcomeCard(
                     recents: model.recents.existing(limit: 3),
                     compact: size.height < Self.compactCardHeight,

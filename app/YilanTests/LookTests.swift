@@ -20,16 +20,15 @@ struct LookTests {
         zip(channels(color), hex(reference)).map { abs($0 - $1) }.max()!
     }
 
-    /// 为什么误差不是 ±3：代码按技术方案的比例在 sRGB 里混色，这样用户换了系统强调色，三个颜色跟着变；
-    /// 参数表里的 #0A6CDB / #5AAEFF / #3797FF 是设计师在默认蓝时取的参考值，不是同一组比例精确算出来的。
-    /// 默认蓝在 sRGB 里混出来 #0870D9 / #60AFFF / #2290FF，每个通道最多差 4 / 6 / 21。
-    /// 线性 RGB（18 / 70 / 35）、OKLab（13 / 26 / 5）都试过，合起来不如 sRGB，所以留在 sRGB。
-    /// 下面按每个颜色能通过的最小值放宽；accentRing 的 21 是因为参考值接近“混白 17%”，比例改不改由负责人或设计师定
-    @Test("默认蓝时 accentFill、accentTint、accentRing 和参数表的参考值接近（误差按颜色放宽，原因见注释）")
+    /// 代码按比例在 sRGB 里混色，这样用户换了系统强调色，三个颜色跟着变；参数表里的 #0A6CDB / #5AAEFF / #3797FF
+    /// 是设计稿在默认蓝时的参考值。accentRing 的比例已按参数表对齐成混白约 17%（0.174），三个颜色每个通道最多差 4 / 6 / 2。
+    /// accentFill、accentTint 照技术方案的 15%、35%，差 4、6 是比例取整到 5% 带来的，不影响观感，所以按各自能通过的最小值放宽；
+    /// 线性 RGB、OKLab 里混整体都不如 sRGB（试过，见 Look.AccentMix 的注释）
+    @Test("默认蓝时 accentFill、accentTint、accentRing 和参数表的参考值接近（外框差不超过 2，其余按能通过的最小值放宽）")
     func accentMixMatchesReference() {
         #expect(Self.maxDiff(Look.AccentMix.fill(Self.defaultBlue), 0x0A6CDB) <= 4)
         #expect(Self.maxDiff(Look.AccentMix.tint(Self.defaultBlue), 0x5AAEFF) <= 6)
-        #expect(Self.maxDiff(Look.AccentMix.ring(Self.defaultBlue), 0x3797FF) <= 21)
+        #expect(Self.maxDiff(Look.AccentMix.ring(Self.defaultBlue), 0x3797FF) <= 2)
     }
 
     @Test("强调色跟着系统变：换成绿色时混出来的颜色也是绿的，不是固定的蓝")

@@ -25,11 +25,12 @@ struct WelcomeCard: View {
                 .font(.system(size: compact ? 18 : 24, weight: .semibold))
                 .tracking(0.1)
                 .foregroundStyle(.white)
-                .padding(.top, 4)
+                .padding(.top, compact ? 4 : 7)
             Text("打开照片、视频或文件夹，开始浏览。", comment: "欢迎页副标题（UI-T16）")
                 .font(.system(size: 13.5))
                 .foregroundStyle(Look.welcomeSubtitle)
                 .multilineTextAlignment(.center)
+                .padding(.top, compact ? 0 : 3)
             HStack(spacing: 6) {
                 Button(action: onOpen) {
                     Label("打开…", systemImage: "folder")
@@ -42,7 +43,7 @@ struct WelcomeCard: View {
                 .buttonStyle(SecondaryButtonStyle(height: compact ? 32 : 36, minor: true))
                 .popover(isPresented: $showsShortcuts, arrowEdge: .bottom) { ShortcutList() }
             }
-            .padding(.top, compact ? 6 : 12)
+            .padding(.top, compact ? 6 : 14)
             .padding(.bottom, compact ? 6 : 10)
 
             if !recents.isEmpty {
@@ -52,7 +53,7 @@ struct WelcomeCard: View {
 
             // 最下面一个链接：打开设置 › 文件格式（UI-83；一览不自己改默认打开方式，spec DF-10）
             DefaultViewerLink()
-                .padding(.top, compact ? 2 : 12)
+                .padding(.top, compact ? 2 : 15)
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 32)

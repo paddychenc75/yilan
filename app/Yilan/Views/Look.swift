@@ -22,14 +22,14 @@ enum Look {
     static var accentRing: Color { Color(nsColor: AccentMix.ring(.controlAccentColor)) }
 
     /// 从强调色算出 accentFill / accentTint / accentRing（纯函数，LookTests 用默认蓝核对）。
-    /// 照技术方案的比例在 sRGB 里混，跟着系统强调色变；参数表里的数是默认蓝时的参考。默认蓝算出来是 #0870D9 / #60AFFF / #2290FF，
-    /// 和参数表 #0A6CDB / #5AAEFF / #3797FF 每个通道最多差 4 / 6 / 21。试过线性 RGB（最多差 18 / 70 / 35）、
-    /// OKLab（13 / 26 / 5）：整体都不如 sRGB，所以留在 sRGB。accentRing 差得多是因为参数表那个颜色接近“混白 17%”，
-    /// 不是 10%；要不要把比例改成 17% 由负责人或设计师定（LookTests 里按现在的比例放宽误差）
+    /// 在 sRGB 里按比例混，跟着系统强调色变；参数表里的数是默认蓝时的参考。accentRing 的比例按参数表对齐成混白约 17%
+    /// （0.174：正好 0.17 时红通道差 3，0.174 两个通道都差 2；技术方案原写 10%，差 21；负责人 2026-12-19 定以设计稿为准）。
+    /// 默认蓝算出来和参数表 #0A6CDB / #5AAEFF / #3797FF 每个通道最多差 4 / 6 / 2。
+    /// 试过线性 RGB、OKLab：整体都不如 sRGB，所以留在 sRGB
     enum AccentMix {
         static let fillBlack: CGFloat = 0.15
         static let tintWhite: CGFloat = 0.35
-        static let ringWhite: CGFloat = 0.10
+        static let ringWhite: CGFloat = 0.174
 
         static func fill(_ base: NSColor) -> NSColor { mix(base, with: .black, fillBlack) }
         static func tint(_ base: NSColor) -> NSColor { mix(base, with: .white, tintWhite) }

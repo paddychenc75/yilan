@@ -82,8 +82,10 @@ struct StateCardStack<Top: View, Buttons: View>: View {
     var body: some View {
         VStack(spacing: 10) {
             top()
+            // 上沿多 2：设计稿 .buttons{margin:10px 0}，加上浏览器里中文行高比系统排版高出的一点（对照画板 547、553 量）
             HStack(spacing: 10) { buttons() }
-                .padding(.vertical, 10)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 32)
@@ -101,7 +103,8 @@ struct StateCardTitle: View {
             .foregroundStyle(.white)
             .lineLimit(1)
             .truncationMode(.middle)
-            .padding(.top, 4)
+            // 设计稿 h1 margin-top 4；多 2.5 补浏览器里 20 号字的行高（对照画板 547、553 量）
+            .padding(.top, 6.5)
     }
 }
 
@@ -115,6 +118,8 @@ struct StateCardMessage: View {
             .foregroundStyle(Look.cardText)
             .lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)
+            // 补浏览器里标题和说明之间多出的行高（对照画板 547、553 量）
+            .padding(.top, 3)
     }
 }
 
@@ -568,6 +573,7 @@ struct EmptyFilterResultCard: View {
                 .lineSpacing(3)
                 .foregroundStyle(Look.cardText)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 3)
         } buttons: {
             Button(String(localized: "清除筛选"), action: onClear)
                 .buttonStyle(PrimaryCapsuleButtonStyle())
