@@ -591,9 +591,31 @@ enum ShotRunner {
 // MARK: - 甲
 
 extension ShotRunner {
-    /// 甲：`--shot-sidebar-pref`、`--shot-sidebar=docked`、`--shot-path-menu`、`--shot-sidebar-drop`、`--shot-sort`。
-    /// TODO(甲)：准备提交里什么都不做
-    static func arrangeJia(model: BrowserModel) async {}
+    /// 甲：`--shot-sidebar-pref`、`--shot-sidebar=docked` 在 SidebarModel 建的时候就摆好（不写设置）；
+    /// `--shot-sidebar-drop` 在边栏的行出现时摆（SidebarOutline）。这里摆 `--shot-sort`、`--shot-path-menu`
+    static func arrangeJia(model: BrowserModel) async {
+        // 排序改过（画板 548）：name-desc、name-asc、captureTime-desc、modified-asc 一类
+        if let text = ShotHooks.sort {
+            let parts = text.split(separator: "-").map(String.init)
+            let key: SortKey = switch parts.first {
+            case "captureTime", "taken": .captureTime
+            case "modified": .modified
+            default: .name
+            }
+            model.applySort(ItemSortOrder(key: key, ascending: parts.last != "desc"))
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        // 路径菜单（画板 541）：dump 只打印菜单项和键；show 弹出来（系统菜单会一直开着，截完图按 Esc 关掉）
+        if let mode = ShotHooks.pathMenu, let content = model.pathMenuContent {
+            if mode == "dump" {
+                print("[path-menu]\n" + PathMenu.describe(content))
+                fflush(stdout)
+            } else {
+                try? await Task.sleep(for: .milliseconds(800))
+                NotificationCenter.default.post(name: FolderTitleButton.shotOpenMenu, object: nil)
+            }
+        }
+    }
 }
 
 // MARK: - 乙

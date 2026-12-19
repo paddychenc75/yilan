@@ -676,7 +676,7 @@ final class BrowserModel {
             guard !Task.isCancelled else { return }
             switch result {
             case .success(let r):
-                if via == .sidebar { openError = nil }
+                if via == .sidebar { openError = nil; sidebarOpenSucceeded(url) }   // 浮出的边栏：打开成功才收回（v0.8 UI-04）
                 // 记进系统的“最近使用”（系统会为它取书签，要碰盘）：v0.8 挪到扫描成功之后，读不了的位置不去碰
                 NSDocumentController.shared.noteNewRecentDocumentURL(url)
                 // 打开的是一个具体文件：始终先用画廊视图看它；打开文件夹：按设置（spec V6-03、V6-04）
@@ -704,6 +704,7 @@ final class BrowserModel {
                 }
             case .failure(let error):
                 Log.app.error("打开失败 \(error.localizedDescription, privacy: .public)")
+                sidebar.closeOverlayOnOpen = nil   // 打开不成功：浮出的边栏留着，那一行下面显示原因（v0.8 UI-04）
                 // 后退 / 前进取出的文件夹已经不在了：跳过它，接着取再前（再后）一个；都不在时不换（GO-41）
                 if via == .history, FolderIO.problem(for: error, onNetworkVolume: FolderIO.isOnNetworkVolume(url.path)) == .missing {
                     historyTargetMissing(url)

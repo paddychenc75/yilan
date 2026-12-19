@@ -49,11 +49,14 @@ extension BrowserModel {
              .code(KeyCode.keypadEnter) where mods.isEmpty && sidebar.keyboardSelectionIsFold:
             if !isRepeat { sidebar.unfold() }
             return true
-        // ⇥、⇧⇥、回车：回到图片；还在等 0.5 秒的那一行立即打开（SB-131、SB-137）
-        case .code(KeyCode.tab) where mods.subtracting(.shift).isEmpty,
-             .code(KeyCode.returnKey) where mods.isEmpty,
-             .code(KeyCode.keypadEnter) where mods.isEmpty:
+        // ⇥、⇧⇥：回到图片；还在等 0.5 秒的那一行立即打开，浮出的边栏不收回（SB-131、UI-05 ④）
+        case .code(KeyCode.tab) where mods.subtracting(.shift).isEmpty:
             if !isRepeat { sidebar.leaveKeyboardFocus(openPending: true) }
+            return true
+        // 回车：同上，浮出时打开成功才收回；已经打开着的直接收回（SB-137、UI-05 ②）
+        case .code(KeyCode.returnKey) where mods.isEmpty,
+             .code(KeyCode.keypadEnter) where mods.isEmpty:
+            if !isRepeat { sidebar.confirmKeyboardSelection() }
             return true
         // Esc：回到图片，不打开（SB-138）；正在找上一个 / 下一个文件夹时一起取消（GO-20）
         case .code(KeyCode.escape) where mods.subtracting(.shift).isEmpty:
