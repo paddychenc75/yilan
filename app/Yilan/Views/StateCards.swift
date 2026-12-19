@@ -41,7 +41,7 @@ struct ErrorCard: View {
 }
 
 /// 空文件夹（画板 547，UI-84）：青色文件夹插画、标题（SB-T29，边栏开不开都写这一句）、说明（有子文件夹 UI-T21，没有 UI-T22）；
-/// 边栏没显示、并且有子文件夹时，主按钮“显示文件夹边栏”（UI-T23），旁边是次按钮“打开其他文件夹…”；其余情况只有“打开其他文件夹…”
+/// 边栏没显示、并且有子文件夹时，主按钮“显示文件夹边栏”（UI-T23），旁边是次按钮“打开其他文件夹”；其余情况只有“打开其他文件夹”
 struct EmptyFolderCard: View {
     /// 边栏此刻显示着（停靠或浮出）：不出“显示文件夹边栏”
     var sidebarVisible = false
@@ -68,7 +68,7 @@ struct EmptyFolderCard: View {
                 }
                 .buttonStyle(PrimaryCapsuleButtonStyle())
             }
-            Button(String(localized: "打开其他文件夹…"), action: onOpen)
+            Button(String(localized: "打开其他文件夹", comment: "空文件夹卡片的按钮。按钮上不写省略号（2026-12-19 负责人）"), action: onOpen)
                 .buttonStyle(SecondaryButtonStyle())
         }
     }

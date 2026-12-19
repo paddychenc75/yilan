@@ -33,7 +33,7 @@ struct WelcomeCard: View {
                 .padding(.top, compact ? 0 : 3)
             HStack(spacing: 6) {
                 Button(action: onOpen) {
-                    Label("打开…", systemImage: "folder")
+                    Label(String(localized: "打开", comment: "欢迎页主按钮（UI-T17）。按钮上不写省略号，免得看起来像字被截断（2026-12-19 负责人）"), systemImage: "folder")
                 }
                 .buttonStyle(PrimaryCapsuleButtonStyle(height: compact ? 32 : 36, minWidth: 125, horizontalPadding: 20))
                 .keyboardShortcut(.defaultAction)

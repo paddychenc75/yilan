@@ -4252,12 +4252,13 @@
         }
       }
     },
-    "打开其他文件夹…" : {
+    "打开其他文件夹" : {
+      "comment" : "空文件夹卡片的按钮。按钮上不写省略号（2026-12-19 负责人）",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Another Folder…"
+            "value" : "Open Another Folder"
           }
         }
       }
