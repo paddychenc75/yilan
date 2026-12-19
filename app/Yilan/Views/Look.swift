@@ -429,6 +429,11 @@ extension Look {
     static let ambientBlur: CGFloat = 65
     static let ambientOpacity: Double = 0.32
     static let ambientSaturation: Double = 1.04
+    /// 色光往上在标题栏下半段淡出（离窗口顶的距离）：28（标题栏中线）以上不画，64（照片区上沿）以下照常画，中间柔和过渡。
+    /// 设计稿的 `.aura` 不裁边，模糊自己散开，靠标题栏底带、边栏、缩略图栏衬底盖住；程序原来裁在照片区里，照片离照片区边近时
+    /// 色光在框边被硬切，看得出一个方框。左右、下边不另加限制：色光离照片约 90 点就散没了，下面有缩略图栏衬底（VP-27），
+    /// 边栏停靠时这一层本来就从边栏右边开始
+    static let ambientFadeTop: ClosedRange<CGFloat> = 28...64
     /// 窗口底色（material.css `#app`）：画廊 #0E0F10；“环境光背景”关时纯黑（style.css `#app.black`）
     static let stageBackground = Color(red: 0x0E / 255, green: 0x0F / 255, blue: 0x10 / 255)
     static let stageBackgroundAmbientOff = Color.black

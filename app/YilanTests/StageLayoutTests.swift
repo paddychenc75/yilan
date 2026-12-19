@@ -310,4 +310,15 @@ struct StageLayoutRound2Tests {
         let padX = (out.width - 96) / 2, padY = (out.height - 64) / 2
         #expect(padX > 0 && padX == padY)
     }
+
+    @Test("环境光不在照片区边上硬切：只往上在标题栏下半段淡出，28 以上全透明、64 以下全画（UI-50、VP-26）")
+    func ambientTopFade() {
+        let stops = AmbientGlow.topFadeStops(height: 800)
+        let locations = stops.map(\.location)
+        #expect(locations == locations.sorted())
+        #expect(locations.first == 0 && locations.last == 1)
+        // 淡出从 28 / 800 开始，到 64 / 800 结束
+        #expect(abs(stops[1].location - 28.0 / 800) < 0.0001)
+        #expect(abs(stops[stops.count - 2].location - 64.0 / 800) < 0.0001)
+    }
 }

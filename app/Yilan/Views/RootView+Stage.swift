@@ -119,7 +119,8 @@ extension RootView {
         return rect.width > 0 ? rect : nil
     }
 
-    /// 环境光（UI-50、UI-51）：只画在照片区里，照片所在的位置画一张同样大小的模糊小图，超出照片区的裁掉。
+    /// 环境光（UI-50、UI-51）：照片所在的位置画一张同样大小的模糊小图，照设计稿 `.aura` 往四周自然散开，不在照片区边上硬切；
+    /// 往上在标题栏下半段淡出（Look.ambientFadeTop），不染标题栏；边栏停靠时这一层从边栏右边开始，不染边栏。
     /// 图标视图、视频、打不开、铺满、全屏不画；编辑中照 0.7 铺满整个窗口（编辑模式这一轮不改）
     @ViewBuilder
     func ambientGlow(_ layout: StageLayout) -> some View {
@@ -128,8 +129,7 @@ extension RootView {
                 AmbientEditBackdrop(image: image, id: model.ambientItemURL)
             } else if layout.mode == .normal, !isVideo, model.slideshow == nil,
                       let photo = fittedPhotoRect(layout, avoidPanel: avoidsInfoPanel) {
-                AmbientGlow(image: image, id: model.ambientItemURL, photo: photo,
-                            clip: layout.mediaRect(stripVisible: model.stripVisible, avoidPanel: avoidsInfoPanel),
+                AmbientGlow(image: image, id: model.ambientItemURL, photo: photo, layer: layout.size,
                             turns: model.stageRotation)
             }
         }
@@ -924,16 +924,17 @@ struct AmbientBackground: View {
     }
 }
 
-/// 环境光（UI-50，设计稿 material.css `.aura`）：照片所在的位置画一张同样大小的模糊小图，模糊往四周散开、透明 32%，
-/// 超出照片区（clip）的裁掉。小图由 AmbientRenderer 预先模糊好（四周留了散开的边），这里只是摆放、不做实时模糊；
+/// 环境光（UI-50，设计稿 material.css `.aura`）：照片所在的位置画一张同样大小的模糊小图，模糊往四周散开、透明 32%。
+/// 设计稿的 `.aura` 不裁边：照片区边上不切，只在这一层（看图区）里画，往上在标题栏下半段淡出（Look.ambientFadeTop），
+/// 这样照片离照片区边近时也看不出方框。小图由 AmbientRenderer 预先模糊好（四周留了散开的边），这里只是摆放、不做实时模糊；
 /// 摆放按照片适应窗口时的位置（photo），放大、拖动时不跟着跑
 struct AmbientGlow: View {
     let image: CGImage
     let id: URL?
     /// 照片适应窗口时的位置（这一层的坐标，已按旋转换过宽高）
     let photo: CGRect
-    /// 照片区
-    let clip: CGRect
+    /// 这一层（看图区）的大小
+    let layer: CGSize
     /// 显示方向（0–3 个 90°）
     let turns: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -952,14 +953,26 @@ struct AmbientGlow: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .opacity(Look.ambientOpacity)
+        .frame(width: layer.width, height: layer.height, alignment: .topLeading)
         .mask(alignment: .topLeading) {
-            Rectangle().frame(width: clip.width, height: clip.height).offset(x: clip.minX, y: clip.minY)
+            LinearGradient(stops: Self.topFadeStops(height: layer.height), startPoint: .top, endPoint: .bottom)
+                .frame(width: layer.width, height: layer.height)
         }
+        .clipped()
         .allowsHitTesting(false)
         .animation(.easeInOut(duration: reduceMotion ? 0.15 : 0.5), value: id)
         // 信息面板让位时照片带 0.25 秒动画重排（UI-60），色光一起动
         .animation(.easeInOut(duration: 0.25), value: photo)
-        .animation(.easeInOut(duration: 0.25), value: clip)
+    }
+
+    /// 往上淡出的遮罩：Look.ambientFadeTop 上端以上全透明，下端以下全不透明，中间按 smoothstep 取几个点
+    static func topFadeStops(height: CGFloat) -> [Gradient.Stop] {
+        let h = max(height, 1)
+        let from = min(Look.ambientFadeTop.lowerBound / h, 1), to = min(Look.ambientFadeTop.upperBound / h, 1)
+        let ease: [(CGFloat, Double)] = [(0, 0), (0.25, 0.156), (0.5, 0.5), (0.75, 0.844), (1, 1)]
+        return [Gradient.Stop(color: .clear, location: 0)]
+            + ease.map { Gradient.Stop(color: Color.black.opacity($0.1), location: from + (to - from) * $0.0) }
+            + [Gradient.Stop(color: .black, location: 1)]
     }
 }
 
