@@ -761,3 +761,26 @@ struct Badge<Content: View>: View {
             .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.black.opacity(0.58)))
     }
 }
+
+// MARK: - 接口 B（v0.8 第二轮界面，技术方案第五部分 8.5）：丙的图标视图底栏单选那一行用，乙实现
+
+/// 文件信息行的排法（UI-53、UI-54）：乙把 MetaLine 改成居中排时把排法抽到这里。
+/// TODO(乙)：准备提交里只存着输入，丙照这个签名接
+struct MetaLineContent: Equatable {
+    let meta: DockMeta
+    let maxWidth: CGFloat
+
+    init(meta: DockMeta, maxWidth: CGFloat) {
+        self.meta = meta
+        self.maxWidth = maxWidth
+    }
+}
+
+/// 按 MetaLineContent 画的信息行。TODO(乙)：准备提交里先照现在的 MetaLine 画
+struct MetaLineView: View {
+    let content: MetaLineContent
+
+    var body: some View {
+        MetaLine(meta: content.meta)
+    }
+}
