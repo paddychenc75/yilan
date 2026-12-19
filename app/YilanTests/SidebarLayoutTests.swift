@@ -136,6 +136,9 @@ struct SidebarRowGeometryTests {
         #expect(SidebarNoteCell.textLeading == 9)
         #expect(SidebarHeaderCell.firstHeight == 25 && SidebarHeaderCell.laterHeight == 44)
         #expect(SidebarHeaderCell.laterTop == 23)
+        // 个人收藏组下面多 10（设计稿 .fav-end）：“位置”的字离收藏最后一行 33，组下 29 点的落点正好到字上面
+        #expect(SidebarHeaderCell.locationsHeight == 54)
+        #expect(SidebarHeaderCell.favoritesEndGap + SidebarHeaderCell.laterTop >= FavoriteDropGeometry.belowZone)
         let outline = SidebarOutlineView()
         #expect(outline.frameOfOutlineCell(atRow: 0) == .zero)
     }

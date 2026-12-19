@@ -227,12 +227,12 @@ struct SidebarOutline: NSViewRepresentable {
 
         // MARK: 行和格子
 
-        /// 行高：文件夹行 32；组标题按 UI-46 的上下留空（第一组 25、后面的 44）；说明行按字算高（11.5 号，放不下折行，SB-209）
+        /// 行高：文件夹行 32；组标题按 UI-46 的上下留空（第一组 25、后面的 44），“位置”上面再加个人收藏组下的 10（设计稿 .fav-end）；说明行按字算高（11.5 号，放不下折行，SB-209）
         func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
             let base = SidebarOutlineView.rowPitch
             guard let item = item as? SidebarItem else { return base }
             switch item.key {
-            case .header(let group): return group == .favorites ? SidebarHeaderCell.firstHeight : SidebarHeaderCell.laterHeight
+            case .header(let group): return group == .favorites ? SidebarHeaderCell.firstHeight : SidebarHeaderCell.locationsHeight
             case .folder: return base
             case .note:
                 // 字从它说明的那一行的图标左边开始、离行右边 6（设计稿 .fr8.note）
@@ -394,7 +394,7 @@ struct SidebarOutline: NSViewRepresentable {
                 let rect = outline.rect(ofRow: i)
                 switch item.key {
                 case .header(.favorites): headerBottom = rect.maxY
-                case .header(.locations): limit = rect.minY + SidebarHeaderCell.laterTop
+                case .header(.locations): limit = rect.minY + SidebarHeaderCell.favoritesEndGap + SidebarHeaderCell.laterTop
                 case .folder(let id) where id.root.kind == .favorite && limit == nil: rows.append(rect.minY...rect.maxY)
                 case .note(let id) where id.root.kind == .favorite && limit == nil:
                     if let last = rows.popLast() { rows.append(last.lowerBound...rect.maxY) }
@@ -728,6 +728,12 @@ final class SidebarHeaderCell: NSTableCellView {
     static let laterHeight: CGFloat = laterTop + lineHeight + textBottom
     /// 后面的组标题：字的上沿离这一行的上沿（离上一组最后一行 23）
     static let laterTop: CGFloat = 23
+    /// 个人收藏这一组下面多留的空白（设计稿 `.fav-end`：高 29、下边距 −19，版面上多出 10）：
+    /// 拖文件夹进收藏时“这一组下面的空白”（GF-81）从最后一行下沿算 29 点，正好到“位置”两个字上面。
+    /// 所以“位置”的字离个人收藏最后一行 33（画板 542、545、560）
+    static let favoritesEndGap: CGFloat = 10
+    /// “位置”组标题这一行的高（跟在个人收藏后面）
+    static let locationsHeight: CGFloat = laterHeight + favoritesEndGap
     static let textLeading: CGFloat = 11
     /// 字的下边离行的下边（标题下面离这一组第一行 6）
     static let textBottom: CGFloat = 6
