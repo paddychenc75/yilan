@@ -693,7 +693,111 @@ extension ShotRunner {
 // MARK: - 丙（第六部分：视频翻页键和评审小改）
 
 extension ShotRunner {
-    /// 丙：`--shot-video-pager=shown|hidden`（画板 552）；553 的灰色缩放用已有的 `--shot-error`。第 0 步还没有效果
-    static func arrangeVideoPager(model: BrowserModel) async {}
+    /// 丙：`--shot-video-pager=shown|hidden`（画板 552 和两个变体）：当前是视频时摆出翻页键和控制条一起显示 / 一起淡出的样子。
+    /// shown：控制条和翻页键一直显示（相当于鼠标刚动过，截图时不让它到点淡出）；
+    /// hidden：静音播放，等 2.5 秒没动、控制条和翻页键一起淡出（画板 552-video-docked-idle）。
+    /// 停靠边栏用 `--shot-sidebar=docked`、收起缩略图栏用 `--shot-strip=hidden`。
+    /// 另有 `--shot-path-menu-keys=cmd-up,ctrl-cmd-s`：路径菜单（`--shot-path-menu`）弹出来以后，往一览自己的事件队列里依次放这几个键
+    /// （不动真的键盘），把每一步前后的文件夹、边栏、菜单开没开打印到标准输出（GO-92，画板 541）
+    static func arrangeVideoPager(model: BrowserModel) async {
+        if let keys = pathMenuKeys { await pressPathMenuKeys(keys, model: model) }
+        guard let state = ShotHooks.videoPager, model.current?.kind == .video else { return }
+        for _ in 0..<50 where !model.video.isActive { try? await Task.sleep(for: .milliseconds(100)) }
+        switch state {
+        case "hidden":
+            if !model.video.isMuted { model.video.setMuted(true) }
+            model.video.play()
+            model.noteFloatingBarActivity()
+            for _ in 0..<60 where model.floatingBarVisible { try? await Task.sleep(for: .milliseconds(100)) }
+        default:
+            model.noteFloatingBarActivity()
+            // 截图要停在“刚动过”的样子：按住不让到点淡出
+            model.setFloatingBarHold(.menu, true)
+        }
+    }
+
+    /// `--shot-path-menu-keys=…` 的键（逗号分开）
+    static let pathMenuKeys: [String]? = CommandLine.arguments.first { $0.hasPrefix("--shot-path-menu-keys=") }
+        .map { $0.dropFirst("--shot-path-menu-keys=".count).split(separator: ",").map(String.init) }
+
+    /// 等路径菜单弹出来，逐个放键，每个键后等 0.8 秒再打印状态。最后一个键之后菜单还开着就留着（截图用）。
+    /// 菜单开着时系统在菜单的跟踪循环里，主线程上的 Task 不跑，所以用加在“所有模式”里的计时器一步一步做
+    private static func pressPathMenuKeys(_ keys: [String], model: BrowserModel) async {
+        PathMenuKeyDriver.shared = PathMenuKeyDriver(keys: keys, model: model)
+    }
+
+    /// `--shot-path-menu-keys` 的计时器和菜单开关的通知
+    @MainActor final class PathMenuKeyDriver: NSObject {
+        static var shared: PathMenuKeyDriver?
+        let keys: [String]
+        weak var model: BrowserModel?
+        var menuOpen = false
+        var index = -1
+        var timer: Timer?
+
+        init(keys: [String], model: BrowserModel) {
+            self.keys = keys
+            self.model = model
+            super.init()
+            NotificationCenter.default.addObserver(self, selector: #selector(began), name: NSMenu.didBeginTrackingNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(ended), name: NSMenu.didEndTrackingNotification, object: nil)
+            let timer = Timer(timeInterval: 0.8, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
+        }
+
+        @objc private func began() { menuOpen = true }
+        @objc private func ended() { menuOpen = false }
+
+        private func report(_ step: String) {
+            print("[path-menu-keys] \(step): menuOpen=\(menuOpen) folder=\(model?.folderURL?.lastPathComponent ?? "-") sidebarShown=\(model?.sidebarShown ?? false) "
+                  + "rating=\(model?.currentRating ?? -1) strip=\(model?.stripVisible ?? false)")
+            fflush(stdout)
+        }
+
+        @objc private func tick() {
+            if index < 0 {
+                guard menuOpen else { return }
+                report("opened")
+                index = 0
+                return
+            }
+            if index > 0 { report(keys[index - 1]) }
+            guard index < keys.count else {
+                timer?.invalidate()
+                NotificationCenter.default.removeObserver(self)
+                return
+            }
+            if let window = model?.window, let (code, chars, flags) = ShotRunner.shotKey(keys[index]) {
+                for type in [NSEvent.EventType.keyDown, .keyUp] {
+                    if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
+                                                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                    context: nil, characters: chars, charactersIgnoringModifiers: chars,
+                                                    isARepeat: false, keyCode: code) {
+                        NSApp.postEvent(event, atStart: false)
+                    }
+                }
+            }
+            index += 1
+        }
+    }
+
+    /// 键名 → 键码、字符、修饰键
+    static func shotKey(_ name: String) -> (UInt16, String, NSEvent.ModifierFlags)? {
+        let up = String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)), down = String(Character(UnicodeScalar(NSDownArrowFunctionKey)!))
+        let arrow: NSEvent.ModifierFlags = [.numericPad, .function]
+        return switch name {
+        case "up": (126, up, arrow)
+        case "down": (125, down, arrow)
+        case "cmd-up": (126, up, arrow.union(.command))
+        case "opt-cmd-up": (126, up, arrow.union([.option, .command]))
+        case "opt-cmd-down": (125, down, arrow.union([.option, .command]))
+        case "ctrl-cmd-s": (1, "s", [.control, .command])
+        case "escape": (53, "\u{1b}", [])
+        case "3": (20, "3", [])
+        case "t": (17, "t", [])
+        default: nil
+        }
+    }
 }
 #endif
