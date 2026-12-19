@@ -407,13 +407,12 @@ extension RootView {
         let zoomed = !(model.zoomState?.isFit ?? true)
         let photo = model.failure != nil ? nil : fittedPhotoRect(layout, avoidPanel: avoidsInfoPanel)
         let rests = layout.pagerRests(photo: photo, zoomed: zoomed)
-        let stripTop = stripShown(layout) ? layout.size.height - layout.dockTop : layout.size.height
         return StagePagers(
             size: layout.size, y: y,
             left: .init(x: layout.leftArrowX, rests: rests.left, enabled: model.canGoPrevious),
             right: layout.showsRightPager(zoomed: zoomed)
                 ? .init(x: layout.rightArrowX, rests: rests.right, enabled: model.canGoNext) : nil,
-            zone: .init(top: layout.fullScreen ? 0 : Theme.titleBarHeight, bottom: stripTop, right: layout.pagerRightEdge),
+            zone: layout.pagerZone(stripShown: stripShown(layout)),
             onPrevious: { model.previous() }, onNext: { model.next() })
     }
 
@@ -705,6 +704,14 @@ struct StageLayout {
     var rightArrowX: CGFloat { pagerRightEdge - edge - Self.arrowSize / 2 }
     /// 右键靠着的那条边：平时信息面板开着时是面板左边，否则是窗口右边
     var pagerRightEdge: CGFloat { panelOpen && mode == .normal ? panelLeft : size.width }
+
+    /// 翻页键“靠近才出现”的范围（第三轮细节第 51 条），这一层的坐标：标题栏下面到缩略图栏上沿（缩略图栏不在时到底）；
+    /// 左边是这一层左边，右边是 pagerRightEdge（信息面板开着时是面板左边）
+    func pagerZone(stripShown: Bool) -> StagePagers.Zone {
+        StagePagers.Zone(top: fullScreen ? 0 : Theme.titleBarHeight,
+                         bottom: stripShown ? size.height - dockTop : size.height,
+                         right: pagerRightEdge)
+    }
 
     /// 铺满且画面让开信息面板（VX-89、VX-91）。全屏、平时都不让（VX-92、VX-97）
     var avoidsPanel: Bool {

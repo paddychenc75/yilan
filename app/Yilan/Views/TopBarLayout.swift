@@ -30,6 +30,8 @@ struct TopBarWidths: Equatable {
     var identity: CGFloat = 0
     /// 标题里文件名一行自己的宽（UI-26）；没有时 0
     var fileLine: CGFloat = 0
+    /// 文件夹名按钮离视图切换右边：平时 12（UI-24）；窗口不到 700 宽时 6（设计稿 546 `.titlebar.micro` 的 gap）
+    var titleGap: CGFloat = TopBarTier.switchGap
 }
 
 /// 筛选按钮的样子（v0.8 UI-31）：full、count 都是“漏斗 + 筛选”，有条件时后面带个数的小圆标；icon 是“漏斗 + 小圆标”
@@ -96,6 +98,12 @@ struct TopBarTier: Equatable {
     static let leftEdge: CGFloat = sidebarButtonX + sidebarButtonWidth + switchGap
     /// 视图切换和后面东西的间距（文件夹名按钮离视图切换 12，UI-24）
     static let switchGap: CGFloat = 12
+    /// 最窄那一档（640 宽，画板 546）：窗口不到这个宽时类型菜单按钮矮一点，文件夹名按钮离视图切换只留 microTitleGap
+    static let microBelow: CGFloat = 700
+    /// 最窄那一档文件夹名按钮离视图切换右边（设计稿 546：视图切换 128–158，文件夹名按钮从 164 起）
+    static let microTitleGap: CGFloat = 6
+    /// 这个窗口宽度下文件夹名按钮离视图切换右边
+    static func titleGap(windowWidth: CGFloat) -> CGFloat { windowWidth < microBelow ? microTitleGap : switchGap }
     /// 边栏停靠时文件夹名按钮离边栏右边（UI-24）
     static let dockedTitleInset: CGFloat = 8
 
@@ -107,9 +115,9 @@ struct TopBarTier: Equatable {
     }
 
     /// 文件夹名按钮的左边（从顶部栏这一层的左边量，UI-24）：停靠时取“视图切换右边 + 12”和“边栏宽 + 8”中大的那个
-    /// （默认宽度时 240）；不停靠时在视图切换右边 + 12
+    /// （默认宽度时 240）；不停靠时在视图切换右边 + 12（最窄那一档 + 6，见 titleGap）
     static func titleLeft(_ w: TopBarWidths) -> CGFloat {
-        let afterGroup = leadingGroupRight(viewSwitch: w.viewSwitch) + switchGap
+        let afterGroup = leadingGroupRight(viewSwitch: w.viewSwitch) + w.titleGap
         let docked = w.barMinX > 0 ? w.barMinX + dockedTitleInset : 0
         return max(afterGroup, docked) - w.barMinX
     }
@@ -123,12 +131,28 @@ struct TopBarTier: Equatable {
     /// 中间一组（类型切换 + 筛选按钮）的宽度
     func centerWidth(_ w: TopBarWidths) -> CGFloat {
         let seg = segSlim ? w.segSlim : w.segFull
-        let filterWidth: CGFloat = switch filter {
+        let filterWidth = filterButtonWidth(w)
+        return filterWidth > 0 ? seg + Self.groupSpacing + filterWidth : seg
+    }
+
+    /// 这一档筛选按钮的宽；没有筛选按钮时 0
+    func filterButtonWidth(_ w: TopBarWidths) -> CGFloat {
+        switch filter {
         case .full: w.filterFull
         case .count: w.filterCount
         case .icon: w.filterIcon
         }
-        return filterWidth > 0 ? seg + Self.groupSpacing + filterWidth : seg
+    }
+
+    /// 筛选面板离窗口左右边至少留这么多（画板 548）
+    static let popoverMargin: CGFloat = 16
+
+    /// 筛选面板的左边（从顶部栏这一层的左边量，画板 548、UI-90）：在筛选按钮下面居中；
+    /// 碰到这一层左右边时往里挪，离边至少 16（这一层右边就是窗口右边；停靠时左边是边栏右边，不停靠时是窗口左边）。
+    /// 这一层比面板加两边留白还窄时靠左边 16
+    static func popoverLeft(buttonLeft: CGFloat, buttonWidth: CGFloat, panelWidth: CGFloat, layerWidth: CGFloat) -> CGFloat {
+        let centered = buttonLeft + buttonWidth / 2 - panelWidth / 2
+        return max(popoverMargin, min(centered, layerWidth - panelWidth - popoverMargin))
     }
 
     /// 右边一组（缩放、计数、工具）加右边距
@@ -167,5 +191,19 @@ struct TopBarTier: Equatable {
         let window = width + widths.barMinX
         let candidates = steps.map { $0.forced(windowWidth: window) }
         return candidates.first { $0.fits(width: width, widths: widths, hasZoom: hasZoom) } ?? candidates[candidates.count - 1]
+    }
+
+    /// 窄窗（不到 900）时文件名一行先只按 90 算标题宽（UI-26），用它选好档。中间一组靠左的那几档里，
+    /// 中间一组后面到右边一组之间还空着的地方让给文件名一行，最多让到它自己的宽（画板 546 文件名整个写得下）。
+    /// 让出去的正好是这一档剩下的，所以再按新的宽选档还是同一档。返回加上让出部分以后的标题宽
+    static func identityWithRoom(width: CGFloat, widths: TopBarWidths, hasZoom: Bool, fileLineShortfall: CGFloat) -> CGFloat {
+        guard fileLineShortfall > 0 else { return widths.identity }
+        let tier = choose(width: width, widths: widths, hasZoom: hasZoom)
+        guard tier.leftAligned else { return widths.identity }
+        let rightStart = width - tier.rightWidth(widths, hasZoom: hasZoom)
+        let room = rightStart - (leftEdge(widths) + tier.centerWidth(widths) + gap)
+        guard room > 0 else { return widths.identity }
+        // 取整往下，免得小数误差让这一档“差一点放不下”
+        return widths.identity + min(room.rounded(.down), fileLineShortfall)
     }
 }

@@ -173,17 +173,39 @@ struct PointerTracker: NSViewRepresentable {
         view.onMove = onMove
     }
 
+    /// 跟踪区按自己的 bounds 明确给出，不用 .inVisibleRect：放在 SwiftUI 里、这一层从边栏右边开始时，
+    /// 这块视图的 visibleRect 实测是 (-232, 0, 984, 700) 这种不落在自己 bounds 里的值（这一层的 bounds 是 0–752），
+    /// 交给系统按“可见部分”算跟踪区靠不住；而且 SwiftUI 建好、改大小以后系统不一定调 updateTrackingAreas
+    /// （实测改窗口大小后这块视图一个跟踪区都没有）。所以进窗口、改大小、系统要求更新时都按 bounds 重建一次
     final class TrackerView: NSView {
         var onMove: ((CGPoint?) -> Void)?
+
+        /// 跟踪鼠标进出和移动；只在一览是当前程序时
+        nonisolated static let trackingOptions: NSTrackingArea.Options = [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp]
 
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            rebuildTrackingArea()
+        }
+
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            rebuildTrackingArea()
+        }
+
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
-            trackingAreas.forEach(removeTrackingArea)
-            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
-                                           owner: self, userInfo: nil))
+            rebuildTrackingArea()
+        }
+
+        /// 只留一个跟踪区，正好盖住整块（左上角为原点，0 到宽、0 到高）
+        func rebuildTrackingArea() {
+            for area in trackingAreas where area.owner === self { removeTrackingArea(area) }
+            guard bounds.width > 0, bounds.height > 0 else { return }
+            addTrackingArea(NSTrackingArea(rect: bounds, options: Self.trackingOptions, owner: self, userInfo: nil))
         }
 
         override func mouseMoved(with event: NSEvent) { report(event) }

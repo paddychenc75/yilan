@@ -322,3 +322,83 @@ struct StageLayoutRound2Tests {
         #expect(abs(stops[stops.count - 2].location - 64.0 / 800) < 0.0001)
     }
 }
+
+/// 翻页键“靠近才出现”在右边不出来（v0.8 第二轮合并后验收）：984 宽停靠边栏、1280 宽开信息面板时，
+/// 鼠标进右侧 80 点内右键不淡入。判断区按这一层（从边栏右边开始）算，跟踪区盖住整块
+@Suite("翻页键：右边的靠近范围和鼠标跟踪区")
+@MainActor
+struct PagerPeekTests {
+    @Test("984 宽停靠边栏：这一层 752 宽，右边 80 点内落在右侧，左边照旧")
+    func dockedNarrow() {
+        let l = StageLayout(size: CGSize(width: 984 - 232, height: 700), mode: .normal, panelOpen: false, stageInset: 16)
+        let zone = l.pagerZone(stripShown: true)
+        #expect(zone.right == 752 && zone.top == Theme.titleBarHeight && zone.bottom == 700 - 124)
+        #expect(zone.side(of: CGPoint(x: 752 - 1, y: 300)) == .right)
+        #expect(zone.side(of: CGPoint(x: 752 - 79, y: 300)) == .right)
+        #expect(zone.side(of: CGPoint(x: 752 - 81, y: 300)) == nil)
+        #expect(zone.side(of: CGPoint(x: 76, y: 300)) == .left)
+        #expect(zone.side(of: CGPoint(x: 84, y: 300)) == nil)
+        // 缩略图栏收起：一直到底
+        #expect(l.pagerZone(stripShown: false).bottom == 700)
+    }
+
+    @Test("1280 宽停靠边栏开信息面板：右边那条线是面板左边（这一层 1048 − 316 = 732），面板上面不算")
+    func dockedWithPanel() {
+        let l = StageLayout(size: CGSize(width: 1280 - 232, height: 800), mode: .normal, panelOpen: true, stageInset: 16)
+        let zone = l.pagerZone(stripShown: true)
+        #expect(zone.right == 732)
+        #expect(zone.side(of: CGPoint(x: 700, y: 400)) == .right)
+        #expect(zone.side(of: CGPoint(x: 731, y: 400)) == .right)
+        #expect(zone.side(of: CGPoint(x: 740, y: 400)) == nil)
+        #expect(zone.side(of: CGPoint(x: 40, y: 400)) == .left)
+        // 不停靠、开面板：1280 − 316 = 964
+        let free = StageLayout(size: CGSize(width: 1280, height: 800), mode: .normal, panelOpen: true)
+        #expect(free.pagerZone(stripShown: true).side(of: CGPoint(x: 930, y: 400)) == .right)
+        // 铺满时面板不让位，右边是窗口右边
+        let fill = StageLayout(size: CGSize(width: 1280, height: 800), mode: .fill, panelOpen: true)
+        #expect(fill.pagerZone(stripShown: false).right == 1280 && fill.pagerZone(stripShown: false).top == Theme.titleBarHeight)
+        #expect(StageLayout(size: CGSize(width: 1280, height: 800), mode: .fullScreen, panelOpen: false).pagerZone(stripShown: false).top == 0)
+    }
+
+    @Test("跟踪区按整块的 bounds 建，不靠 visibleRect；改大小、系统要求更新后仍只有一个，盖到最右边")
+    func trackerAreaCoversBounds() throws {
+        let view = PointerTracker.TrackerView(frame: .zero)
+        #expect(view.trackingAreas.isEmpty)
+        view.setFrameSize(NSSize(width: 752, height: 700))
+        var area = try #require(view.trackingAreas.first)
+        #expect(view.trackingAreas.count == 1 && area.rect == NSRect(x: 0, y: 0, width: 752, height: 700))
+        #expect(!area.options.contains(.inVisibleRect) && area.options.contains(.mouseMoved) && area.options.contains(.mouseEnteredAndExited))
+        view.setFrameSize(NSSize(width: 1048, height: 800))
+        view.updateTrackingAreas()
+        area = try #require(view.trackingAreas.first)
+        #expect(view.trackingAreas.count == 1 && area.rect.maxX == 1048 && area.rect.maxY == 800)
+    }
+
+    @Test("放进窗口、这一层从 232 开始：鼠标在窗口右侧时报的是这一层的坐标，落在右侧")
+    func trackerReportsRightSide() throws {
+        let window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 984, height: 700),
+                              styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let view = PointerTracker.TrackerView(frame: NSRect(x: 232, y: 0, width: 752, height: 700))
+        window.contentView?.addSubview(view)
+        // 进了窗口就有跟踪区，不用等系统调 updateTrackingAreas
+        #expect(view.trackingAreas.count == 1 && view.trackingAreas.first?.rect.width == 752)
+        var reported: [CGPoint?] = []
+        view.onMove = { reported.append($0) }
+        let zone = StageLayout(size: CGSize(width: 752, height: 700), mode: .normal, panelOpen: false, stageInset: 16).pagerZone(stripShown: true)
+        for x in [944.0, 260.0] {
+            let event = try #require(NSEvent.mouseEvent(with: .mouseMoved, location: NSPoint(x: x, y: 350), modifierFlags: [],
+                                                        timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                                        eventNumber: 0, clickCount: 0, pressure: 0))
+            view.mouseMoved(with: event)
+        }
+        let right = try #require(reported.first ?? nil), left = try #require(reported.last ?? nil)
+        #expect(right.x == 712 && zone.side(of: right) == .right)
+        #expect(left.x == 28 && zone.side(of: left) == .left)
+        view.mouseExited(with: try #require(NSEvent.mouseEvent(with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0,
+                                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                                                              clickCount: 0, pressure: 0)))
+        #expect(reported.count == 3 && reported[2] == nil)
+        window.close()
+    }
+}
