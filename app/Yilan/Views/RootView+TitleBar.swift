@@ -302,7 +302,8 @@ extension RootView {
 
     /// 筛选面板：从按钮下方展开，在按钮下面居中（画板 548）；碰到窗口左右边时往里挪，离边至少 16，不出窗口（spec R5-06、E1-13）
     @ViewBuilder
-    func filterPanel(size: CGSize, tier: TopBarTier, widths: TopBarWidths) -> some View {
+    /// topOffset：面板整体往下挪了多少（全屏时让开菜单栏）
+    func filterPanel(size: CGSize, tier: TopBarTier, widths: TopBarWidths, topOffset: CGFloat = 0) -> some View {
         let computed = TopBarTier.popoverLeft(buttonLeft: filterButtonLeft(size: size, tier: tier, widths: widths),
                                               buttonWidth: tier.filterButtonWidth(widths), panelWidth: FilterPanel.width,
                                               layerWidth: size.width)
@@ -319,8 +320,9 @@ extension RootView {
                     onToggleProtection: { model.toggleProtectionFilter() },
                     onClear: { model.clearFilterWithToast() },
                     canClear: model.canClearFilter,
-                    // 面板从顶部 54 开始，离窗口底边至少留 16；头部、「排序」一行和底部大约 140；中间最高 420（FL-31）
-                    maxSectionsHeight: max(80, min(420, size.height - 54 - 16 - 140)),
+                    // 面板最低到窗口底上面 12（UI-115，画板 548）：中间一块按头部、「排序」一行和底部量到的高让出来，最高 420（FL-31）
+                    maxSectionsHeight: 420,
+                    maxHeight: size.height - Self.filterPopoverTop - topOffset - Self.filterPanelBottomGap,
                     table: model.factsTable(),
                     captureProgress: model.captureProgress,
                     onCapture: { model.toggleCaptureValue($0) },
@@ -347,6 +349,8 @@ extension RootView {
 
     /// 筛选面板、条件列表离窗口顶（筛选按钮 31 高、在 56 里居中，下面再空 8）
     static let filterPopoverTop: CGFloat = 52
+    /// 筛选面板最低到窗口底上面这么多（UI-115）
+    static let filterPanelBottomGap: CGFloat = 12
 
     /// 隐藏的测量视图：量出各控件每种样子的宽度（文字随语言变化），供 TopBarTier 选档
     func topBarMeasurer(window: CGFloat, layout: StageLayout) -> some View {
