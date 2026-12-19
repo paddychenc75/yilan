@@ -25,10 +25,12 @@ private func layout(_ windowWidth: CGFloat, height: CGFloat = 800, width: CGFloa
 
 @Suite("通栏：看图区和缩略图栏的宽度")
 struct DockGeometryTests {
-    @Test("欢迎卡片、空文件夹卡片：停靠时在标题栏下沿到窗口底的中间（画板 516、524）；放不下或不停靠时照 0.7 在整块里居中")
+    @Test("欢迎卡片、空文件夹卡片：在离顶 64 到离底 14 的中间（第二轮画板 547、551 的 .card-base）；放不下时照 0.7 在整块里居中")
     func cardCenter() {
-        // 1280 × 800、停靠：中线 428（56 到 800 的中间）
-        #expect(DockedCardLayout.centerY(height: 800, card: 280, top: RootView.dockedCardTop) == 428)
+        // 1280 × 800：中线 425（64 到 786 的中间）
+        #expect(DockedCardLayout.centerY(height: 800, card: 280, top: RootView.dockedCardTop, bottom: RootView.dockedCardBottom) == 425)
+        // 窗口矮于 550：54 到离底 12 的中间（.short .card-base）
+        #expect(DockedCardLayout.centerY(height: 500, card: 280, top: RootView.shortCardTop, bottom: RootView.shortCardBottom) == 275)
         // 不停靠：0.7 的 400
         #expect(DockedCardLayout.centerY(height: 800, card: 280, top: 0) == 400)
         // 窗口矮到放不下（440 高、卡片 475）：退回在整块里居中，不往下挤出窗口

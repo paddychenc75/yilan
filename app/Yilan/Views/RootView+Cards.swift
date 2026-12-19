@@ -125,10 +125,14 @@ extension RootView {
 
     // MARK: - 卡片
 
-    /// 欢迎页、空文件夹、筛选为空的卡片上下居中在“标题栏下沿（56）到窗口底”这一段：1280 × 800 时卡片中线在 428
-    /// （画板 516、524 的 .welc8 从 56 起；第二轮画板 547、551 量出来也是 428）。
+    /// 欢迎页、空文件夹、筛选为空的卡片上下居中在“离顶 64 到离底 14”这一段（第二轮设计稿 style.css `.card-base{inset:64px 0 14px}`）：
+    /// 1280 × 800 时卡片中线在 425（画板 547、551 的 DOM 实测；原来按画板 516、524 的 .welc8 从 56 起算成 428，低 3 点）。
+    /// 窗口矮于 550 时是 54 到离底 12（material.css `.short .card-base{inset-block:54px 12px}`）。
     /// v0.8 第二轮起边栏停不停靠都这样排（规格 7.11 作废了 SB-29“收起时和 0.7 一样”）
-    static let dockedCardTop: CGFloat = 56
+    static let dockedCardTop: CGFloat = 64
+    static let dockedCardBottom: CGFloat = 14
+    static let shortCardTop: CGFloat = 54
+    static let shortCardBottom: CGFloat = 12
 
     /// 窗口矮于 550 时欢迎页用紧凑的排法（style.css `#app.short`）
     static let compactCardHeight: CGFloat = 550
@@ -137,6 +141,9 @@ extension RootView {
     /// 底放在这一层最下面（zIndex −1），不盖住标题栏
     @ViewBuilder
     func cards(_ size: CGSize, docked: Bool) -> some View {
+        let short = size.height < Self.compactCardHeight
+        let cardTop = short ? Self.shortCardTop : Self.dockedCardTop
+        let cardBottom = short ? Self.shortCardBottom : Self.dockedCardBottom
         if let failure = model.failure, let item = model.current {
             ErrorCard(name: item.name, failure: failure, hasNext: model.canGoNext,
                       onReveal: model.revealCurrentInFinder, onNext: model.next)
@@ -146,7 +153,7 @@ extension RootView {
             VacantBackdrop()
                 .frame(width: size.width, height: size.height)
                 .zIndex(-1)
-            DockedCardLayout(top: Self.dockedCardTop) {
+            DockedCardLayout(top: cardTop, bottom: cardBottom) {
                 EmptyFolderCard(sidebarVisible: model.sidebarShownForCards,
                                 folderName: model.folderURL.map { FolderDisplayName.name(of: $0) } ?? "",
                                 hasSubfolders: model.emptyFolderHasSubfolders,
@@ -154,7 +161,7 @@ extension RootView {
                                 onOpen: model.showOpenPanel)
             }
         } else if model.showsEmptyFilterResult {
-            DockedCardLayout(top: Self.dockedCardTop) {
+            DockedCardLayout(top: cardTop, bottom: cardBottom) {
                 EmptyFilterResultCard(condition: filterConditionText, onClear: model.clearFilterWithToast)
                     .onHover { model.setHovering("card", $0) }
             }
@@ -162,7 +169,7 @@ extension RootView {
             WelcomeBackdrop()
                 .frame(width: size.width, height: size.height)
                 .zIndex(-1)
-            DockedCardLayout(top: Self.dockedCardTop) {
+            DockedCardLayout(top: cardTop, bottom: cardBottom) {
                 WelcomeCard(
                     recents: model.recents.existing(limit: 3),
                     compact: size.height < Self.compactCardHeight,
@@ -175,10 +182,11 @@ extension RootView {
     }
 }
 
-/// 欢迎卡片、空文件夹卡片的摆法：放得下时在“离顶 top 到底”这一段里上下居中，放不下（窗口很矮）时退回在整块里居中（0.7）；
+/// 欢迎卡片、空文件夹卡片的摆法：放得下时在“离顶 top 到离底 bottom”这一段里上下居中，放不下（窗口很矮）时退回在整块里居中（0.7）；
 /// 左右总是居中。top 为 0 就是 0.7 的摆法
 struct DockedCardLayout: Layout {
     var top: CGFloat
+    var bottom: CGFloat = 0
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
@@ -187,14 +195,14 @@ struct DockedCardLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for view in subviews {
             let size = view.sizeThatFits(ProposedViewSize(bounds.size))
-            let y = Self.centerY(height: bounds.height, card: size.height, top: top)
+            let y = Self.centerY(height: bounds.height, card: size.height, top: top, bottom: bottom)
             view.place(at: CGPoint(x: bounds.midX, y: bounds.minY + y), anchor: .center, proposal: ProposedViewSize(bounds.size))
         }
     }
 
     /// 卡片中线离这一块顶边多远
-    static func centerY(height: CGFloat, card: CGFloat, top: CGFloat) -> CGFloat {
-        card <= height - top ? top + (height - top) / 2 : height / 2
+    static func centerY(height: CGFloat, card: CGFloat, top: CGFloat, bottom: CGFloat = 0) -> CGFloat {
+        card <= height - top - bottom ? top + (height - top - bottom) / 2 : height / 2
     }
 }
 
