@@ -35,7 +35,8 @@ final class GridCellView: NSView {
     private let boxLayer = CALayer()
     private let shadowLayer = CALayer()
     private let thumbLayer = CALayer()
-    private let nameBackground = CALayer()
+    /// 选中时缩略图外面的一圈（v0.8 UI-70、VP-34：2.5 点 accentRing，离图 2.5 点）。格子本身不再有底，文件名也不放在色块上
+    private let ringLayer = CAShapeLayer()
     private let nameField = NSTextField(labelWithString: "")
     private let ratingBadge = BadgeLabel()
     private let kindBadge = BadgeLabel()
@@ -53,38 +54,41 @@ final class GridCellView: NSView {
         shadowLayer.shadowOpacity = 0.5
         shadowLayer.shadowRadius = 7
         shadowLayer.shadowOffset = CGSize(width: 0, height: -4)
-        shadowLayer.cornerRadius = 5
-        thumbLayer.cornerRadius = 5
+        // 缩略图圆角 7（UI-74、radiusTile）；内圈 1 像素白 14%（thumbEdge），线宽在 layout 里按屏幕倍数算
+        shadowLayer.cornerRadius = Look.radiusTile
+        thumbLayer.cornerRadius = Look.radiusTile
+        thumbLayer.cornerCurve = .continuous
         thumbLayer.masksToBounds = true
         thumbLayer.contentsGravity = .resizeAspectFill
-        thumbLayer.backgroundColor = NSColor(red: 28 / 255, green: 29 / 255, blue: 33 / 255, alpha: 1).cgColor
+        thumbLayer.backgroundColor = Look.tilePlaceholder.cgColor
+        thumbLayer.borderColor = NSColor(Look.thumbEdge).cgColor
         thumbLayer.minificationFilter = .trilinear
-        nameBackground.cornerRadius = 6
-        nameBackground.cornerCurve = .continuous
-        for l in [boxLayer, shadowLayer, thumbLayer, nameBackground] { layer?.addSublayer(l) }
+        ringLayer.fillColor = nil
+        ringLayer.lineWidth = Look.tileSelected.ringWidth
+        ringLayer.isHidden = true
+        for l in [boxLayer, shadowLayer, thumbLayer, ringLayer] { layer?.addSublayer(l) }
         nameField.alignment = .center
         nameField.lineBreakMode = .byTruncatingMiddle
         nameField.maximumNumberOfLines = 1
-        nameField.textColor = NSColor.white.withAlphaComponent(0.86)
+        nameField.textColor = Look.tileName
         nameField.backgroundColor = .clear
         addSubview(nameField)
         warning.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
-        warning.contentTintColor = NSColor(red: 1, green: 214 / 255, blue: 10 / 255, alpha: 1)
+        warning.contentTintColor = Look.tileWarning
         warning.symbolConfiguration = .init(pointSize: 18, weight: .medium)
         warning.isHidden = true
         addSubview(warning)
         addSubview(ratingBadge)
         addSubview(kindBadge)
-        tagDots.shadow = { let s = NSShadow(); s.shadowColor = NSColor.black.withAlphaComponent(0.35); s.shadowBlurRadius = 1; s.shadowOffset = NSSize(width: 0, height: -0.5); return s }()
+        // 色点下方 `0 0.5 2 黑 30%`（细节稿第 37 条）
+        tagDots.shadow = { let s = NSShadow(); s.shadowColor = .black.withAlphaComponent(Look.tagDotShadowOpacity); s.shadowBlurRadius = 1; s.shadowOffset = NSSize(width: 0, height: -0.5); return s }()
         addSubview(tagDots)
-        // 小锁（设计稿 314）：16 × 16，圆角 5，底 #000 78%，白色实心小锁
+        // 小锁（设计稿 314）：16 × 16，白色实心小锁；v0.8 第二轮和别的角标一样是胶囊（这里是圆），底见 Look.badge（细节稿第 28、35 条）
         lockBadge.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)
         lockBadge.symbolConfiguration = .init(pointSize: 8.5, weight: .bold)
         lockBadge.contentTintColor = .white
         lockBadge.wantsLayer = true
-        lockBadge.layer?.cornerRadius = 5
-        lockBadge.layer?.cornerCurve = .continuous
-        lockBadge.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.78).cgColor
+        BadgeLabel.applyBadgeLook(to: lockBadge.layer, height: 16)
         lockBadge.isHidden = true
         lockBadge.setAccessibilityLabel(String(localized: "已保护（文件已锁定）", comment: "信息面板、小锁悬停提示（TX-L02）"))
         addSubview(lockBadge)
@@ -105,8 +109,7 @@ final class GridCellView: NSView {
         self.rating = rating
         self.isDimmed = dimmed
         nameField.stringValue = item.name
-        nameField.font = .systemFont(ofSize: metrics.size == .xs ? 11 : metrics.size >= .l ? 12.5 : 12,
-                                     weight: selected ? .medium : .regular)
+        nameField.font = Self.nameFont(selected: selected)
         toolTip = item.name
         if changedFile {
             thumbnail = nil
@@ -120,7 +123,7 @@ final class GridCellView: NSView {
     func setSelected(_ selected: Bool) {
         guard selected != isSelectedCell else { return }
         isSelectedCell = selected
-        nameField.font = .systemFont(ofSize: nameField.font?.pointSize ?? 12, weight: selected ? .medium : .regular)
+        nameField.font = Self.nameFont(selected: selected)
         applyState()
         needsLayout = true
     }
@@ -160,6 +163,9 @@ final class GridCellView: NSView {
         isDimmed = dimmed
         applyState()
     }
+
+    /// 文件名 12 号（UI-74），选中时中等（VP-34）
+    static func nameFont(selected: Bool) -> NSFont { .systemFont(ofSize: 12, weight: selected ? .medium : .regular) }
 
     /// 用哪个缩略图缓存：最大两档用大的（spec V5-04）
     private var store: ThumbnailStore { metrics.size.usesLargeThumbnails ? .large : .shared }
@@ -229,8 +235,11 @@ final class GridCellView: NSView {
         if !hidden { layoutSubtreeIfNeeded() }
     }
 
+    /// 缩略图区下沿和文件名之间 9（UI-74）；格子总高照旧（GridMetrics），多出的空留在文件名下面
+    static let nameGap: CGFloat = 9
+
     private var nameFrame: CGRect {
-        let top = metrics.size.boxHeight + GridMetrics.boxInset * 2 + GridMetrics.nameGap
+        let top = metrics.size.boxHeight + GridMetrics.boxInset + Self.nameGap - 2
         // 标签控件自己左右各有 2 点内边距，多留一点，不然没到格子宽度就开始省略
         let wanted = min(bounds.width, ceil(nameField.attributedStringValue.size().width) + 20)
         return CGRect(x: ((bounds.width - wanted) / 2).rounded(), y: top, width: wanted, height: GridMetrics.nameHeight)
@@ -244,17 +253,24 @@ final class GridCellView: NSView {
         let t = thumbFrame
         thumbLayer.frame = t
         shadowLayer.frame = t
-        shadowLayer.shadowPath = CGPath(roundedRect: CGRect(origin: .zero, size: t.size), cornerWidth: 5, cornerHeight: 5, transform: nil)
+        shadowLayer.shadowPath = CGPath(roundedRect: CGRect(origin: .zero, size: t.size), cornerWidth: Look.radiusTile,
+                                        cornerHeight: Look.radiusTile, transform: nil)
         let failed = thumbnail?.failed == true
         thumbLayer.contents = thumbnail?.image
-        thumbLayer.backgroundColor = (failed ? NSColor(red: 35 / 255, green: 36 / 255, blue: 40 / 255, alpha: 1)
-                                             : NSColor(red: 28 / 255, green: 29 / 255, blue: 33 / 255, alpha: 1)).cgColor
+        thumbLayer.backgroundColor = (failed ? Look.tilePlaceholderFailed : Look.tilePlaceholder).cgColor
+        thumbLayer.borderWidth = thumbnail?.image == nil ? 0 : Look.hairline(window?.backingScaleFactor ?? 2)
         thumbLayer.isHidden = thumbHidden
+        // 选中框：外扩 gap + 线宽一半，圆角跟着放大，和缩略图同心
+        let tile = Look.tileSelected
+        let out = tile.ringGap + tile.ringWidth / 2
+        let ringRect = t.insetBy(dx: -out, dy: -out)
+        ringLayer.frame = bounds
+        ringLayer.path = CGPath(roundedRect: ringRect, cornerWidth: Look.radiusTile + out, cornerHeight: Look.radiusTile + out, transform: nil)
+        ringLayer.isHidden = !isSelectedCell || thumbHidden
         shadowLayer.isHidden = thumbnail == nil || thumbHidden
         warning.isHidden = !failed || thumbHidden
         warning.frame = CGRect(x: t.midX - 12, y: t.midY - 12, width: 24, height: 24)
         let n = nameFrame
-        nameBackground.frame = n
         nameField.frame = n.insetBy(dx: 5, dy: 0).offsetBy(dx: 0, dy: 2)
         layoutBadges(in: t, failed: failed)
         if thumbHidden { ratingBadge.isHidden = true; kindBadge.isHidden = true; tagDots.isHidden = true; lockBadge.isHidden = true }
@@ -296,6 +312,7 @@ final class GridCellView: NSView {
         var preview = false
         var live = false
         var pair = false
+        var duration = false
         if let item, thumbnail?.image != nil {
             switch TypeBadge.make(for: item, thumbnail: thumbnail, previewSeen: previewSeen, pair: pairBadge) {
             case .raw: text = "RAW"
@@ -303,7 +320,9 @@ final class GridCellView: NSView {
                 text = String(localized: "预览", comment: "缩略图角标：这张 RAW 显示的是相机预览图（TX-P01）")
                 preview = true
             case .gif: text = "GIF"
-            case .duration(let d): text = "▶ " + Formatting.duration(d)
+            case .duration(let d):
+                text = Formatting.duration(d)
+                duration = true
             case .rawPlus(let heif):
                 text = heif ? "RAW + H" : "RAW + J"
                 pair = true
@@ -316,7 +335,8 @@ final class GridCellView: NSView {
         }
         // 黄色「预览」和合成的一项的角标在最小一档的竖图（宽 52）上也画（设计稿 339、PR-51）；其余角标沿用宽 56 起才画
         if let text, t.width >= 56 || ((preview || pair || live) && t.width >= 44) {
-            if preview { kindBadge.setPreview(text) } else if live { kindBadge.setLive(text) } else { kindBadge.setText(text) }
+            if preview { kindBadge.setPreview(text) } else if live { kindBadge.setLive(text) }
+            else if duration { kindBadge.setDuration(text) } else { kindBadge.setText(text) }
             kindBadge.isHidden = false
             let s = kindBadge.fittingSize
             kindBadge.frame = CGRect(x: t.maxX - 4 - s.width, y: t.maxY - 4 - s.height, width: s.width, height: s.height)
@@ -325,19 +345,26 @@ final class GridCellView: NSView {
         }
     }
 
-    /// 选中、悬停、拖出时变淡的样子（设计稿第 07 章「选中样式」）
+    /// 选中、悬停、拖出时变淡的样子（v0.8 第二轮 UI-70、VP-34）：选中只给缩略图加一圈外框、文件名变亮，
+    /// 格子没有底、文件名不放在色块上；悬停时格子的浅底、拖出时变淡照 0.7
     private func applyState() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let accent = NSColor.controlAccentColor
-        boxLayer.backgroundColor = NSColor.white.withAlphaComponent(isSelectedCell ? 0.15 : isHovered ? 0.06 : 0).cgColor
-        thumbLayer.borderColor = accent.cgColor
-        thumbLayer.borderWidth = isSelectedCell ? 2.5 : 0
-        nameBackground.backgroundColor = isSelectedCell ? accent.cgColor : NSColor.clear.cgColor
-        nameField.textColor = isSelectedCell ? .white : NSColor.white.withAlphaComponent(0.86)
-        alphaValue = isDimmed ? 0.4 : 1
+        boxLayer.backgroundColor = (isHovered && !isSelectedCell ? Look.tileHover : .clear).cgColor
+        ringLayer.strokeColor = Look.AccentMix.ring(.controlAccentColor).cgColor
+        ringLayer.isHidden = !isSelectedCell || thumbHidden
+        nameField.textColor = isSelectedCell ? Look.tileNameSelected : Look.tileName
+        alphaValue = isDimmed ? Self.dimmedAlpha : 1
         CATransaction.commit()
     }
+
+    /// 拖出时变淡（0.7 的 40%）
+    static let dimmedAlpha: CGFloat = 0.4
+
+    /// 测试用：选中框画没画
+    var showsSelectionRing: Bool { !ringLayer.isHidden }
+    /// 测试用：格子本身没有底色（UI-70：选中只画外框）
+    var tileBackgroundIsClear: Bool { (boxLayer.backgroundColor?.alpha ?? 0) == 0 }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -415,17 +442,20 @@ final class GridCellView: NSView {
     }
 }
 
-/// 缩略图上的小角标（和缩略图栏里的一样）：高 15 / 16，圆角 5，黑底白字
+/// 图标视图缩略图上的小角标：v0.8 第二轮改成胶囊（细节稿第 28、35 条，参数表 `badge`）：
+/// 底 #121315 58%，内圈 1 像素白 12%，下方 `0 0.5 1.5 黑 25%`；字 11 号半粗、等宽数字。高 16
 final class BadgeLabel: NSView {
     private let field = NSTextField(labelWithString: "")
+    static let height: CGFloat = 16
+
+    /// 图标视图角标的字（参数表 `badge`：图标视图 11 号半粗、等宽数字）
+    static var font: NSFont { .monospacedDigitSystemFont(ofSize: Look.badge.gridFontSize, weight: .semibold) }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = 5
-        layer?.cornerCurve = .continuous
-        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.58).cgColor
-        field.font = .systemFont(ofSize: 9.5, weight: .semibold)
+        Self.applyBadgeLook(to: layer, height: Self.height)
+        field.font = Self.font
         field.textColor = .white
         addSubview(field)
     }
@@ -435,17 +465,47 @@ final class BadgeLabel: NSView {
 
     override var isFlipped: Bool { true }
 
+    /// 角标的底（胶囊、玻璃色、内圈、阴影）：星标、时长、RAW、小锁共用。背后模糊（参数表 10 点、饱和 1.6）
+    /// 在几千个格子上逐个开系统模糊太重，不做，底色照参数表
+    static func applyBadgeLook(to layer: CALayer?, height: CGFloat) {
+        guard let layer else { return }
+        layer.cornerRadius = height / 2
+        layer.cornerCurve = .continuous
+        layer.backgroundColor = NSColor(Look.badge.fill).cgColor
+        layer.borderWidth = 0.5
+        layer.borderColor = NSColor(Look.badge.ring).cgColor
+        let drop = Look.badge.shadow[0]
+        layer.shadowColor = NSColor(drop.color).cgColor
+        layer.shadowOpacity = 1
+        layer.shadowRadius = drop.radius
+        layer.shadowOffset = CGSize(width: 0, height: -drop.y)
+    }
+
+    private func plain() {
+        Self.applyBadgeLook(to: layer, height: Self.height)
+    }
+
     func setText(_ text: String) {
-        field.font = .systemFont(ofSize: 9.5, weight: .semibold)
-        field.attributedStringValue = NSAttributedString(string: text, attributes: [.foregroundColor: NSColor.white, .font: field.font!])
-        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.58).cgColor
-        layer?.borderWidth = 0
+        field.font = Self.font
+        field.attributedStringValue = NSAttributedString(string: text, attributes: [.foregroundColor: NSColor.white, .font: Self.font])
+        plain()
+        needsLayout = true
+    }
+
+    /// 视频时长：前面的三角缩到 7 点，数字是主体（细节稿第 36 条）
+    func setDuration(_ text: String) {
+        let result = NSMutableAttributedString(string: "▶\u{2009}", attributes: [.foregroundColor: NSColor.white,
+                                                                          .font: NSFont.systemFont(ofSize: 7, weight: .semibold),
+                                                                          .baselineOffset: 1])
+        result.append(NSAttributedString(string: text, attributes: [.foregroundColor: NSColor.white, .font: Self.font]))
+        field.attributedStringValue = result
+        plain()
         needsLayout = true
     }
 
     /// 实况照片（设计稿 .bdg.pr-lv）：实况图标 10 + 字，间距 3；text 为空时只画图标
     func setLive(_ text: String) {
-        field.font = .systemFont(ofSize: 9.5, weight: .semibold)
+        field.font = Self.font
         let result = NSMutableAttributedString()
         let config = NSImage.SymbolConfiguration(pointSize: 9, weight: .semibold).applying(.init(paletteColors: [.white]))
         if let symbol = NSImage(systemSymbolName: "livephoto", accessibilityDescription: nil)?.withSymbolConfiguration(config) {
@@ -455,49 +515,45 @@ final class BadgeLabel: NSView {
             result.append(NSAttributedString(attachment: attachment))
         }
         if !text.isEmpty {
-            result.append(NSAttributedString(string: " " + text, attributes: [.foregroundColor: NSColor.white, .font: field.font!]))
+            result.append(NSAttributedString(string: " " + text, attributes: [.foregroundColor: NSColor.white, .font: Self.font]))
         }
         field.attributedStringValue = result
-        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.58).cgColor
-        layer?.borderWidth = 0
+        plain()
         needsLayout = true
     }
 
-    /// 黄色「预览」（v0.6 设计稿 339）：底黑 62% 上叠 #FFD60A 24%，1pt 内描边 #FFE27A 38%，字 #FFE27A
+    /// 黄色「预览」（v0.6 设计稿 339）：底黑 62% 上叠 #FFD60A 24%，1pt 内描边 #FFE27A 38%，字 #FFE27A；v0.8 第二轮外形改胶囊
     func setPreview(_ text: String) {
-        let ink = NSColor(red: 1, green: 226 / 255, blue: 122 / 255, alpha: 1)
-        field.font = .systemFont(ofSize: 9.5, weight: .semibold)
-        field.attributedStringValue = NSAttributedString(string: text, attributes: [.foregroundColor: ink, .font: field.font!])
-        // 黄 24% 叠在黑 62% 上的结果（不透明度 1 - 0.38 × 0.76 ≈ 0.71）
-        let yellow = 0.24 / (1 - 0.38 * 0.76)
-        layer?.backgroundColor = NSColor(red: CGFloat(yellow), green: CGFloat(yellow * 214 / 255), blue: CGFloat(yellow * 10 / 255),
-                                         alpha: CGFloat(1 - 0.38 * 0.76)).cgColor
+        let ink = NSColor(Theme.previewTag)
+        field.attributedStringValue = NSAttributedString(string: text, attributes: [.foregroundColor: ink, .font: Self.font])
+        plain()
+        layer?.backgroundColor = Look.previewBadgeFill.cgColor
         layer?.borderWidth = 1
-        layer?.borderColor = ink.withAlphaComponent(0.38).cgColor
+        layer?.borderColor = ink.withAlphaComponent(Look.previewBadgeRingOpacity).cgColor
         needsLayout = true
     }
 
-    /// 星标：品牌暖黄的星 + 白色数字，底更深一些（设计稿 .bdg.s）
+    /// 星标：品牌暖黄的星 + 白色数字（设计稿 .bdg.s）；v0.8 第二轮和别的角标同一种胶囊底
     func setRating(_ rating: Int) {
         // 和 Theme.Brand.sun 同一个值（v0.7 LG1 起不再单独写死旧色值 #FFE2A0）
         let sun = NSColor(Theme.Brand.sun)
         let text = NSMutableAttributedString(string: "★", attributes: [.foregroundColor: sun, .font: NSFont.systemFont(ofSize: 9.5, weight: .bold)])
-        text.append(NSAttributedString(string: " \(rating)", attributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 10.5, weight: .bold)]))
+        text.append(NSAttributedString(string: "\u{2009}\(rating)", attributes: [.foregroundColor: NSColor.white, .font: Self.font]))
         field.attributedStringValue = text
-        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.78).cgColor
-        layer?.borderWidth = 0
+        plain()
         needsLayout = true
     }
 
     override var fittingSize: NSSize {
         let s = field.attributedStringValue.size()
-        return NSSize(width: ceil(s.width) + 12, height: 16)
+        // 左 5、右 6（polish.css `.tile .badge{padding:3px 6px 3px 5px}`）
+        return NSSize(width: ceil(s.width) + 11, height: Self.height)
     }
 
     override func layout() {
         super.layout()
         let s = field.attributedStringValue.size()
-        field.frame = CGRect(x: 4, y: ((bounds.height - s.height) / 2).rounded(.down), width: bounds.width - 6, height: ceil(s.height))
+        field.frame = CGRect(x: 3, y: ((bounds.height - s.height) / 2).rounded(.down), width: bounds.width - 4, height: ceil(s.height))
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }

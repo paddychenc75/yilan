@@ -1,21 +1,20 @@
 import SwiftUI
 
-/// 图标视图底部的信息条（设计稿 .gbar，spec V1-10 至 V1-13）：高 40，代替缩略图栏
+/// 图标视图底部的信息条（spec V1-10 至 V1-13）：高 40，代替缩略图栏。
+/// v0.8 第二轮（UI-73、VP-35，画板 543）：不带玻璃，顶上一条 separator，线下空 6；
+/// 只选中一项时是文件信息行（和缩略图栏上的是同一个 MetaLine，排法同 UI-54）；
+/// 没选中、多选时左边“文件夹 · N 项”（UI-T13），多选时右边“合计 X”（UI-T14）；最右边是格子大小滑杆
 struct GridInfoBar: View {
     enum Left: Equatable {
-        /// 选中一张：文件名、相机预览图标签
-        case file(name: String, tag: String?, tagColors: [TagColor] = [], tagNames: String = "", locked: Bool = false,
-                  lockHelp: String? = nil)
-        /// 多选、没有选中：粗体的一段加后面的说明
-        case summary(title: String, detail: String)
+        /// 选中一张：文件信息行（文件名、小锁、色点、黄标；尺寸 · 大小 · 格式）
+        case file(DockMeta)
+        /// 没选中、多选：“02 海岸 · 22 项”
+        case summary(text: String)
     }
 
     let left: Left
-    /// 右边：尺寸（先让位）、其余（「3.9 MB · HEIF」或「共 86.4 MB」）
-    var dims: String? = nil
+    /// 右边：多选时的“合计 X”；其余为空
     var trailing: String = ""
-    /// 实况照片的格式段（「实况 · HEIF」）：接在 trailing 后面，前面画实况图标（v0.7 PR-54）
-    var liveFormat: String? = nil
     let size: GridSize
     let onSize: (GridSize) -> Void
     /// 黄色「相机预览图」可以点，点了弹出气泡（PV2）
@@ -24,99 +23,68 @@ struct GridInfoBar: View {
     var tagsPanel: TagsPanelHook? = nil
 
     @State private var leftWidth: CGFloat = 0
-    @State private var dimsWidth: CGFloat = 0
     @State private var trailingWidth: CGFloat = 0
+    @Environment(\.displayScale) private var displayScale
 
     nonisolated static let height: CGFloat = 40
-    nonisolated static let sliderBlock: CGFloat = 12 + 8 + 92 + 8 + 16     // 小图标、滑块、大图标
+    /// 滑杆一组：小图标 12、间隔、滑杆 82、间隔、大图标 18（material.css `.gridfoot`）
+    nonisolated static let sliderBlock: CGFloat = 12 + GridBarLayout.gap + GridSizeSlider.track + GridBarLayout.gap + 18
+    /// 左右留 7（`.gridfoot{padding-inline:7px}`）
+    nonisolated static let sidePadding: CGFloat = 7
 
     var body: some View {
-        GeometryReader { geo in
-            let inner = geo.size.width - 16 - 14
-            let plan = GridBarLayout.decide(width: inner, left: leftWidth, dims: dims == nil ? nil : dimsWidth,
-                                            trailing: trailing.isEmpty ? nil : trailingWidth)
-            ZStack {
-                HStack(spacing: 14) {
-                    // v0.8 SP-33：底栏不再有星，左边文件名和标记、右边尺寸 · 大小 · 格式
-                    leftView(interactive: true)
-                        .modifier(TagsPanelAnchor(hook: tagsPanel))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if plan.showDims || plan.showTrailing {
-                        HStack(spacing: 6) {
-                            if plan.showDims, let dims { mono(dims) }
-                            if plan.showDims, plan.showTrailing { mono("·") }
-                            if plan.showTrailing { trailingView }
-                        }
-                        .fixedSize()
-                    }
-                    Rectangle().fill(Color.white.opacity(0.16)).frame(width: 1, height: 16)
-                    GridSizeSlider(size: size, onSize: onSize)
-                }
-                .padding(.leading, 16)
-                .padding(.trailing, 14)
+        VStack(spacing: 0) {
+            Rectangle().fill(Look.separator).frame(height: Look.hairline(displayScale))
+            GeometryReader { geo in
+                let inner = geo.size.width - Self.sidePadding * 2
+                let plan = GridBarLayout.decide(width: inner, left: leftWidth, dims: nil,
+                                                trailing: trailing.isEmpty ? nil : trailingWidth)
                 ZStack {
-                    leftView(interactive: false).fixedSize().measure { leftWidth = $0 }
-                    if let dims { mono(dims).fixedSize().measure { dimsWidth = $0 } }
-                    trailingView.fixedSize().measure { trailingWidth = $0 }
+                    HStack(spacing: GridBarLayout.gap) {
+                        leftView
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if plan.showTrailing {
+                            text(trailing, color: Look.gridBarSecondary).fixedSize()
+                        }
+                        Rectangle().fill(Look.toolbarDivider)
+                            .frame(width: Look.toolbarDividerSize.width, height: Look.toolbarDividerSize.height)
+                        GridSizeSlider(size: size, onSize: onSize)
+                    }
+                    .padding(.horizontal, Self.sidePadding)
+                    ZStack {
+                        if case .summary(let t) = left { text(t, color: Look.gridBarText).fixedSize().measure { leftWidth = $0 } }
+                        text(trailing, color: Look.gridBarSecondary).fixedSize().measure { trailingWidth = $0 }
+                    }
+                    .opacity(0)
+                    .frame(width: 0, height: 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
-                .opacity(0)
-                .frame(width: 0, height: 0)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+                .frame(width: geo.size.width, height: geo.size.height)
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            .padding(.top, Look.gridBarTopPadding)
         }
         .frame(height: Self.height)
-        .regularGlass(Capsule())
     }
 
-    /// 右边「大小 · 格式」；实况照片在格式段前面带实况图标
-    private var trailingView: some View {
-        HStack(spacing: 0) {
-            mono(liveFormat == nil ? trailing : trailing + " · ")
-            if let liveFormat {
-                Image(systemName: "livephoto").font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.text2).padding(.trailing, 3)
-                mono(liveFormat)
-            }
-        }
-    }
-
-    private func mono(_ text: String) -> some View {
-        Text(verbatim: text).font(Theme.mono(11, .regular)).foregroundStyle(Theme.text2).lineLimit(1)
-    }
-
-    /// interactive 为 false：测量用的那一份，标签不可点、不挂气泡
     @ViewBuilder
-    private func leftView(interactive: Bool) -> some View {
+    private var leftView: some View {
         switch left {
-        case .file(let name, let tag, let tagColors, let tagNames, let locked, let lockHelp):
-            HStack(spacing: 8) {
-                Text(verbatim: name)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                // 小锁 → 色点 → 黄标（spec TG1-07、LK1-03）
-                if locked { InfoRowLock(help: lockHelp) }
-                if !tagColors.isEmpty { InfoRowTagDots(colors: tagColors, names: tagNames).fixedSize() }
-                if let tag {
-                    if interactive, let previewPopover { PreviewTagButton(text: tag, hook: previewPopover) } else { PreviewTag(text: tag).fixedSize() }
-                }
-            }
-        case .summary(let title, let detail):
-            HStack(spacing: 8) {
-                Text(verbatim: title)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .layoutPriority(1)
-                Text(verbatim: detail)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Theme.text2)
-                    .lineLimit(1)
-            }
+        case .file(let meta):
+            MetaLine(meta: meta, previewPopover: previewPopover, tagsPanel: tagsPanel)
+        case .summary(let t):
+            text(t, color: Look.gridBarText)
+                .truncationMode(.middle)
+                .modifier(TagsPanelAnchor(hook: tagsPanel))
         }
+    }
+
+    /// 左边主文字 12 号中等 #E9EAEC；右边次要文字 12 号常规 #B7B8BB（style.css `.details`、`.details>span+span`）
+    private func text(_ value: String, color: Color) -> some View {
+        Text(verbatim: value)
+            .font(Look.numbers(.system(size: 12, weight: color == Look.gridBarSecondary ? .regular : .medium)))
+            .foregroundStyle(color)
+            .lineLimit(1)
     }
 }
 
@@ -128,7 +96,8 @@ struct GridBarLayout: Equatable {
     var rightWidth: CGFloat
     var leftWidth: CGFloat
 
-    static let gap: CGFloat = 14
+    /// 各段之间 9（style.css `.gridfoot{gap:9px}`）
+    static let gap: CGFloat = 9
     /// 分隔线加滑块
     static let fixedRight: CGFloat = 1 + gap + GridInfoBar.sliderBlock
     /// 左边文件名至少留这么宽
@@ -157,33 +126,34 @@ struct GridBarLayout: Equatable {
     }
 }
 
-/// 缩略图大小滑块（spec V5-01）：5 档，拖动时吸附，松手即生效
+/// 缩略图大小滑块（spec V5-01）：5 档，拖动时吸附，松手即生效。
+/// v0.8 第二轮（VP-35，material.css `.gridfoot input`）：两头是小、大两个格子图标；槽 3 高、宽 82，圆点 12
 struct GridSizeSlider: View {
     let size: GridSize
     let onSize: (GridSize) -> Void
-    @State private var dragging = false
 
-    private static let track: CGFloat = 92
+    nonisolated static let track: CGFloat = 82
+    private static let knob: CGFloat = 12
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: GridBarLayout.gap) {
             Button { onSize(size.smaller) } label: {
-                Image(systemName: "square").font(.system(size: 9, weight: .medium)).frame(width: 12, height: 20).contentShape(Rectangle())
+                Image(systemName: "square.grid.3x3.fill").font(.system(size: 10)).frame(width: 12, height: 20).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(Text(verbatim: Shortcuts.help(String(localized: "缩小缩略图"), .zoomOut)))
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.22)).frame(height: 3)
-                Capsule().fill(Color.white.opacity(0.75)).frame(width: max(3, Self.track * size.fraction), height: 3)
-                Circle().fill(.white)
-                    .frame(width: 14, height: 14)
-                    .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
-                    .offset(x: (Self.track - 14) * size.fraction)
+                Capsule().fill(Look.gridSliderTrack).frame(height: 3)
+                Capsule().fill(Look.gridSliderFill).frame(width: max(3, Self.track * size.fraction), height: 3)
+                Circle().fill(Look.gridSliderKnob)
+                    .frame(width: Self.knob, height: Self.knob)
+                    .lookShadow([Look.gridSliderKnobShadow], in: Circle())
+                    .offset(x: (Self.track - Self.knob) * size.fraction)
             }
             .frame(width: Self.track, height: 20)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                let fraction = Double((value.location.x - 7) / (Self.track - 14))
+                let fraction = Double((value.location.x - Self.knob / 2) / (Self.track - Self.knob))
                 onSize(GridSize.nearest(fraction: fraction))
             })
             .accessibilityElement()
@@ -193,60 +163,66 @@ struct GridSizeSlider: View {
                 onSize(direction == .increment ? size.larger : size.smaller)
             }
             Button { onSize(size.larger) } label: {
-                Image(systemName: "square").font(.system(size: 12.5, weight: .medium)).frame(width: 16, height: 20).contentShape(Rectangle())
+                Image(systemName: "square.grid.3x3.fill").font(.system(size: 15)).frame(width: 18, height: 20).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(Text(verbatim: Shortcuts.help(String(localized: "放大缩略图"), .zoomIn)))
         }
-        .foregroundStyle(Theme.text2)
+        .foregroundStyle(Look.gridBarIcon)
         .animation(.easeOut(duration: 0.12), value: size)
     }
 }
 
-/// 图标视图里多选、没有选中时的信息面板（spec V10-04、V10-05）：只有标题和两三行汇总
+/// 图标视图里多选、没有选中时的信息面板（spec V10-04、V10-05）：只有标题和两三行汇总。
+/// v0.8 第二轮：外框同信息面板（VP-32：glassStroke、glassSheen、shadowPanel，圆角 18），线用 separator，按钮用次按钮；
+/// 多选时标题写“所选项目”（UI-T11），下面一行“已选 N 项 · 构成”
 struct GridSummaryPanel: View {
     let title: String
     let lines: [String]
     let totalSize: String
     let onClose: () -> Void
     let onReveal: () -> Void
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: title)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
+                        .tracking(-0.2)
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     ForEach(lines, id: \.self) { line in
-                        Text(verbatim: line).font(.system(size: 11)).foregroundStyle(Theme.text2).lineLimit(1)
+                        Text(verbatim: line).font(.system(size: 11.5)).foregroundStyle(Look.labelSecondary).lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(Theme.text2)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Look.labelSecondary)
                         .frame(width: 24, height: 24)
-                        .background(Circle().fill(Color.white.opacity(0.08)))
+                        .background(Circle().fill(Look.fillHover))
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .help(Text(verbatim: Shortcuts.help(String(localized: "关闭信息面板", comment: "信息面板关闭按钮的悬停提示（KC-166）"), .info)))
                 .accessibilityLabel(Text("关闭"))
             }
+            Rectangle().fill(Look.separator).frame(height: Look.hairline(displayScale))
             HStack {
-                Text("总大小").font(.system(size: 12)).foregroundStyle(Theme.text2)
+                Text("总大小").font(.system(size: 12)).foregroundStyle(Look.labelSecondary)
                 Spacer(minLength: 12)
-                Text(verbatim: totalSize).font(Theme.mono(12, .regular)).foregroundStyle(.white)
+                Text(verbatim: totalSize).font(Look.numbers(.system(size: 12, weight: .medium))).foregroundStyle(.white)
             }
-            Button(action: onReveal) { Label("在访达中显示", systemImage: "folder") }
-                .buttonStyle(PanelButtonStyle())
+            Button(action: onReveal) { Label("在访达中显示", systemImage: "folder").frame(maxWidth: .infinity) }
+                .buttonStyle(SecondaryButtonStyle(height: 32))
         }
         .padding(EdgeInsets(top: 16, leading: 16, bottom: 14, trailing: 16))
         .frame(width: InfoPanel.width)
-        .thickGlass(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .stateGlass(RoundedRectangle(cornerRadius: Look.summaryPanelRadius, style: .continuous), tint: Look.summaryPanelTint,
+                    shadow: Look.shadowPanel)
     }
 }

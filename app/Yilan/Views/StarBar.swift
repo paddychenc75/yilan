@@ -151,21 +151,27 @@ enum FlashPlacement: Equatable {
     case top(CGFloat)
 }
 
-/// 缩略图左上角的星级角标“★ 4”（设计稿 .bdg.s）：高 16，圆角 5，左 4 右 6，黑 78%，星 10 + 白色数字 10.5 粗体
+/// 缩略图左上角的星级角标“★ 4”（设计稿 .bdg.s）：高 16，左 4 右 5，星 9 + 白色数字。
+/// v0.8 第二轮（细节稿第 28、35 条，参数表 `badge`）：胶囊，底 #121315 58%，内圈 1 像素白 12%，`0 0.5 1.5 黑 25%`，
+/// 字 10 号半粗、等宽数字。缩略图栏（乙）、标题里的文件名一行（甲）都用它
 struct RatingBadge: View {
     let rating: Int
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        HStack(spacing: 3) {
-            StarShape().fill(Theme.Brand.sun).frame(width: 10, height: 10)
+        let badge = Look.badge
+        HStack(spacing: 2) {
+            StarShape().fill(Theme.Brand.sun).frame(width: 9, height: 9)
             Text(verbatim: "\(rating)")
-                .font(.system(size: 10.5, weight: .bold))
+                .font(badge.font())
                 .foregroundStyle(.white)
         }
         .padding(.leading, 4)
-        .padding(.trailing, 6)
+        .padding(.trailing, 5)
         .frame(height: 16)
-        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.black.opacity(0.78)))
+        .background(Capsule().fill(badge.fill))
+        .overlay(Capsule().strokeBorder(badge.ring, lineWidth: Look.hairline(displayScale)))
+        .lookShadow(badge.shadow, in: Capsule())
         .accessibilityLabel(Text("\(rating) 星", comment: "星级值"))
     }
 }
@@ -202,7 +208,8 @@ struct HintCardView: View {
         }
         .padding(EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 16))
         .frame(width: card == .shortcutsChanged || card == .whatsNew ? 480 : 430)
-        .thickGlass(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        // v0.8 第二轮：提示卡片和提示条同一种玻璃浮层（VP-11），圆角照旧 22
+        .stateGlass(RoundedRectangle(cornerRadius: 22, style: .continuous), tint: Look.popupTint, shadow: Look.shadowMenu)
         .overlay(alignment: .topTrailing) {
             if card.hasCloseButton {
                 Button(action: onClose) {
@@ -271,19 +278,18 @@ struct HintCardView: View {
     }
 }
 
-/// 提示卡片里的小按钮：高 26，字 12（设计稿 .hint .btn）
+/// 提示卡片里的小按钮：高 26，字 12（设计稿 .hint .btn）。v0.8 第二轮：主按钮是强调色胶囊，其余是次按钮（VP-37）
 enum AnyHintButtonStyle: ButtonStyle {
     case glass, primary
 
+    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(self == .primary ? Color(white: 0.07) : .white)
-            .padding(.horizontal, 12)
-            .frame(height: 26)
-            .background(Capsule().fill(self == .primary ? Color.white : Color.white.opacity(0.14)))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .contentShape(Capsule())
+        switch self {
+        case .primary:
+            PrimaryCapsuleButtonStyle(height: 26, horizontalPadding: 12, fontSize: 12).makeBody(configuration: configuration)
+        case .glass:
+            SecondaryButtonStyle(height: 26, horizontalPadding: 12, fontSize: 12).makeBody(configuration: configuration)
+        }
     }
 }
 

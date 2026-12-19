@@ -32,25 +32,33 @@ extension RootView {
                            previewSeen: model.cameraPreviewSeen, tags: model.displayTags,
                            protectedURLs: model.displayProtected, pairBadges: model.displayPairBadges)
                 .frame(width: width, height: size.height)
-            // 顶部和底部各一段渐暗（spec V1-09）
+            // 顶部和底部各一段渐暗（spec V1-09）。v0.8 第二轮底栏不带玻璃（UI-73）：底栏那一段（离底 12 + 高 40）铺实底，
+            // 格子滚到底栏后面时不透出来（设计稿里网格区域到底栏的线为止），实底上面再接一小段渐暗
             VStack(spacing: 0) {
-                LinearGradient(stops: [.init(color: GridStage.color.opacity(0.96), location: 0.45), .init(color: GridStage.color.opacity(0), location: 1)],
-                               startPoint: .top, endPoint: .bottom).frame(height: 74)
+                Look.gridFadeTop.frame(height: 74)
                 Spacer(minLength: 0)
-                LinearGradient(stops: [.init(color: GridStage.color.opacity(0.94), location: 0.2), .init(color: GridStage.color.opacity(0), location: 1)],
-                               startPoint: .bottom, endPoint: .top).frame(height: 86)
+                if !model.hasOpenedFolder { Look.gridFadeBottom.frame(height: 86) }
             }
             .allowsHitTesting(false)
             if model.hasOpenedFolder {
-                gridInfoBar
-                    .frame(width: layout.gridBarWidth)
-                    .padding(.bottom, 16)
-                    .frame(width: size.width, height: size.height, alignment: .bottom)
+                // v0.8 第二轮（UI-73）：不带玻璃，离窗口底 12。实底和底栏放在同一组里画：
+                // 单独放在网格上面的纯色层会被 AppKit 的网格盖住（只有和控件在一组时才画在网格上面）
+                ZStack(alignment: .bottom) {
+                    VStack(spacing: 0) {
+                        Look.gridFadeBottomShort.frame(height: Self.gridFloorFade)
+                        GridStage.color.frame(height: Look.gridBarBottom + GridInfoBar.height)
+                    }
+                    .allowsHitTesting(false)
+                    gridInfoBar
+                        .frame(width: layout.gridBarWidth)
+                        .padding(.bottom, Look.gridBarBottom)
+                }
+                .frame(width: size.width, height: size.height, alignment: .bottom)
             }
             // 按键评星的闪现：信息条上方（spec V4-04）
             StarBar(rating: model.ratingFlash?.value ?? model.currentRating ?? 0, enabled: true, flash: model.ratingFlash)
                 .frame(width: size.width, height: size.height, alignment: .bottom)
-                .padding(.bottom, 16 + GridInfoBar.height + 12)
+                .padding(.bottom, Look.gridBarBottom + GridInfoBar.height + 12)
                 .opacity(model.ratingFlash != nil && model.pendingDelete == nil ? 1 : 0)
                 .allowsHitTesting(false)
                 .animation(.easeOut(duration: 0.2), value: model.ratingFlash != nil)
@@ -58,7 +66,7 @@ extension RootView {
             if let flash = model.tagFlash, model.pendingDelete == nil {
                 TagFlashView(flash: flash)
                     .frame(width: size.width, height: size.height, alignment: .bottom)
-                    .padding(.bottom, 16 + GridInfoBar.height + 12)
+                    .padding(.bottom, Look.gridBarBottom + GridInfoBar.height + 12)
                     .transition(.opacity)
                     .id(flash.serial)
             }
@@ -66,25 +74,28 @@ extension RootView {
         .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
+    /// 底栏实底上面的渐暗高度
+    static let gridFloorFade: CGFloat = 24
+
+    /// 图标视图底栏（v0.8 第二轮 UI-73）：只选中一项时是文件信息行（和缩略图栏上的同一行，UI-54）；
+    /// 没选中、选了多项时左边“文件夹 · N 项”（UI-T13），多选时右边“合计 X”（UI-T14）
     var gridInfoBar: GridInfoBar {
-        let folder = model.folderURL.map { FolderDisplayName.name(of: $0) } ?? ""
         if model.isMultiSelection {
-            let s = model.selectionSummary
-            return GridInfoBar(left: .summary(title: s.selectedText, detail: s.composition), trailing: s.totalText,
+            return GridInfoBar(left: .summary(text: model.gridBarFolderText), trailing: model.selectionSummary.totalText,
                                size: model.gridSize, onSize: { model.setGridSize($0) })
         }
         guard let item = model.current else {
-            return GridInfoBar(left: .summary(title: folder, detail: model.listCountText),
-                               trailing: model.items.isEmpty ? "" : model.listSummary.totalText,
+            return GridInfoBar(left: .summary(text: model.gridBarFolderText),
                                size: model.gridSize, onSize: { model.setGridSize($0) })
         }
         let trailing = model.gridItemTrailing
         let tags = model.currentTags
-        return GridInfoBar(left: .file(name: item.name, tag: model.cameraPreviewSeen.contains(item.url) || model.gridCameraPreviewSize != nil ? Self.previewTagText : nil,
-                                       tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags),
-                                       locked: model.currentShowsProtected, lockHelp: model.currentProtectionText),
-                           dims: trailing?.dims, trailing: trailing?.rest ?? "", liveFormat: trailing?.live,
-                           size: model.gridSize, onSize: { model.setGridSize($0) },
+        let meta = DockMeta(name: item.name, dimensions: trailing?.dims, trailing: trailing?.rest ?? "", failed: false,
+                            tag: model.cameraPreviewSeen.contains(item.url) || model.gridCameraPreviewSize != nil ? Self.previewTagText : nil,
+                            tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags),
+                            locked: model.currentShowsProtected, lockHelp: model.currentProtectionText,
+                            liveFormat: trailing?.live)
+        return GridInfoBar(left: .file(meta), size: model.gridSize, onSize: { model.setGridSize($0) },
                            previewPopover: previewPopoverHook, tagsPanel: tagsPanelHook)
     }
 
@@ -100,7 +111,9 @@ extension RootView {
     var gridSummaryPanel: GridSummaryPanel {
         if model.isMultiSelection {
             let s = model.selectionSummary
-            return GridSummaryPanel(title: s.selectedText, lines: [s.composition], totalSize: s.sizeText,
+            return GridSummaryPanel(title: String(localized: "所选项目", comment: "信息面板标题：图标视图多选（UI-T11）"),
+                                    lines: [s.composition.isEmpty ? s.selectedText : s.selectedText + " · " + s.composition],
+                                    totalSize: s.sizeText,
                                     onClose: { model.setInfoVisible(false) }, onReveal: { model.perform(.reveal) })
         }
         return GridSummaryPanel(title: model.folderURL.map { FolderDisplayName.name(of: $0) } ?? "", lines: [model.folderCountText],
@@ -115,6 +128,11 @@ extension RootView {
     /// 1280 × 800 时卡片中线在 428（画板 516、524 的 .welc8 从 56 起）；不停靠时照 0.7 在整个窗口里居中
     static let dockedCardTop: CGFloat = 56
 
+    /// 窗口矮于 550 时欢迎页用紧凑的排法（style.css `#app.short`）
+    static let compactCardHeight: CGFloat = 550
+
+    /// 状态卡片（v0.8 第二轮 UI-80 至 UI-87）：都不带玻璃。欢迎页、空文件夹自己画底（VP-36，WelcomeBackdrop、VacantBackdrop），
+    /// 底放在这一层最下面（zIndex −1），不盖住标题栏
     @ViewBuilder
     func cards(_ size: CGSize, docked: Bool) -> some View {
         if let failure = model.failure, let item = model.current {
@@ -123,17 +141,27 @@ extension RootView {
                 .offset(y: -34)
                 .onHover { model.setHovering("card", $0) }
         } else if model.hasOpenedFolder && model.allItems.isEmpty {
+            VacantBackdrop()
+                .frame(width: size.width, height: size.height)
+                .zIndex(-1)
             DockedCardLayout(top: docked ? Self.dockedCardTop : 0) {
-                EmptyFolderCard(sidebarVisible: model.sidebarShown, folderName: model.folderURL.map { FolderDisplayName.name(of: $0) } ?? "",
+                EmptyFolderCard(sidebarVisible: model.sidebarShownForCards,
+                                folderName: model.folderURL.map { FolderDisplayName.name(of: $0) } ?? "",
+                                hasSubfolders: model.emptyFolderHasSubfolders,
+                                onShowSidebar: model.showSidebarFromCard,
                                 onOpen: model.showOpenPanel)
             }
         } else if model.showsEmptyFilterResult {
             EmptyFilterResultCard(condition: filterConditionText, onClear: model.clearFilterWithToast)
                 .onHover { model.setHovering("card", $0) }
         } else if !model.hasOpenedFolder {
+            WelcomeBackdrop()
+                .frame(width: size.width, height: size.height)
+                .zIndex(-1)
             DockedCardLayout(top: docked ? Self.dockedCardTop : 0) {
                 WelcomeCard(
                     recents: model.recents.existing(limit: 3),
+                    compact: size.height < Self.compactCardHeight,
                     onOpen: model.showOpenPanel,
                     onOpenRecent: { model.open($0.url) },
                     onRemoveRecent: { model.recents.remove($0) }
@@ -166,8 +194,8 @@ struct DockedCardLayout: Layout {
     }
 }
 
-/// 图标视图的背景色（设计稿 .gstage：#0c0c0e）
+/// 图标视图的背景色（v0.8 第二轮 VP-25：material.css `#app.in-grid` #161719）
 enum GridStage {
-    static let color = Color(red: 12 / 255, green: 12 / 255, blue: 14 / 255)
+    static let color = Look.gridStage
     static var background: some View { color }
 }
