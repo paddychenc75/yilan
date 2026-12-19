@@ -602,8 +602,9 @@ final class SidebarOutlineView: NSOutlineView {
         onDropLeft?()
     }
 
+    /// NSTableView 没有实现 draggingEnded（拖放目标协议里可选的方法），不能调 super：调了会抛“不认识的方法”，
+    /// 系统随即中止这次拖动，拖动源收不到“拖动结束”，照片、文件夹格子一直是拖动中的淡样子，之后也拖不动（2026-12-20 实测）
     override func draggingEnded(_ sender: any NSDraggingInfo) {
-        super.draggingEnded(sender)
         onDropLeft?()
     }
 
