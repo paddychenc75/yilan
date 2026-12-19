@@ -203,19 +203,16 @@ struct FolderNavTests {
         #expect(name(m.folderURL) == "2026-10")
     }
 
-    @Test("GO-27：找到后上一级列出全部同级（用找的时候读过的，不再读一次）")
+    @Test("SB-236（改 GO-27）：找到后边栏只按 SB-227 更新高亮，不展开、不列出上一级的同级")
     func parentListedInSidebar() async throws {
         let parent = try months()
         let m = try model(parent, "2026-02")
+        let before = m.sidebar.list.rows().count
         m.goSiblingFolder(forward: true)
         await settle(m)
-        let path = VolumeTable.normalized(parent.standardizedFileURL.path)
-        let root = try #require(m.sidebar.tree.currentRoot)
-        guard case .loaded(let children) = m.sidebar.tree.state(NodeID(root: root, path: path)) else {
-            Issue.record("上一级没有列全")
-            return
-        }
-        #expect(children.map { ($0 as NSString).lastPathComponent } == ["2026-01", "2026-02", "2026-03", "2026-04", "2026-10"])
+        // 测试用的文件夹不是边栏里的某一项：没有高亮的行，也不多出行
+        #expect(m.sidebar.list.rows().count == before)
+        #expect(!m.sidebar.list.rows().contains { $0.isCurrent })
     }
 
     @Test("GO-72：当前文件夹已经被删了，按原来的名字在上一级里找下一个")
@@ -287,7 +284,7 @@ struct FolderNavTests {
         #expect(name(m.folderURL) == "2026-02")
     }
 
-    @Test("GO-29 至 GO-31：⌘↑ 打开上一级（没有照片也打开），边栏里上一级展开、刚才的子文件夹列在下面")
+    @Test("GO-29 至 GO-31：⌘↑ 打开上一级（没有照片也打开）；边栏只按 SB-227 更新高亮，不展开（SB-236）")
     func enclosing() async throws {
         let parent = try months()
         let m = try model(parent, "2026-02")
@@ -295,15 +292,9 @@ struct FolderNavTests {
         await m.scanTask?.value
         #expect(m.folderURL?.standardizedFileURL.path == parent.standardizedFileURL.path)
         #expect(m.items.isEmpty)
-        let path = VolumeTable.normalized(parent.standardizedFileURL.path)
-        let root = try #require(m.sidebar.tree.currentRoot)
-        let id = NodeID(root: root, path: path)
-        #expect(m.sidebar.tree.isExpanded(id))
-        for _ in 0..<200 where m.sidebar.pendingReads > 0 { try await Task.sleep(for: .milliseconds(5)) }
-        let rows = m.sidebar.tree.rows()
-        let current = try #require(rows.first { $0.isCurrent })
-        #expect(current.nodeID?.path == path)
-        #expect(rows.contains { $0.name == "2026-02" && !$0.isCurrent })
+        let rows = m.sidebar.list.rows()
+        #expect(!rows.contains { $0.isCurrent })
+        #expect(!rows.contains { $0.name == "2026-02" })
     }
 }
 

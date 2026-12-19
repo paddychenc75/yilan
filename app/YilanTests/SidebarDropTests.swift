@@ -94,30 +94,26 @@ struct SidebarDropTargetTests {
         return NodeID(root: SidebarRootID(kind: .favorite, key: fav.id), path: fav.resolvedPath(home: "/Users/t"))
     }
 
-    @Test("能放：读过的、不受保护的文件夹和它的子文件夹；当前文件夹自己不能放；判断一次都不碰盘")
+    @Test("能放：不受保护的文件夹行；当前文件夹自己不能放；判断一次都不碰盘（SB-241）")
     func plainFolders() async {
         let disk = FakeSidebarDisk()
-        disk.listings["/Users/t/Pictures"] = listed("2026 秋", "精修")
         let (s, _) = makeSidebar(disk)
-        s.toggleDisclosure(pictures)
         await settle(s)
-        let child = NodeID(root: pictures.root, path: "/Users/t/Pictures/精修")
         let before = disk.touched
         #expect(s.acceptsPhotoDrop(pictures))
-        #expect(s.acceptsPhotoDrop(child))
         s.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Pictures/精修", isDirectory: true))
-        #expect(!s.acceptsPhotoDrop(child))
-        #expect(s.acceptsPhotoDrop(pictures))   // 当前文件夹的上一级可以（DR-44 的反面：子文件夹照常）
+        #expect(s.acceptsPhotoDrop(pictures))   // 当前文件夹在它里面：照常能放
+        s.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Pictures", isDirectory: true))
+        #expect(!s.acceptsPhotoDrop(pictures))
         #expect(disk.touched == before)
     }
 
-    @Test("没读成功过的受保护位置（下载、桌面、外接盘、网络盘）不能放，也不自动展开；读成功过一次后能放")
+    @Test("没读成功过的受保护位置（下载、桌面、外接盘、网络盘）不能放；读成功过一次后能放")
     func protectedNeedsGrant() async {
         let disk = FakeSidebarDisk()
         let card = VolumeInfo(mountPoint: "/Volumes/EOS", name: "EOS", kind: .removable, readOnly: false, ejectable: true)
         let nas = VolumeInfo(mountPoint: "/Volumes/nas", name: "nas", kind: .network, readOnly: false, ejectable: true, server: "smb://nas/share")
         disk.snapshot = VolumeSnapshot(volumes: [card, nas])
-        disk.listings["/Users/t/Downloads"] = listed("收件箱")
         let (s, _) = makeSidebar(disk)
         s.adopt(disk.snapshot)
         let downloads = favoriteID(s, kind: .downloads)
@@ -129,10 +125,8 @@ struct SidebarDropTargetTests {
             #expect(!s.grantedForDrag(id.path), "\(id.path)")
         }
         // 用户在边栏点开过一次“下载”，读成功：这一类记下了
-        s.toggleDisclosure(downloads)
-        await settle(s)
+        s.folderRead(URL(fileURLWithPath: "/Users/t/Downloads", isDirectory: true))
         #expect(s.acceptsPhotoDrop(downloads))
-        #expect(s.acceptsPhotoDrop(NodeID(root: downloads.root, path: "/Users/t/Downloads/收件箱")))
         #expect(!s.acceptsPhotoDrop(desktop))
         // 右边读出了卡上的一个文件夹（从打开面板、访达打开的）：可移除卷这一类也记下（DR-05“成功读过”）
         s.folderRead(URL(fileURLWithPath: "/Volumes/EOS/DCIM", isDirectory: true))
@@ -147,15 +141,16 @@ struct SidebarDropTargetTests {
         let disk = FakeSidebarDisk()
         let ro = VolumeInfo(mountPoint: "/Volumes/RO", name: "RO", kind: .diskImage, readOnly: true, ejectable: true)
         disk.snapshot = VolumeSnapshot(volumes: [ro])
-        disk.listings["/Users/t/Pictures"] = .failed(.denied)
         let (s, _) = makeSidebar(disk)
         s.adopt(disk.snapshot)
         s.folderRead(URL(fileURLWithPath: "/Volumes/RO", isDirectory: true))   // 授权有了，只读照样不能放
         let roRow = NodeID(root: SidebarRootID(kind: .volume, key: ro.mountPoint), path: ro.mountPoint)
         #expect(!s.acceptsPhotoDrop(roRow))
         #expect(!s.acceptsPhotoDrop(NodeID(root: roRow.root, path: "/Volumes/RO/精选")))
-        s.toggleDisclosure(pictures)
-        await settle(s)
+        // 点开“图片”没有权限：那一行下面说明，不能放
+        s.openFolder = { [weak s] url in s?.openBegan(url) }
+        s.click(pictures)
+        s.openEnded(URL(fileURLWithPath: "/Users/t/Pictures"), outcome: .denied)
         #expect(!s.acceptsPhotoDrop(pictures))
         // 盘没接上的收藏：找不到，变淡
         s.addFavorites([URL(fileURLWithPath: "/Volumes/T7/交付", isDirectory: true)])

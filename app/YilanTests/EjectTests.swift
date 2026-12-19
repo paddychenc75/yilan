@@ -213,7 +213,7 @@ struct EjectTests {
             VolumeInfo(mountPoint: "/Volumes/EOS", name: "EOS", kind: .removable, readOnly: false, ejectable: true),
             VolumeInfo(mountPoint: "/Volumes/Data2", name: "Data2", kind: .internalDisk, readOnly: false, ejectable: false),
         ]))
-        let rows = s.tree.rows().filter { if case .folder(let id) = $0.kind { id.root.kind == .volume } else { false } }
+        let rows = s.list.rows().filter { if case .folder(let id) = $0.kind { id.root.kind == .volume } else { false } }
         #expect(rows.first { $0.name == "EOS" }?.ejectable == true)
         #expect(rows.first { $0.name == "Data2" }?.ejectable == false)
     }
