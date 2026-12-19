@@ -12,10 +12,18 @@ extension BrowserModel {
     var selectedItems: [MediaItem] {
         let all = items, selection = grid.selection      // 照常读一下，界面才知道它依赖这两样
         if let c = selectedItemsCache, c.items == itemsVersion, c.grid == gridVersion { return c.value }
-        // 选中集合里只会有列表里的文件（列表一变就收拾过），数量相同就是全选
-        let value = selection.isEmpty ? [] : selection.count == all.count ? all : all.filter { selection.contains($0.url) }
+        let value = Self.selectedInOrder(all, selection)
         selectedItemsCache = (itemsVersion, gridVersion, value)
         return value
+    }
+
+    /// 列表里被选中的，按列表顺序。v0.8 第六部分第 0 步修（技术方案 3.2、第 5 节第一条）：以前“选中数等于列表数就当全选”，
+    /// 选中集合里一旦有不在列表里的 URL（文件夹格子），3 个文件夹 + 20 张（共 23）会被算成全选 23 张，⌫ 会把没选的 3 张也扔掉。
+    /// 现在先挑出来再比；全选时照样直接用原来的列表
+    nonisolated static func selectedInOrder(_ all: [MediaItem], _ selection: Set<URL>) -> [MediaItem] {
+        guard !selection.isEmpty else { return [] }
+        let picked = all.filter { selection.contains($0.url) }
+        return picked.count == all.count ? all : picked
     }
     var selectionCount: Int { isGrid ? grid.selection.count : (current == nil ? 0 : 1) }
     /// 多选：选中 2 张及以上
