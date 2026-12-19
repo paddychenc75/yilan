@@ -70,7 +70,8 @@ struct TopBarLayoutTests {
 
     @Test("v0.8 通栏：1280 宽、边栏 232 停靠时，中间一组的中线是看图区中线 756；靠左时从看图区左边开始（SB-198）")
     func centerOnStage() {
-        let p = SidebarLayout.decide(.init(windowWidth: 1280))
+        // 显式设成显示：不依赖默认值（v0.8 第二轮界面改成默认收起，UI-01）
+        let p = SidebarLayout.decide(.init(windowWidth: 1280, userWantsVisible: true))
         let stage = StageFrame.make(windowWidth: 1280, presentation: p)
         // 顶部栏这一层 232–1280，看图区在里面左右各缩 16，两个的中线一样
         let barWidth = 1280 - p.inset
