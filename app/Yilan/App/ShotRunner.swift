@@ -628,7 +628,19 @@ extension ShotRunner {
 // MARK: - 丙
 
 extension ShotRunner {
-    /// 丙：`--shot-error=unreadable`。TODO(丙)：准备提交里什么都不做
-    static func arrangeBing(model: BrowserModel) async {}
+    /// 丙：`--shot-error=unreadable`（画板 553）：跳到文件夹里第一个打不开的文件（0 字节、或名字里带 broken / unreadable 的
+    /// 测试副本），让它真的解码失败，卡片和信息行都是程序自己的结果；找不到这样的文件时什么都不做
+    static func arrangeBing(model: BrowserModel) async {
+        guard ShotHooks.error == "unreadable", !model.isGrid else { return }
+        let index = model.items.firstIndex { item in
+            let name = item.name.lowercased()
+            return item.fileSize == 0 || name.contains("broken") || name.contains("unreadable")
+        }
+        guard let index else { return }
+        model.select(index)
+        for _ in 0..<50 where model.failure == nil {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
 }
 #endif

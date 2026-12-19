@@ -339,8 +339,8 @@ struct GridSummary: Equatable, Sendable {
     }
 
     var sizeText: String { Formatting.fileSize(bytes) }
-    /// 「共 86.4 MB」
-    var totalText: String { String(localized: "共 \(sizeText)", comment: "信息条上的总大小；%@ 是大小") }
+    /// 「合计 86.4 MB」：图标视图底栏右边，多选时（v0.8 第二轮 UI-73、UI-T14）
+    var totalText: String { String(localized: "合计 \(sizeText)", comment: "图标视图底栏右边，多选时；%@ 是文件大小（UI-T14）") }
 }
 
 extension BrowserModel {
@@ -359,6 +359,36 @@ extension BrowserModel {
         let value = GridSummary(all, size: entryBytes)
         listSummaryCache = (itemsVersion, value)
         return value
+    }
+
+    /// 图标视图底栏左边（v0.8 第二轮 UI-73、UI-T13）：「02 海岸 · 22 项」；筛选生效时「02 海岸 · 显示 12 / 共 46 项」
+    var gridBarFolderText: String {
+        let folder = folderURL.map { FolderDisplayName.name(of: $0) } ?? ""
+        return folder.isEmpty ? listCountText : folder + " · " + listCountText
+    }
+
+    /// 空文件夹卡片（UI-84）：当前文件夹有没有子文件夹。边栏已经读过这一层就按边栏读到的算（列出了子文件夹算有；
+    /// 读过但是空的、没权限、连不上、找不到算没有）；边栏没读过（边栏收起时一般没读过）时，看一眼这个文件夹本身的
+    /// 第一层（只在没有图片和视频、要显示这张卡片时看，结果按文件夹和这次扫描记住，不往下读子层）
+    var emptyFolderHasSubfolders: Bool {
+        guard let folder = folderURL else { return false }
+        let tree = sidebar.tree
+        if let path = tree.current, let root = tree.currentRoot,
+           let known = Self.knownSubfolders(tree.state(NodeID(root: root, path: path))) {
+            return known
+        }
+        return SubfolderProbe.shared.hasSubfolders(folder, version: itemsVersion)
+    }
+
+    /// 边栏读到的这一层：有结论时返回有没有子文件夹；还没读过（或正在第一次读）返回 nil
+    nonisolated static func knownSubfolders(_ state: Children) -> Bool? {
+        switch state {
+        case .unread: nil
+        case .pathOnly: true
+        case .loaded(let list): !list.isEmpty
+        case .loading(_, _, let previous): previous.map { !$0.isEmpty }
+        case .denied, .unreachable, .missing: false
+        }
     }
 
     /// 「46 个项目」：文件夹里的总数，不随筛选变（spec V1-15）
@@ -395,3 +425,31 @@ extension BrowserModel {
         return (dims, parts.joined(separator: " · "), pair?.live == true ? pair?.text : nil)
     }
 }
+
+/// 空文件夹卡片用：看一眼文件夹第一层有没有子文件夹（不算隐藏的、不算 .app 这类包），结果按“文件夹 + 第几次扫描”记住，
+/// 画界面时不会反复读盘
+@MainActor
+final class SubfolderProbe {
+    static let shared = SubfolderProbe()
+    private var cache: [String: Bool] = [:]
+
+    func hasSubfolders(_ folder: URL, version: Int) -> Bool {
+        let key = "\(version)|\(folder.path)"
+        if let hit = cache[key] { return hit }
+        let value = Self.probe(folder)
+        if cache.count > 64 { cache.removeAll() }
+        cache[key] = value
+        return value
+    }
+
+    nonisolated static func probe(_ folder: URL) -> Bool {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey]
+        guard let urls = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys,
+                                                                       options: [.skipsHiddenFiles]) else { return false }
+        return urls.contains { url in
+            let v = try? url.resourceValues(forKeys: Set(keys))
+            return v?.isDirectory == true && v?.isPackage != true
+        }
+    }
+}
+

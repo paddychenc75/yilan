@@ -82,4 +82,65 @@ struct GridChromeTests {
         let mixed = GridSummary([item("a.jpg", .standard, 1), item("c.mov", .video, 1)])
         #expect(mixed.composition.contains("·"))
     }
+
+    @Test("多选时底栏右边写「合计 X」（UI-T14），不再是「共 X」")
+    func totalText() {
+        let item = MediaItem(url: URL(fileURLWithPath: "/tmp/a.jpg"), format: .standard, fileSize: 1000, modificationDate: .now)
+        let s = GridSummary([item, item])
+        #expect(s.totalText == String(localized: "合计 \(s.sizeText)"))
+        #expect(s.totalText.hasPrefix("合计") || !Locale.current.identifier.hasPrefix("zh"))
+    }
+
+    @Test("空文件夹卡片：边栏没显示并且有子文件夹时才有“显示文件夹边栏”（UI-84）")
+    @MainActor
+    func emptyFolderButtons() {
+        func card(_ visible: Bool, _ sub: Bool) -> EmptyFolderCard {
+            EmptyFolderCard(sidebarVisible: visible, folderName: "婚礼", hasSubfolders: sub, onShowSidebar: {}, onOpen: {})
+        }
+        #expect(card(false, true).showsSidebarButton)
+        #expect(!card(true, true).showsSidebarButton)
+        #expect(!card(false, false).showsSidebarButton)
+        #expect(!card(true, false).showsSidebarButton)
+    }
+
+    @Test("有没有子文件夹：边栏读过按边栏的结论，没读过返回 nil 交给第一层查看（UI-84）")
+    func subfolderGuess() {
+        #expect(BrowserModel.knownSubfolders(.unread) == nil)
+        #expect(BrowserModel.knownSubfolders(.loading(token: 1, noteVisible: false, previous: nil)) == nil)
+        #expect(BrowserModel.knownSubfolders(.pathOnly("02 仪式")) == true)
+        #expect(BrowserModel.knownSubfolders(.loaded(["02 仪式", "03 晚宴"])) == true)
+        #expect(BrowserModel.knownSubfolders(.loaded([])) == false)
+        #expect(BrowserModel.knownSubfolders(.loading(token: 1, noteVisible: false, previous: [])) == false)
+        #expect(BrowserModel.knownSubfolders(.denied) == false)
+        #expect(BrowserModel.knownSubfolders(.unreachable) == false)
+        #expect(BrowserModel.knownSubfolders(.missing) == false)
+    }
+
+    @Test("第一层查看：有子文件夹算有；只有文件、隐藏文件夹、.app 包都不算（UI-84）")
+    func subfolderProbe() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("probe-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root.appendingPathComponent(".hidden"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("Tool.app"), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: root.appendingPathComponent("notes.txt"))
+        #expect(!SubfolderProbe.probe(root))
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("02 仪式"), withIntermediateDirectories: true)
+        #expect(SubfolderProbe.probe(root))
+    }
+
+    @Test("选中的格子只有一圈外框，文件名变亮、中等粗细；格子本身没有底色（UI-70、UI-74）")
+    @MainActor
+    func selectedTileLook() {
+        let cell = GridCellView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
+        let metrics = GridMetrics(size: .default, width: 1280)
+        let item = MediaItem(url: URL(fileURLWithPath: "/tmp/g/a.jpg"), format: .standard, fileSize: 1, modificationDate: .now)
+        cell.configure(item: item, metrics: metrics, selected: false, rating: 0, dimmed: false)
+        #expect(!cell.showsSelectionRing)
+        cell.configure(item: item, metrics: metrics, selected: true, rating: 3, dimmed: false)
+        #expect(cell.showsSelectionRing)
+        #expect(cell.tileBackgroundIsClear)
+        #expect(GridCellView.nameFont(selected: true).pointSize == 12)
+        #expect(GridCellView.nameFont(selected: false).pointSize == 12)
+        #expect(GridCellView.nameFont(selected: true) != GridCellView.nameFont(selected: false))
+    }
 }

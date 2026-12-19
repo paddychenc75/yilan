@@ -14,24 +14,27 @@ struct VideoControlBarTests {
         return VideoControlBar(video: video, settings: settings, fill: fill)
     }
 
-    /// 一整排按钮最少要多宽（进度条按最短 120 算），再加控制条左右的留白 7 + 14
+    /// 一整排按钮最少要多宽（进度条按最短算），再加控制条左右的留白（带音量 7 + 10，不带 7 + 7）
     private func needed(showsVolume: Bool) -> CGFloat {
-        NSHostingView(rootView: bar().row(showsVolume: showsVolume)).fittingSize.width + 21
+        NSHostingView(rootView: bar().row(showsVolume: showsVolume)).fittingSize.width + (showsVolume ? 17 : 14)
     }
 
-    @Test("VX-06：宽 640 放得下音量滑杆；窗口宽 480（控制条 416）时先收起音量滑杆，只留喇叭，进度条不短于 120")
-    func narrowHidesVolume() {
-        let withVolume = needed(showsVolume: true)
-        let withoutVolume = needed(showsVolume: false)
-        #expect(withVolume <= 640)
-        // 设计稿 433：窗口 480、控制条 416 时已经收起音量
-        let narrow = StageLayout(size: CGSize(width: 480, height: 600), mode: .normal, panelOpen: false).floatingBarWidth
-        #expect(narrow == 416)
-        #expect(withVolume > narrow)
-        #expect(withoutVolume <= narrow)
-        // 收起的只是滑杆（56 + 间距 12）
-        #expect(abs(withVolume - withoutVolume - 68) < 1)
+    @Test("UI-89：控制条 524 以上一排带音量滑杆（64），不到 524 收起滑杆只留喇叭，不到 378 折成两排、高 70；各档都放得下")
+    func arrangements() {
+        #expect(VideoControlBar.arrangement(width: 640) == .full)
+        #expect(VideoControlBar.arrangement(width: 524) == .full)
+        #expect(VideoControlBar.arrangement(width: 523) == .noVolume)
+        #expect(VideoControlBar.arrangement(width: 378) == .noVolume)
+        #expect(VideoControlBar.arrangement(width: 377) == .twoRows)
+        #expect(VideoControlBar.height(width: 600) == 46 && VideoControlBar.height(width: 300) == 70)
+        #expect(VolumeSlider.width == 64)
+        // 到了换排法的宽度，这一档的按钮仍然放得下（进度条不短于最短值）
+        #expect(needed(showsVolume: true) <= Look.videoBarHidesVolumeBelow)
+        #expect(needed(showsVolume: false) <= Look.videoBarTwoRowsBelow)
         #expect(VideoControlBar.minTrackWidth == 120)
+        // 窗口宽 480 时控制条 416（乙定的宽度），已经收起音量（设计稿 433）
+        let narrow = StageLayout(size: CGSize(width: 480, height: 600), mode: .normal, panelOpen: false).floatingBarWidth
+        #expect(VideoControlBar.arrangement(width: narrow) == .noVolume)
     }
 
     @Test("VX-42 至 VX-44：铺满按钮三种状态的提示和辅助功能名称")
@@ -55,12 +58,12 @@ struct VideoControlBarTests {
         #expect(calls == 2)
     }
 
-    @Test("VX-43、VT-05：亮着、悬停的底色（白 26% / 16% / 34%），平时没有底")
+    @Test("VX-43、VT-05：亮着白 22%（#ffffff39），悬停白 14%（#ffffff24），亮着时悬停不变，平时没有底（v0.8 第二轮 video.css）")
     func buttonFills() {
         #expect(FloatingBarButtonFill.opacity(on: false, hovering: false) == 0)
-        #expect(FloatingBarButtonFill.opacity(on: false, hovering: true) == 0.16)
-        #expect(FloatingBarButtonFill.opacity(on: true, hovering: false) == 0.26)
-        #expect(FloatingBarButtonFill.opacity(on: true, hovering: true) == 0.34)
+        #expect(FloatingBarButtonFill.opacity(on: false, hovering: true) == Double(0x24) / 255)
+        #expect(FloatingBarButtonFill.opacity(on: true, hovering: false) == Double(0x39) / 255)
+        #expect(FloatingBarButtonFill.opacity(on: true, hovering: true) == Double(0x39) / 255)
     }
 
     @Test("VT-01：倍速按钮默认 1×；按钮上的字「0.5×」「1.25×」")

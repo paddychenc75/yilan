@@ -69,7 +69,7 @@ final class GridCollectionNSView: NSCollectionView {
                 layer?.addSublayer(band)
             }
             band.borderColor = NSColor.controlAccentColor.cgColor
-            band.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.18).cgColor
+            band.backgroundColor = Look.marqueeFill.cgColor
             band.frame = rect
         } else {
             band.removeFromSuperlayer()
