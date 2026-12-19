@@ -990,40 +990,6 @@
         }
       }
     },
-    "中间 %lld 层" : {
-      "comment" : "边栏折叠行的文字（SB-T36）：很深的路径中间折起来的层数，至少 2",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld more folder"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld more folders"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "折起来的 %lld 层：%@" : {
-      "comment" : "边栏折叠行的悬停提示和读屏（SB-T37）：层数和折掉的几层名字（用“ › ”连起来，名字原样写）。层数至少 2，英文不用分单复数",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld hidden folders: %@"
-          }
-        }
-      }
-    },
     "“%@”是只读的，不能在这里新建文件夹。" : {
       "comment" : "新建文件夹对话框说明：位置只读（NF-T13）；%@ 是盘名",
       "localizations" : {
