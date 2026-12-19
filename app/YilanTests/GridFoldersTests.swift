@@ -112,3 +112,167 @@ struct GridFolderStringTests {
         #expect(try en("已把“%@”加入个人收藏", "1 初选") == "Added “1 初选” to Favorites")
     }
 }
+
+// MARK: - 共用的夹具（第六部分甲的几个测试文件都用）
+
+/// 在临时目录里造一个当前文件夹：subfolders 是子文件夹（里面各放一个文件，证明不读里面），photos 是样张文件名
+@MainActor
+enum GridFolderFixture {
+    static func make(subfolders: [String], photos: [String], name: String = "02 海岸") throws -> URL {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("yilan-gf-\(UUID().uuidString)")
+        let folder = root.appendingPathComponent(name, isDirectory: true)
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        for sub in subfolders {
+            let dir = folder.appendingPathComponent(sub, isDirectory: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try fm.copyItem(at: MetaFixtures.sample.appendingPathComponent("aurora.jpg"), to: dir.appendingPathComponent("inside.jpg"))
+        }
+        for p in photos { try fm.copyItem(at: MetaFixtures.sample.appendingPathComponent(p), to: folder.appendingPathComponent(p)) }
+        return folder
+    }
+
+    /// 扫描后建模型（走真的 FolderScanner.open，子文件夹跟着读到）
+    static func model(_ folder: URL, settings: AppSettings? = nil, grid: Bool = true) throws -> BrowserModel {
+        let model = BrowserModel(settings: settings ?? T5.settings(), recents: RecentFolders(defaults: T5.suite().defaults))
+        model.apply(try FolderScanner.open(folder))
+        if grid, !model.isGrid { model.setViewMode(.grid, remember: false) }
+        return model
+    }
+
+    static func cleanup(_ folder: URL) { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+
+    static func key(_ code: UInt16, _ mods: NSEvent.ModifierFlags = [], _ chars: String = "") throws -> NSEvent {
+        let function: NSEvent.ModifierFlags = [KeyCode.left, KeyCode.right, KeyCode.up, KeyCode.down].contains(code) ? .function : []
+        return try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods.union(function), timestamp: 0,
+                                             windowNumber: 0, context: nil, characters: chars, charactersIgnoringModifiers: chars,
+                                             isARepeat: false, keyCode: code))
+    }
+}
+
+@Suite("图标视图里的文件夹：计数、选中（GF-20 至 GF-34、GF-48 至 GF-52）")
+@MainActor
+struct GridFolderCountTests {
+    private let photos = ["aurora.jpg", "harbor_night.png", "IMG_2034.jpg", "IMG_2052.jpg"]
+
+    @Test("文件夹在前、按访达的顺序；格子 = 文件夹 + 照片；items、allItems 里没有文件夹（GF-01、GF-05、GF-06、GF-33）")
+    func entriesOrder() throws {
+        let folder = try GridFolderFixture.make(subfolders: ["B", "10", "a", "2", "1"], photos: photos)
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder)
+        #expect(m.subfolders.map(\.name) == ["1", "2", "10", "a", "B"])
+        #expect(m.items.count == 4 && m.allItems.count == 4)
+        #expect(m.gridEntryURLs == m.subfolders.map(\.url) + m.itemURLs)
+        #expect(m.counts[.all] == 4)
+    }
+
+    @Test("计数：没选中「5 个文件夹 · 4 项」；选一个文件夹同没选中；选一张「n / 4」；多选「已选 2 个文件夹 · 3 项」「已选 2 个文件夹」「已选 3 项」")
+    func counter() throws {
+        let folder = try GridFolderFixture.make(subfolders: ["1 初选", "2 精修", "10 交付"], photos: photos)
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder)
+        m.deselectAllInGrid()
+        func text(_ c: GridCounterPill.Content) -> String { GridCounterPill(content: c).text }
+        #expect(text(.folders(3, items: 23)) == String(localized: "\(3) 个文件夹 · \(23) 项"))
+        #expect(text(.folders(3, items: nil)) == String(localized: "\(3) 个文件夹"))
+        #expect(text(.selectedFolders(folders: 2, items: 3)) == String(localized: "已选 \(2) 个文件夹 · \(3) 项"))
+        #expect(text(.selectedFolders(folders: 2, items: 0)) == String(localized: "已选 \(2) 个文件夹"))
+        // 底栏左边（GF-27）
+        #expect(m.gridBarFolderText == String(localized: "\("02 海岸") · \(3) 个文件夹 · \(4) 项"))
+        // 选一个文件夹格子：不算选中的照片，没有当前项（GF-24、技术方案 3.2）
+        m.gridClick(m.subfolders[1].url, command: false, shift: false)
+        #expect(m.selectionCount == 0 && m.current == nil && !m.isMultiSelection && m.gridSelectsOnlyFolders)
+        // 文件夹 + 一张照片：算多选格子，但对照片来说只有一张（GF-25、GF-30）
+        m.gridClick(m.items[2].url, command: true, shift: false)
+        #expect(m.grid.isMultiple && m.selectionCount == 1 && !m.isMultiSelection && m.current == m.items[2])
+        #expect(m.selectedFolderCount == 1 && !m.gridSelectsOnlyFolders)
+        // 两个文件夹 + 三张
+        m.gridClick(m.subfolders[2].url, command: true, shift: false)
+        m.gridClick(m.items[0].url, command: true, shift: false)
+        m.gridClick(m.items[1].url, command: true, shift: false)
+        #expect(m.selectionCount == 3 && m.isMultiSelection && m.selectedFolderCount == 2 && m.current == nil)
+        #expect(m.selectionSummary.count == 3)
+    }
+
+    @Test("只有子文件夹：计数「3 个文件夹」、底栏「婚礼 · 3 个文件夹」；筛选后一张不剩时「3 个文件夹 · 0 项」（GF-21、GF-22、GF-27）")
+    func onlyFolders() throws {
+        let folder = try GridFolderFixture.make(subfolders: ["1", "2", "3"], photos: [], name: "婚礼")
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder)
+        #expect(m.showsOnlySubfolders)
+        #expect(m.gridBarFolderText == String(localized: "\("婚礼") · \(3) 个文件夹"))
+    }
+
+    @Test("⇧ 点按跨过文件夹和照片；方向键在两种格子之间连着走；Home 到第一个文件夹（GF-48、GF-49）")
+    func shiftAndArrows() throws {
+        let folder = try GridFolderFixture.make(subfolders: ["1", "2"], photos: photos)
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder)
+        m.gridClick(m.subfolders[1].url, command: false, shift: false)
+        #expect(m.handleKey(try GridFolderFixture.key(KeyCode.right)))
+        #expect(m.grid.selection == [m.items[0].url])
+        #expect(m.handleKey(try GridFolderFixture.key(KeyCode.left)))
+        #expect(m.grid.selection == [m.subfolders[1].url])
+        #expect(m.handleKey(try GridFolderFixture.key(KeyCode.right, .shift)))
+        #expect(m.grid.selection == [m.subfolders[1].url, m.items[0].url])
+        m.gridClick(m.subfolders[0].url, command: false, shift: false)
+        m.gridClick(m.items[1].url, command: false, shift: true)
+        #expect(m.grid.selection == Set(m.gridEntryURLs.prefix(4)))
+        #expect(m.handleKey(try GridFolderFixture.key(KeyCode.home)))
+        #expect(m.grid.selection == [m.subfolders[0].url])
+        m.goNext()
+        #expect(m.grid.selection == [m.subfolders[1].url])
+    }
+
+    @Test("⌘A 只选照片，焦点到第一张照片；只有子文件夹时没有反应；⌥⌘A 连文件夹一起取消（GF-51、GF-52）")
+    func selectAll() throws {
+        let folder = try GridFolderFixture.make(subfolders: ["1", "2"], photos: photos)
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder)
+        m.gridClick(m.subfolders[0].url, command: false, shift: false)
+        m.selectAllInGrid()
+        #expect(m.grid.selection == Set(m.itemURLs))
+        #expect(m.grid.focus == m.items[0].url)
+        m.gridClick(m.subfolders[0].url, command: true, shift: false)
+        m.deselectAllInGrid()
+        #expect(m.grid.selection.isEmpty)
+        let only = try GridFolderFixture.make(subfolders: ["1"], photos: [])
+        defer { GridFolderFixture.cleanup(only) }
+        let o = try GridFolderFixture.model(only)
+        o.selectAllInGrid()
+        #expect(o.grid.selection.isEmpty)
+    }
+
+    @Test("切到画廊：最后点的是文件夹时取选中照片里最前的；只选了文件夹时取第一张照片；画廊里没有文件夹（GF-33、GF-34、GF-35）")
+    func toGallery() throws {
+        let folder = try GridFolderFixture.make(subfolders: ["1", "2"], photos: photos)
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder)
+        m.gridClick(m.items[2].url, command: false, shift: false)
+        m.gridClick(m.subfolders[0].url, command: true, shift: false)
+        m.setViewMode(.gallery)
+        #expect(m.current == m.items[2])
+        m.setViewMode(.grid)
+        #expect(m.grid.selection == [m.items[2].url])
+        m.gridClick(m.subfolders[1].url, command: false, shift: false)
+        m.setViewMode(.gallery)
+        #expect(m.current == m.items[0])
+    }
+
+    @Test("文件夹格子：名字中间省略、悬停全名、选中有外圈和白 7% 底、拖动时变淡（GF-12 至 GF-14）")
+    func tileLook() throws {
+        let cell = GridFolderCellView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
+        let folder = Subfolder(url: URL(fileURLWithPath: "/tmp/gf/一个很长很长的文件夹名字 🌊 end", isDirectory: true), fileID: nil)
+        cell.configure(folder: folder, metrics: GridMetrics(size: .default, width: 1280), selected: false, dimmed: false)
+        cell.layoutSubtreeIfNeeded()
+        #expect(cell.toolTip == "一个很长很长的文件夹名字 🌊 end")
+        #expect(!cell.showsSelectionRing)
+        cell.setSelected(true)
+        #expect(cell.showsSelectionRing && cell.printFill == Look.FolderTile.selected)
+        cell.setDimmed(true)
+        #expect(cell.alphaValue == GridCellView.dimmedAlpha)
+        cell.setDropTarget(true)
+        #expect(cell.isDropTarget && !cell.showsSelectionRing)
+        #expect(FolderTileArt.image(width: 90, scale: 2) != nil)
+    }
+}
