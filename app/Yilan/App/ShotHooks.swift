@@ -144,7 +144,7 @@ enum ShotHooks {
     static let zoom: Double? = value("shot-zoom").flatMap(Double.init)
     /// `--shot-ambient=off` 当作“环境光背景”关，不写进设置（UI-50）。TODO(乙)：还没有效果
     static let ambientOff = value("shot-ambient") == "off"
-    /// `--shot-error=unreadable` 当前项摆成打不开（画板 553，也可以直接用坏文件）。TODO(丙)：还没有效果
+    /// `--shot-error=unreadable` 跳到文件夹里第一个打不开的文件（画板 553，也可以直接打开坏文件）
     static let error: String? = value("shot-error")
 
     // MARK: v0.8 第六部分（技术方案 8.3）：第 0 步先只解析，各包在 ShotRunner 末尾“第六部分”自己那一段里摆
@@ -163,7 +163,7 @@ enum ShotHooks {
     /// `--shot-drop=tile:名字` 摆成照片拖到名字是这个的文件夹格子上停住（画板 561）。TODO(甲)：还没有效果
     static let dropTile: String? = value("shot-drop").flatMap { $0.hasPrefix("tile:") ? String($0.dropFirst("tile:".count)) : nil }
     /// `--shot-video-pager=shown|hidden` 看视频、留白不够时翻页键跟控制条一起显示 / 一起淡出的两种样子（画板 552）。
-    /// 画板 553 的灰色缩放用已有的 `--shot-error`。TODO(丙)：还没有效果
+    /// 画板 553 的灰色缩放用已有的 `--shot-error`。路径菜单开着时放键的 `--shot-path-menu-keys` 见 ShotRunner“第六部分 丙”
     static let videoPager: String? = value("shot-video-pager")
     #else
     static let gridFolders: String? = nil

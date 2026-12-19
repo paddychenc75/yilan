@@ -126,7 +126,7 @@ struct FolderTitleButton: View {
         menuOpen = true
         // 先让“开着”的样子画出来，再弹（popUp 要等菜单关掉才返回）
         DispatchQueue.main.async {
-            ContextMenuPresenter.popUp(menu, below: view.bounds, in: view)
+            PathMenu.present(menu, below: view.bounds, in: view)
             menuOpen = false
             hovering = false
         }
@@ -171,6 +171,70 @@ enum PathMenu {
 
     static func make(_ c: PathMenuContent, onChoose: @escaping @MainActor (PathMenuChoice) -> Void) -> NSMenu {
         ContextMenuPresenter.makeMenu(entries: entries(c, onChoose: onChoose))
+    }
+
+    /// 正在弹出的路径菜单（弹出期间有，关掉后为 nil）
+    private(set) static weak var openMenu: NSMenu?
+    /// 关菜单的做法（测试换成记一笔）
+    static var closeMenu: @MainActor (NSMenu) -> Void = { $0.cancelTracking() }
+
+    /// 弹出路径菜单，菜单关掉才返回。弹出期间菜单外的键照常执行时要把菜单关掉（GO-92）：
+    /// 系统菜单开着时，不带 ⌘ 的键（评星键、字母、↑ ↓）和带方向键的组合（⌘↑、⌥⌘↑、⌥⌘↓）由菜单自己吃掉（后者在菜单里移动，不执行）；
+    /// 其余的组合（⌃⌘S 等）照常交给 KeyRouter 执行，但系统不关菜单（本机 macOS 27.3 往一览的事件队列里放键实测）。
+    /// 所以 KeyRouter 执行了一个键、或者菜单栏发了一个动作以后，调 closeIfOpen()
+    static func present(_ menu: NSMenu, below rect: NSRect, in view: NSView) {
+        let closer = began(menu)
+        ContextMenuPresenter.popUp(menu, below: rect, in: view)
+        ended(menu, closer)
+    }
+
+    /// 菜单弹出前：记下它、开始听菜单栏的动作（拆出来给测试用）
+    static func began(_ menu: NSMenu) -> OtherMenuActionCloser {
+        openMenu = menu
+        return OtherMenuActionCloser(menu: menu)
+    }
+
+    /// 菜单关掉后
+    static func ended(_ menu: NSMenu, _ closer: OtherMenuActionCloser) {
+        closer.stop()
+        if openMenu === menu { openMenu = nil }
+    }
+
+    /// 路径菜单开着就关掉（GO-92：⌃⌘S 这类键照常执行，并关掉菜单）
+    static func closeIfOpen() {
+        guard let menu = openMenu else { return }
+        openMenu = nil
+        closeMenu(menu)
+    }
+
+    /// 菜单栏里的项发了动作（按键执行了菜单栏的命令）：不是路径菜单自己的项就关掉路径菜单。听 NSMenu.didSendActionNotification
+    @MainActor final class OtherMenuActionCloser: NSObject {
+        weak var menu: NSMenu?
+        let center: NotificationCenter
+
+        init(menu: NSMenu, center: NotificationCenter = .default) {
+            self.menu = menu
+            self.center = center
+            super.init()
+            center.addObserver(self, selector: #selector(sent(_:)), name: NSMenu.didSendActionNotification, object: nil)
+        }
+
+        func stop() { center.removeObserver(self) }
+
+        @objc private func sent(_ note: Notification) {
+            guard let menu, let sender = note.object as? NSMenu, !PathMenu.isPart(sender, of: menu), PathMenu.openMenu === menu else { return }
+            PathMenu.closeIfOpen()
+        }
+    }
+
+    /// sender 是不是 menu 自己或它的子菜单
+    static func isPart(_ sender: NSMenu, of menu: NSMenu) -> Bool {
+        var m: NSMenu? = sender
+        while let current = m {
+            if current === menu { return true }
+            m = current.supermenu
+        }
+        return false
     }
 
     static func entries(_ c: PathMenuContent, onChoose: @escaping @MainActor (PathMenuChoice) -> Void) -> [ContextMenuPresenter.Entry] {

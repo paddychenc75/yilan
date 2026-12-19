@@ -194,6 +194,8 @@ struct FilterPanel: View {
     var canClear: Bool? = nil
     /// 中间各分区最多多高：窗口矮时头部、排序一行和底部不动，中间在面板里滚动（FL-31、设计稿 419）
     var maxSectionsHeight: CGFloat = 420
+    /// 整个面板最多多高（v0.8 UI-115：面板最低到窗口底上面 12）；中间一块再按头部、排序一行、底部实际量到的高让出来。nil = 不限
+    var maxHeight: CGFloat? = nil
     // 拍摄信息一组（v0.7 FL）
     var table: FactsTable = .empty
     var captureProgress: BrowserModel.CaptureProgress? = nil
@@ -211,10 +213,41 @@ struct FilterPanel: View {
     /// 此刻滚到哪（内容的 y）、内容多高
     @State private var scrollOffset: CGFloat = 0
     @State private var contentHeight: CGFloat = 0
+    /// 头部、排序一行、底部量到的高（中文、英文、底部说明折不折行都不一样）。量到之前按 FixedParts.estimate
+    @State private var fixed = FixedParts()
+
+    /// 面板里不滚动的几块的高
+    struct FixedParts: Equatable {
+        var header: CGFloat = 20
+        var sort: CGFloat = 31
+        var footer: CGFloat = 41
+
+        /// 上下内边距 14 + 12，分块之间 14（有排序一行时 3 处，没有时 2 处）
+        func total(hasSort: Bool) -> CGFloat {
+            14 + 12 + header + (hasSort ? sort : 0) + footer + 14 * (hasSort ? 3 : 2)
+        }
+    }
+
+    /// 中间一块最多多高（UI-115）：maxHeight 减去不滚动的几块，不超过 FL-31 的 420，最少 60（再矮就只能看见一行）
+    nonisolated static func sectionsLimit(maxHeight: CGFloat?, fixed: CGFloat, cap: CGFloat) -> CGFloat {
+        guard let maxHeight else { return cap }
+        return max(60, min(cap, maxHeight - fixed))
+    }
+
+    /// 中间一块没滚到底：底部 22 渐隐（UI-115）
+    nonisolated static func showsBottomFade(offset: CGFloat, contentHeight: CGFloat, viewport: CGFloat) -> Bool {
+        contentHeight - viewport - offset > 1
+    }
+
+    /// 底部渐隐的高（UI-115）
+    static let bottomFade: CGFloat = 22
 
     var body: some View {
+        let limit = Self.sectionsLimit(maxHeight: maxHeight, fixed: fixed.total(hasSort: sort != nil), cap: maxSectionsHeight)
+        let fades = Self.showsBottomFade(offset: scrollOffset, contentHeight: contentHeight, viewport: min(contentHeight, limit))
         VStack(alignment: .leading, spacing: 14) {
             header
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fixed.header = $0 }
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 14) {
                     // 分区顺序：星级 → 标签 → 保护 → 格式 →「拍摄信息」一组（FL-24）
@@ -230,7 +263,7 @@ struct FilterPanel: View {
                         // 原来用 ScrollViewReader.scrollTo(id, anchor: nil)：在这个固定高度的滚动区里不滚，所以自己算位置。
                         // 等面板跟着展开长高的动画（0.15 秒）走完再算、再滚：中途改滚动位置会被长高的过程吃掉
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-                            let viewport = min(contentHeight, maxSectionsHeight)
+                            let viewport = min(contentHeight, limit)
                             guard let y = FilterScroll.target(frame: frame, offset: scrollOffset, viewport: viewport,
                                                               contentHeight: contentHeight) else { return }
                             withAnimation(.easeOut(duration: 0.2)) { scroll.scrollTo(y: y) }
@@ -247,10 +280,22 @@ struct FilterPanel: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.never)
-            .frame(maxHeight: maxSectionsHeight)
+            .frame(maxHeight: limit)
             .fixedSize(horizontal: false, vertical: true)
-            if let sort { sortRow(sort) }
+            // 没滚到底时底部渐隐，提示下面还有（UI-115）
+            .mask {
+                VStack(spacing: 0) {
+                    Rectangle()
+                    LinearGradient(colors: [.black, fades ? .clear : .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.bottomFade)
+                }
+            }
+            if let sort {
+                sortRow(sort)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fixed.sort = $0 }
+            }
             footer
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fixed.footer = $0 }
         }
         .padding(EdgeInsets(top: 14, leading: 15, bottom: 12, trailing: 15))
         .frame(width: Self.width)

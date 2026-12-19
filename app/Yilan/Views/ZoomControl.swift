@@ -68,9 +68,11 @@ struct ZoomControl: View {
     }
 }
 
-/// 标题栏的缩放（material.css `.zoom-value`）：放大镜 #BFC2C5、百分比 13 号中等 #F3F3F4、向下箭头；悬停 fillHover
+/// 标题栏的缩放（material.css `.zoom-value`）：放大镜 #BFC2C5、百分比 13 号中等 #F3F3F4、向下箭头；悬停 fillHover。
+/// percent 为 nil 时不写比例，只有放大镜和箭头（打不开的图片，画板 553）；dimmed 时没有悬停的底（VP-53）
 struct TitleZoomLabel: View {
-    let percent: Int
+    let percent: Int?
+    var dimmed = false
     @State private var hovering = false
 
     var body: some View {
@@ -79,18 +81,62 @@ struct TitleZoomLabel: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(Color(red: 0xBF / 255, green: 0xC2 / 255, blue: 0xC5 / 255))
                 .padding(.trailing, 1)
-            Text(verbatim: ZoomPercentLabel.text(percent))
-                .font(Look.numbers(.system(size: 13, weight: .medium)))
-                .foregroundStyle(Color(red: 0xF3 / 255, green: 0xF3 / 255, blue: 0xF4 / 255))
+            if let percent {
+                Text(verbatim: ZoomPercentLabel.text(percent))
+                    .font(Look.numbers(.system(size: 13, weight: .medium)))
+                    .foregroundStyle(Color(red: 0xF3 / 255, green: 0xF3 / 255, blue: 0xF4 / 255))
+            }
             Image(systemName: "chevron.down")
                 .font(.system(size: 9.5, weight: .bold))
                 .foregroundStyle(FolderTitleButton.chevronColor)
         }
         .padding(.horizontal, 8)
         .frame(height: 32)
-        .background(RoundedRectangle(cornerRadius: ToolButtonLabel.radius, style: .continuous).fill(hovering ? Look.fillHover : .clear))
+        .background(RoundedRectangle(cornerRadius: ToolButtonLabel.radius, style: .continuous).fill(hovering && !dimmed ? Look.fillHover : .clear))
         .contentShape(RoundedRectangle(cornerRadius: ToolButtonLabel.radius, style: .continuous))
         .onHover { hovering = $0 }
+    }
+}
+
+/// 标题栏里灰掉的缩放（UI-110、UI-112、UI-114，参数表 toolDisabled）：看视频时写适应窗口的比例，打不开时只有放大镜和箭头；
+/// 整个透明 32%，点不开菜单，没有悬停的底，悬停提示照样出
+struct DisabledTitleZoom: View {
+    let percent: Int?
+
+    var body: some View {
+        TitleZoomLabel(percent: percent, dimmed: true)
+            .fixedSize()
+            .opacity(ToolButton.disabledOpacity)
+            .help(Text("缩放比例"))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("缩放比例"))
+            .accessibilityValue(percent.map { Text(verbatim: ZoomPercentLabel.text($0)) } ?? Text(verbatim: ""))
+            .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// 标题栏的缩放显示成哪种（RootView.titleZoom）
+enum TitleZoom: Equatable {
+    /// 能用：照片
+    case active(ZoomState)
+    /// 灰的：视频（写比例）、打不开（percent 为 nil）
+    case disabled(percent: Int?)
+
+    var state: ZoomState? {
+        if case .active(let s) = self { return s }
+        return nil
+    }
+
+    var isEnabled: Bool { state != nil }
+
+    /// 按当前项算（纯函数，测试用）：图标视图、没有当前项时没有；打不开时灰、不写比例；视频灰、写比例；
+    /// 照片有缩放状态时能用（临时查看 RAW 换画面那一下 showsActive 为假，不显示，照 v0.7 PR12）
+    static func make(grid: Bool, hasCurrent: Bool, failed: Bool, video: Bool, showsActive: Bool, state: ZoomState?) -> TitleZoom? {
+        guard !grid, hasCurrent else { return nil }
+        if failed { return .disabled(percent: nil) }
+        if video { return .disabled(percent: state?.percent) }
+        guard showsActive, let state else { return nil }
+        return .active(state)
     }
 }
 
@@ -100,15 +146,20 @@ struct ZoomMenuItems: View {
     /// 只留百分比或在 ⋯ 菜单里时，加上“放大 ⌘+ / 缩小 ⌘−”
     let includeSteps: Bool
     var stepsFirst = false
+    /// 灰的（看视频、打不开时收在 ⋯ 菜单里，UI-110）：每一项都不能点
+    var enabled = true
     let onZoom: (ZoomCommand.Action) -> Void
 
     var body: some View {
         if includeSteps && stepsFirst { steps }
         check(Text("适应窗口"), on: state?.isFit == true) { onZoom(.fit) }
             .keyboardShortcut("9")
+            .disabled(!enabled)
         check(Text("实际大小"), on: state.map { !$0.isFit && $0.percent == 100 } ?? false) { onZoom(.actualSize) }
             .keyboardShortcut("0")
+            .disabled(!enabled)
         check(Text(verbatim: "200%"), on: state.map { !$0.isFit && $0.percent == 200 } ?? false) { onZoom(.percent200) }
+            .disabled(!enabled)
         if includeSteps && !stepsFirst {
             Divider()
             steps
@@ -118,10 +169,10 @@ struct ZoomMenuItems: View {
     @ViewBuilder private var steps: some View {
         Button("放大") { onZoom(.zoomIn) }
             .keyboardShortcut("+")
-            .disabled(!(state?.canZoomIn ?? false))
+            .disabled(!enabled || !(state?.canZoomIn ?? false))
         Button("缩小") { onZoom(.zoomOut) }
             .keyboardShortcut("-")
-            .disabled(!(state?.canZoomOut ?? false))
+            .disabled(!enabled || !(state?.canZoomOut ?? false))
     }
 
     private func check(_ title: Text, on: Bool, action: @escaping () -> Void) -> some View {
