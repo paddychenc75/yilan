@@ -368,6 +368,177 @@ extension View {
 
 // MARK: - 乙补充
 
+/// 乙包（大图区）用到、参数表里有但上面没建的常量，以及规格 7.1 里写着“补充”的底色（出处见各行注释）
+extension Look {
+    // MARK: 边距、照片区（参数表 edgeInset，UI-52、UI-60、UI-63）
+
+    /// 浮在窗口里的东西离窗口边 / 边栏边 / 信息面板边：翻页键、信息面板、选中缩略图外圈
+    static let edgeInset: CGFloat = 16
+    /// 窗口矮于这个高度时用矮窗那一套（缩略图栏、照片区下边、信息面板上边，UI-52、UI-53、UI-63）
+    static let shortWindowHeight: CGFloat = 550
+    /// 照片区下边（缩略图栏显示时）：平时 132，矮窗 116
+    static let photoBottomWithStrip: CGFloat = 132
+    static let photoBottomWithStripShort: CGFloat = 116
+    /// 信息面板给照片让位时照片区的右边距：面板宽 300 + 离窗口右边 16 + 32（UI-60）
+    static let panelAvoidRight: CGFloat = 348
+
+    // MARK: 翻页键（参数表 pagerSize、pagerGlass、pagerHover / pagerPress、pagerDisabled、pagerRestRule、pagerPeek）
+
+    /// 直径 44（也是点击范围）
+    static let pagerSize: CGFloat = 44
+    /// 和照片至少隔 8
+    static let pagerPhotoGap: CGFloat = 8
+    /// 照片外留白 ≥ edgeInset + pagerSize + 8 = 68 时常驻，否则靠近才出现
+    static var pagerRestGutter: CGFloat { edgeInset + pagerSize + pagerPhotoGap }
+    /// 鼠标进入这一侧 80 点内算靠近
+    static let pagerPeekZone: CGFloat = 80
+    /// 靠近时 0.15 秒淡入；离开后等 0.4 秒，0.25 秒淡出
+    static let pagerFadeIn: Double = 0.15
+    static let pagerFadeOutDelay: Double = 0.4
+    static let pagerFadeOut: Double = 0.25
+    /// 箭头 20 点、实际线宽约 1.8 点（SF Symbols 的 chevron 用中等字重最接近）
+    static let pagerArrowSize: CGFloat = 20
+    static let pagerArrow = Color.white.opacity(0.9)
+    static let pagerArrowHover = Color.white
+    static let pagerArrowDisabled = Color.white.opacity(0.55)
+    /// 箭头左右各往外挪 1 点做视觉居中
+    static let pagerArrowNudge: CGFloat = 1
+    /// 平时：白 17% → 7% 竖向渐变叠在 #262729 46% 上
+    static let pagerGlass = PagerFill(top: 0.17, bottom: 0.07, base: Color(red: 0x26 / 255, green: 0x27 / 255, blue: 0x29 / 255).opacity(0.46))
+    /// 悬停：白 24% → 12%（底 #2C2D2F 50%）
+    static let pagerHover = PagerFill(top: 0.24, bottom: 0.12, base: Color(red: 0x2C / 255, green: 0x2D / 255, blue: 0x2F / 255).opacity(0.5))
+    /// 按下：白 30% → 17%（底 #303133 52%），缩到 0.92，0.2 秒 cubic-bezier(.2,.8,.2,1) 回弹
+    static let pagerPress = PagerFill(top: 0.30, bottom: 0.17, base: Color(red: 0x30 / 255, green: 0x31 / 255, blue: 0x33 / 255).opacity(0.52))
+    static let pagerPressScale: CGFloat = 0.92
+    static let pagerPressCurve = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.2)
+    /// 到头：整键透明 40%，箭头白 55%，无阴影，不能点
+    static let pagerDisabledOpacity: Double = 0.4
+
+    struct PagerFill {
+        let top: Double
+        let bottom: Double
+        let base: Color
+        var gradient: LinearGradient {
+            LinearGradient(colors: [Color.white.opacity(top), Color.white.opacity(bottom)], startPoint: .top, endPoint: .bottom)
+        }
+    }
+
+    // MARK: 环境光、窗口底色、缩略图栏衬底（VP-25、VP-26、VP-27）
+
+    /// 环境光（material.css `.aura`）：模糊 65、透明 32%、饱和 1.04
+    static let ambientBlur: CGFloat = 65
+    static let ambientOpacity: Double = 0.32
+    static let ambientSaturation: Double = 1.04
+    /// 窗口底色（material.css `#app`）：画廊 #0E0F10；“环境光背景”关时纯黑（style.css `#app.black`）
+    static let stageBackground = Color(red: 0x0E / 255, green: 0x0F / 255, blue: 0x10 / 255)
+    static let stageBackgroundAmbientOff = Color.black
+    /// 编辑模式的背景照 0.7：色光压暗到 50%（这一轮不改编辑模式）
+    static let ambientEditDim = Color(white: 0.5)
+    /// 缩略图栏衬底（material.css 里 workspace 的 before 衬底）：从窗口底往上 132（矮窗 116），
+    /// 透明 → #121314 66%（40% 处）→ #121314（91% 处）
+    static let stripBackdrop = LinearGradient(stops: [
+        .init(color: Color(red: 0x12 / 255, green: 0x13 / 255, blue: 0x14 / 255).opacity(0), location: 0),
+        .init(color: Color(red: 0x12 / 255, green: 0x13 / 255, blue: 0x14 / 255).opacity(0.66), location: 0.4),
+        .init(color: Color(red: 0x12 / 255, green: 0x13 / 255, blue: 0x14 / 255), location: 0.91),
+    ], startPoint: .top, endPoint: .bottom)
+
+    // MARK: 缩略图栏、信息行（VP-28、VP-29，UI-53 至 UI-55）
+
+    /// 文件名白 #F3F4F5，尺寸那一段 #BCBEC1，中间的竖线白 20%、1 像素、高 12，两边各隔 12
+    static let metaName = Color(red: 0xF3 / 255, green: 0xF4 / 255, blue: 0xF5 / 255)
+    static let metaDetail = Color(red: 0xBC / 255, green: 0xBE / 255, blue: 0xC1 / 255)
+    static let metaDivider = Color.white.opacity(0.2)
+    static let metaDividerHeight: CGFloat = 12
+    static let metaGap: CGFloat = 12
+    /// 段和段之间：全角空格加中点
+    static let metaSeparator = "\u{3000}·\u{3000}"
+    /// 没选中的缩略图 83%，悬停和当前那张 100%
+    static let thumbDimmed: Double = 0.83
+    /// 悬停上移 2，按下缩到 97%
+    static let thumbHoverLift: CGFloat = 2
+    static let thumbPressScale: CGFloat = 0.97
+
+    // MARK: 信息面板（VP-32、VP-33，UI-63、UI-64）
+
+    /// 圆角 18；底色（polish.css `.info.glass`）：145° 渐变 rgba(50,51,54,.9) → rgba(34,35,38,.94)
+    static let panelRadius: CGFloat = 18
+    static let panelFill = LinearGradient(colors: [Color(red: 50 / 255, green: 51 / 255, blue: 54 / 255).opacity(0.9),
+                                                   Color(red: 34 / 255, green: 35 / 255, blue: 38 / 255).opacity(0.94)],
+                                          startPoint: UnitPoint(x: 0.2, y: 0), endPoint: UnitPoint(x: 0.8, y: 1))
+    /// 标题 #F6F6F7、分组标题 #EBEBEC、数值 #ECECEE
+    static let panelTitle = Color(red: 0xF6 / 255, green: 0xF6 / 255, blue: 0xF7 / 255)
+    static let panelHeading = Color(red: 0xEB / 255, green: 0xEB / 255, blue: 0xEC / 255)
+    static let panelValue = Color(red: 0xEC / 255, green: 0xEC / 255, blue: 0xEE / 255)
+    /// 镜头一行 #BDBEC1、相机图标 #D6D7DA
+    static let panelLens = Color(red: 0xBD / 255, green: 0xBE / 255, blue: 0xC1 / 255)
+    static let panelCameraIcon = Color(red: 0xD6 / 255, green: 0xD7 / 255, blue: 0xDA / 255)
+    /// 关闭按钮：白 5% 底，悬停白 15%；× 颜色 #DCDDE0
+    static let panelCloseFill = Color.white.opacity(0.05)
+    static let panelCloseHover = Color.white.opacity(0.15)
+    static let panelCloseGlyph = Color(red: 0xDC / 255, green: 0xDD / 255, blue: 0xE0 / 255)
+    /// 参数格的底（polish.css `.exif`）：白 5.5%，内圈 1 像素白 6%
+    static let exifFill = Color.white.opacity(0.055)
+    static let exifRing = Color.white.opacity(0.06)
+    /// 次按钮（拷贝信息、在访达中显示）的阴影 `0 0.5 1.5 黑 25%`；字、悬停、按下用丙那一段的 secondaryText / Hover / Press
+    static let secondaryShadow: [Shadow] = [buttonDrop]
+}
+
+extension View {
+    /// 玻璃浮层的描边和上沿高光（glassStroke + glassSheen）：1 点白 13% 一圈，内侧上沿 1 点白 7%
+    func lookGlassRim<S: InsettableShape>(_ shape: S) -> some View {
+        overlay {
+            shape.strokeBorder(Look.glassStroke, lineWidth: Look.glassStrokeWidth)
+            shape.inset(by: Look.glassStrokeWidth)
+                .strokeBorder(LinearGradient(stops: [.init(color: Look.glassSheen, location: 0), .init(color: .clear, location: 0.08)],
+                                             startPoint: .top, endPoint: .bottom), lineWidth: Look.glassSheenWidth)
+        }
+    }
+
+    /// 缩略图角标的玻璃胶囊（参数表 badge）：底 #121315 58%，背后模糊，内圈 1 像素白 12%，下方一层小阴影
+    func lookBadgeCapsule() -> some View { modifier(LookBadgeCapsule()) }
+}
+
+private struct LookBadgeCapsule: ViewModifier {
+    @Environment(\.displayScale) private var displayScale
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                Capsule().fill(Look.badge.fill).background(.ultraThinMaterial, in: Capsule())
+            }
+            .overlay(Capsule().strokeBorder(Look.badge.ring, lineWidth: Look.hairline(displayScale)))
+            .lookShadow(Look.badge.shadow, in: Capsule())
+    }
+}
+
+/// 乙：大图区几个旧控件里原来写死的颜色，集中到这里（数值照旧）
+extension Look {
+    /// 新出现的文件：缩略图外 1.5 点白 75% 圈，加 18 点白 28% 光晕
+    static let thumbFreshRing = Color.white.opacity(0.75)
+    static let thumbFreshGlow = Color.white.opacity(0.28)
+    /// 缩略图读不出来时的底（设计稿 .th.err）、生成中的渐变（.th.load）
+    static let thumbErrorFill = Color(red: 42 / 255, green: 43 / 255, blue: 48 / 255)
+    static let thumbLoadingDark = Color(red: 37 / 255, green: 38 / 255, blue: 43 / 255)
+    static let thumbLoadingLight = Color(red: 52 / 255, green: 53 / 255, blue: 59 / 255)
+    /// 黄色「预览」角标：黑 62% 底上叠黄 24%，描边 previewTag 38%
+    static let previewBadgeBase = Color.black.opacity(0.62)
+    static let previewBadgeTint = Theme.yellow.opacity(0.24)
+    static let previewBadgeStroke = Theme.previewTag.opacity(0.38)
+    /// 信息行里黄色「预览」标签的描边
+    static let previewTagStroke = Theme.previewTag.opacity(0.6)
+    /// 信息行里的小锁、「正在看 RAW」小标上的 ×
+    static let metaLockGlyph = Color.white.opacity(0.72)
+    static let peekChipGlyphOpacity: Double = 0.8
+    /// 信息面板里相机预览图的说明块：黄 10% 底
+    static let cameraNoteFill = Theme.yellow.opacity(0.10)
+    /// 小玻璃按钮（PanelButtonStyle，图标视图底栏也用）：白 12% 底、按下 8%，描边白 16%，阴影黑 20%，不能点时 35%
+    static let panelButtonFill = Color.white.opacity(0.12)
+    static let panelButtonPress = Color.white.opacity(0.08)
+    static let panelButtonStroke = Color.white.opacity(0.16)
+    static let panelButtonShadow = Color.black.opacity(0.2)
+    static let panelButtonDisabledOpacity: Double = 0.35
+}
+
 // MARK: - 丙补充
 
 /// 丙包（图标视图、欢迎页、状态卡片、提示条、视频控制条）用到、参数表没列的“补充”值（规格 7.1 写明出处的那些）。

@@ -32,7 +32,7 @@ struct VideoControlBarTests {
         #expect(needed(showsVolume: true) <= Look.videoBarHidesVolumeBelow)
         #expect(needed(showsVolume: false) <= Look.videoBarTwoRowsBelow)
         #expect(VideoControlBar.minTrackWidth == 120)
-        // 窗口宽 480 时控制条 416（乙定的宽度），已经收起音量（设计稿 433）
+        // 窗口宽 480 时控制条 440（UI-89：看图区 − 40），已经收起音量（设计稿 433）
         let narrow = StageLayout(size: CGSize(width: 480, height: 600), mode: .normal, panelOpen: false).floatingBarWidth
         #expect(VideoControlBar.arrangement(width: narrow) == .noVolume)
     }
@@ -127,15 +127,15 @@ struct VideoControlBarTests {
 struct BottomToastPlacementTests {
     private let size = CGSize(width: 1200, height: 800)
 
-    @Test("VX-33：视频上提示条在控制条上方 12：平时 202、T 收起 94、铺满 74、浮出缩略图栏时 202")
+    @Test("VX-33：视频上提示条在控制条上方 12：平时 206、T 收起 98、铺满 74、浮出缩略图栏时 206（控制条位置按 UI-89）")
     func videoToast() {
         let normal = StageLayout(size: size, mode: .normal, panelOpen: false)
         let fill = StageLayout(size: size, mode: .fill, panelOpen: false)
         func bar(_ mode: StageMode, _ shown: Bool) -> CGFloat { StageLayout.floatingBarBottom(mode: mode, stripShown: shown) }
-        #expect(normal.bottomToastOffset(isVideo: true, stripVisible: true, barBottom: bar(.normal, true)) == 202)
-        #expect(normal.bottomToastOffset(isVideo: true, stripVisible: false, barBottom: bar(.normal, false)) == 94)
+        #expect(normal.bottomToastOffset(isVideo: true, stripVisible: true, barBottom: bar(.normal, true)) == 206)
+        #expect(normal.bottomToastOffset(isVideo: true, stripVisible: false, barBottom: bar(.normal, false)) == 98)
         #expect(fill.bottomToastOffset(isVideo: true, stripVisible: true, barBottom: bar(.fill, false)) == 74)
-        #expect(fill.bottomToastOffset(isVideo: true, stripVisible: true, barBottom: bar(.fill, true)) == 202)
+        #expect(fill.bottomToastOffset(isVideo: true, stripVisible: true, barBottom: bar(.fill, true)) == 206)
     }
 
     @Test("照片上照 0.6：缩略图栏显示 148，收起或四周收起时 40")

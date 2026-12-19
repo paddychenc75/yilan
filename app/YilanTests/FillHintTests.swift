@@ -171,12 +171,12 @@ struct FillHintTests {
         #expect(StarBar.flashDuration(atTop: false) == .seconds(1))
     }
 
-    @Test("flashPlacement：平时照片 140 / 32，平时视频在控制条上方 12（202 / 94），铺满和全屏顶部 28（VX-72、VX-78、VX-79）")
+    @Test("flashPlacement：平时照片 140 / 32，平时视频在控制条上方 12（206 / 98，控制条位置按 UI-89），铺满和全屏顶部 28（VX-72、VX-78、VX-79）")
     func placementTable() {
         #expect(StarBar.flashPlacement(mode: .normal, isVideo: false, stripVisible: true) == .bottom(140))
         #expect(StarBar.flashPlacement(mode: .normal, isVideo: false, stripVisible: false) == .bottom(32))
-        #expect(StarBar.flashPlacement(mode: .normal, isVideo: true, stripVisible: true) == .bottom(202))
-        #expect(StarBar.flashPlacement(mode: .normal, isVideo: true, stripVisible: false) == .bottom(94))
+        #expect(StarBar.flashPlacement(mode: .normal, isVideo: true, stripVisible: true) == .bottom(206))
+        #expect(StarBar.flashPlacement(mode: .normal, isVideo: true, stripVisible: false) == .bottom(98))
         for mode in [StageMode.fill, .fullScreen] {
             for video in [false, true] {
                 #expect(StarBar.flashPlacement(mode: mode, isVideo: video, stripVisible: true) == .top(28))

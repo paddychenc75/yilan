@@ -28,14 +28,14 @@ struct WheelRouterTests {
 
     @Test("控制条：整条都算（TW-14、TW-26）；淡出后原来的位置算画面（TW-23）")
     func floatingBar() {
-        // 平时控制条底边 144、高 46、宽 640，按窗口居中
+        // 平时控制条底边 148（照片区下边 132 + 16，UI-89）、高 46、宽 640，按窗口居中
         #expect(target(600, fromBottom: 160) == .floatingBar)
-        #expect(target(600 - 319, fromBottom: 145) == .floatingBar)   // 左端的按钮
-        #expect(target(600 + 319, fromBottom: 189) == .floatingBar)   // 右端（音量、铺满）
+        #expect(target(600 - 319, fromBottom: 149) == .floatingBar)   // 左端的按钮
+        #expect(target(600 + 319, fromBottom: 193) == .floatingBar)   // 右端（音量、铺满）
         #expect(target(600 - 330, fromBottom: 160) == .stage)
         #expect(target(600, fromBottom: 200) == .stage)
         #expect(target(600, fromBottom: 160, barShown: false) == .stage)
-        // T 收起：控制条落到 36
+        // T 收起：控制条落到 40（24 + 16）
         #expect(target(600, fromBottom: 50, stripVisible: false) == .floatingBar)
     }
 

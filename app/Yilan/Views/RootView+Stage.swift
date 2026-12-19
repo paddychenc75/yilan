@@ -6,8 +6,31 @@ import SwiftUI
 extension RootView {
     // MARK: - 大图
 
+    /// 大图区：照片后面的环境光（UI-50）和大图本身
     func stage(_ layout: StageLayout) -> some View {
-        // 信息面板浮在图片上：图片区和面板开关无关，开关面板时图片不移动、不缩放
+        let clip = stageClip(layout)
+        return ZStack(alignment: .topLeading) {
+            ambientGlow(layout)
+            imageStage(layout)
+                // 放大着时照片只画在照片区里（画板 555）：不伸到标题栏和缩略图栏下面，信息行的字不压在照片上。
+                // 只裁画出来的样子，拖动、滚轮照旧整块都能用
+                .mask(alignment: .topLeading) {
+                    Rectangle().frame(width: clip.width, height: clip.height).offset(x: clip.minX, y: clip.minY)
+                }
+        }
+        .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+    }
+
+    /// 大图画在哪块里：平时放大着（不在编辑、不是视频）是照片区；其余是整个这一层
+    func stageClip(_ layout: StageLayout) -> CGRect {
+        let full = CGRect(origin: .zero, size: layout.size)
+        guard layout.mode == .normal, model.edit == nil, !isVideo, !(model.zoomState?.isFit ?? true) else { return full }
+        let insets = galleryInsets(layout)
+        return CGRect(x: insets.left, y: insets.top, width: max(0, layout.size.width - insets.left - insets.right),
+                      height: max(0, layout.size.height - insets.top - insets.bottom))
+    }
+
+    private func imageStage(_ layout: StageLayout) -> ImageStage {
         if model.edit != nil {
             return ImageStage(content: stageContent, insets: editInsets(layout.size), zoomCommand: model.zoomCommand,
                               rotation: model.edit?.turns ?? 0, videoLayer: nil,
@@ -18,6 +41,8 @@ extension RootView {
                               onCropChanged: { rect in model.edit?.crop = rect },
                               onMake: { model.stageView = $0 })
         }
+        // 适应窗口的照片给信息面板让位（UI-60）：只改 insets，ImageStageView.fitInsets 带 0.25 秒动画重排；
+        // 解码尺寸只看屏幕（displayDidChange），和照片区大小无关，开关面板不重新解码
         return ImageStage(
             content: stageContent,
             insets: galleryInsets(layout),
@@ -68,9 +93,46 @@ extension RootView {
         }
     }
 
-    /// 浏览时图片区距窗口四边：照片和视频相同（VX-01），铺满和全屏四边为 0（VX-22）
+    /// 浏览时图片区距窗口四边：照片和视频相同（VX-01），铺满和全屏四边为 0（VX-22）；适应窗口的照片给信息面板让位（UI-60）
     func galleryInsets(_ layout: StageLayout) -> NSEdgeInsets {
-        layout.stageInsets(stripVisible: model.stripVisible, hasCurrent: model.current != nil)
+        layout.stageInsets(stripVisible: model.stripVisible, hasCurrent: model.current != nil, avoidPanel: avoidsInfoPanel)
+    }
+
+    /// 照片给信息面板让位（UI-60 至 UI-62）：画廊、适应窗口、照片、平时，面板开着。放大着时不让（比例和位置不变）
+    var avoidsInfoPanel: Bool {
+        StageLayout.panelAvoidance(panelOpen: showsInfoPanel, mode: model.stageMode, isGrid: model.isGrid,
+                                   isFit: model.zoomState?.isFit ?? true, isVideo: isVideo,
+                                   slideshow: model.slideshow != nil, editing: model.edit != nil)
+    }
+
+    /// “环境光背景”开着（`--shot-ambient=off` 当作关，不写进设置）
+    var ambientOn: Bool { model.settings.ambientBackground && !ShotHooks.ambientOff }
+
+    /// 当前照片适应窗口时在这一层里的位置：按像素尺寸和旋转算，不看大图区回报（放大、拖动时环境光和翻页键的判断不跟着跑）
+    func fittedPhotoRect(_ layout: StageLayout, avoidPanel: Bool) -> CGRect? {
+        guard let content = stageContent else { return nil }
+        let turns = model.edit?.turns ?? model.stageRotation
+        let px = turns % 2 != 0 ? CGSize(width: content.pixelSize.height, height: content.pixelSize.width) : content.pixelSize
+        let area = layout.mediaRect(stripVisible: model.stripVisible, avoidPanel: avoidPanel)
+        let upscale = content.allowsUpscale || (model.displayedItem.map { BrowserModel.upscalesToEdge(mode: layout.mode, kind: $0.kind) } ?? false)
+        let rect = StageLayout.fittedRect(pixelSize: px, in: area, allowsUpscale: upscale)
+        return rect.width > 0 ? rect : nil
+    }
+
+    /// 环境光（UI-50、UI-51）：只画在照片区里，照片所在的位置画一张同样大小的模糊小图，超出照片区的裁掉。
+    /// 图标视图、视频、打不开、铺满、全屏不画；编辑中照 0.7 铺满整个窗口（编辑模式这一轮不改）
+    @ViewBuilder
+    func ambientGlow(_ layout: StageLayout) -> some View {
+        if ambientOn, model.failure == nil, let image = model.ambient {
+            if model.edit != nil {
+                AmbientEditBackdrop(image: image, id: model.ambientItemURL)
+            } else if layout.mode == .normal, !isVideo, model.slideshow == nil,
+                      let photo = fittedPhotoRect(layout, avoidPanel: avoidsInfoPanel) {
+                AmbientGlow(image: image, id: model.ambientItemURL, photo: photo,
+                            clip: layout.mediaRect(stripVisible: model.stripVisible, avoidPanel: avoidsInfoPanel),
+                            turns: model.stageRotation)
+            }
+        }
     }
 
     // MARK: - 视图切换动画（spec V2-03）
@@ -81,7 +143,8 @@ extension RootView {
     /// 过渡图的起点和终点。算不出来（那一张不在列表里、矩形不在窗口里）时为 nil，这次只淡入淡出
     func viewSwitchRects(_ t: ViewSwitchTransition, _ layout: StageLayout) -> (from: CGRect, to: CGRect)? {
         let size = layout.size
-        let insets = layout.viewSwitchGalleryInsets(toGrid: t.toGrid, fromFill: t.fromFill, stripVisible: model.stripVisible)
+        let insets = layout.viewSwitchGalleryInsets(toGrid: t.toGrid, fromFill: t.fromFill, stripVisible: model.stripVisible,
+                                                    avoidPanel: showsInfoPanel && !isVideo && model.slideshow == nil)
         let area = ViewSwitchGeometry.galleryArea(size: size, insets: insets)
         let gallery = ViewSwitchGeometry.galleryRect(area: area, pixelSize: t.galleryPixelSize, aspect: t.thumbnailAspect,
                                                      allowsUpscale: t.galleryAllowsUpscale)
@@ -121,7 +184,7 @@ extension RootView {
 
     /// 视频控制条底边离窗口底边：144 / 36 / 16（VX-03）
     func videoBarBottom(_ layout: StageLayout) -> CGFloat {
-        StageLayout.floatingBarBottom(mode: layout.mode, stripShown: stripShown(layout))
+        StageLayout.floatingBarBottom(mode: layout.mode, stripShown: stripShown(layout), short: layout.short)
     }
 
     /// 播放器画面盖在当前视频的静帧上
@@ -286,15 +349,24 @@ extension RootView {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 
-    /// 缩略图栏那一层：跟 bottomVisible（平时随自动隐藏，铺满、全屏随边缘唤出）
+    /// 缩略图栏那一层：跟 bottomVisible（平时随自动隐藏，铺满、全屏随边缘唤出）。
+    /// 不带玻璃（UI-53）：后面衬一段从窗口底往上 132（矮窗 116）的底（VP-27），环境光关着时平时不衬
     func dockLayer(_ layout: StageLayout) -> some View {
         ZStack(alignment: .bottom) {
             if model.stripVisible {
+                if ambientOn || layout.edgeless {
+                    Look.stripBackdrop
+                        .frame(height: layout.stripBottomInset)
+                        .frame(maxWidth: .infinity)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
                 ThumbnailDock(
                     items: model.items,
                     current: model.current,
                     meta: dockMeta,
                     width: layout.dockWidth,
+                    short: layout.short,
                     fresh: model.freshURLs,
                     ratings: model.displayRatings,
                     onSelect: { model.select($0) },
@@ -320,28 +392,29 @@ extension RootView {
                     model.setHovering("dock", $0)
                     model.setEdgeDockHover($0)
                 }
-                .padding(.bottom, 16)
+                .padding(.bottom, layout.dockBottom)
                 .transition(.opacity.combined(with: .offset(y: 12)))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 
+    /// 左右翻页键（第三轮细节第 48–53 条，取代 UI-57 的“平时没有底”）：圆形液态玻璃，直径 44，离窗口边 / 边栏边 / 面板边 16；
+    /// 照片外留白够（≥ 68）时常驻，不够时靠近那一侧 80 点内或键盘聚焦才出现；到头时 40% 透明、不能点
     func arrows(_ layout: StageLayout) -> some View {
-        let size = layout.size
         // 箭头高度在画面区的中线上（照片和视频的画面区相同，切换时箭头不跳）
         let y = stageCenter(layout).y
-        // 全屏时离边 24，窗口里离边 20；边栏停靠时贴看图区两边（SB-200）。信息面板打开时右箭头不移动，留在原处被面板盖住：
-        // 同时淡出并且不接收点击，免得透过玻璃面板隐约看到它（跟面板一起动画，见 setInfoVisible 里的 withAnimation）
-        return ZStack {
-            NavArrow(isNext: false, enabled: model.canGoPrevious) { model.previous() }
-                .position(x: layout.leftArrowX, y: y)
-            NavArrow(isNext: true, enabled: model.canGoNext) { model.next() }
-                .position(x: layout.rightArrowX, y: y)
-                .opacity(layout.panelOpen ? 0 : 1)
-                .allowsHitTesting(!layout.panelOpen)
-        }
-        .frame(width: size.width, height: size.height)
+        let zoomed = !(model.zoomState?.isFit ?? true)
+        let photo = model.failure != nil ? nil : fittedPhotoRect(layout, avoidPanel: avoidsInfoPanel)
+        let rests = layout.pagerRests(photo: photo, zoomed: zoomed)
+        let stripTop = stripShown(layout) ? layout.size.height - layout.dockTop : layout.size.height
+        return StagePagers(
+            size: layout.size, y: y,
+            left: .init(x: layout.leftArrowX, rests: rests.left, enabled: model.canGoPrevious),
+            right: layout.showsRightPager(zoomed: zoomed)
+                ? .init(x: layout.rightArrowX, rests: rests.right, enabled: model.canGoNext) : nil,
+            zone: .init(top: layout.fullScreen ? 0 : Theme.titleBarHeight, bottom: stripTop, right: layout.pagerRightEdge),
+            onPrevious: { model.previous() }, onNext: { model.next() })
     }
 
     // MARK: - 不随自动隐藏的：提示条、信息面板、删除确认
@@ -349,14 +422,17 @@ extension RootView {
     @ViewBuilder
     func overlays(_ layout: StageLayout) -> some View {
         let size = layout.size
-        let toastTop: CGFloat = layout.fullScreen ? (model.edgeTopRevealed ? menuBarHeight + 66 : 24) : 66
+        // 提示条离窗口顶 65（UI-88）
+        let toastTop: CGFloat = layout.fullScreen ? (model.edgeTopRevealed ? menuBarHeight + 65 : 24) : 65
         ZStack(alignment: .top) {
             if showsInfoPanel {
-                let top = layout.fullScreen ? (model.edgeTopRevealed ? menuBarHeight + InfoPanel.top : 16) : InfoPanel.top
+                // 上边离窗口顶 64，矮窗 56（UI-63）
+                let panelTop = layout.short ? InfoPanel.topShort : InfoPanel.top
+                let top = layout.fullScreen ? (model.edgeTopRevealed ? menuBarHeight + panelTop : 16) : panelTop
                 // 面板浮在上面，但不能盖住缩略图栏和视频控制条：最多到它们上沿再留 12；
                 // 缩略图栏关掉、或全屏时底部控件没出现，可以到距底 16。放不下的内容在面板里滚动
-                // 图标视图：到信息条上沿（距底 16 + 高 40）
-                let chromeTop = model.isGrid ? 16 + GridInfoBar.height
+                // 图标视图：到底栏上沿（距底 12 + 高 40，UI-73）
+                let chromeTop = model.isGrid ? StageLayout.gridBarBottom + GridInfoBar.height
                     : layout.bottomChromeTop(isVideo: isVideo, stripShown: stripShown(layout), barBottom: videoBarBottom(layout))
                 if model.isGrid, model.current == nil {
                     gridSummaryPanel
@@ -369,6 +445,8 @@ extension RootView {
                 InfoPanel(
                     item: model.current,
                     content: model.info,
+                    short: layout.short,
+                    failed: model.failure != nil,
                     maxHeight: max(160, size.height - top - StageLayout.panelBottomMargin(chromeTop: chromeTop)),
                     onClose: { model.setInfoVisible(false) },
                     onReveal: model.revealCurrentInFinder,
@@ -431,7 +509,7 @@ extension RootView {
                 // 编辑保存后的提示条：缩略图栏上方 16（设计稿 edit 08）
                 EditToastView(toast: toast, maxWidth: size.width - 64) { model.performToastAction($0) }
                     .onHover { model.toastHovered = $0 }
-                    .padding(.bottom, model.isGrid ? 16 + GridInfoBar.height + 16
+                    .padding(.bottom, model.isGrid ? StageLayout.gridBarBottom + GridInfoBar.height + 16
                              : layout.bottomToastOffset(isVideo: isVideo, stripVisible: model.stripVisible, barBottom: videoBarBottom(layout)))
                     .frame(width: size.width, height: size.height, alignment: .bottom)
                     .transition(.opacity)
@@ -439,7 +517,7 @@ extension RootView {
             } else if let forward = model.folderSearchChip {
                 // 找上一个 / 下一个文件夹超过 0.5 秒：底部带转圈的提示，位置同底部提示条（GO-19，设计稿 523）
                 FolderSearchChip(forward: forward)
-                    .padding(.bottom, model.isGrid ? 16 + GridInfoBar.height + 16
+                    .padding(.bottom, model.isGrid ? StageLayout.gridBarBottom + GridInfoBar.height + 16
                              : layout.bottomToastOffset(isVideo: isVideo, stripVisible: model.stripVisible, barBottom: videoBarBottom(layout)))
                     .frame(width: size.width, height: size.height, alignment: .bottom)
                     .transition(.opacity)
@@ -463,7 +541,7 @@ extension RootView {
             // 没有权限读文件夹等打开问题：常驻提示，下次打开时消失
             if let message = model.openError, model.toast == nil {
                 ToastView(toast: Toast(symbol: "lock", text: message, serial: 0))
-                    .padding(.top, 66)
+                    .padding(.top, toastTop)
                     .padding(.horizontal, 40)
             }
 
@@ -535,7 +613,8 @@ extension RootView {
         guard let item = model.current else { return DockMeta(name: "", dimensions: nil, trailing: "", failed: false) }
         if model.failure != nil {
             let tags = model.currentTags
-            return DockMeta(name: item.name, dimensions: nil, trailing: item.formatName, failed: true,
+            // 打不开的图片：尺寸那一段只写「无法读取」（UI-54、画板 553）
+            return DockMeta(name: item.name, dimensions: nil, trailing: "", failed: true,
                             tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags),
                             locked: model.currentShowsProtected, lockHelp: model.currentProtectionText)
         }
@@ -567,7 +646,8 @@ extension RootView {
             parts.append(format)
         }
         let tags = model.currentTags
-        return DockMeta(name: shownFile.name, dimensions: dims, trailing: parts.joined(separator: " · "), failed: false,
+        // 段和段之间是全角空格加中点（UI-54）
+        return DockMeta(name: shownFile.name, dimensions: dims, trailing: parts.joined(separator: Look.metaSeparator), failed: false,
                         tag: model.showingCameraPreview ? Self.previewTagText : nil,
                         tagColors: FinderTags.dotColors(tags), tagNames: FinderTags.joinedNames(tags),
                         locked: model.currentShowsProtected, lockHelp: model.currentProtectionText, liveFormat: liveFormat,
@@ -575,17 +655,15 @@ extension RootView {
     }
 }
 
-/// 舞台布局规则。平时和全屏（设计稿 08 · 信息面板）：信息面板在任何窗口宽度下都浮在图片上，
-/// 图片、视频、缩略图栏、视频控制条都按整个窗口居中，开关面板时不移动；
-/// 右箭头也不移动，面板打开时留在原处被面板盖住（隐藏且不能点）。
+/// 舞台布局规则。平时：照片区上 64、左右 32（边栏停靠时离看图区边 32）、下 132 或 24（UI-52）；
+/// 适应窗口的照片给信息面板让位，右边让到 348（UI-60，条件见 RootView.avoidsInfoPanel）；放大、视频、铺满、全屏不让（UI-61、UI-62）。
 /// 铺满窗口（v0.7 VX-89 至 VX-92）：面板开着、面板左边还够 320 时，画面和控制条让到面板左边那块里居中。
 /// 所有数字集中在这里（纯计算，能单独测），RootView 不再自己加减
 struct StageLayout {
     let size: CGSize
     let mode: StageMode
     let panelOpen: Bool
-    /// v0.8 通栏：看图区离这一层左右两边（StageFrame.contentInset）。边栏停靠时 16（这一层从边栏宽开始，看图区再往里 16）；
-    /// 其余 0，一切照 0.7（SB-29）
+    /// v0.8 通栏：看图区离这一层左右两边（StageFrame.contentInset）。边栏停靠时 16（这一层从边栏宽开始，看图区再往里 16）；其余 0
     var stageInset: CGFloat = 0
 
     /// 全屏特有的处理（菜单栏高度的偏移、缩略图栏用全屏的宽度、顶部栏滑入滑出）仍按这个判断
@@ -593,48 +671,71 @@ struct StageLayout {
     /// 四周收起（铺满、全屏）：画面四边为 0，顶部栏和缩略图栏要鼠标到边缘才出来
     var edgeless: Bool { mode != .normal }
 
-    /// 箭头按钮直径
-    nonisolated static let arrowSize: CGFloat = 44
+    /// 翻页键直径（参数表 pagerSize）
+    nonisolated static let arrowSize: CGFloat = Look.pagerSize
     /// 铺满时画面右边给信息面板让出的宽度：面板宽 + 面板离窗口右边 + 再留 16（设计稿 infoAvoid）
     nonisolated static let fillPanelAvoid: CGFloat = InfoPanel.trailing + InfoPanel.width + 16
     /// 面板左边剩下的宽度不足这个数时不让，面板盖在画面上（VX-91）
     nonisolated static let fillMinRegion: CGFloat = 320
 
+    /// 窗口矮（UI-52、UI-53、UI-63）
+    var short: Bool { size.height < Look.shortWindowHeight }
+    /// 照片区下边（缩略图栏显示时）：132，矮窗 116（UI-52）
+    var stripBottomInset: CGFloat { short ? Look.photoBottomWithStripShort : Look.photoBottomWithStrip }
+    /// 缩略图栏的高、离窗口底（UI-53）：116 / 8；矮窗 102 / 10
+    var dockHeight: CGFloat { short ? 102 : 116 }
+    var dockBottom: CGFloat { short ? 10 : 8 }
+    /// 缩略图栏上沿离窗口底
+    var dockTop: CGFloat { dockHeight + dockBottom }
+
     /// 边栏停靠着（看图区比这一层窄）
     var docked: Bool { stageInset > 0 }
-    /// 箭头离这一层的边：边栏停靠时贴看图区边（左箭头左边对齐看图区左边，SB-200）；否则全屏 24，窗口里 20（0.7）
-    var edge: CGFloat { docked ? stageInset : fullScreen ? 24 : 20 }
-    /// 图片区左右边距：和面板无关。边栏停靠时离看图区边 32（SB-201），否则离窗口边 32（0.7）
+    /// 翻页键离这一层的边（这一层停靠时从边栏右边开始）：16（第三轮细节第 49 条）；全屏照 0.7 的 24（UI-59）
+    var edge: CGFloat { fullScreen ? 24 : Look.edgeInset }
+    /// 图片区左右边距：和面板无关。边栏停靠时离看图区边 32（SB-201），否则离窗口边 32
     var imageSideInset: CGFloat { edgeless ? 0 : Theme.imageInsetSide + stageInset }
-    /// 缩略图栏的宽（SB-202）：停靠时和看图区一样宽，否则照 0.7（DockGeometry）
+    /// 缩略图栏的宽（SB-202）：停靠时和看图区一样宽，否则最宽 900（DockGeometry）
     var dockWidth: CGFloat { DockGeometry.width(contentWidth: size.width, stageInset: stageInset, fullScreen: fullScreen) }
-    /// 图标视图底栏的宽（SB-204）：停靠时和看图区一样宽，否则照 0.7 最宽 900（图标视图没有全屏的另一套）
+    /// 图标视图底栏的宽（SB-204）：停靠时和看图区一样宽，否则最宽 900（图标视图没有全屏的另一套）
     var gridBarWidth: CGFloat { DockGeometry.width(contentWidth: size.width, stageInset: stageInset, fullScreen: false) }
     /// 面板左边的 x
     var panelLeft: CGFloat { size.width - InfoPanel.trailing - InfoPanel.width }
-    /// 箭头中心的 x
+    /// 翻页键中心的 x：左键离这一层左边 16；右键离窗口右边 16，信息面板开着时离面板左边 16（第三轮细节第 49 条，取代 UI-57 的位置）
     var leftArrowX: CGFloat { edge + Self.arrowSize / 2 }
-    var rightArrowX: CGFloat { size.width - edge - Self.arrowSize / 2 }
+    var rightArrowX: CGFloat { pagerRightEdge - edge - Self.arrowSize / 2 }
+    /// 右键靠着的那条边：平时信息面板开着时是面板左边，否则是窗口右边
+    var pagerRightEdge: CGFloat { panelOpen && mode == .normal ? panelLeft : size.width }
 
     /// 铺满且画面让开信息面板（VX-89、VX-91）。全屏、平时都不让（VX-92、VX-97）
     var avoidsPanel: Bool {
         mode == .fill && panelOpen && size.width - Self.fillPanelAvoid >= Self.fillMinRegion
     }
 
+    /// 信息面板让位的条件（UI-60 至 UI-62）：平时、画廊、适应窗口、当前是照片（不是视频）、没在幻灯片和编辑里，面板开着
+    nonisolated static func panelAvoidance(panelOpen: Bool, mode: StageMode, isGrid: Bool, isFit: Bool, isVideo: Bool,
+                                           slideshow: Bool, editing: Bool) -> Bool {
+        panelOpen && mode == .normal && !isGrid && isFit && !isVideo && !slideshow && !editing
+    }
+
     /// 接口 C（v0.8 第二轮界面，技术方案第五部分 8.5）：照片区，这一层的坐标（左上角为原点）。丙的卡片按它居中。
-    /// TODO(乙)：avoidPanel 是信息面板让位（UI-60 至 UI-62）；准备提交里还不让位，等于有当前项时 stageInsets 围出的那一块
+    /// avoidPanel：信息面板让位（UI-60），右边让到 348
     func mediaRect(stripVisible: Bool, avoidPanel: Bool) -> CGRect {
-        let insets = stageInsets(stripVisible: stripVisible, hasCurrent: true)
+        let insets = stageInsets(stripVisible: stripVisible, hasCurrent: true, avoidPanel: avoidPanel)
         return CGRect(x: insets.left, y: insets.top, width: max(0, size.width - insets.left - insets.right),
                       height: max(0, size.height - insets.top - insets.bottom))
     }
 
-    /// 画面可以占的区域离窗口四边（给 ImageStage 的 insets）。和「是不是视频」「在不在播」无关（VX-01、VX-08）
-    func stageInsets(stripVisible: Bool, hasCurrent: Bool) -> NSEdgeInsets {
+    /// 解码尺寸按不让位的照片区算（技术方案第五部分 3.5）：开关信息面板不重新解码
+    func decodeRect(stripVisible: Bool) -> CGRect { mediaRect(stripVisible: stripVisible, avoidPanel: false) }
+
+    /// 画面可以占的区域离窗口四边（给 ImageStage 的 insets）。和「是不是视频」「在不在播」无关（VX-01、VX-08）；
+    /// avoidPanel 只在平时起作用（UI-60），由调用方按 panelAvoidance 算好
+    func stageInsets(stripVisible: Bool, hasCurrent: Bool, avoidPanel: Bool = false) -> NSEdgeInsets {
         switch mode {
         case .normal:
-            let bottom = stripVisible && hasCurrent ? Theme.imageInsetBottom : Theme.imageInsetBottomNoStrip
-            return NSEdgeInsets(top: Theme.imageInsetTop, left: imageSideInset, bottom: bottom, right: imageSideInset)
+            let bottom = stripVisible && hasCurrent ? stripBottomInset : Theme.imageInsetBottomNoStrip
+            let right = avoidPanel ? Look.panelAvoidRight : imageSideInset
+            return NSEdgeInsets(top: Theme.imageInsetTop, left: imageSideInset, bottom: bottom, right: right)
         case .fill:
             return NSEdgeInsets(top: 0, left: 0, bottom: 0, right: avoidsPanel ? Self.fillPanelAvoid : 0)
         case .fullScreen:
@@ -642,12 +743,36 @@ struct StageLayout {
         }
     }
 
+    /// 照片适应窗口时在照片区里的位置（这一层的坐标）：按比例放到最大，不放大超过 100%（allowsUpscale 除外），居中。
+    /// 环境光和翻页键的常驻 / 靠近才出现都按它算，不依赖大图区回报的位置（放大、拖动时不跟着跑）
+    nonisolated static func fittedRect(pixelSize: CGSize, in area: CGRect, allowsUpscale: Bool) -> CGRect {
+        guard pixelSize.width > 0, pixelSize.height > 0, area.width > 0, area.height > 0 else { return .zero }
+        var s = min(area.width / pixelSize.width, area.height / pixelSize.height)
+        if !allowsUpscale { s = min(s, 1) }
+        let w = pixelSize.width * s, h = pixelSize.height * s
+        return CGRect(x: area.midX - w / 2, y: area.midY - h / 2, width: w, height: h)
+    }
+
+    /// 翻页键是常驻还是靠近才出现（参数表 pagerRestRule）：照片外留白 ≥ 16 + 44 + 8 = 68 时常驻。
+    /// photo 为 nil（打不开、还没出画面）时常驻；zoomed 时两边都靠近才出现（第三轮细节第 51 条，画板 555）
+    func pagerRests(photo: CGRect?, zoomed: Bool) -> (left: Bool, right: Bool) {
+        if zoomed { return (false, false) }
+        guard let photo, photo.width > 0 else { return (true, true) }
+        let need = Look.pagerRestGutter - 0.5
+        return (photo.minX >= need, pagerRightEdge - photo.maxX >= need)
+    }
+
+    /// 右键显不显示：信息面板开着时，放大着（或铺满、全屏）不显示（UI-57 照旧，第三轮细节第 54 条）
+    func showsRightPager(zoomed: Bool) -> Bool {
+        !(panelOpen && (zoomed || mode != .normal))
+    }
+
     /// 切换视图的过渡图在画廊那一端的画面区（VX-88）：铺满时按 G 回图标视图，开关在那一刻已经关掉，
     /// 但画面还在铺满的位置上，过渡图要从铺满的画面区起飞；其余照当前形态
-    func viewSwitchGalleryInsets(toGrid: Bool, fromFill: Bool, stripVisible: Bool) -> NSEdgeInsets {
+    func viewSwitchGalleryInsets(toGrid: Bool, fromFill: Bool, stripVisible: Bool, avoidPanel: Bool = false) -> NSEdgeInsets {
         let mode: StageMode = toGrid && fromFill ? .fill : self.mode
         return StageLayout(size: size, mode: mode, panelOpen: panelOpen, stageInset: stageInset)
-            .stageInsets(stripVisible: stripVisible, hasCurrent: true)
+            .stageInsets(stripVisible: stripVisible, hasCurrent: true, avoidPanel: avoidPanel && mode == .normal)
     }
 
     /// 控制条（视频的、幻灯片的）和提示在哪块区域里水平居中：平时和全屏是整个窗口；
@@ -657,7 +782,12 @@ struct StageLayout {
     }
 
     /// 控制条宽：最多 640，区域宽 − 64（VX-04、VX-89）
-    var floatingBarWidth: CGFloat { max(0, min(Theme.videoBarWidth, barRegion.width - 64)) }
+    /// v0.8 第二轮界面 UI-89：取 640 和“看图区宽 − 40”中小的那个（看图区：停靠时这一层左右各去掉 16；铺满让位时是面板左边那块）
+    var floatingBarWidth: CGFloat { max(0, min(Theme.videoBarWidth, barRegion.width - 2 * stageInset - 40)) }
+    /// 控制条的高：不到 378 宽折成两排时 70，否则 46（UI-89，同 VideoControlBar.height）
+    var floatingBarHeight: CGFloat {
+        floatingBarWidth < Look.videoBarTwoRowsBelow ? Look.videoBarTwoRowHeight : Theme.videoBarHeight
+    }
 
     /// 控制条中心的 x（按窗口算、不按画面算，VX-02）
     var floatingBarCenterX: CGFloat { barRegion.minX + barRegion.width / 2 }
@@ -665,10 +795,17 @@ struct StageLayout {
     /// 控制条底边离窗口底边（VX-03、VX-67、VX-69）。
     /// stripShown = 缩略图栏此刻真的在屏幕上：平时看 stripVisible（自动隐藏控件藏起它时仍算在，控制条不跟着掉）；
     /// 铺满 / 全屏看 stripVisible && 底部边缘叫出来了（T 收起时永远为假，控制条留在 16）
-    static func floatingBarBottom(mode: StageMode, stripShown: Bool) -> CGFloat {
-        if stripShown { return Theme.videoBarBottom }
-        return mode == .normal ? Theme.videoBarBottomNoStrip : Theme.videoBarBottomFill
+    /// v0.8 第二轮界面 UI-89、画板 552：离照片区下边 16（设计稿 video.css：控制条在画面区里 bottom 16）。
+    /// 平时缩略图栏显示时 132 + 16 = 148（矮窗 116 + 16 = 132），T 收起时 24 + 16 = 40；铺满、全屏 16，浮出缩略图栏时同平时
+    static func floatingBarBottom(mode: StageMode, stripShown: Bool, short: Bool = false) -> CGFloat {
+        if stripShown { return (short ? Look.photoBottomWithStripShort : Look.photoBottomWithStrip) + barGap }
+        return mode == .normal ? Theme.imageInsetBottomNoStrip + barGap : barGap
     }
+
+    /// 控制条离照片区下边（UI-89）
+    nonisolated static let barGap: CGFloat = 16
+    /// 图标视图底栏离窗口底（UI-73）
+    nonisolated static let gridBarBottom: CGFloat = 12
 
     /// 画面区中心（大播放钮的位置）
     func stageCenter(stripVisible: Bool, hasCurrent: Bool) -> CGPoint {
@@ -679,16 +816,16 @@ struct StageLayout {
     /// 底部控件（缩略图栏、视频控制条）上沿离窗口底边的距离；都没有时是 0。
     /// stripShown 同 floatingBarBottom；barBottom 是控制条此刻的底边距。铺满且让开面板时控制条在面板左边，不算
     func bottomChromeTop(isVideo: Bool, stripShown: Bool, barBottom: CGFloat) -> CGFloat {
-        let dock = stripShown ? Theme.imageInsetBottom : 0
-        let bar = isVideo && !avoidsPanel ? barBottom + Theme.videoBarHeight : 0
+        let dock = stripShown ? stripBottomInset : 0
+        let bar = isVideo && !avoidsPanel ? barBottom + floatingBarHeight : 0
         return max(dock, bar)
     }
 
     /// 底部提示条（编辑保存、存当前画面等）底边离窗口底边（VX-33、VT-39）：视频上在控制条上方 12
     /// （平时 202、T 收起 94、铺满 74、缩略图栏浮出来时 202），控制条淡没淡出都是这里；照片上照 0.6（缩略图栏上方 16，否则 40）
     func bottomToastOffset(isVideo: Bool, stripVisible: Bool, barBottom: CGFloat) -> CGFloat {
-        if isVideo { return barBottom + Theme.videoBarHeight + 12 }
-        return stripVisible && !edgeless ? Theme.imageInsetBottom + 16 : 40
+        if isVideo { return barBottom + floatingBarHeight + 12 }
+        return stripVisible && !edgeless ? stripBottomInset + 16 : 40
     }
 
     /// 信息面板底边离窗口底边至少多少：在底部控件上面留 12；没有底部控件时距底 16
@@ -734,7 +871,8 @@ enum StageZones {
         if stripShown {
             let dockWidth = DockGeometry.width(contentWidth: size.width, stageInset: stageInset, fullScreen: fullScreen)
             let inDockX = abs(x - size.width / 2) <= dockWidth / 2
-            if inDockX, yFromTop > size.height - Theme.imageInsetBottom + 8 { return false }
+            let dockTop = StageLayout(size: size, mode: mode, panelOpen: false).dockTop
+            if inDockX, yFromTop > size.height - dockTop { return false }
         }
         // 信息面板
         if infoVisible, x > size.width - InfoPanel.trailing - InfoPanel.width, yFromTop > InfoPanel.top - 8 { return false }
@@ -758,75 +896,91 @@ extension StageZones {
         let fromBottom = size.height - yFromTop
         // 控制条：整条（按钮、音量都算）
         if barShown {
-            let bottom = StageLayout.floatingBarBottom(mode: layout.mode, stripShown: stripShown)
+            let bottom = StageLayout.floatingBarBottom(mode: layout.mode, stripShown: stripShown, short: layout.short)
             let half = (barWidth ?? layout.floatingBarWidth) / 2
-            if abs(x - layout.floatingBarCenterX) <= half, fromBottom >= bottom, fromBottom <= bottom + Theme.videoBarHeight {
+            if abs(x - layout.floatingBarCenterX) <= half, fromBottom >= bottom, fromBottom <= bottom + layout.floatingBarHeight {
                 return .floatingBar
             }
         }
         // 缩略图栏（信息行在里面，TW-01）：和 isStage 用同一条线
         if stripShown {
             let dockWidth = layout.dockWidth
-            if abs(x - size.width / 2) <= dockWidth / 2, yFromTop > size.height - Theme.imageInsetBottom + 8 { return .strip }
+            if abs(x - size.width / 2) <= dockWidth / 2, yFromTop > size.height - layout.dockTop { return .strip }
         }
         return .stage
     }
 }
 
-/// 环境光背景：当前图片模糊后铺满窗口，再叠一层暗角（设计稿 .amb + .vig）
+/// 窗口底色（VP-25）。RootView 在“环境光背景”开着、没有当前项、出错时画它，其余是 Theme.stage。
+/// v0.8 第二轮界面：色光不再铺满窗口，只在照片区里画（AmbientGlow，UI-50）；照片区外面是中性的底，不跟照片变色。
+/// 没有图片时原来的品牌色光去掉（欢迎页的底由卡片那一层画，VP-36）。image、id 不再用，签名照旧（RootView.body 不改）
 struct AmbientBackground: View {
     let image: CGImage?
     let id: URL?
+
+    var body: some View {
+        (ShotHooks.ambientOff ? Look.stageBackgroundAmbientOff : Look.stageBackground)
+            .allowsHitTesting(false)
+    }
+}
+
+/// 环境光（UI-50，设计稿 material.css `.aura`）：照片所在的位置画一张同样大小的模糊小图，模糊往四周散开、透明 32%，
+/// 超出照片区（clip）的裁掉。小图由 AmbientRenderer 预先模糊好（四周留了散开的边），这里只是摆放、不做实时模糊；
+/// 摆放按照片适应窗口时的位置（photo），放大、拖动时不跟着跑
+struct AmbientGlow: View {
+    let image: CGImage
+    let id: URL?
+    /// 照片适应窗口时的位置（这一层的坐标，已按旋转换过宽高）
+    let photo: CGRect
+    /// 照片区
+    let clip: CGRect
+    /// 显示方向（0–3 个 90°）
+    let turns: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                if let image {
-                    Image(decorative: image, scale: 1)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFill()
-                        // 设计稿 inset:-18%：比窗口大一圈，模糊边缘不露底
-                        .frame(width: geo.size.width * 1.36, height: geo.size.height * 1.36)
-                        .position(x: geo.size.width / 2, y: geo.size.height / 2)
-                        .id(id)
-                        .transition(.opacity)
-                } else {
-                    // 没有图片（出错、空文件夹、欢迎）时的环境光，用品牌色（设计稿“无法打开”画板）：
-                    // 左上 brand-teal-deep 70%，右下 brand-sun 15% → 半径一半处 brand-teal 16%（一点暖色太阳光）。
-                    // 透明度按亮度（0.2126R+0.7152G+0.0722B）算过：原来左上 indigo 亮度约 51×0.70≈36、
-                    // 右下 plum 约 76×0.46≈35；现在 teal-deep 约 49×0.70≈34、sun 约 228×0.15≈34，
-                    // 两团光和原来一样暗，卡片和文字可读性不变
-                    ZStack {
-                        RadialGradient(colors: [Theme.Brand.tealDeep.opacity(0.70), .clear],
-                                       center: UnitPoint(x: 0.3, y: 0.3), startRadius: 0,
-                                       endRadius: max(geo.size.width, geo.size.height) * 0.6)
-                        RadialGradient(stops: [.init(color: Theme.Brand.sun.opacity(0.15), location: 0),
-                                               .init(color: Theme.Brand.teal.opacity(0.16), location: 0.5),
-                                               .init(color: .clear, location: 1)],
-                                       center: UnitPoint(x: 0.75, y: 0.7), startRadius: 0,
-                                       endRadius: max(geo.size.width, geo.size.height) * 0.6)
-                    }
-                    .blur(radius: 40)
-                    .brightness(-0.04)   // 设计稿 brightness(.8)，颜色本身很暗，约等于整体压暗一点
-                    .transition(.opacity)
-                }
-                // 暗角：radial-gradient(120% 90% at 50% 45%, 透明 40%, 黑 50% 100%)；
-                // 设计稿里没有图片的状态（出错、空文件夹、欢迎）不加暗角
-                if image != nil {
-                EllipticalGradient(
-                    stops: [.init(color: .clear, location: 0.4), .init(color: .black.opacity(0.5), location: 1)],
-                    center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5
-                )
-                .frame(width: geo.size.width * 2.4, height: geo.size.height * 1.8)
-                .position(x: geo.size.width / 2, y: geo.size.height * 0.45)
-                }
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .clipped()
-            .animation(.easeInOut(duration: reduceMotion ? 0.15 : 0.5), value: id)
+        let frame = AmbientRenderer.placement(imageSize: CGSize(width: image.width, height: image.height), photo: photo, turns: turns)
+        ZStack(alignment: .topLeading) {
+            Image(decorative: image, scale: 1)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: frame.width, height: frame.height)
+                .rotationEffect(.degrees(Double(turns) * 90))
+                .position(x: photo.midX, y: photo.midY)
+                .id(id)
+                .transition(.opacity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .opacity(Look.ambientOpacity)
+        .mask(alignment: .topLeading) {
+            Rectangle().frame(width: clip.width, height: clip.height).offset(x: clip.minX, y: clip.minY)
+        }
+        .allowsHitTesting(false)
+        .animation(.easeInOut(duration: reduceMotion ? 0.15 : 0.5), value: id)
+        // 信息面板让位时照片带 0.25 秒动画重排（UI-60），色光一起动
+        .animation(.easeInOut(duration: 0.25), value: photo)
+        .animation(.easeInOut(duration: 0.25), value: clip)
+    }
+}
+
+/// 编辑模式的背景（这一轮不改编辑模式）：照 0.7 把模糊小图放大铺满整个窗口、压暗，上面再由 RootView 盖 32% 黑
+struct AmbientEditBackdrop: View {
+    let image: CGImage
+    let id: URL?
+
+    var body: some View {
+        GeometryReader { geo in
+            Image(decorative: image, scale: 1)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFill()
+                .frame(width: geo.size.width * 1.36, height: geo.size.height * 1.36)
+                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                .saturation(AmbientRenderer.legacySaturationBoost)
+                .colorMultiply(Look.ambientEditDim)
+                .id(id)
+        }
+        .clipped()
         .allowsHitTesting(false)
     }
 }

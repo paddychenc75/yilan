@@ -163,7 +163,7 @@ struct EdgeRevealTests {
         #expect(m.edgeBottomRevealed)
         #expect(StageLayout.floatingBarBottom(mode: m.stageMode, stripShown: m.stripVisible && m.edgeBottomRevealed) == 16)
         m.stripVisible = true
-        #expect(StageLayout.floatingBarBottom(mode: m.stageMode, stripShown: m.stripVisible && m.edgeBottomRevealed) == 144)
+        #expect(StageLayout.floatingBarBottom(mode: m.stageMode, stripShown: m.stripVisible && m.edgeBottomRevealed) == 148)
     }
 
     @Test("VX-65：鼠标停在缩略图栏、控制条上不收回")

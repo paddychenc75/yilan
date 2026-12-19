@@ -621,8 +621,14 @@ extension ShotRunner {
 // MARK: - 乙
 
 extension ShotRunner {
-    /// 乙：`--shot-zoom`、`--shot-ambient=off`。TODO(乙)：准备提交里什么都不做
-    static func arrangeYi(model: BrowserModel) async {}
+    /// 乙：`--shot-zoom=1` 等当前图片出来后放大到 100%（画板 555）；`--shot-ambient=off` 不用摆，界面上直接读 ShotHooks.ambientOff
+    static func arrangeYi(model: BrowserModel) async {
+        guard ShotHooks.zoom != nil else { return }
+        for _ in 0..<100 where model.displayed == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        // 现在只有 100% 一档（数值留给以后别的倍数）
+        model.zoom(.actualSize)
+        try? await Task.sleep(for: .milliseconds(500))
+    }
 }
 
 // MARK: - 丙

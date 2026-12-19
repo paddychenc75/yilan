@@ -65,22 +65,24 @@ struct StageLayoutTests {
         #expect(i.top == 0 && i.left == 0 && i.bottom == 0 && i.right == 0)
     }
 
-    @Test("VX-03：控制条底边距 平时 144 / 36，铺满和全屏 16，浮出缩略图栏时 144")
+    @Test("UI-89（改 VX-03）：控制条离照片区下边 16：平时 148 / 40（矮窗 132），铺满和全屏 16，浮出缩略图栏时 148")
     func barBottom() {
-        #expect(StageLayout.floatingBarBottom(mode: .normal, stripShown: true) == 144)
-        #expect(StageLayout.floatingBarBottom(mode: .normal, stripShown: false) == 36)
+        #expect(StageLayout.floatingBarBottom(mode: .normal, stripShown: true) == 148)
+        #expect(StageLayout.floatingBarBottom(mode: .normal, stripShown: true, short: true) == 132)
+        #expect(StageLayout.floatingBarBottom(mode: .normal, stripShown: false) == 40)
         #expect(StageLayout.floatingBarBottom(mode: .fill, stripShown: false) == 16)
-        #expect(StageLayout.floatingBarBottom(mode: .fill, stripShown: true) == 144)
+        #expect(StageLayout.floatingBarBottom(mode: .fill, stripShown: true) == 148)
         #expect(StageLayout.floatingBarBottom(mode: .fullScreen, stripShown: false) == 16)
-        #expect(StageLayout.floatingBarBottom(mode: .fullScreen, stripShown: true) == 144)
+        #expect(StageLayout.floatingBarBottom(mode: .fullScreen, stripShown: true) == 148)
     }
 
-    @Test("VX-04：控制条宽最多 640，窗口窄于 704 时是窗口宽 − 64；按窗口居中（VX-02）")
+    @Test("UI-89（改 VX-04）：控制条宽取 640 和“看图区宽 − 40”中小的那个；停靠时看图区两边各少 16；按窗口居中（VX-02）")
     func barWidth() {
         #expect(StageLayout(size: window, mode: .normal, panelOpen: false).floatingBarWidth == 640)
-        #expect(StageLayout(size: CGSize(width: 704, height: 600), mode: .normal, panelOpen: false).floatingBarWidth == 640)
-        #expect(StageLayout(size: CGSize(width: 680, height: 600), mode: .normal, panelOpen: false).floatingBarWidth == 616)
-        #expect(StageLayout(size: CGSize(width: 640, height: 440), mode: .fill, panelOpen: false).floatingBarWidth == 576)
+        #expect(StageLayout(size: CGSize(width: 680, height: 600), mode: .normal, panelOpen: false).floatingBarWidth == 640)
+        #expect(StageLayout(size: CGSize(width: 660, height: 600), mode: .normal, panelOpen: false).floatingBarWidth == 620)
+        #expect(StageLayout(size: CGSize(width: 660, height: 600), mode: .normal, panelOpen: false, stageInset: 16).floatingBarWidth == 588)
+        #expect(StageLayout(size: CGSize(width: 640, height: 440), mode: .fill, panelOpen: false).floatingBarWidth == 600)
         for mode in [StageMode.normal, .fill, .fullScreen] {
             #expect(StageLayout(size: window, mode: mode, panelOpen: false).floatingBarCenterX == 600)
         }
@@ -100,9 +102,9 @@ struct StageLayoutTests {
         #expect(layout.floatingBarCenterX == 434)
         let r = pictureRect(layout, pixel: video16x9)
         #expect(abs(r.midX - 434) <= 1 && r.width == 868)
-        // 窄一点：区域 668 → 控制条 604
+        // 窄一点：区域 668 → 控制条 628
         let narrow = StageLayout(size: CGSize(width: 1000, height: 700), mode: .fill, panelOpen: true)
-        #expect(narrow.floatingBarWidth == 604)
+        #expect(narrow.floatingBarWidth == 628)
     }
 
     @Test("VX-91：面板左边不足 320（宽 640 剩 308）时不让，面板盖在画面上，控制条按整个窗口")
@@ -205,5 +207,107 @@ struct StageLayoutTests {
         view.upscalesToEdge = false
         view.flushFitRelayout()
         #expect(frame?.size == CGSize(width: 1280, height: 720))
+    }
+}
+
+/// v0.8 第二轮界面：照片区四周（UI-52）、信息面板让位（UI-60 至 UI-62）、矮窗（UI-53）、翻页键常驻还是靠近才出现
+/// （第三轮细节第 48–53 条）、环境光的摆放（UI-50）
+@Suite("大图区布局（第二轮界面）")
+struct StageLayoutRound2Tests {
+    private let window = CGSize(width: 1280, height: 800)
+
+    @Test("照片区：上 64、左右 32、下 132；矮于 550 时下 116；没有缩略图栏时下 24（UI-52）")
+    func mediaRect() {
+        let l = StageLayout(size: window, mode: .normal, panelOpen: false)
+        #expect(l.mediaRect(stripVisible: true, avoidPanel: false) == CGRect(x: 32, y: 64, width: 1216, height: 604))
+        #expect(l.mediaRect(stripVisible: false, avoidPanel: false).maxY == CGFloat(800 - 24))
+        let short = StageLayout(size: CGSize(width: 640, height: 440), mode: .normal, panelOpen: false)
+        #expect(short.short && short.stripBottomInset == 116 && short.dockHeight == 102 && short.dockBottom == 10)
+        #expect(short.mediaRect(stripVisible: true, avoidPanel: false).maxY == CGFloat(440 - 116))
+        #expect(!l.short && l.dockHeight == 116 && l.dockBottom == 8 && l.dockTop == 124)
+        // 解码按不让位的照片区算：开关面板不重新解码
+        let open = StageLayout(size: window, mode: .normal, panelOpen: true)
+        #expect(open.decodeRect(stripVisible: true) == l.mediaRect(stripVisible: true, avoidPanel: false))
+    }
+
+    @Test("让位：平时、适应窗口、照片、面板开着才让；放大、视频、铺满、全屏、图标视图、幻灯片、编辑都不让（UI-60 至 UI-62）")
+    func avoidance() {
+        func avoid(open: Bool = true, mode: StageMode = .normal, grid: Bool = false, fit: Bool = true, video: Bool = false,
+                   slideshow: Bool = false, editing: Bool = false) -> Bool {
+            StageLayout.panelAvoidance(panelOpen: open, mode: mode, isGrid: grid, isFit: fit, isVideo: video,
+                                       slideshow: slideshow, editing: editing)
+        }
+        #expect(avoid())
+        #expect(!avoid(open: false) && !avoid(mode: .fill) && !avoid(mode: .fullScreen) && !avoid(grid: true))
+        #expect(!avoid(fit: false) && !avoid(video: true) && !avoid(slideshow: true) && !avoid(editing: true))
+        let l = StageLayout(size: window, mode: .normal, panelOpen: true)
+        #expect(l.mediaRect(stripVisible: true, avoidPanel: true) == CGRect(x: 32, y: 64, width: 1280 - 32 - 348, height: 604))
+    }
+
+    @Test("适应窗口的照片：按比例最大、不放大超过 100%、居中")
+    func fitted() {
+        let area = CGRect(x: 32, y: 64, width: 1216, height: 604)
+        let big = StageLayout.fittedRect(pixelSize: CGSize(width: 6000, height: 4000), in: area, allowsUpscale: false)
+        #expect(abs(big.height - 604) < 0.01 && abs(big.width - 906) < 0.01 && abs(big.midX - area.midX) < 0.01)
+        let small = StageLayout.fittedRect(pixelSize: CGSize(width: 400, height: 300), in: area, allowsUpscale: false)
+        #expect(small.size == CGSize(width: 400, height: 300))
+        #expect(StageLayout.fittedRect(pixelSize: .zero, in: area, allowsUpscale: false) == .zero)
+    }
+
+    @Test("翻页键：照片外留白 ≥ 68 时常驻，不够时靠近才出现；放大时两边都靠近才出现；面板开着且放大时没有右键（第 48–54 条）")
+    func pagerRests() {
+        let l = StageLayout(size: window, mode: .normal, panelOpen: false)
+        // 3:2 照片在 1216 × 604 里 906 宽：两边各留 187，常驻
+        let photo = StageLayout.fittedRect(pixelSize: CGSize(width: 6000, height: 4000), in: l.mediaRect(stripVisible: true, avoidPanel: false),
+                                           allowsUpscale: false)
+        #expect(l.pagerRests(photo: photo, zoomed: false) == (true, true))
+        // 全景照片贴到照片区左右（离边 32）：不够 68，靠近才出现
+        let pano = StageLayout.fittedRect(pixelSize: CGSize(width: 12000, height: 2000), in: l.mediaRect(stripVisible: true, avoidPanel: false),
+                                          allowsUpscale: false)
+        #expect(l.pagerRests(photo: pano, zoomed: false) == (false, false))
+        #expect(l.pagerRests(photo: photo, zoomed: true) == (false, false))
+        // 打不开、还没出画面：常驻
+        #expect(l.pagerRests(photo: nil, zoomed: false) == (true, true))
+        // 信息面板开着：右边按面板左边算
+        let open = StageLayout(size: window, mode: .normal, panelOpen: true)
+        #expect(open.pagerRightEdge == 1280 - 316 && open.showsRightPager(zoomed: false) && !open.showsRightPager(zoomed: true))
+        #expect(l.showsRightPager(zoomed: true))
+        // 正好 68 算够
+        let edge = CGRect(x: 68, y: 100, width: 1280 - 136, height: 300)
+        #expect(l.pagerRests(photo: edge, zoomed: false) == (true, true))
+    }
+
+    @Test("翻页键靠近的范围：离左边或右边（面板左边）80 以内，标题栏和缩略图栏不算")
+    func peekZone() {
+        let zone = StagePagers.Zone(top: 52, bottom: 800 - 124, right: 1280)
+        #expect(zone.side(of: CGPoint(x: 79, y: 300)) == .left)
+        #expect(zone.side(of: CGPoint(x: 1280 - 79, y: 300)) == .right)
+        #expect(zone.side(of: CGPoint(x: 640, y: 300)) == nil)
+        #expect(zone.side(of: CGPoint(x: 20, y: 30)) == nil)
+        #expect(zone.side(of: CGPoint(x: 20, y: 760)) == nil)
+        let withPanel = StagePagers.Zone(top: 52, bottom: 676, right: 964)
+        #expect(withPanel.side(of: CGPoint(x: 900, y: 300)) == .right && withPanel.side(of: CGPoint(x: 1000, y: 300)) == nil)
+    }
+
+    @Test("环境光：模糊小图中间那块盖住照片，四周散开的边按比例放大（UI-50）")
+    func ambientPlacement() throws {
+        // 长边 96、四周各留 30：画布 156 × 124（照片 96 × 64）
+        let image = CGSize(width: 156, height: 124)
+        let photo = CGRect(x: 187, y: 64, width: 906, height: 604)
+        let frame = AmbientRenderer.placement(imageSize: image, photo: photo, turns: 0)
+        #expect(abs(frame.width - 156 * 906 / 96) < 0.01 && abs(frame.height - 124 * 604 / 64) < 0.01)
+        // 转了 90°：photo 是转过的宽高，摆放按没转的算
+        let turned = AmbientRenderer.placement(imageSize: image, photo: CGRect(x: 0, y: 0, width: 604, height: 906), turns: 1)
+        #expect(abs(turned.width - frame.width) < 0.01 && abs(turned.height - frame.height) < 0.01)
+        // 65 点的模糊按照片显示的大小换成小图的像素
+        #expect(abs(AmbientRenderer.blurPixels(sourceSize: CGSize(width: 6000, height: 4000)) - 65 / (906.0 / 96)) < 0.05)
+        // 渲染出来的小图：长边 96 加两条一样宽的边
+        let ctx = CGContext(data: nil, width: 300, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(CGColor(red: 1, green: 0.4, blue: 0, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+        let out = try #require(AmbientRenderer.render(ctx.makeImage()!))
+        let padX = (out.width - 96) / 2, padY = (out.height - 64) / 2
+        #expect(padX > 0 && padX == padY)
     }
 }
