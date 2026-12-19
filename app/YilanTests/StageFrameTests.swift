@@ -113,21 +113,21 @@ struct StageFrameLayoutTests {
         #expect(x0 + l.stageCenter(stripVisible: true, hasCurrent: true).x == stage.midX)
     }
 
-    @Test("收起时照 0.7：箭头离窗口边 20、照片左右 32、缩略图栏最宽 900（SB-29）")
-    func hiddenIs07() {
+    @Test("收起时：翻页键离窗口边 16，照片左右 32、缩略图栏最宽 900（第三轮细节第 49 条；SB-29“和 0.7 一样”作废）")
+    func hiddenEdges() {
         let (l, stage) = layout(1280, user: false)
-        let old = StageLayout(size: window1280, mode: .normal, panelOpen: false)
         #expect(!stage.docked && l.size == window1280 && l.stageInset == 0)
-        #expect(l.leftArrowX == old.leftArrowX && l.rightArrowX == old.rightArrowX && l.edge == 20)
-        let a = l.stageInsets(stripVisible: true, hasCurrent: true), b = old.stageInsets(stripVisible: true, hasCurrent: true)
-        #expect(a.left == b.left && a.right == b.right && a.left == 32)
+        #expect(l.edge == 16)
+        #expect(l.leftArrowX - StageLayout.arrowSize / 2 == 16 && l.rightArrowX + StageLayout.arrowSize / 2 == 1264)
+        let a = l.stageInsets(stripVisible: true, hasCurrent: true)
+        #expect(a.left == 32 && a.right == 32)
         #expect(l.dockWidth == 900 && l.gridBarWidth == 900)
         // 全屏：箭头 24、缩略图栏 960
         let (fs, _) = layout(1600, mode: .fullScreen)
         #expect(fs.edge == 24 && fs.dockWidth == 960)
     }
 
-    @Test("信息面板浮在照片上：右边对齐看图区右边（离窗口右边 16），开关面板照片不动（SB-21）")
+    @Test("信息面板：右边离窗口右边 16；适应窗口的照片右边让到 348，不让位时照片不动（UI-60、SB-21）")
     func infoPanel() {
         let (closed, stage) = layout(1280)
         let (open, _) = layout(1280, panelOpen: true)
@@ -135,6 +135,12 @@ struct StageFrameLayoutTests {
         #expect(1280 - InfoPanel.trailing == stage.maxX)
         let a = closed.stageInsets(stripVisible: true, hasCurrent: true), b = open.stageInsets(stripVisible: true, hasCurrent: true)
         #expect(a.left == b.left && a.right == b.right && a.top == b.top && a.bottom == b.bottom)
+        let c = open.stageInsets(stripVisible: true, hasCurrent: true, avoidPanel: true)
+        #expect(c.right == 348 && c.left == a.left && c.top == a.top && c.bottom == a.bottom)
+        // 让位后照片区右边 = 面板左边 − 32（面板宽 300 + 右边 16 + 再留 32）
+        #expect(open.size.width - c.right == open.panelLeft - 32)
+        // 右键贴着面板左边 16
+        #expect(open.rightArrowX + StageLayout.arrowSize / 2 == open.panelLeft - 16)
     }
 }
 

@@ -497,8 +497,8 @@ struct FloatingPanelLayoutTests {
             == Theme.imageInsetSide)
     }
 
-    @Test("右箭头：面板打开时不移动，留在窗口边（被面板盖住）")
-    func rightArrowStaysUnderPanel() {
+    @Test("右箭头：平时面板打开时移到面板左边再留 16；全屏照旧留在窗口边（v0.8 第二轮界面，第三轮细节第 49 条）")
+    func rightArrowBesidePanel() {
         let half = StageLayout.arrowSize / 2
         for fullScreen in [false, true] {
             for w in widths {
@@ -506,12 +506,15 @@ struct FloatingPanelLayoutTests {
                 let open = StageLayout(size: size, mode: fullScreen ? .fullScreen : .normal, panelOpen: true)
                 let closed = StageLayout(size: size, mode: fullScreen ? .fullScreen : .normal, panelOpen: false)
                 #expect(open.panelLeft == w - InfoPanel.trailing - InfoPanel.width)
-                #expect(open.rightArrowX == closed.rightArrowX)        // 开关面板箭头不动
                 #expect(w - (closed.rightArrowX + half) == closed.edge)
-                #expect(open.rightArrowX - half >= open.panelLeft)      // 在面板下面
+                if fullScreen {
+                    #expect(open.rightArrowX == closed.rightArrowX)
+                } else {
+                    #expect(open.panelLeft - (open.rightArrowX + half) == open.edge)
+                }
             }
         }
-        #expect(StageLayout(size: CGSize(width: 1280, height: 800), mode: .normal, panelOpen: false).edge == 20)
+        #expect(StageLayout(size: CGSize(width: 1280, height: 800), mode: .normal, panelOpen: false).edge == 16)
         #expect(StageLayout(size: CGSize(width: 1280, height: 800), mode: .fullScreen, panelOpen: false).edge == 24)
     }
 
