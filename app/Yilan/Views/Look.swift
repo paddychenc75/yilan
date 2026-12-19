@@ -22,13 +22,14 @@ enum Look {
     static var accentRing: Color { Color(nsColor: AccentMix.ring(.controlAccentColor)) }
 
     /// 从强调色算出 accentFill / accentTint / accentRing（纯函数，LookTests 用默认蓝核对）。
-    /// TODO(丙，LookTests)：照技术方案的比例在 sRGB 里直接混，默认蓝算出来是 #0870D9 / #60AFFF / #2290FF，
-    /// 和参数表 #0A6CDB / #5AAEFF / #3797FF 最多差 21（accentRing 的红）。线性 RGB、OKLab 里混也对不齐 ±3；
-    /// 写 LookTests 时要先定是改比例还是放宽误差（找负责人或设计师）
+    /// 在 sRGB 里按比例混，跟着系统强调色变；参数表里的数是默认蓝时的参考。accentRing 的比例按参数表对齐成混白约 17%
+    /// （0.174：正好 0.17 时红通道差 3，0.174 两个通道都差 2；技术方案原写 10%，差 21；负责人 2026-12-19 定以设计稿为准）。
+    /// 默认蓝算出来和参数表 #0A6CDB / #5AAEFF / #3797FF 每个通道最多差 4 / 6 / 2。
+    /// 试过线性 RGB、OKLab：整体都不如 sRGB，所以留在 sRGB
     enum AccentMix {
         static let fillBlack: CGFloat = 0.15
         static let tintWhite: CGFloat = 0.35
-        static let ringWhite: CGFloat = 0.10
+        static let ringWhite: CGFloat = 0.174
 
         static func fill(_ base: NSColor) -> NSColor { mix(base, with: .black, fillBlack) }
         static func tint(_ base: NSColor) -> NSColor { mix(base, with: .white, tintWhite) }
@@ -542,3 +543,149 @@ extension Look {
 }
 
 // MARK: - 丙补充
+
+/// 丙包（图标视图、欢迎页、状态卡片、提示条、视频控制条）用到、参数表没列的“补充”值（规格 7.1 写明出处的那些）。
+/// 出处都是设计稿 `src/preview/` 的 css；同一个选择器 `polish.css` 里改过的，以 `polish.css` 为准
+extension Look {
+    // MARK: 图标视图（VP-34、VP-35，material.css `.tile`、`.gridfoot`）
+
+    /// 格子文件名平时 #CCCDD0，选中 #F2F2F3（中等）
+    static let tileName = NSColor(srgbRed: 0xCC / 255, green: 0xCD / 255, blue: 0xD0 / 255, alpha: 1)
+    static let tileNameSelected = NSColor(srgbRed: 0xF2 / 255, green: 0xF2 / 255, blue: 0xF3 / 255, alpha: 1)
+    /// 缩略图还没出来时的底（沿用 0.7：#1C1D21，读不出来时 #232428）
+    static let tilePlaceholder = NSColor(srgbRed: 28 / 255, green: 29 / 255, blue: 33 / 255, alpha: 1)
+    static let tilePlaceholderFailed = NSColor(srgbRed: 35 / 255, green: 36 / 255, blue: 40 / 255, alpha: 1)
+    /// 悬停时格子的底（沿用 0.7 的白 6%；选中时不再有底，UI-70）
+    static let tileHover = NSColor.white.withAlphaComponent(0.06)
+    /// 缩略图上色点的阴影 `0 0.5 2 黑 30%`（细节稿第 37 条）
+    static let tagDotShadowOpacity: CGFloat = 0.30
+    /// 黄色“预览”角标（v0.6 设计稿 339）：黑 62% 上叠 #FFD60A 24% 的结果（不透明度 1 − 0.38 × 0.76），内描边 #FFE27A 38%
+    static var previewBadgeFill: NSColor {
+        let alpha = 1 - 0.38 * 0.76
+        let yellow = 0.24 / alpha
+        return NSColor(srgbRed: yellow, green: yellow * 214 / 255, blue: yellow * 10 / 255, alpha: alpha)
+    }
+    static let previewBadgeRingOpacity: CGFloat = 0.38
+    /// 图标视图的底（VP-25，material.css `#app.in-grid`）#161719；上下两段渐暗也用它
+    static let gridStage = Color(red: 0x16 / 255, green: 0x17 / 255, blue: 0x19 / 255)
+    /// 网格上下两段渐暗（spec V1-09，0.7 的数值）：顶部 74 高，底部 86 高
+    static let gridFadeTop = LinearGradient(stops: [.init(color: gridStage.opacity(0.96), location: 0.45),
+                                                    .init(color: gridStage.opacity(0), location: 1)],
+                                            startPoint: .top, endPoint: .bottom)
+    static let gridFadeBottom = LinearGradient(stops: [.init(color: gridStage.opacity(0.94), location: 0.2),
+                                                       .init(color: gridStage.opacity(0), location: 1)],
+                                               startPoint: .bottom, endPoint: .top)
+    /// 打不开的格子里的警告图形 #FFD60A
+    static let tileWarning = NSColor(srgbRed: 1, green: 214 / 255, blue: 10 / 255, alpha: 1)
+    /// 框选的框里：强调色 18%（框是强调色）
+    static var marqueeFill: NSColor { NSColor.controlAccentColor.withAlphaComponent(0.18) }
+    /// 底栏实底上面的一小段渐暗：从实底的颜色渐到透明
+    static let gridFadeBottomShort = LinearGradient(colors: [gridStage, gridStage.opacity(0)], startPoint: .bottom, endPoint: .top)
+    /// 图标视图底栏：离窗口底 12，高 40，上沿一条 separator，线下空 6（UI-73）
+    static let gridBarBottom: CGFloat = 12
+    static let gridBarTopPadding: CGFloat = 6
+    /// 底栏的字：12 号，主文字 #E9EAEC，次要（尺寸、合计）#B7B8BB（style.css `.details`、`.dimension`）
+    static let gridBarText = Color(red: 0xE9 / 255, green: 0xEA / 255, blue: 0xEC / 255)
+    static let gridBarSecondary = Color(red: 0xB7 / 255, green: 0xB8 / 255, blue: 0xBB / 255)
+    /// 格子大小滑杆（material.css `.gridfoot input`）：槽 3 高，已走过 #DEDFE0，其余白 22%；圆点 12、#F0F1F2、`0 1 3 黑 44%`
+    static let gridSliderFill = Color(red: 0xDE / 255, green: 0xDF / 255, blue: 0xE0 / 255)
+    static let gridSliderTrack = Color.white.opacity(0.22)
+    static let gridSliderKnob = Color(red: 0xF0 / 255, green: 0xF1 / 255, blue: 0xF2 / 255)
+    static let gridSliderKnobShadow = Shadow.drop(y: 1, blur: 3, .black.opacity(0.44))
+    /// 滑杆两头的图标、竖线（沿用 0.7 的次要文字色）
+    static let gridBarIcon = Color.white.opacity(0.68)
+
+    // MARK: 欢迎页、状态卡片（VP-36 至 VP-40、VP-42）
+
+    /// 欢迎页底（material.css `#app.vacant` 里有欢迎页时）：#121516 上一团 450 × 360 的 #17413E 42% 光，中心在看图区 50%、27%
+    static let welcomeBase = Color(red: 0x12 / 255, green: 0x15 / 255, blue: 0x16 / 255)
+    static let welcomeGlow = Color(red: 0x17 / 255, green: 0x41 / 255, blue: 0x3E / 255).opacity(0x6B / 255)
+    static let welcomeGlowSize = CGSize(width: 450, height: 360)
+    static let welcomeGlowCenterY: CGFloat = 0.27
+    /// 空文件夹的底（material.css `#app.vacant`）：#141517 上一团 #1C2525 63% 的光，宽 48%、高 65%，中心 50%、42%
+    static let vacantBase = Color(red: 0x14 / 255, green: 0x15 / 255, blue: 0x17 / 255)
+    static let vacantGlow = Color(red: 0x1C / 255, green: 0x25 / 255, blue: 0x25 / 255).opacity(0xA0 / 255)
+    /// 欢迎页标题 24 号半粗；副标题 13.5 号 #C3C9C9（material.css `.welcome p`）
+    static let welcomeSubtitle = Color(red: 0xC3 / 255, green: 0xC9 / 255, blue: 0xC9 / 255)
+    /// 图标的投影：`0 8 18 #0E302E 40%`（material.css `.welcome img`）
+    static let welcomeIconShadow = Shadow.drop(y: 8, blur: 18, Color(red: 0x0E / 255, green: 0x30 / 255, blue: 0x2E / 255).opacity(0.4))
+    /// 卡片说明文字 #C0C2C6（style.css `.statecard p`）
+    static let cardText = Color(red: 0xC0 / 255, green: 0xC2 / 255, blue: 0xC6 / 255)
+    /// 卡片和欢迎页底部的链接 #A9B6B8，悬停变白（material.css `.statecard .link`）
+    static let cardLink = Color(red: 0xA9 / 255, green: 0xB6 / 255, blue: 0xB8 / 255)
+    /// 打不开的警告图标 #9A9CA0（VP-40，细节稿第 45 条）
+    static let cardIcon = Color(red: 0x9A / 255, green: 0x9C / 255, blue: 0xA0 / 255)
+    /// 最近打开（VP-38，material.css `.recent`）：文件夹图标 #73B9EC，名字 #D8DADD，右边上一级的名字 #AFB3B6，悬停白 7%
+    static let recentIcon = Color(red: 0x73 / 255, green: 0xB9 / 255, blue: 0xEC / 255)
+    static let recentName = Color(red: 0xD8 / 255, green: 0xDA / 255, blue: 0xDD / 255)
+    static let recentDetail = Color(red: 0xAF / 255, green: 0xB3 / 255, blue: 0xB6 / 255)
+    static let recentHover = Color.white.opacity(0x11 / 255)
+    static let recentChevron = Color(red: 0xA6 / 255, green: 0xA6 / 255, blue: 0xA7 / 255)
+    /// 次按钮的字 #F2F3F4；悬停底白 14%，按下白 18%（polish.css 按钮一段）
+    static let secondaryText = Color(red: 0xF2 / 255, green: 0xF3 / 255, blue: 0xF4 / 255)
+    static let secondaryHover = Color.white.opacity(0.14)
+    static let secondaryPress = Color.white.opacity(0.18)
+    static let buttonDrop = Shadow.drop(y: 0.5, blur: 1.5, .black.opacity(0.25))
+    /// 空文件夹的青色插画（VP-39，material.css `.empty-folder`；品牌色，不跟强调色）
+    enum EmptyFolderArt {
+        static let back = LinearGradient(colors: [Color(red: 0x33 / 255, green: 0x7B / 255, blue: 0x74 / 255),
+                                                  Color(red: 0x4E / 255, green: 0xA3 / 255, blue: 0x97 / 255)],
+                                         startPoint: .leading, endPoint: .trailing)
+        static let tab = Color(red: 0x38 / 255, green: 0x7F / 255, blue: 0x78 / 255)
+        static let paper = LinearGradient(colors: [Color(red: 0xCC / 255, green: 0xE2 / 255, blue: 0xDF / 255),
+                                                   Color(red: 0x9F / 255, green: 0xBF / 255, blue: 0xBD / 255)],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing)
+        static let front = LinearGradient(colors: [Color(red: 0x77 / 255, green: 0xBF / 255, blue: 0xB3 / 255),
+                                                   Color(red: 0x28 / 255, green: 0x7A / 255, blue: 0x71 / 255)],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing)
+        static let frontRim = Color.white.opacity(0.2)
+        static let shadow = Shadow.drop(y: 8, blur: 14, .black.opacity(0.07))
+    }
+
+    /// 图标视图多选的信息面板外框（VP-32，polish.css `.info.glass`）：rgba(50,51,54,.9) → rgba(34,35,38,.94)，圆角 18
+    static let summaryPanelTint = LinearGradient(colors: [Color(red: 50 / 255, green: 51 / 255, blue: 54 / 255).opacity(0.9),
+                                                          Color(red: 34 / 255, green: 35 / 255, blue: 38 / 255).opacity(0.94)],
+                                                 startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let summaryPanelRadius: CGFloat = 18
+
+    // MARK: 提示条（VP-11）、视频控制条（VP-41）、倍速菜单
+
+    /// 浮层玻璃的底（material.css 第 121 行）：rgba(49,50,53,.85) → rgba(35,36,39,.9)
+    static let popupTint = LinearGradient(colors: [Color(red: 49 / 255, green: 50 / 255, blue: 53 / 255).opacity(0.85),
+                                                   Color(red: 35 / 255, green: 36 / 255, blue: 39 / 255).opacity(0.9)],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing)
+    /// 提示条：圆角 20，字 12 号（UI-88）
+    static let toastRadius: CGFloat = 20
+    /// 警告条的深色实底（沿用 0.7：黑 72%，描边白 12%）
+    static let toastSolid = Color.black.opacity(0.72)
+    /// 视频控制条的底（video.css `.video-bar`）：rgba(61,62,64,.74) → rgba(24,25,27,.81)，圆角 25
+    static let videoBarTint = LinearGradient(colors: [Color(red: 61 / 255, green: 62 / 255, blue: 64 / 255).opacity(0.74),
+                                                      Color(red: 24 / 255, green: 25 / 255, blue: 27 / 255).opacity(0.81)],
+                                             startPoint: .top, endPoint: .bottom)
+    static let videoBarRadius: CGFloat = 25
+    /// 折成两行时（UI-89）：高 70，圆角 19
+    static let videoBarTwoRowHeight: CGFloat = 70
+    static let videoBarTwoRowRadius: CGFloat = 19
+    /// 控制条不到 524 宽时收起音量滑杆，不到 378 宽时折成两行（UI-89；旧的 Theme.videoBar* 断点不再用）
+    static let videoBarHidesVolumeBelow: CGFloat = 524
+    static let videoBarTwoRowsBelow: CGFloat = 378
+    /// 控制条上的按钮：图标白 83%；播放键 32、底白 19%（悬停 31%）；其余 27，亮着白 22%，悬停白 14%（video.css）
+    static let videoIcon = Color.white.opacity(0.83)
+    static let videoPlayFill = Color.white.opacity(0x30 / 255)
+    static let videoPlayHover = Color.white.opacity(0x4F / 255)
+    static let videoButtonOn = Color.white.opacity(0x39 / 255)
+    static let videoButtonHover = Color.white.opacity(0x24 / 255)
+    /// 进度条、音量条：槽 4 高，白 31%，已走过白；进度圆点 12、音量圆点 10，阴影 `0 0 0 0.5 黑 18%`、`0 1 3 黑 45%`（细节稿第 42 条）
+    static let videoTrack = Color.white.opacity(0x4F / 255)
+    static let videoBuffered = Color.white.opacity(0.45)
+    static let videoKnobShadow: [Shadow] = [.edge(0.5, .black.opacity(0.18)), .drop(y: 1, blur: 3, .black.opacity(0.45))]
+    /// 进度条上方的时间气泡底 rgba(23,24,25,.86)（video.css `.video-tip`）
+    static let videoTipFill = Color(red: 23 / 255, green: 24 / 255, blue: 25 / 255).opacity(0.86)
+    /// 滚轮调进度时控制条描边变亮（TW-17，沿用 0.7：白 55%）
+    static let videoWheelGlow = Color.white.opacity(0.55)
+    /// 倍速菜单（video.css `.video-menu`）：#393A3C 93% → #222325 98%；标题白 70%
+    static let rateMenuTint = LinearGradient(colors: [Color(red: 0x39 / 255, green: 0x3A / 255, blue: 0x3C / 255).opacity(0xEE / 255),
+                                                      Color(red: 0x22 / 255, green: 0x23 / 255, blue: 0x25 / 255).opacity(0xFA / 255)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let rateMenuCaption = Color.white.opacity(0.7)
+}

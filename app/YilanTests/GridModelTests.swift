@@ -384,3 +384,33 @@ struct GridListChangeTests {
         await model.ratingWriter.waitUntilIdle()
     }
 }
+
+@Suite("图标视图多选：计数和底栏（v0.8 第二轮 UI-73、UI-75）")
+struct GridMultiSelectBarTests {
+    @Test("选 3 项再 ⌘ 点掉 1 项：外框和计数一起变成 2 项；底栏右边的合计跟着变")
+    @MainActor
+    func threeThenTwo() throws {
+        let (model, _, _) = try makeModel()
+        model.setViewMode(.grid)
+        model.gridClick(model.items[0].url, command: false, shift: false)
+        model.gridClick(model.items[1].url, command: true, shift: false)
+        model.gridClick(model.items[2].url, command: true, shift: false)
+        #expect(model.isMultiSelection && model.grid.selection.count == 3)
+        #expect(model.selectionSummary.count == 3)
+        let three = model.selectionSummary.bytes
+        model.gridClick(model.items[1].url, command: true, shift: false)
+        #expect(model.grid.selection.count == 2 && model.selectionSummary.count == 2)
+        #expect(model.selectionSummary.selectedText == String(localized: "已选 \(2) 项"))
+        #expect(model.selectionSummary.bytes < three)
+    }
+
+    @Test("底栏左边「文件夹 · N 项」（UI-T13）：没选中、多选时都写；数量是整个文件夹的")
+    @MainActor
+    func folderText() throws {
+        let (model, folder, _) = try makeModel()
+        model.setViewMode(.grid)
+        let expected = FolderDisplayName.name(of: folder) + " · " + String(localized: "\(model.allItems.count) 项")
+        #expect(model.gridBarFolderText == expected)
+    }
+}
+
