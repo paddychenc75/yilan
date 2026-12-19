@@ -48,6 +48,7 @@ struct GridInfoBar: View {
                         }
                         Rectangle().fill(Look.toolbarDivider)
                             .frame(width: Look.toolbarDividerSize.width, height: Look.toolbarDividerSize.height)
+                            .padding(.horizontal, GridBarLayout.dividerMargin)
                         GridSizeSlider(size: size, onSize: onSize)
                     }
                     .padding(.horizontal, Self.sidePadding)
@@ -98,8 +99,10 @@ struct GridBarLayout: Equatable {
 
     /// 各段之间 9（style.css `.gridfoot{gap:9px}`）
     static let gap: CGFloat = 9
+    /// 分隔线左右再各留 6（设计稿底栏的竖线 `margin:0 6px`）：加上间隔 9，离文字 15、离小格子图标 15
+    static let dividerMargin: CGFloat = 6
     /// 分隔线加滑块
-    static let fixedRight: CGFloat = 1 + gap + GridInfoBar.sliderBlock
+    static let fixedRight: CGFloat = dividerMargin + 1 + dividerMargin + gap + GridInfoBar.sliderBlock
     /// 左边文件名至少留这么宽
     static let minLeft: CGFloat = 90
 
