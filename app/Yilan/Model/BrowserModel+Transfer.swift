@@ -118,6 +118,8 @@ extension BrowserModel {
         case .removed:
             // 删的是当前文件夹里的：它的文件夹格子当场消失（GF-103a 的反面）
             removeSubfolderEntry(created.url)
+            // 边栏那一侧（NF-24、FV-65）；乙把边栏改成一层以后这个适配函数是空的
+            sidebarFolderRemoved(created.url)
         case .keptNotEmpty, .keptReplaced:
             break
         case .failed(let reason):
