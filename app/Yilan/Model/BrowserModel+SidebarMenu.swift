@@ -83,6 +83,11 @@ extension BrowserModel {
         return entries
     }
 
+    /// 接口 C（v0.8 第六部分，技术方案 3.8、10.6；乙给、甲用）：按 URL 和已经知道的状态出一个文件夹的右键菜单，
+    /// 边栏的行和图标视图的文件夹格子共用（GF-90、GF-98）。乙从 sidebarMenu(for:) 里抽出来，边栏行的菜单和现在一样。
+    /// 第 0 步只定签名，先返回空（还没有地方调它）
+    func folderMenu(for url: URL, facts: SidebarFolderFacts) -> [SidebarMenuEntry] { [] }
+
     func performSidebarMenu(_ command: SidebarMenuCommand) {
         switch command {
         case .newFolder(let url):

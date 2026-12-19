@@ -7,6 +7,30 @@ import AppKit
 extension NSPasteboard.PasteboardType {
     /// 一览自己拖出来的照片的内部标记：里面是文件路径。边栏认它接，主窗口认它不接（X8-04）
     static let yilanInternalDrag = NSPasteboard.PasteboardType("com.yilan.internal-drag")
+    /// 拖图标视图里的文件夹格子（v0.8 第六部分接口 B，技术方案 3.6、实验 E1）：里面是一个文件夹路径的 UTF-8 文字。
+    /// 只在一览里面用，没有 public.file-url，访达、桌面、程序坞的废纸篓、别的应用都认不出（PRD 决定 ⑤、GF-84）。
+    /// 边栏只读这个类型、不管从哪拖来；主窗口的 FileDropDelegate 见到它一律不接。不用在 Info.plist 里登记（同 yilanInternalDrag）
+    static let yilanFolderDrag = NSPasteboard.PasteboardType("com.yilan.folder-drag")
+}
+
+/// 拖动板上的一个文件夹格子（接口 B）：只写 .yilanFolderDrag 一种。
+/// 拖不出一览还要靠拖动源的掩码：一览外是 []（实验 E1：只靠私有类型时程序坞的废纸篓照样接，回报“删除”）；
+/// 拖动结束时不管回报什么操作都不碰文件。第 0 步只定类型和写法，还没有地方用它（甲接上）
+final class FolderDragWriter: NSObject, NSPasteboardWriting {
+    let url: URL
+
+    init(_ url: URL) { self.url = url }
+
+    func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] { [.yilanFolderDrag] }
+
+    func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any? {
+        type == .yilanFolderDrag ? url.path : nil
+    }
+
+    /// 读回拖动板上的文件夹路径（边栏、格子判断落点时用）；不是文件夹格子的拖动返回 nil
+    static func folderPath(on item: NSPasteboardItem) -> String? {
+        item.string(forType: .yilanFolderDrag)
+    }
 }
 
 /// 拖动板上的一项：文件本身（NSURL 的全部类型，拖到访达、别的应用照 0.7，DR-49）加内部标记

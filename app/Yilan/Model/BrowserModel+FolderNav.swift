@@ -12,6 +12,9 @@ enum OpenRoute: Sendable, Equatable {
     case sibling
     /// 后退 / 前进（GO-36 至 GO-44）：成功后不往后退记录里加
     case history
+    /// 在图标视图里进子文件夹（v0.8 第六部分 FT26，GF-36 至 GF-47）：留在图标视图、清空筛选、不看“按文件夹记住的视图”。
+    /// 第 0 步只加这一种，各处的判断都还没认它，所以和 .other 一样（技术方案 10.1 第 1 条）
+    case descend
 }
 
 /// 换文件夹（v0.8 第二部分 FT5、FT15 至 FT17）

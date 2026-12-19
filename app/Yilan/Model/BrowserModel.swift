@@ -93,6 +93,9 @@ final class BrowserModel {
             if slideshow?.deck != nil, items != oldValue { slideshowItemsDidChange() }   // 随机顺序跟着列表变（SL-115、SL-116）
         }
     }
+    /// 当前文件夹的子文件夹（v0.8 第六部分 FT25，技术方案 3.1）：只给图标视图的文件夹格子用，不进 items、allItems，
+    /// 画廊、缩略图栏、筛选的计数都不看它。第 0 步只加这一项，一直是空的（扫描还没带回子文件夹，甲接上）
+    internal(set) var subfolders: [Subfolder] = []
     /// 列表、选中集合每变一次加 1：下面几个「按选中算出来的东西」靠它判断缓存还能不能用
     @ObservationIgnored var itemsVersion = 0
     /// 按键数据（v0.8 第一部分）：分发查它的查找表。程序里就是 `KeymapStore.shared`，测试换成自己造的
