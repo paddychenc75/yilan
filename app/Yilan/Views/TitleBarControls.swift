@@ -302,7 +302,8 @@ struct ToolGroup: View {
 
     var body: some View {
         HStack(spacing: TopBarTier.rightSpacing) {
-            if divider { ToolbarDivider().padding(.horizontal, 9 - TopBarTier.rightSpacing) }
+            // 竖线左右各留 9，再加组里的间隔 4：离两边的按钮各 13（material.css `.tools{gap:4px}` `.tools .sep{margin:0 9px}`，UI-32）
+            if divider { ToolbarDivider().padding(.horizontal, 9) }
             if !compact {
                 // 按钮图标是逆时针箭头，点按向左转；R 向右转、⇧R 向左转（菜单“文件 › 向右旋转”）
                 if showsRotate {
