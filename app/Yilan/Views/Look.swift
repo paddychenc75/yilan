@@ -479,11 +479,8 @@ extension Look {
     /// 参数格的底（polish.css `.exif`）：白 5.5%，内圈 1 像素白 6%
     static let exifFill = Color.white.opacity(0.055)
     static let exifRing = Color.white.opacity(0.06)
-    /// 次按钮（拷贝信息、在访达中显示）：悬停白 14%，按下白 18%；字 #F2F3F4；下方 `0 0.5 1.5 黑 25%`
-    static let secondaryHover = Color.white.opacity(0.14)
-    static let secondaryPress = Color.white.opacity(0.18)
-    static let secondaryText = Color(red: 0xF2 / 255, green: 0xF3 / 255, blue: 0xF4 / 255)
-    static let secondaryShadow: [Shadow] = [.drop(y: 0.5, blur: 1.5, .black.opacity(0.25))]
+    /// 次按钮（拷贝信息、在访达中显示）的阴影 `0 0.5 1.5 黑 25%`；字、悬停、按下用丙那一段的 secondaryText / Hover / Press
+    static let secondaryShadow: [Shadow] = [buttonDrop]
 }
 
 extension View {

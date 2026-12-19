@@ -784,6 +784,10 @@ struct StageLayout {
     /// 控制条宽：最多 640，区域宽 − 64（VX-04、VX-89）
     /// v0.8 第二轮界面 UI-89：取 640 和“看图区宽 − 40”中小的那个（看图区：停靠时这一层左右各去掉 16；铺满让位时是面板左边那块）
     var floatingBarWidth: CGFloat { max(0, min(Theme.videoBarWidth, barRegion.width - 2 * stageInset - 40)) }
+    /// 控制条的高：不到 378 宽折成两排时 70，否则 46（UI-89，同 VideoControlBar.height）
+    var floatingBarHeight: CGFloat {
+        floatingBarWidth < Look.videoBarTwoRowsBelow ? Look.videoBarTwoRowHeight : Theme.videoBarHeight
+    }
 
     /// 控制条中心的 x（按窗口算、不按画面算，VX-02）
     var floatingBarCenterX: CGFloat { barRegion.minX + barRegion.width / 2 }
@@ -813,14 +817,14 @@ struct StageLayout {
     /// stripShown 同 floatingBarBottom；barBottom 是控制条此刻的底边距。铺满且让开面板时控制条在面板左边，不算
     func bottomChromeTop(isVideo: Bool, stripShown: Bool, barBottom: CGFloat) -> CGFloat {
         let dock = stripShown ? stripBottomInset : 0
-        let bar = isVideo && !avoidsPanel ? barBottom + Theme.videoBarHeight : 0
+        let bar = isVideo && !avoidsPanel ? barBottom + floatingBarHeight : 0
         return max(dock, bar)
     }
 
     /// 底部提示条（编辑保存、存当前画面等）底边离窗口底边（VX-33、VT-39）：视频上在控制条上方 12
     /// （平时 202、T 收起 94、铺满 74、缩略图栏浮出来时 202），控制条淡没淡出都是这里；照片上照 0.6（缩略图栏上方 16，否则 40）
     func bottomToastOffset(isVideo: Bool, stripVisible: Bool, barBottom: CGFloat) -> CGFloat {
-        if isVideo { return barBottom + Theme.videoBarHeight + 12 }
+        if isVideo { return barBottom + floatingBarHeight + 12 }
         return stripVisible && !edgeless ? stripBottomInset + 16 : 40
     }
 
@@ -894,7 +898,7 @@ extension StageZones {
         if barShown {
             let bottom = StageLayout.floatingBarBottom(mode: layout.mode, stripShown: stripShown, short: layout.short)
             let half = (barWidth ?? layout.floatingBarWidth) / 2
-            if abs(x - layout.floatingBarCenterX) <= half, fromBottom >= bottom, fromBottom <= bottom + Theme.videoBarHeight {
+            if abs(x - layout.floatingBarCenterX) <= half, fromBottom >= bottom, fromBottom <= bottom + layout.floatingBarHeight {
                 return .floatingBar
             }
         }
