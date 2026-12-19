@@ -129,14 +129,13 @@ enum ShotHooks {
     // MARK: v0.8 第二轮界面（技术方案第五部分 7.2）：准备提交里先只解析，各包在 ShotRunner 末尾自己那一段里摆
 
     /// `--shot-sidebar-pref=none|shown|hidden` 当作边栏偏好是“没存过 / 显示 / 收起”，不写进设置（画板 540、547）。
-    /// TODO(甲)：还没有效果。`--shot-sidebar=docked`（上面 `sidebar` 的第三种值，画板 542 起）也归甲：默认改成收起以后要摆成停靠
+    /// `--shot-sidebar=docked`（上面 `sidebar` 的第三种值，画板 542 起）当作偏好是“显示”，也不写设置。都在 SidebarModel 建的时候摆
     static let sidebarPref: String? = value("shot-sidebar-pref")
-    /// `--shot-path-menu` 启动后弹出路径菜单（画板 541）；`--shot-path-menu=dump` 把菜单项和键打印到标准输出。
-    /// TODO(甲)：还没有效果
+    /// `--shot-path-menu` 启动后弹出路径菜单（画板 541）；`--shot-path-menu=dump` 把菜单项和键打印到标准输出
     static let pathMenu: String? = value("shot-path-menu") ?? (CommandLine.arguments.contains("--shot-path-menu") ? "show" : nil)
-    /// `--shot-sidebar-drop=3` 摆成拖放目标指在边栏第 3 行（UI-44，画板 543）。TODO(甲)：还没有效果
+    /// `--shot-sidebar-drop=3` 摆成拖放目标指在边栏第 3 行（UI-44，画板 543；行号从 0 数，组标题也算一行）
     static let sidebarDrop: Int? = value("shot-sidebar-drop").flatMap(Int.init)
-    /// `--shot-sort=name-desc` 摆成排序改过（画板 548，计数的排序标记）。TODO(甲)：还没有效果
+    /// `--shot-sort=name-desc` 摆成排序改过（画板 548，计数的排序标记）：方式 name / captureTime / modified，方向 asc / desc
     static let sort: String? = value("shot-sort")
     /// `--shot-zoom=1` 启动后放大到 100%（画板 555；数值是倍数）。TODO(乙)：还没有效果
     static let zoom: Double? = value("shot-zoom").flatMap(Double.init)

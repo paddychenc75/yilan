@@ -20,9 +20,9 @@ struct FunnelIcon: View {
     }
 }
 
-/// 顶部栏的筛选按钮（设计稿 .rb，spec R5-02 ~ R5-04；v0.7 设计稿 420）：
-/// 没筛选时普通玻璃、右端小箭头；有筛选时强调色并写出摘要，小箭头换成小叉（FL-71）；
-/// 窄了缩成“筛选 · 2”，再缩成漏斗 + 数字徽标，小叉三档都有
+/// 顶部栏的筛选按钮（v0.8 UI-31，设计稿 .filterbtn）：31 高、圆角 14、不带胶囊底，图标 18；
+/// full、count 两档图标后面写“筛选”（窗口 1110 宽以上），icon 档只有图标。有条件时后面一个写着条件个数的小圆标和小叉（FL-71、FL-73），
+/// 不写条件文字（规格 7.15 第 5 项），条件在悬停时的条件列表里看。面板开着或有条件时强调色字、强调色 18% 底（VP-09）
 struct FilterButton: View {
     let summary: FilterSummary
     let mode: FilterButtonMode
@@ -36,6 +36,9 @@ struct FilterButton: View {
     @State private var hoverX = false
     @State private var hoverBody = false
 
+    static let height: CGFloat = 31
+    static let radius: CGFloat = 14
+
     /// 小叉的提示（FL-72）：“清除筛选 ⌥⌘F”，键跟着按键数据变；没有键只写“清除筛选”（KC-166）
     private var clearHelp: String {
         let store = KeymapStore.shared
@@ -45,35 +48,28 @@ struct FilterButton: View {
 
     var body: some View {
         let active = summary.isActive
+        let lit = active || open
         HStack(spacing: 0) {
             Button(action: action) {
-                HStack(spacing: 7) {
-                    FunnelIcon()
-                    if mode == .icon {
-                        if active {
-                            Text(verbatim: "\(summary.kinds)")
-                                .font(.system(size: 10.5, weight: .bold))
-                                .foregroundStyle(Theme.accent)
-                                .padding(.horizontal, 4)
-                                .frame(minWidth: 16, minHeight: 16)
-                                .background(Capsule().fill(.white))
-                        }
-                    } else {
+                HStack(spacing: 5) {
+                    Image(systemName: "line.3.horizontal.decrease.circle")
+                        .font(.system(size: 15.5, weight: .regular))
+                        .frame(width: 18, height: 18)
+                    if mode != .icon {
                         Text("筛选")
-                        if active {
-                            Text(verbatim: "·").opacity(0.6)
-                            Text(verbatim: mode == .full ? summary.buttonText ?? "" : "\(summary.kinds)")
-                                .monospacedDigit()
-                        } else {
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 8.5, weight: .semibold))
-                                .opacity(0.7)
-                        }
+                    }
+                    if active {
+                        Text(verbatim: "\(summary.kinds)")
+                            .font(Look.numbers(.system(size: 10.5, weight: .bold)))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4)
+                            .frame(minWidth: 16, minHeight: 16)
+                            .background(Capsule().fill(Look.accent))
                     }
                 }
-                .padding(.leading, 11)
-                .padding(.trailing, active ? 7 : (mode == .icon ? 11 : 12))
-                .frame(height: 36)
+                .padding(.leading, 8)
+                .padding(.trailing, active ? 4 : 8)
+                .frame(height: Self.height)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -84,25 +80,25 @@ struct FilterButton: View {
             if active {
                 Button(action: onClear) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 7.5, weight: .heavy))
-                        .frame(width: 18, height: 18)
-                        .background(Circle().fill(Color.white.opacity(hoverX ? 0.5 : 0.24)))
+                        .font(.system(size: 7, weight: .heavy))
+                        .frame(width: 16, height: 16)
+                        .background(Circle().fill(Look.accentTint.opacity(hoverX ? 0.42 : 0.2)))
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .padding(.trailing, 8)
-                .frame(height: 36)
+                .padding(.trailing, 6)
+                .frame(height: Self.height)
                 .onHover { hoverX = $0 }
                 .help(Text(verbatim: clearHelp))
                 .accessibilityLabel(Text("清除筛选"))
             }
         }
-        .font(.system(size: 12.5, weight: .medium))
+        .font(.system(size: 13, weight: .regular))
         .lineLimit(1)
-        .foregroundStyle(active || open ? Color.white : Color.white.opacity(0.86))
-        .background(Capsule().fill(active ? Theme.accent : Color.white.opacity(open ? 0.24 : 0)))
-        .contentShape(Capsule())
-        .regularGlass(Capsule())
+        .foregroundStyle(lit ? Look.accentTint : Color.white)
+        .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+            .fill(lit ? Look.filterOnFill : hoverBody ? Look.fillHover : .clear))
+        .contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
         .fixedSize()
         .onChange(of: active) { _, on in if !on, hoverBody { onHoverBody(false) } }
     }
@@ -175,7 +171,9 @@ enum FilterScroll {
 
 /// 筛选面板（设计稿 .fpop）：宽 336，圆角 22，内边距 14 / 16 / 12，厚玻璃；分区可以继续往下加
 struct FilterPanel: View {
-    static let width: CGFloat = 336
+    /// v0.8 UI-90：宽 318，圆角 18，材质同 VP-11
+    static let width: CGFloat = 318
+    static let radius: CGFloat = 18
 
     let filter: BrowseFilter
     let type: MediaFilter
@@ -254,9 +252,9 @@ struct FilterPanel: View {
             if let sort { sortRow(sort) }
             footer
         }
-        .padding(EdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 16))
+        .padding(EdgeInsets(top: 14, leading: 15, bottom: 12, trailing: 15))
         .frame(width: Self.width)
-        .thickGlass(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .lookPopupGlass(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
     }
 
     // MARK: 头部：筛选 / 符合 N 个 共 M 个
@@ -537,11 +535,18 @@ struct NoColorTagChip: View {
     }
 }
 
-/// 星级比较方式的两段小开关（高 20）：「3 星及以上」|「仅 3 星」；没选星级时是置灰的通用说法；5 星只有一个标签
+/// 星级比较方式的两段小开关（v0.8 第三轮细节稿：槽 #101113 39% 带内阴影，外圆角 9、内圆角 6，选中块滑过去）：
+/// 「3 星及以上」|「仅 3 星」；没选星级时是置灰的通用说法；5 星只有一个标签
 struct ComparisonSegments: View {
     let level: Int
     let selected: RatingCriterion.Comparison
     let onSelect: (RatingCriterion.Comparison) -> Void
+
+    @Namespace private var highlight
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let outerRadius: CGFloat = Look.radiusSegment
+    static let inset: CGFloat = Look.segmentInset
 
     var body: some View {
         if level >= 5 {
@@ -551,23 +556,19 @@ struct ComparisonSegments: View {
                 .padding(.horizontal, 10)
                 .frame(height: 26)
         } else {
-            HStack(spacing: 0) {
+            HStack(spacing: 1) {
                 ForEach(RatingCriterion.Comparison.allCases, id: \.self) { c in
-                    Button { onSelect(c) } label: {
-                        label(c)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(c == selected && level > 0 ? .white : Theme.text2)
-                            .padding(.horizontal, 10)
-                            .frame(height: 24)
-                            .background(Capsule().fill(c == selected && level > 0 ? Color.white.opacity(0.2) : .clear))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(c == selected ? .isSelected : [])
+                    ComparisonSegment(title: label(c), selected: c == selected && level > 0, highlight: highlight) { onSelect(c) }
+                        .accessibilityAddTraits(c == selected ? .isSelected : [])
                 }
             }
-            .padding(1)
-            .background(Capsule().fill(Color.white.opacity(0.07)))
+            .padding(Self.inset)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: Self.outerRadius, style: .continuous)
+                shape.fill(Look.segmentTrack)
+                    .overlay(shape.stroke(Color.black.opacity(0.25), lineWidth: 1).blur(radius: 0.5).offset(y: 0.5).clipShape(shape))
+            }
+            .segmentAnimation(selected, reduceMotion: reduceMotion)
             .disabled(level == 0)
             .opacity(level == 0 ? 0.4 : 1)
             .accessibilityElement(children: .contain)
@@ -582,6 +583,36 @@ struct ComparisonSegments: View {
         case (.atLeast, false): Text("及以上", comment: "筛选面板：没选星级时的比较方式")
         case (.exactly, false): Text("仅此星级", comment: "筛选面板：没选星级时的比较方式")
         }
+    }
+}
+
+/// 筛选面板分段里的一段（polish.css `.quick`）：圆角 6，文字照分段的四种颜色，选中块是 segmentThumbFilter
+private struct ComparisonSegment: View {
+    let title: Text
+    let selected: Bool
+    let highlight: Namespace.ID
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            title
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 10)
+                .frame(height: 20)
+                .contentShape(RoundedRectangle(cornerRadius: Look.radiusSegmentItem, style: .continuous))
+                .segmentThumb(selected: selected, id: "comparison", in: highlight) {
+                    let shape = RoundedRectangle(cornerRadius: Look.radiusSegmentItem, style: .continuous)
+                    shape.fill(Look.segmentThumbFilter)
+                        .overlay(alignment: .top) {
+                            shape.strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+                                .mask(alignment: .top) { Rectangle().frame(height: 1.5) }
+                        }
+                        .lookShadow([.drop(y: 1, blur: 2, .black.opacity(0.25))], in: shape)
+                }
+        }
+        .buttonStyle(SegmentLabelStyle(selected: selected, hovering: hovering))
+        .onHover { hovering = $0 }
     }
 }
 

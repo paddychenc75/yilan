@@ -75,8 +75,12 @@ struct SidebarLayoutTests {
         // 拉宽到放得下：变回停靠，浮出自然没了（SB-47）
         let wide = decide(1280, overlay: true)
         #expect(wide.state == .docked && !wide.overlay)
-        // 用户收起时不浮出
-        #expect(!decide(800, user: false, overlay: true).overlay)
+        // v0.8 第二轮（UI-03）：窄窗里不管用户选的是什么，点边栏按钮就浮出
+        #expect(decide(800, user: false, overlay: true).overlay)
+        #expect(decide(800, user: false, overlay: true).state == .hiddenAuto)
+        // 拉宽到放得下：回到用户原来的选择（UI-07）
+        #expect(decide(1280, user: false, overlay: true).state == .hiddenByUser)
+        #expect(!decide(1280, user: false, overlay: true).overlay)
     }
 
     @Test("铺满 / 全屏 / 幻灯片 / 编辑：不显示，退出后回到原样（SB-31、SB-32）")
@@ -88,77 +92,67 @@ struct SidebarLayoutTests {
         #expect(decide(1600, user: false, suppressed: false).state == .hiddenByUser)
     }
 
-    @Test("左上角一组位置写死：红绿灯 20、边栏按钮 86（32 宽）、视图切换 132，开关边栏都一样（SB-195、SB-24）")
+    @Test("左上角一组位置写死：红绿灯 20、边栏按钮 86（34 宽）、视图切换 132，开关边栏都一样（SB-195、UI-21）")
     func leadingGroup() {
         #expect(TopBarTier.barLeading == 20)
-        #expect(TopBarTier.sidebarButtonX == 86 && TopBarTier.sidebarButtonWidth == 32)
+        #expect(TopBarTier.sidebarButtonX == 86 && TopBarTier.sidebarButtonWidth == 34)
         #expect(TopBarTier.viewSwitchX == 132)
-        // 红绿灯 20–72，隔 14 是按钮，再隔 14 是视图切换
+        // 红绿灯 20–72，隔 14 是按钮，再隔 12 是视图切换
         #expect(TopBarTier.barLeading + 52 + TopBarTier.gap == TopBarTier.sidebarButtonX)
-        #expect(TopBarTier.sidebarButtonX + TopBarTier.sidebarButtonWidth + TopBarTier.gap == TopBarTier.viewSwitchX)
-        #expect(SidebarToggleButton.size == 32)
-        // 收起时中间一组靠左的左缘：84 + 32 + 14 = 130；有视图切换时跟在它后面 12
-        #expect(TopBarTier.leftEdge == 130)
+        #expect(TopBarTier.sidebarButtonX + TopBarTier.sidebarButtonWidth + TopBarTier.switchGap == TopBarTier.viewSwitchX)
+        #expect(SidebarToggleButton.size == 34)
+        // 没有视图切换时左缘 86 + 34 + 12 = 132；有视图切换时跟在它后面 12
+        #expect(TopBarTier.leftEdge == 132)
         var w = TopBarWidths()
-        #expect(TopBarTier.leftEdge(w) == 130)
+        #expect(TopBarTier.leftEdge(w) == 132)
         w.viewSwitch = 72
         #expect(TopBarTier.leftEdge(w) == 132 + 72 + TopBarTier.switchGap)
     }
 
-    @Test("边栏玻璃：左 16、上 64、下 16，宽 = 边栏宽 − 16，圆角 20；浮出时压暗 30%（SB-03、SB-07、SB-45）")
+    @Test("边栏：停靠时贴窗口左边、通顶通底；浮出时左 12、上 54、下 12，最宽 310，圆角 17，后面压暗约 27%（UI-40、UI-41、VP-24）")
     func glassGeometry() {
-        let g = SidebarGlassGeometry(width: 232, windowHeight: 800)
-        #expect(g.frame == CGRect(x: 16, y: 64, width: 216, height: 720))
-        #expect(g.frame.maxY == 784)
-        #expect(SidebarGlassGeometry(width: 180, windowHeight: 800).frame.width == 164)
-        #expect(SidebarGlassGeometry(width: 360, windowHeight: 800).frame.maxX == 360)
-        #expect(Theme.sidebarGlassRadius == 20)
-        #expect(Theme.sidebarGlassTop == Theme.imageInsetTop)
-        #expect(SidebarGlassGeometry.overlayDim == 0.30)
+        let docked = SidebarGlassGeometry(width: 232, windowHeight: 800)
+        #expect(docked.frame == CGRect(x: 0, y: 0, width: 232, height: 800))
+        #expect(docked.contentInsets.top == SidebarGlassGeometry.dockedContentTop)
+        let floating = SidebarGlassGeometry(width: 232, windowHeight: 660, floating: true)
+        #expect(floating.frame == CGRect(x: 12, y: 54, width: 232, height: 594))
+        #expect(SidebarGlassGeometry(width: 360, windowHeight: 660, floating: true).frame.width == 310)
+        #expect(Theme.sidebarGlassRadius == 17)
+        #expect(Theme.sidebarGlassTop == 54)
+        #expect(abs(SidebarGlassGeometry.overlayDim - 0x44 / 255.0) < 0.001)
     }
 }
 
-@Suite("边栏缩进每层 10、最多 6 层（SB-12、SB-184，2026-12-15 通栏）")
+@Suite("边栏缩进：宽 214 以上每层 14，更窄每层 10，最多 6 层（UI-42）")
 struct SidebarIndentTests {
-    @Test("每层 10，到第 6 层（60）封顶；第 7 层起不再往右缩，和第 6 层对齐")
+    @Test("每层的缩进跟边栏宽走；到第 6 层封顶，第 7 层起和第 6 层对齐")
     func cap() {
-        #expect(SidebarIndent.perLevel == 10)
+        #expect(SidebarIndent.perLevel(sidebarWidth: 232) == 14)
+        #expect(SidebarIndent.perLevel(sidebarWidth: 214) == 14)
+        #expect(SidebarIndent.perLevel(sidebarWidth: 213) == 10)
+        #expect(SidebarIndent.perLevel(sidebarWidth: 180) == 10)
         #expect(SidebarIndent.maxLevels == 6)
         #expect(SidebarIndent.indent(level: 0) == 0)
-        #expect(SidebarIndent.indent(level: 1) == 10)
-        #expect(SidebarIndent.indent(level: 6) == 60)
-        for level in 7...30 { #expect(SidebarIndent.indent(level: level) == 60, "第 \(level) 层") }
-        #expect(SidebarIndent.indent(level: 20) == SidebarIndent.indent(level: 6))
+        #expect(SidebarIndent.indent(level: 1) == 14)
+        #expect(SidebarIndent.indent(level: 6) == 84)
+        #expect(SidebarIndent.indent(level: 6, perLevel: 10) == 60)
+        for level in 7...30 { #expect(SidebarIndent.indent(level: level) == 84, "第 \(level) 层") }
         #expect(SidebarIndent.indent(level: -1) == 0)
     }
 
-    @Test("系统按层级多缩的部分挪回来：6 层以内不挪；更深的每层挪 10；文件夹行和它下面的说明行挪得一样多（不错位）")
-    func overflow() {
-        for level in 0...6 { #expect(SidebarIndent.overflow(level: level, isNote: false) == 0) }
-        #expect(SidebarIndent.overflow(level: 7, isNote: false) == 10)
-        #expect(SidebarIndent.overflow(level: 20, isNote: false) == CGFloat(14 * 10))
-        for level in 0...30 {
-            let system = CGFloat(level) * SidebarIndent.perLevel
-            #expect(system - SidebarIndent.overflow(level: level, isNote: false) == SidebarIndent.indent(level: level))
-            let note = CGFloat(level + 1) * SidebarIndent.perLevel - SidebarIndent.overflow(level: level + 1, isNote: true)
-            #expect(note == SidebarIndent.indent(level: level) + SidebarIndent.perLevel, "第 \(level) 层的说明行")
-        }
-    }
-
-    @Test("一行里的位置（SB-02、SB-209，画板 517、539）：三角在行背景左边 6 + 缩进、宽 12；图标再往右 6、名字在图标后 6；说明行的字和上一行图标对齐")
+    @Test("一行里的位置（UI-42，画板 542、550）：左边空 2 + 缩进，三角 18 宽，图标在格子里 +2，名字 +28，右边至少 8")
     @MainActor
     func rowGeometry() {
-        #expect(SidebarOutlineView.rowPitch == 29)
-        #expect(SidebarOutlineView.triangleX(level: 0) == 6)
-        #expect(SidebarOutlineView.cellX(level: 0) == 18)
-        #expect(SidebarOutlineView.iconX(level: 0) == 24)
-        #expect(SidebarOutlineView.cellX(level: 0) + SidebarFolderCell.nameLeading == 46)
-        #expect(SidebarOutlineView.triangleX(level: 3) == 36)
-        #expect(SidebarOutlineView.iconX(level: 6) == 84)
+        #expect(SidebarOutlineView.rowPitch == 32)
+        #expect(SidebarOutlineView.triangleX(level: 0) == 2)
+        #expect(SidebarOutlineView.cellX(level: 0) == 20)
+        #expect(SidebarOutlineView.iconX(level: 0) == 22)
+        #expect(SidebarOutlineView.cellX(level: 0) + SidebarFolderCell.nameLeading == 48)
+        #expect(SidebarOutlineView.triangleX(level: 3) == 44)   // 2 + 3 × 14
+        #expect(SidebarOutlineView.triangleX(level: 3, perLevel: 10) == 32)
         // 第 7 层起和第 6 层对齐
         #expect(SidebarOutlineView.iconX(level: 14) == SidebarOutlineView.iconX(level: 6))
-        // 默认宽度 232：玻璃 216、左右内边距 8，行背景 200；第 0 层名字能用 200 − 46 − 6 ≈ 148（设计稿“约 146”）
-        #expect(200 - (SidebarOutlineView.cellX(level: 0) + SidebarFolderCell.nameLeading) - SidebarFolderCell.trailing == 148)
-        #expect(SidebarHeaderCell.firstHeight == 20 && SidebarHeaderCell.laterHeight == 32)
+        #expect(SidebarFolderCell.iconSize == 18 && SidebarFolderCell.trailing == 8)
+        #expect(SidebarHeaderCell.firstHeight == 25 && SidebarHeaderCell.laterHeight == 44)
     }
 }

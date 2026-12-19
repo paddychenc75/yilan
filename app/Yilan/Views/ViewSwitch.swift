@@ -1,44 +1,50 @@
 import SwiftUI
 
-/// 顶部栏红绿灯右边的视图切换（设计稿 19、21，spec V2-01、V2-02）：高 36，每段 32 × 28
+/// 标题栏左上角的视图切换（v0.8 UI-22，设计稿 .viewgroup）：没有胶囊底，两段各 33 × 29、圆角 8、段间 2，
+/// 左边离它 7 处一条 16 高的竖线（VP-04）。选中的底块滑过去（第三轮细节稿第十三节）。
+/// 窗口不到 900 宽时合成一个按钮：图标是另一种视图，点了切过去，悬停提示 UI-T02，没有竖线
 struct ViewSwitch: View {
     let mode: ViewMode
-    /// 窗口宽度小于 760：缩成一个按钮，图标是另一种视图
+    /// 窗口不到 900 宽：合成一个按钮
     var single = false
     let onSelect: (ViewMode) -> Void
 
     @Namespace private var highlight
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// 两段时的宽度：3 + 32 + 2 + 32 + 3；一个按钮时是 40
-    nonisolated static func width(single: Bool) -> CGFloat { single ? 40 : 72 }
-    nonisolated static let narrowBelow: CGFloat = 760
+    static let segmentWidth: CGFloat = 33
+    static let segmentHeight: CGFloat = 29
+    static let radius: CGFloat = 8
+    static let spacing: CGFloat = 2
+    /// 竖线离视图切换左边
+    static let dividerGap: CGFloat = 7
+
+    /// 两段时 33 + 2 + 33；一个按钮时 34（和工具按钮一样）
+    nonisolated static func width(single: Bool) -> CGFloat { single ? 34 : 68 }
+    /// 合成一个按钮的窗口宽（UI-22）
+    nonisolated static let narrowBelow: CGFloat = 900
 
     var body: some View {
         Group {
             if single {
                 let other: ViewMode = mode == .gallery ? .grid : .gallery
-                Button { onSelect(other) } label: {
-                    Image(systemName: Self.symbol(other))
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(.white)
-                        .frame(width: 40, height: 36)
-                        .contentShape(Capsule())
+                ToolButton(symbol: Self.symbol(other),
+                           help: Shortcuts.help(String(localized: "切换视图", comment: "视图切换合成一个按钮时的悬停提示，后面由 Shortcuts.help 接上键（UI-T02）"), .viewToggleMode)) {
+                    onSelect(other)
                 }
-                .buttonStyle(.plain)
-                .help(Text(verbatim: Shortcuts.help(other == .grid ? String(localized: "切换到图标视图") : String(localized: "切换到画廊视图"), .viewToggleMode)))
                 .accessibilityLabel(other == .grid ? Text("切换到图标视图") : Text("切换到画廊视图"))
             } else {
-                HStack(spacing: 2) {
+                HStack(spacing: Self.spacing) {
                     segment(.gallery)
                     segment(.grid)
                 }
-                .padding(3)
+                .overlay(alignment: .leading) {
+                    ToolbarDivider().offset(x: -Self.dividerGap - Look.toolbarDividerSize.width)
+                }
+                .segmentAnimation(mode, reduceMotion: reduceMotion)
             }
         }
-        .frame(height: 36)
-        .regularGlass(Capsule(), interactive: single)
-        .animation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.4, dampingFraction: 0.8), value: mode)
+        .frame(height: 32)
     }
 
     nonisolated static func symbol(_ mode: ViewMode) -> String {
@@ -56,6 +62,19 @@ struct ViewSwitch: View {
     }
 }
 
+/// 视图切换的选中块（polish.css `.viewgroup .seg-thumb`）：圆角 8，fillOn，`0 1 2 黑 14%`，上沿 0.5 点白 8%
+private struct ViewSegmentThumb: View {
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: ViewSwitch.radius, style: .continuous)
+        shape.fill(Look.fillOn)
+            .overlay(alignment: .top) {
+                shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
+                    .mask(alignment: .top) { Rectangle().frame(height: 1.5) }
+            }
+            .lookShadow([.drop(y: 1, blur: 2, .black.opacity(0.14))], in: shape)
+    }
+}
+
 private struct SwitchSegment: View {
     let symbol: String
     let selected: Bool
@@ -66,21 +85,12 @@ private struct SwitchSegment: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 13.5, weight: .medium))
-                .foregroundStyle(selected ? Color.white : Color.white.opacity(0.82))
-                .frame(width: 32, height: 28)
-                .background {
-                    if selected {
-                        Capsule().fill(Theme.selectedFill)
-                            .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
-                            .matchedGeometryEffect(id: "view", in: highlight)
-                    } else if hovering {
-                        Capsule().fill(Color.white.opacity(0.12))
-                    }
-                }
-                .contentShape(Capsule())
+                .font(.system(size: 15, weight: .regular))
+                .frame(width: ViewSwitch.segmentWidth, height: ViewSwitch.segmentHeight)
+                .contentShape(RoundedRectangle(cornerRadius: ViewSwitch.radius, style: .continuous))
+                .segmentThumb(selected: selected, id: "view", in: highlight) { ViewSegmentThumb() }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SegmentLabelStyle(selected: selected, hovering: hovering))
         .onHover { hovering = $0 }
     }
 }

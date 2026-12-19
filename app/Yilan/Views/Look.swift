@@ -259,6 +259,112 @@ extension View {
 
 // MARK: - 甲补充
 
+extension Look {
+    // MARK: 分段控件的滑动胶囊（第三轮细节稿第十三节，参数表 segmentSpring / segmentText / segmentThumb / segmentReduced）
+
+    /// 选中胶囊从旧位置滑到新位置、宽度一起变：响应 0.32 秒、阻尼比 0.78（过冲约 2%，约 0.42 秒停稳）
+    static let segmentSpring = Animation.spring(response: 0.32, dampingFraction: 0.78)
+    /// 文字颜色过渡：0.2 秒，cubic-bezier(.2,.8,.2,1)
+    static let segmentText = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.2)
+    /// 减少动态效果时：胶囊不位移，旧的淡出、新的淡入，文字也一样，0.15 秒 ease-out
+    static let segmentReduced = Animation.easeOut(duration: 0.15)
+    /// 分段文字：未选中白 74%，悬停白 95%，按下白 60%，选中白 100%；悬停和按下都不加底
+    static let segmentTextIdle = Color.white.opacity(0.74)
+    static let segmentTextHover = Color.white.opacity(0.95)
+    static let segmentTextPress = Color.white.opacity(0.60)
+    static let segmentTextOn = Color.white
+
+    /// 类型分段的选中胶囊：白 20% → 14.5%，`0 1 4 黑 14%`，内圈 0.5 点白 10%，上沿 0.5 点白 14%
+    static let segmentThumbType = LinearGradient(colors: [Color.white.opacity(0.20), Color.white.opacity(0.145)], startPoint: .top, endPoint: .bottom)
+    static let segmentThumbTypeRing = Color.white.opacity(0.10)
+    static let segmentThumbTypeSheen = Color.white.opacity(0.14)
+    static let segmentThumbTypeShadow = Shadow.drop(y: 1, blur: 4, .black.opacity(0.14))
+    /// 视图切换的选中块：圆角 8，白 14%（fillOn）
+    static let segmentThumbViewRadius: CGFloat = 8
+    /// 筛选面板分段的选中块：圆角 6（radiusSegmentItem），白 19% → 13%，`0 1 2 黑 25%`，上沿 0.5 点白 10%
+    static let segmentThumbFilter = LinearGradient(colors: [Color.white.opacity(0.19), Color.white.opacity(0.13)], startPoint: .top, endPoint: .bottom)
+    /// 筛选面板分段的槽：底 #101113 39%，内阴影 `inset 0 .5 1 黑 25%`（第三轮第 43 条）
+    static let segmentTrack = Color(red: 0x10 / 255, green: 0x11 / 255, blue: 0x13 / 255).opacity(0.39)
+
+    // MARK: 标题栏（规格 7.3，补充项出处 material.css）
+
+    /// 标题栏底带（VP-01，`.titlebar`）：#18191A 10% → #161719 94% 62% → #151617 31% 91% → 透明，高 58
+    static let titleBarBand = LinearGradient(stops: [
+        .init(color: Color(red: 0x18 / 255, green: 0x19 / 255, blue: 0x1A / 255), location: 0.10),
+        .init(color: Color(red: 0x16 / 255, green: 0x17 / 255, blue: 0x19 / 255).opacity(0xEF / 255), location: 0.62),
+        .init(color: Color(red: 0x15 / 255, green: 0x16 / 255, blue: 0x17 / 255).opacity(0x50 / 255), location: 0.91),
+        .init(color: .clear, location: 1),
+    ], startPoint: .top, endPoint: .bottom)
+    static let titleBarBandHeight: CGFloat = 58
+    /// 类型分段的底板（VP-08，`.modes`）：白 7% → 4.7%，1 点白 7% 描边，内上沿 1 点白 2%
+    static let typeTrack = LinearGradient(colors: [Color.white.opacity(0x12 / 255), Color.white.opacity(0x0C / 255)], startPoint: .top, endPoint: .bottom)
+    static let typeTrackStroke = Color.white.opacity(0x12 / 255)
+    /// 工具栏按钮未选中的图标颜色（`.titlebar .viewgroup .ib` #BBBDC1）
+    static let toolbarIconIdle = Color(red: 0xBB / 255, green: 0xBD / 255, blue: 0xC1 / 255)
+    /// 计数的字（`.counter` #BBBDC0，12.5 号常规）
+    static let counterText = Color(red: 0xBB / 255, green: 0xBD / 255, blue: 0xC0 / 255)
+    /// 筛选按钮开着或有条件时的底（`polish.css .filterbtn.on`：强调色 18%）
+    static var filterOnFill: Color { accent.opacity(0.18) }
+
+    // MARK: 边栏（规格 7.5，补充项出处 material.css / polish.css）
+
+    /// 停靠边栏底（VP-13，`.side:not(.floating):before`）：165° 渐变 #262729 → #1D1E20 88%
+    static let sidebarDocked = LinearGradient(colors: [Color(red: 0x26 / 255, green: 0x27 / 255, blue: 0x29 / 255),
+                                                       Color(red: 0x1D / 255, green: 0x1E / 255, blue: 0x20 / 255)],
+                                              startPoint: UnitPoint(x: 0.37, y: 0), endPoint: UnitPoint(x: 0.63, y: 0.88))
+    /// 浮出边栏底（VP-23，`.side.floating`）：153° #333538 90% → #212225 94%；描边 glassStroke，阴影 shadowPanel，圆角 17
+    static let sidebarFloating = LinearGradient(colors: [Color(red: 0x33 / 255, green: 0x35 / 255, blue: 0x38 / 255).opacity(0xE6 / 255),
+                                                         Color(red: 0x21 / 255, green: 0x22 / 255, blue: 0x25 / 255).opacity(0xEF / 255)],
+                                                startPoint: UnitPoint(x: 0.27, y: 0), endPoint: UnitPoint(x: 0.73, y: 1))
+    static let sidebarFloatingRadius: CGFloat = 17
+    /// 浮出时压暗（VP-24，`.shade` #0004：黑约 27%）
+    static let sidebarOverlayDim: Double = 0x44 / 255
+    /// 边栏普通行：名字（`.side` 字色 #E6E7E9 一类，13.5 号常规），图标 #C2C5C9（VP-15 `.tree-label .ic`）
+    static let sidebarRowText = NSColor(srgbRed: 0xE8 / 255, green: 0xE9 / 255, blue: 0xEB / 255, alpha: 1)
+    static let sidebarRowIcon = NSColor(srgbRed: 0xC2 / 255, green: 0xC5 / 255, blue: 0xC9 / 255, alpha: 1)
+    /// 边栏当前行（VP-16）：白 13%（照 SB-15）；当前行悬停白 14%（`.tree-row.current:hover` #ffffff23）
+    static let sidebarCurrentFill = NSColor.white.withAlphaComponent(0.13)
+    /// 边栏悬停（VP-17，`.tree-row:hover` 白 6%）；按下 fillPress
+    static let sidebarHoverFill = NSColor.white.withAlphaComponent(0x0F / 255)
+    static let sidebarPressFill = NSColor.white.withAlphaComponent(0.15)
+    /// 变淡的行（VP-20，`.tree-row.offline`：字 #989A9E、图标 #8D9094）
+    static let sidebarOfflineText = NSColor(srgbRed: 0x98 / 255, green: 0x9A / 255, blue: 0x9E / 255, alpha: 1)
+    static let sidebarOfflineIcon = NSColor(srgbRed: 0x8D / 255, green: 0x90 / 255, blue: 0x94 / 255, alpha: 1)
+    /// 展开三角（VP-21，`.triangle`）：#8F9195，这一行悬停时 #F6F7F8
+    static let sidebarTriangle = NSColor(srgbRed: 0x8F / 255, green: 0x91 / 255, blue: 0x95 / 255, alpha: 1)
+    static let sidebarTriangleHover = NSColor(srgbRed: 0xF6 / 255, green: 0xF7 / 255, blue: 0xF8 / 255, alpha: 1)
+    /// 拖宽把手悬停时边缘的线（`.resize:hover:after` 1 点白 34%）
+    static let sidebarResizeHover = Color.white.opacity(0x57 / 255)
+
+    // MARK: 浮层玻璃（VP-11：筛选面板；路径菜单用系统菜单，见规格 7.15 第 1 项）
+
+    /// 浮层底（material.css 第 121 行）：151° rgba(49,50,53,.85) → rgba(35,36,39,.9) 83%，下面垫一层模糊
+    static let popupGlass = LinearGradient(stops: [
+        .init(color: Color(red: 49 / 255, green: 50 / 255, blue: 53 / 255).opacity(0.85), location: 0),
+        .init(color: Color(red: 35 / 255, green: 36 / 255, blue: 39 / 255).opacity(0.90), location: 0.83),
+    ], startPoint: UnitPoint(x: 0.26, y: 0), endPoint: UnitPoint(x: 0.74, y: 1))
+}
+
+extension View {
+    /// 浮层玻璃（VP-11）：模糊 + popupGlass 渐变，glassStroke 1 点描边，上沿 glassSheen，shadowMenu
+    func lookPopupGlass<S: InsettableShape>(_ shape: S) -> some View {
+        background {
+            ZStack {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(Look.popupGlass)
+            }
+            .compositingGroup()
+            .lookShadow(Look.shadowMenu, in: shape)
+        }
+            .overlay(shape.strokeBorder(Look.glassStroke, lineWidth: Look.glassStrokeWidth))
+            .overlay(alignment: .top) {
+                shape.strokeBorder(Look.glassSheen, lineWidth: Look.glassSheenWidth).padding(Look.glassStrokeWidth)
+                    .mask(alignment: .top) { Rectangle().frame(height: 3) }
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
 // MARK: - 乙补充
 
 // MARK: - 丙补充

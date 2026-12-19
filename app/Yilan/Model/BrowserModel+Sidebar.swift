@@ -15,9 +15,7 @@ extension BrowserModel {
 
     /// 这一刻边栏的样子（纯函数 SidebarLayout.decide 算）
     var sidebarPresentation: SidebarPresentation {
-        SidebarLayout.decide(SidebarLayout.Input(
-            windowWidth: sidebar.windowWidth, width: sidebar.width, userWantsVisible: sidebar.userWantsVisible,
-            infoPanelOpen: infoPanelShown, suppressed: sidebarSuppressed, overlayRequested: sidebar.overlayOpen))
+        SidebarLayout.decide(sidebarInput)
     }
 
     /// 看图区那一层往右让多少（停靠时等于边栏宽，其余 0）。窗口坐标换成那一层的坐标时减去它
@@ -34,34 +32,58 @@ extension BrowserModel {
         !sidebarSuppressed && pendingDelete == nil && !batchModalOpen && UpdateChecker.shared.sheetRelease == nil && mainWindowIsKey
     }
 
-    /// 显示或隐藏边栏（SB-23、SB-45、SB-46）：停靠着就收起、收着就显示，记成用户的选择；
-    /// 自动收起时只是临时浮出 / 收回，不改用户的选择（SB-43）。灰的时候没有反应
+    /// 这一刻边栏的输入（窗口宽、用户的选择、信息面板……）
+    var sidebarInput: SidebarLayout.Input {
+        SidebarLayout.Input(windowWidth: sidebar.windowWidth, width: sidebar.width, userWantsVisible: sidebar.userWantsVisible,
+                            infoPanelOpen: infoPanelShown, suppressed: sidebarSuppressed, overlayRequested: sidebar.overlayOpen)
+    }
+
+    /// 显示或隐藏边栏（v0.8 第二轮 UI-02、UI-03、UI-06，技术方案第五部分 3.1）：
+    /// 浮着时收回；窄窗里不管用户选的是什么，点一次就浮出，不改用户的选择；宽窗里在停靠和收起之间切换，记成用户的选择。
+    /// 灰的时候没有反应
     func toggleSidebar() {
         guard canToggleSidebar else { return }
-        let presentation = sidebarPresentation
-        switch presentation.state {
-        case .docked: sidebar.userWantsVisible = false
-        case .hiddenByUser: sidebar.userWantsVisible = true
-        case .hiddenAuto: sidebar.overlayOpen.toggle()
-        case .suppressed: break
+        let p = sidebarPresentation
+        if p.state == .suppressed { return }
+        if p.overlay {
+            closeSidebarOverlay()
+            return
         }
+        if !SidebarLayout.fitsDocked(sidebarInput) {
+            sidebar.overlayOpen = true
+            return
+        }
+        sidebar.userWantsVisible = p.state != .docked
         // 边栏收起了：键盘焦点回到图片
         if !sidebarPresentation.visible { sidebar.leaveKeyboardFocus(openPending: false) }
     }
 
-    /// 临时浮出的边栏收回（点了暗层、按 Esc，SB-46）。返回 true = 收了
+    /// 临时浮出的边栏收回（点了暗层、按 Esc，SB-46、UI-06）。返回 true = 收了
     @discardableResult
     func closeSidebarOverlay() -> Bool {
         guard sidebar.overlayOpen else { return false }
         sidebar.overlayOpen = false
+        sidebar.closeOverlayOnOpen = nil
         sidebar.leaveKeyboardFocus(openPending: false)
         return true
     }
 
-    /// 窗口宽度变了、信息面板开关了、进出铺满了：不再是“自动收起”时清掉临时浮出（SB-47）
+    /// 浮出的边栏里点（或回车）打开的文件夹成功打开了（UI-04、UI-05 ②）：就是记着的那一个时收回，焦点回到图片
+    func sidebarOpenSucceeded(_ url: URL) {
+        guard let pending = sidebar.closeOverlayOnOpen else { return }
+        sidebar.closeOverlayOnOpen = nil
+        guard VolumeTable.normalized(url.standardizedFileURL.path) == pending else { return }
+        closeSidebarOverlay()
+    }
+
+    /// 窗口宽度变了、信息面板开关了、进出铺满了：放得下停靠（或铺满等不显示）时清掉临时浮出，
+    /// 所以拉宽以后回到用户原来的选择（SB-47 改成 UI-07）
     func sidebarLayoutChanged(windowWidth: CGFloat) {
         if sidebar.windowWidth != windowWidth { sidebar.windowWidth = windowWidth }
-        if sidebar.overlayOpen, sidebarPresentation.state != .hiddenAuto { sidebar.overlayOpen = false }
+        if sidebar.overlayOpen, sidebarPresentation.state != .hiddenAuto {
+            sidebar.overlayOpen = false
+            sidebar.closeOverlayOnOpen = nil
+        }
         // 边栏看不见了（收起、铺满、全屏、编辑）：键盘焦点回到图片，再出现时不带着强调色的选中行
         if !sidebarPresentation.visible { sidebar.leaveKeyboardFocus(openPending: false) }
     }
@@ -97,6 +119,7 @@ extension BrowserModel {
     func wireSidebar() {
         sidebar.openFolder = { [weak self] url in self?.open(url, asFolder: true, via: .sidebar) }
         sidebar.switchBlocked = { [weak self] in self?.sidebarSwitchBlocked() ?? true }
+        sidebar.closeOverlayNow = { [weak self] in self?.closeSidebarOverlay() }
         sidebar.dropPhotos = { [weak self] paths, folder, mode in self?.dropPhotos(paths, to: folder, mode: mode) }
         sidebar.ejectVolume = { [weak self] mountPoint in self?.ejectVolume(mountPoint) }
     }
@@ -105,11 +128,15 @@ extension BrowserModel {
 // MARK: - 接口 A（v0.8 第二轮界面，技术方案第五部分 8.5）：丙的空文件夹卡片用，甲实现
 
 extension BrowserModel {
-    /// 空文件夹卡片上的“显示文件夹边栏”（UI-84、UI-85）。
-    /// TODO(甲)：UI-85 的做法；准备提交里先是空的，丙照这个签名接
-    func showSidebarFromCard() {}
+    /// 空文件夹卡片、路径菜单上的“显示文件夹边栏”（UI-10、UI-84、UI-85，GO-86）：和点边栏按钮一样——
+    /// 宽窗里变成停靠、记成用户选“显示”；窄窗里浮出、不改用户的选择。只有边栏没显示时才有这个入口，所以调了一定是“打开”。
+    /// 打开以后把当前文件夹那一行滚到看得见（不读没读过的层，SB-93 照旧）
+    func showSidebarFromCard() {
+        guard !sidebarPresentation.visible else { return }
+        toggleSidebar()
+        if sidebarPresentation.visible { sidebar.revealCurrentRow() }
+    }
 
-    /// 空文件夹卡片要不要出“显示文件夹边栏”按钮时看的“边栏此刻显示着”。
-    /// TODO(甲)：照 UI-84 定；准备提交里先等于 sidebarShown
-    var sidebarShownForCards: Bool { sidebarShown }
+    /// 空文件夹卡片要不要出“显示文件夹边栏”按钮时看的“边栏此刻显示着”（停靠或浮出，UI-84）
+    var sidebarShownForCards: Bool { sidebarPresentation.visible }
 }

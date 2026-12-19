@@ -44,11 +44,11 @@ enum Theme {
     static let compactWidth: CGFloat = 900              // 小于这个宽度：隐藏文件名，分段控件只显示图标
     // 缩略图栏的宽度（最宽 900、全屏 960）在 DockGeometry 里算（v0.8 通栏）
 
-    /// v0.8 边栏（通栏，SB-03、SB-04）：标题栏下面的一块玻璃，左 16、上 64（和照片区、信息面板上边同一条线）、
-    /// 下 16（和缩略图栏下边同一条线），圆角 20。macOS 26 和 macOS 15 位置、大小、圆角都一样，只换材质
-    static let sidebarGlassInset: CGFloat = 16
-    static let sidebarGlassTop: CGFloat = imageInsetTop
-    static let sidebarGlassRadius: CGFloat = 20
+    /// v0.8 第二轮界面的边栏（UI-40、UI-41）：停靠时从窗口顶到底满高，内容从 54 + 12 开始；
+    /// 浮出时离窗口左 12、上 54、下 12，圆角 17。macOS 26 和 macOS 15 位置、大小、圆角都一样，只换材质
+    static let sidebarGlassInset: CGFloat = 12
+    static let sidebarGlassTop: CGFloat = 54
+    static let sidebarGlassRadius: CGFloat = 17
 
     /// macOS 15 替代玻璃上加的黑色底（不透明度）
     static let legacyGlassTint: Double = 0.32
@@ -103,50 +103,6 @@ extension View {
         }
     }
 
-    /// v0.8 边栏的面板（设计稿 .sbp8，SB-03、SB-04、SB-45）。
-    /// macOS 26：和顶部栏胶囊同一种玻璃（glassEffect .regular），不铺灰，只叠一层很淡的白色渐变（上 11%、160 处 5.5%、下 4%），
-    /// 描边 1pt 白 15%，阴影 0 8 28 黑 22%。macOS 15：系统边栏材质（SidebarMaterialView），描边白 10%。
-    /// raised（自动收起后临时浮出）：玻璃上铺深灰渐变 52,54,60 @86% → 34,35,40 @90%，大阴影 0 24 64 黑 60% 加一圈 0.5pt 黑 40%
-    @ViewBuilder
-    func sidebarPanel(raised: Bool = false) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.sidebarGlassRadius, style: .continuous)
-        let tint = raised
-            ? LinearGradient(colors: [Color(red: 52 / 255, green: 54 / 255, blue: 60 / 255).opacity(0.86),
-                                      Color(red: 34 / 255, green: 35 / 255, blue: 40 / 255).opacity(0.90)],
-                             startPoint: .top, endPoint: .bottom)
-            : LinearGradient(stops: [.init(color: .white.opacity(0.11), location: 0),
-                                     .init(color: .white.opacity(0.055), location: 0.25),
-                                     .init(color: .white.opacity(0.04), location: 1)],
-                             startPoint: .top, endPoint: .bottom)
-        if #available(macOS 26.0, *) {
-            background(shape.fill(tint))
-            .glassEffect(.regular, in: shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(0.15), lineWidth: 1))
-            .clipShape(shape)
-            .sidebarPanelShadow(raised: raised, shape: shape)
-        } else {
-            // macOS 15 没有 Liquid Glass：系统边栏材质（窗口内混合）；平时不另铺颜色，浮出时铺同样的深灰
-            background(ZStack {
-                SidebarMaterialView()
-                if raised { shape.fill(tint) }
-            })
-            .overlay(shape.strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
-            .clipShape(shape)
-            .sidebarPanelShadow(raised: raised, shape: shape)
-        }
-    }
-
-    /// 边栏玻璃的阴影（CSS 的模糊半径换成 SwiftUI 的 radius 约一半）
-    @ViewBuilder
-    fileprivate func sidebarPanelShadow<S: Shape>(raised: Bool, shape: S) -> some View {
-        if raised {
-            overlay(shape.stroke(Color.black.opacity(0.4), lineWidth: 0.5).padding(-0.25))
-                .shadow(color: .black.opacity(0.6), radius: 32, y: 24)
-        } else {
-            shadow(color: .black.opacity(0.22), radius: 14, y: 8)
-        }
-    }
-
     /// 厚玻璃：卡片、菜单（设计稿 .gt，深灰 78–82%）
     /// 系统玻璃本身很透，上面再铺设计稿的灰色渐变（58,58,64 @78% → 34,34,38 @82%），描边白 11%
     func thickGlass<S: Shape>(_ shape: S) -> some View {
@@ -189,12 +145,12 @@ struct GlassCapsuleButtonStyle: ButtonStyle {
     }
 }
 
-/// macOS 15 边栏的材质（技术方案第四部分第 9 节）：系统边栏材质、在窗口里混合（透出后面的照片），圆角 20。
+/// macOS 15 浮出边栏的材质（UI-41）：HUD 材质、在窗口里混合（透出后面的照片），圆角 17。
 /// 只在 macOS 15 上用；macOS 26 用 glassEffect
 struct SidebarMaterialView: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
-        view.material = .sidebar
+        view.material = .hudWindow
         view.blendingMode = .withinWindow
         view.state = .active
         view.wantsLayer = true
