@@ -2,31 +2,23 @@ import Foundation
 import Testing
 @testable import Yilan
 
-// v0.8 SidebarModel（技术方案第二部分做法 A4、A5、A7、A9、A15）：读取的调度和 0.2 秒说明行、收起后扔掉结果、
-// 读不了的三种样子、再点重读、卷断线标记和恢复、收藏的加入 / 移除 / 拖入 / 默认四项 / 找不到、设置坏了按默认、
-// 点当前文件夹不打开、批量中点了不换（SB-51 至 SB-62、SB-80 至 SB-89、SB-97 至 SB-99、SB-106 至 SB-115、SB-171 至 SB-174、GO-62）
+// v0.8 SidebarModel（技术方案第二部分做法 A4、A5、A7、A9、A15；第六部分边栏改成一层）：点了打开、0.2 秒说明行、
+// 读不了的三种样子、再点重试、卷断线标记和恢复、收藏的加入 / 移除 / 拖入 / 默认四项 / 找不到、设置坏了按默认、
+// 点当前文件夹不打开、批量中点了不换（SB-51 至 SB-62、SB-80 至 SB-89、SB-97 至 SB-99、SB-106 至 SB-115、SB-171 至 SB-174、
+// SB-224 至 SB-240、GO-62）
 
-/// 替身：记录每一次碰盘的路径；列子文件夹按表回答，可以让某个路径先卡住
+/// 替身：记录每一次碰盘的路径。边栏不读任何文件夹里面（SB-225），只有列卷、看收藏在不在、书签
 final class FakeSidebarDisk: @unchecked Sendable {
     private let lock = NSLock()
     private var _touched: [String] = []
-    var listings: [String: ListOutcome] = [:]
     var existing: Set<String> = []
     var snapshot = VolumeSnapshot()
-    /// 读这些路径前先等这么久
-    var delays: [String: TimeInterval] = [:]
 
     var touched: [String] { lock.withLock { _touched } }
     func record(_ p: String) { lock.withLock { _touched.append(p) } }
 
     var io: SidebarIO {
         SidebarIO(
-            listSubfolders: { url in
-                let p = VolumeTable.normalized(url.path)
-                self.record(p)
-                if let d = self.delays[p] { Thread.sleep(forTimeInterval: d) }
-                return self.listings[p] ?? .listed([])
-            },
             volumes: { self.snapshot },
             folderExists: { p in
                 self.record(p)
@@ -40,21 +32,16 @@ final class FakeSidebarDisk: @unchecked Sendable {
     }
 }
 
-func listed(_ names: String...) -> ListOutcome {
-    .listed(names.enumerated().map { Subfolder(url: URL(fileURLWithPath: "/x/\($0.element)"), fileID: UInt64($0.offset)) })
-}
-
 @MainActor
 func makeSidebar(_ disk: FakeSidebarDisk, home: String = "/Users/t", configure: (UserDefaults) -> Void = { _ in }) -> (SidebarModel, UserDefaults) {
     let suite = "yilan.sidebar.test.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
     configure(defaults)
     let model = SidebarModel(store: SidebarStore(defaults: defaults), io: disk.io, home: home)
-    model.restoreDelay = .zero
     return (model, defaults)
 }
 
-/// 等在途的读盘都回来
+/// 等在途的碰盘都回来
 @MainActor
 func settle(_ model: SidebarModel, extra: Duration = .milliseconds(20)) async {
     for _ in 0..<400 {
@@ -64,19 +51,42 @@ func settle(_ model: SidebarModel, extra: Duration = .milliseconds(20)) async {
     try? await Task.sleep(for: extra)
 }
 
+/// 照 BrowserModel.open 的样子接上打开：交给 openFolder 的同步报开始（接口 A），结束由测试自己报
 @MainActor
-private func names(_ m: SidebarModel) -> [String] {
-    m.tree.rows().map { row in
+func wireOpens(_ m: SidebarModel) -> () -> [String] {
+    var opened: [String] = []
+    m.openFolder = { [weak m] url in
+        opened.append(url.path)
+        m?.openBegan(url)
+    }
+    return { opened }
+}
+
+/// 打开成功：先换当前文件夹（apply 里的 currentFolderDidChange），再报结束
+@MainActor
+func finishOpen(_ m: SidebarModel, _ path: String) {
+    let url = URL(fileURLWithPath: path, isDirectory: true)
+    m.currentFolderDidChange(url)
+    m.openEnded(url, outcome: .opened(url))
+}
+
+/// 拍平的行写成字：组标题 #收藏 / #位置，说明行 “ (原因)”，变淡的行带 [淡]，高亮的行带 [*]
+@MainActor
+func sidebarNames(_ m: SidebarModel) -> [String] {
+    m.list.rows().map { row in
         switch row.kind {
         case .header(let g): return g == .favorites ? "#收藏" : "#位置"
-        case .note(_, let n): return String(repeating: " ", count: row.depth) + "(\(n))"
-        case .folder: return String(repeating: " ", count: row.depth) + row.name + (row.dimmed ? "[淡]" : "")
-        case .fold(_, let count): return String(repeating: " ", count: row.depth) + "⋯\(count)"
+        case .note(_, let n): return " (\(n))"
+        case .folder: return row.name + (row.dimmed ? "[淡]" : "") + (row.isCurrent ? "[*]" : "")
         }
     }
 }
 
+@MainActor
+private func names(_ m: SidebarModel) -> [String] { sidebarNames(m) }
+
 private let picturesID = NodeID(root: SidebarRootID(kind: .favorite, key: "pictures"), path: "/Users/t/Pictures")
+private let downloadsID = NodeID(root: SidebarRootID(kind: .favorite, key: "downloads"), path: "/Users/t/Downloads")
 
 @Suite("边栏：模型", .serialized)
 @MainActor
@@ -89,76 +99,84 @@ struct SidebarModelTests {
         #expect(names(m).last == "#位置")   // 一个卷都没有时只显示组标题（SB-67）
     }
 
-    @Test("0.2 秒前读完不出说明行，之后才出“正在读取…”（SB-107）")
+    @Test("从边栏点开：0.2 秒前打开完不出说明行，之后才出“正在读取…”，打开完撤掉（SB-107、SB-232）")
     func loadingNote() async {
-        let disk = FakeSidebarDisk()
-        disk.listings["/Users/t/Pictures"] = listed("2026 秋", "家里")
-        let (m, _) = makeSidebar(disk)
-        m.toggleDisclosure(picturesID)
-        await settle(m)
+        let (m, _) = makeSidebar(FakeSidebarDisk())
+        _ = wireOpens(m)
+        m.click(picturesID)
+        try? await Task.sleep(for: .milliseconds(60))
+        finishOpen(m, "/Users/t/Pictures")
+        try? await Task.sleep(for: .milliseconds(250))
         #expect(!names(m).contains { $0.contains("loading") })
-        #expect(names(m).contains(" 2026 秋") && names(m).contains(" 家里"))
 
-        disk.delays["/Users/t/Pictures/家里"] = 0.5
-        let slow = NodeID(root: picturesID.root, path: "/Users/t/Pictures/家里")
-        m.toggleDisclosure(slow)
+        m.click(downloadsID)
         try? await Task.sleep(for: .milliseconds(80))
         #expect(!names(m).contains { $0.contains("loading") })
         try? await Task.sleep(for: .milliseconds(250))
-        #expect(names(m).contains { $0.contains("(loading)") })
-        await settle(m)
+        #expect(names(m) == ["#收藏", "t", "桌面", "下载", " (loading)", "图片[*]", "#位置"])
+        finishOpen(m, "/Users/t/Downloads")
         #expect(!names(m).contains { $0.contains("loading") })
+        #expect(names(m).contains("下载[*]"))
     }
 
-    @Test("收起后那次读到的结果扔掉（SB-109）")
-    func collapseDiscards() async {
-        let disk = FakeSidebarDisk()
-        disk.listings["/Users/t/Pictures"] = listed("a")
-        disk.delays["/Users/t/Pictures"] = 0.2
-        let (m, _) = makeSidebar(disk)
-        m.toggleDisclosure(picturesID)
-        m.toggleDisclosure(picturesID)   // 马上收起
-        await settle(m)
-        #expect(m.tree.state(picturesID) == .unread)
-        #expect(!m.tree.isExpanded(picturesID))
+    @Test("被新的打开顶掉：上一行的“正在读取…”撤掉，晚到的“取消”不撤新一次的（SB-237）")
+    func superseded() async {
+        let (m, _) = makeSidebar(FakeSidebarDisk())
+        _ = wireOpens(m)
+        m.click(picturesID)
+        try? await Task.sleep(for: .milliseconds(250))
+        #expect(m.list.note(picturesID) == .loading)
+        m.click(downloadsID)
+        #expect(m.list.note(picturesID) == nil)
+        try? await Task.sleep(for: .milliseconds(250))
+        m.openEnded(URL(fileURLWithPath: "/Users/t/Pictures"), outcome: .cancelled)
+        #expect(m.list.note(downloadsID) == .loading)
+        // 同一行连点两次：旧的那次晚到的取消不算数
+        m.click(downloadsID)
+        try? await Task.sleep(for: .milliseconds(250))
+        m.openEnded(URL(fileURLWithPath: "/Users/t/Downloads"), outcome: .cancelled)
+        #expect(m.list.note(downloadsID) == .loading)
+        m.openEnded(URL(fileURLWithPath: "/Users/t/Downloads"), outcome: .denied)
+        #expect(m.list.note(downloadsID) == .denied)
     }
 
-    @Test("没有权限、连不上、找不到：这一行下面说明，不当成空文件夹；再点一次重读（SB-97、SB-110、SB-62、SB-99）")
+    @Test("没有权限、连不上、找不到：这一行下面说明，不当成空文件夹；再点一次重试（SB-97、SB-110、SB-62、SB-99、SB-238）")
     func problems() async {
-        let disk = FakeSidebarDisk()
-        disk.listings["/Users/t/Pictures"] = .failed(.denied)
-        let (m, _) = makeSidebar(disk)
-        m.toggleDisclosure(picturesID)
-        await settle(m)
-        #expect(m.tree.state(picturesID) == .denied)
+        let (m, _) = makeSidebar(FakeSidebarDisk())
+        let opened = wireOpens(m)
+        m.click(picturesID)
+        m.openEnded(URL(fileURLWithPath: "/Users/t/Pictures"), outcome: .denied)
+        #expect(m.list.note(picturesID) == .denied)
         #expect(names(m).contains(" (denied)"))
 
-        // 授权后再点名字：重读，读到了
-        disk.listings["/Users/t/Pictures"] = listed("a")
-        var opened: [URL] = []
-        m.openFolder = { opened.append($0) }
+        // 授权后再点名字：再打开一次，打开了说明撤掉
         m.click(picturesID)
-        await settle(m)
-        #expect(opened.map(\.path) == ["/Users/t/Pictures"])
-        #expect(m.tree.state(picturesID) == .loaded(["/Users/t/Pictures/a"]))
+        #expect(opened() == ["/Users/t/Pictures", "/Users/t/Pictures"])
+        finishOpen(m, "/Users/t/Pictures")
+        #expect(m.list.note(picturesID) == nil)
 
-        let desktop = NodeID(root: SidebarRootID(kind: .favorite, key: "desktop"), path: "/Users/t/Desktop")
-        disk.listings["/Users/t/Desktop"] = .failed(.unreachable)
-        m.toggleDisclosure(desktop)
-        await settle(m)
-        #expect(names(m).contains(" (unreachable)"))
+        m.click(downloadsID)
+        m.openEnded(URL(fileURLWithPath: "/Users/t/Downloads"), outcome: .unreachable)
+        #expect(m.list.note(downloadsID) == .unreachable)
+        // 收藏本身找不到：变淡、说明（SB-62）
+        m.click(downloadsID)
+        m.openEnded(URL(fileURLWithPath: "/Users/t/Downloads"), outcome: .missing)
+        #expect(names(m).contains("下载[淡]"))
+        #expect(m.list.note(downloadsID) == .missing)
     }
 
-    @Test("从边栏打开失败：右边不换，那一行下面说明原因（SB-88、SB-89）")
-    func openFailed() async {
+    @Test("不是从边栏点开的（路径菜单、最近、拖进窗口）读不了：边栏不出说明（SB-88、SB-89）")
+    func openFailedElsewhere() {
         let (m, _) = makeSidebar(FakeSidebarDisk())
         m.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Pictures/2026"))
-        m.markProblem(URL(fileURLWithPath: "/Users/t/Pictures"), .denied)
-        #expect(m.tree.state(picturesID) == .denied)
-        #expect(names(m).contains(" (denied)"))
+        let url = URL(fileURLWithPath: "/Users/t/Pictures")
+        m.openBegan(url)
+        m.openEnded(url, outcome: .denied)
+        #expect(m.list.notes.isEmpty)
+        #expect(!names(m).contains { $0.hasPrefix(" (") })
     }
 
-    @Test("点当前文件夹什么都不发生；点别的打开它并开始读（SB-80、SB-84、SB-95）")
+    @Test("点当前文件夹什么都不发生；点别的打开它，边栏不碰盘（SB-80、SB-84、SB-225、SB-231）")
     func clickOpens() async {
         let disk = FakeSidebarDisk()
         let (m, _) = makeSidebar(disk)
@@ -167,13 +185,10 @@ struct SidebarModelTests {
         m.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Pictures"))
         m.click(picturesID)
         #expect(opened.isEmpty)
-        let downloads = NodeID(root: SidebarRootID(kind: .favorite, key: "downloads"), path: "/Users/t/Downloads")
-        m.click(downloads)
+        m.click(downloadsID)
         #expect(opened == ["/Users/t/Downloads"])
         await settle(m)
-        #expect(disk.touched.contains("/Users/t/Downloads"))
-        // 点名字不展开（SB-83）
-        #expect(!m.tree.userExpanded.contains(downloads))
+        #expect(disk.touched.isEmpty)
     }
 
     @Test("批量进行中点文件夹：不换（GO-62），临时浮出的边栏也不收")
@@ -214,7 +229,7 @@ struct SidebarModelTests {
         #expect(model.toast?.text == "正在复制 3 个文件，完成后才能换文件夹")
     }
 
-    @Test("卷：列出来、网络盘连不上变淡、读到了恢复（SB-63、SB-110、SB-112）")
+    @Test("卷：列出来、网络盘连不上变淡、打开成功恢复（SB-63、SB-110、SB-112）")
     func volumes() async {
         let disk = FakeSidebarDisk()
         let nas = VolumeInfo(mountPoint: "/Volumes/nas", name: "nas", kind: .network, readOnly: false, ejectable: true,
@@ -223,20 +238,22 @@ struct SidebarModelTests {
                               server: nil, uuid: "U1")
         disk.snapshot = VolumeSnapshot(volumes: [card, nas], boot: nil)
         let (m, _) = makeSidebar(disk)
+        _ = wireOpens(m)
         m.refreshVolumes()
         await settle(m)
         #expect(names(m).suffix(3) == ["#位置", "EOS", "nas"])
         let nasID = NodeID(root: SidebarRootID(kind: .volume, key: "/Volumes/nas"), path: "/Volumes/nas")
-        disk.listings["/Volumes/nas"] = .failed(.unreachable)
-        m.toggleDisclosure(nasID)
-        await settle(m)
+        m.click(nasID)
+        m.openEnded(URL(fileURLWithPath: "/Volumes/nas"), outcome: .unreachable)
         #expect(m.unreachableVolumes == ["/Volumes/nas"])
         #expect(names(m).contains("nas[淡]"))
-        disk.listings["/Volumes/nas"] = listed("2026")
+        // 盘上更深的位置从别处打开、连不上：盘也变淡（不管从哪打开的）
         m.click(nasID)
-        await settle(m)
+        finishOpen(m, "/Volumes/nas")
         #expect(m.unreachableVolumes.isEmpty)
-        #expect(names(m).contains("nas"))
+        #expect(names(m).contains("nas[*]"))
+        m.openEnded(URL(fileURLWithPath: "/Volumes/nas/2026"), outcome: .unreachable)
+        #expect(m.unreachableVolumes == ["/Volumes/nas"])
         // 拔掉：消失
         disk.snapshot = VolumeSnapshot(volumes: [nas], boot: nil)
         m.refreshVolumes()
@@ -281,7 +298,8 @@ struct SidebarModelTests {
         let (m, _) = makeSidebar(FakeSidebarDisk()) { d in
             d.set(Data("坏了".utf8), forKey: AppSettings.Key.sidebarFavorites)
             d.set("x", forKey: AppSettings.Key.sidebarWidth)
-            d.set(Data("坏了".utf8), forKey: AppSettings.Key.sidebarExpanded)
+            // 旧版的展开记录（一层边栏不用了，SB-224）：留着也不影响
+            d.set(Data("坏了".utf8), forKey: "sidebarExpanded")
         }
         #expect(m.favorites.map(\.id) == ["home", "desktop", "downloads", "pictures"])
         #expect(m.width == 232)
@@ -300,34 +318,19 @@ struct SidebarModelTests {
         #expect(names(m).contains("Work[淡]"))
         #expect(names(m).contains("拍摄[淡]"))
         #expect(!disk.touched.contains { $0.hasPrefix("/Volumes/T7") })
-        var opened = 0
-        m.openFolder = { _ in opened += 1 }
+        let opened = wireOpens(m)
         let t7 = NodeID(root: SidebarRootID(kind: .favorite, key: "t7"), path: "/Volumes/T7/拍摄")
         m.click(t7)
         await settle(m)
-        #expect(opened == 0)
+        #expect(opened().isEmpty)
         #expect(names(m).contains(" (missing)"))
         #expect(!disk.touched.contains { $0.hasPrefix("/Volumes/T7") })
-        // 找回来了：再点一次读到，恢复
-        disk.existing.insert("/Users/t/Work")
-        disk.listings["/Users/t/Work"] = listed("a")
+        // 找回来了：再点一次打开成功，恢复
         let work = NodeID(root: SidebarRootID(kind: .favorite, key: "w"), path: "/Users/t/Work")
         m.click(work)
-        await settle(m)
-        #expect(names(m).contains("Work"))
-    }
-
-    @Test("建好、删掉文件夹：上一级读过就立刻插进去 / 去掉（NF-24、FV-65）")
-    func createdRemoved() async {
-        let disk = FakeSidebarDisk()
-        disk.listings["/Users/t/Pictures"] = listed("b")
-        let (m, _) = makeSidebar(disk)
-        m.toggleDisclosure(picturesID)
-        await settle(m)
-        m.folderCreated(URL(fileURLWithPath: "/Users/t/Pictures/a"))
-        #expect(m.tree.state(picturesID) == .loaded(["/Users/t/Pictures/a", "/Users/t/Pictures/b"]))
-        m.folderRemoved(URL(fileURLWithPath: "/Users/t/Pictures/b"))
-        #expect(m.tree.state(picturesID) == .loaded(["/Users/t/Pictures/a"]))
+        #expect(opened() == ["/Users/t/Work"])
+        finishOpen(m, "/Users/t/Work")
+        #expect(names(m).contains("Work[*]"))
     }
 
     @Test("开关和宽度存设置（SB-09、SB-23）")
@@ -341,14 +344,20 @@ struct SidebarModelTests {
         #expect(again.width == 300)
     }
 
-    @Test("换文件夹后自动展开到它，回到欢迎页没有高亮（SB-69、SB-78）")
+    @Test("当前文件夹正好是某一项才高亮；在某一项里面不高亮、不展开；回到欢迎页没有高亮（SB-227、SB-228、SB-236、SB-78）")
     func currentFolder() {
         let (m, _) = makeSidebar(FakeSidebarDisk())
+        let reveal = m.revealRevision
         m.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Pictures/2026 秋"))
-        #expect(m.tree.current == "/Users/t/Pictures/2026 秋")
-        #expect(m.tree.rows().contains { $0.isCurrent && $0.name == "2026 秋" })
+        #expect(m.list.current == "/Users/t/Pictures/2026 秋")
+        #expect(!m.list.rows().contains { $0.isCurrent })
+        #expect(m.list.rows().count == 6)
+        #expect(m.revealRevision == reveal)   // 没有高亮的行：边栏不滚
+        m.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Pictures/"))
+        #expect(names(m).contains("图片[*]"))
+        #expect(m.revealRevision == reveal + 1)
         m.currentFolderDidChange(nil)
-        #expect(!m.tree.rows().contains { $0.isCurrent })
+        #expect(!m.list.rows().contains { $0.isCurrent })
     }
 }
 
@@ -384,14 +393,12 @@ private func nasSidebar(_ disk: FakeSidebarDisk, _ mounter: FakeMounter) -> Side
     defaults.set(SidebarStore.encode(SidebarFavorite.defaults + [nasFavorite]), forKey: AppSettings.Key.sidebarFavorites)
     var io = disk.io
     io.mountServer = { await mounter.mount($0) }
-    let m = SidebarModel(store: SidebarStore(defaults: defaults), io: io, home: "/Users/t")
-    m.restoreDelay = .zero
-    return m
+    return SidebarModel(store: SidebarStore(defaults: defaults), io: io, home: "/Users/t")
 }
 
 @MainActor
 private func nasRow(_ m: SidebarModel) -> SidebarRow? {
-    m.tree.rows().first { $0.nodeID?.root.key == "nas" && $0.isKeyboardSelectable }
+    m.list.rows().first { $0.nodeID?.root.key == "nas" && $0.isKeyboardSelectable }
 }
 
 @Suite("边栏：网络位置重新连接", .serialized)
@@ -408,34 +415,31 @@ struct SidebarReconnectTests {
         #expect(row?.dimmed == true)
         #expect(row?.hint == String(localized: "点一下连接“\("studio-nas")”"))
         // 别的行悬停照旧是全名
-        #expect(m.tree.rows().filter { $0.nodeID?.root.key == "pictures" }.allSatisfy { $0.hint == nil })
+        #expect(m.list.rows().filter { $0.nodeID?.root.key == "pictures" }.allSatisfy { $0.hint == nil })
     }
 
-    @Test("SB-146、SB-147：点了交给系统去连，期间“正在读取…”；挂成了 studio-nas-1 也找得到，恢复、展开、打开，盘出现在“位置”")
+    @Test("SB-146、SB-147、SB-239：点了交给系统去连，期间“正在读取…”；挂成了 studio-nas-1 也找得到，恢复、打开，盘出现在“位置”")
     func connects() async {
         let disk = FakeSidebarDisk()
         let mounter = FakeMounter(disk)
         mounter.outcome = .mounted("/Volumes/studio-nas-1")
         mounter.mountedVolume = VolumeInfo(mountPoint: "/Volumes/studio-nas-1", name: "studio-nas", kind: .network, readOnly: false,
                                            ejectable: true, server: "smb://studio-nas.local/studio-nas")
-        disk.listings["/Volumes/studio-nas-1/客户交付"] = listed("初选", "精修")
         let m = nasSidebar(disk, mounter)
         var opened: [String] = []
         m.openFolder = { opened.append($0.path) }
         m.start()
         await settle(m, extra: .milliseconds(40))
         m.click(nasID)
-        #expect(m.tree.state(nasID) == .loading(token: m.tree.state(nasID).loadingToken ?? -1, noteVisible: true, previous: nil))
-        #expect(m.tree.rows().contains { $0.kind == .note(nasID, .loading) })
+        #expect(m.list.note(nasID) == .loading)
+        #expect(m.list.rows().contains { $0.kind == .note(nasID, .loading) })
         await settle(m, extra: .milliseconds(80))
         #expect(mounter.calls == ["smb://studio-nas.local/studio-nas"])
         #expect(m.favorites.first { $0.id == "nas" }?.path == "/Volumes/studio-nas-1/客户交付")
         let row = nasRow(m)
         #expect(row?.dimmed == false && row?.hint == nil)
-        #expect(row?.disclosure == .expanded)
         #expect(opened == ["/Volumes/studio-nas-1/客户交付"])
-        #expect(m.tree.rows().contains { $0.nodeID?.root.kind == .volume && $0.name == "studio-nas" })
-        #expect(m.tree.rows().contains { $0.name == "精修" })
+        #expect(m.list.rows().contains { $0.nodeID?.root.kind == .volume && $0.name == "studio-nas" })
     }
 
     @Test("SB-148：在登录框里取消或连不上：保持变淡，下面显示 SB-T15，不打开")
@@ -452,7 +456,7 @@ struct SidebarReconnectTests {
         await settle(m, extra: .milliseconds(80))
         #expect(opened == 0)
         #expect(nasRow(m)?.dimmed == true)
-        #expect(m.tree.rows().contains { $0.kind == .note(nasID, .unreachable) })
+        #expect(m.list.rows().contains { $0.kind == .note(nasID, .unreachable) })
         // 再点一次再去连
         m.click(nasID)
         await settle(m, extra: .milliseconds(80))
@@ -487,12 +491,5 @@ struct SidebarReconnectTests {
         #expect(VolumeTable.formerMountPoint(of: "/Users/t") == nil)
         #expect(VolumeTable.remap("/Volumes/studio-nas/客户交付", toMountPoint: "/Volumes/studio-nas-1") == "/Volumes/studio-nas-1/客户交付")
         #expect(VolumeTable.remap("/Volumes/studio-nas", toMountPoint: "/Volumes/studio-nas-1/") == "/Volumes/studio-nas-1")
-    }
-}
-
-private extension Children {
-    var loadingToken: Int? {
-        if case .loading(let t, _, _) = self { return t }
-        return nil
     }
 }

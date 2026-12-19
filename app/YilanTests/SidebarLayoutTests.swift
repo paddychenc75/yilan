@@ -123,36 +123,23 @@ struct SidebarLayoutTests {
     }
 }
 
-@Suite("边栏缩进：宽 214 以上每层 14，更窄每层 10，最多 6 层（UI-42）")
-struct SidebarIndentTests {
-    @Test("每层的缩进跟边栏宽走；到第 6 层封顶，第 7 层起和第 6 层对齐")
-    func cap() {
-        #expect(SidebarIndent.perLevel(sidebarWidth: 232) == 14)
-        #expect(SidebarIndent.perLevel(sidebarWidth: 214) == 14)
-        #expect(SidebarIndent.perLevel(sidebarWidth: 213) == 10)
-        #expect(SidebarIndent.perLevel(sidebarWidth: 180) == 10)
-        #expect(SidebarIndent.maxLevels == 6)
-        #expect(SidebarIndent.indent(level: 0) == 0)
-        #expect(SidebarIndent.indent(level: 1) == 14)
-        #expect(SidebarIndent.indent(level: 6) == 84)
-        #expect(SidebarIndent.indent(level: 6, perLevel: 10) == 60)
-        for level in 7...30 { #expect(SidebarIndent.indent(level: level) == 84, "第 \(level) 层") }
-        #expect(SidebarIndent.indent(level: -1) == 0)
-    }
-
-    @Test("一行里的位置（UI-42，画板 542、550）：左边空 2 + 缩进，三角 18 宽，图标在格子里 +2，名字 +28，右边至少 8")
+@Suite("边栏一行里的位置（SB-226，画板 542）")
+struct SidebarRowGeometryTests {
+    @Test("行高 32、行和行之间不留空、圆角 8；没有缩进和三角：图标在 +9，名字在 +36，右边至少 8")
     @MainActor
     func rowGeometry() {
         #expect(SidebarOutlineView.rowPitch == 32)
-        #expect(SidebarOutlineView.triangleX(level: 0) == 2)
-        #expect(SidebarOutlineView.cellX(level: 0) == 20)
-        #expect(SidebarOutlineView.iconX(level: 0) == 22)
-        #expect(SidebarOutlineView.cellX(level: 0) + SidebarFolderCell.nameLeading == 48)
-        #expect(SidebarOutlineView.triangleX(level: 3) == 44)   // 2 + 3 × 14
-        #expect(SidebarOutlineView.triangleX(level: 3, perLevel: 10) == 32)
-        // 第 7 层起和第 6 层对齐
-        #expect(SidebarOutlineView.iconX(level: 14) == SidebarOutlineView.iconX(level: 6))
+        #expect(SidebarRowView.radius == 8)
+        #expect(SidebarFolderCell.iconLeading == 9)
+        #expect(SidebarFolderCell.nameLeading == 36)
         #expect(SidebarFolderCell.iconSize == 18 && SidebarFolderCell.trailing == 8)
+        #expect(SidebarNoteCell.textLeading == 9)
         #expect(SidebarHeaderCell.firstHeight == 25 && SidebarHeaderCell.laterHeight == 44)
+        #expect(SidebarHeaderCell.laterTop == 23)
+        // 个人收藏组下面多 10（设计稿 .fav-end）：“位置”的字离收藏最后一行 33，组下 29 点的落点正好到字上面
+        #expect(SidebarHeaderCell.locationsHeight == 54)
+        #expect(SidebarHeaderCell.favoritesEndGap + SidebarHeaderCell.laterTop >= FavoriteDropGeometry.belowZone)
+        let outline = SidebarOutlineView()
+        #expect(outline.frameOfOutlineCell(atRow: 0) == .zero)
     }
 }

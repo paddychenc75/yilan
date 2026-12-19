@@ -5,7 +5,7 @@ import Testing
 
 // v0.8 键盘进出边栏（技术方案第二部分做法 A11，和第一部分的分发一起）：
 // 边栏自己的状态用替身磁盘的 SidebarModel 测（打开前等的 0.5 秒改短）；分发那一层用打开了样张的 BrowserModel 测。
-// 对应 spec SB-130 至 SB-143（SB-144 对话框关掉后焦点回来：对话框在第 8 步做）。
+// 对应 spec SB-130 至 SB-143（SB-144 对话框关掉后焦点回来：对话框在第 8 步做）；一层边栏改的见 SB-233。
 
 private let pictures = NodeID(root: SidebarRootID(kind: .favorite, key: "pictures"), path: "/Users/t/Pictures")
 
@@ -48,12 +48,16 @@ private func browser() throws -> BrowserModel {
 struct SidebarKeysTests {
     // MARK: 边栏自己的状态
 
-    @Test("SB-130：进入时选中行落在当前文件夹那一行（自动展开的那一棵里）；欢迎页落在第一行")
+    @Test("SB-233：进入时选中行落在高亮的那一行；没有高亮的行（在某一项里面、欢迎页）落在第一行")
     func enterLandsOnCurrent() {
         let (m, _) = sidebarAtAutumn(FakeSidebarDisk())
         m.enterKeyboardFocus()
         #expect(m.keyboardFocus)
-        #expect(m.keyboardSelection == NodeID(root: pictures.root, path: "/Users/t/Pictures/2026 秋"))
+        #expect(selectedPath(m) == "/Users/t")
+        m.leaveKeyboardFocus(openPending: false)
+        m.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Pictures"))
+        m.enterKeyboardFocus()
+        #expect(m.keyboardSelection == pictures)
 
         let (welcome, _) = makeSidebar(FakeSidebarDisk())
         welcome.enterKeyboardFocus()
@@ -97,8 +101,8 @@ struct SidebarKeysTests {
         try await Task.sleep(for: .milliseconds(200))
         await settle(m)
         #expect(opened() == ["/Users/t/Pictures"])
-        // 碰盘的只有最后那一个（中间的“桌面”“下载”没读）
-        #expect(disk.touched == ["/Users/t/Pictures"])
+        // 边栏自己不碰盘（SB-225）：读的只有打开的那一个，由 BrowserModel.open 去读
+        #expect(disk.touched.isEmpty)
         #expect(m.keyboardFocus)   // 打开后焦点还在边栏
     }
 
@@ -106,8 +110,8 @@ struct SidebarKeysTests {
     func returnOpensEscDoesNot() async throws {
         let (m, opened) = sidebarAtAutumn(FakeSidebarDisk())
         m.keyOpenDelay = .seconds(60)
-        m.enterKeyboardFocus()
-        m.moveKeyboardSelection(down: false)   // 到“图片”
+        m.enterKeyboardFocus()                 // 没有高亮的行：第一行（SB-233）
+        for _ in 0..<3 { m.moveKeyboardSelection(down: true) }   // 到“图片”
         m.leaveKeyboardFocus(openPending: true)
         #expect(opened() == ["/Users/t/Pictures"])
         #expect(!m.keyboardFocus && m.keyboardSelection == nil)
@@ -115,31 +119,11 @@ struct SidebarKeysTests {
         let (n, openedN) = sidebarAtAutumn(FakeSidebarDisk())
         n.keyOpenDelay = .milliseconds(50)
         n.enterKeyboardFocus()
-        n.moveKeyboardSelection(down: false)
+        n.moveKeyboardSelection(down: true)
         n.leaveKeyboardFocus(openPending: false)
         try await Task.sleep(for: .milliseconds(150))
         #expect(openedN().isEmpty)
-        #expect(n.tree.current == "/Users/t/Pictures/2026 秋")
-    }
-
-    @Test("SB-136：→ 展开选中的这一层（列出全部子文件夹），← 收起；已经是这个状态时不动")
-    func rightLeft() async {
-        let disk = FakeSidebarDisk()
-        disk.listings["/Users/t/Pictures"] = listed("2025 冬", "2026 春", "2026 秋")
-        let (m, _) = sidebarAtAutumn(disk)
-        m.keyOpenDelay = .seconds(60)
-        m.enterKeyboardFocus()
-        m.moveKeyboardSelection(down: false)   // “图片”：只列着路径经过的“2026 秋”
-        m.expandKeyboardSelection()
-        await settle(m)
-        #expect(m.tree.state(pictures) == .loaded(["/Users/t/Pictures/2025 冬", "/Users/t/Pictures/2026 春", "/Users/t/Pictures/2026 秋"]))
-        m.expandKeyboardSelection()   // 已经展开：不再读
-        await settle(m)
-        #expect(disk.touched == ["/Users/t/Pictures"])
-        m.collapseKeyboardSelection()
-        #expect(!m.tree.isExpanded(pictures))
-        m.collapseKeyboardSelection()
-        #expect(!m.tree.isExpanded(pictures))
+        #expect(n.list.current == "/Users/t/Pictures/2026 秋")
     }
 
     // MARK: 分发
@@ -151,11 +135,29 @@ struct SidebarKeysTests {
         for leave in [try key(KeyCode.tab), try key(KeyCode.tab, "", .shift), try key(KeyCode.returnKey), try key(KeyCode.escape)] {
             #expect(m.handleKey(try key(KeyCode.tab)))
             #expect(m.sidebarHasKeyboardFocus)
-            #expect(m.sidebar.keyboardSelection?.path == VolumeTable.normalized(folder.standardizedFileURL.path))
+            // 测试文件夹不是边栏里的某一项：没有高亮的行，落在第一行（SB-233）
+            #expect(m.sidebar.list.currentRow == nil && !folder.path.isEmpty)
+            #expect(m.sidebar.keyboardSelection == m.sidebar.list.keyboardRows().first?.nodeID)
             #expect(m.handleKey(leave))
             #expect(!m.sidebarHasKeyboardFocus && m.sidebar.keyboardSelection == nil)
         }
         #expect(m.handleKey(try key(KeyCode.tab, "", .shift)))   // ⇧⇥ 也能进
+        #expect(m.sidebarHasKeyboardFocus)
+    }
+
+    @Test("SB-233：焦点在边栏时 → ← 什么都不做（不展开、不收起、不翻照片），⌘↓ 没有反应")
+    func rightLeftDoNothing() throws {
+        let m = try browser()
+        let index = m.currentIndex
+        #expect(m.handleKey(try key(KeyCode.tab)))
+        let selection = m.sidebar.keyboardSelection
+        let rows = m.sidebar.list.rows()
+        for k in [try key(KeyCode.right), try key(KeyCode.left), try key(KeyCode.down, "", .command)] {
+            #expect(m.handleKey(k))
+            #expect(m.sidebar.keyboardSelection == selection)
+        }
+        #expect(m.sidebar.list.rows() == rows)
+        #expect(m.currentIndex == index)
         #expect(m.sidebarHasKeyboardFocus)
     }
 

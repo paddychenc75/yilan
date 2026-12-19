@@ -62,29 +62,9 @@ struct FolderDisplayNameTests {
         let names = sorted.map { FolderDisplayName.name(ofPath: $0, home: h) }
         for (a, b) in zip(names, names.dropFirst()) { #expect(a.localizedStandardCompare(b) != .orderedDescending, "\(a) / \(b)") }
         #expect(sorted.firstIndex(of: h + "/2")! < sorted.firstIndex(of: h + "/10")!)
-        #expect(SidebarTree.sortedPaths(paths, home: h) == sorted)
         for a in paths { for b in paths where a != b {
             #expect(FolderDisplayName.less(a, b, home: h) == (sorted.firstIndex(of: a)! < sorted.firstIndex(of: b)!))
         } }
-    }
-
-    @Test("边栏的子文件夹行、“⋯ 中间 N 层”的悬停写显示的名字；路径（行的身份）还是真名")
-    func sidebarRows() {
-        let h = Self.home
-        var tree = SidebarTree(roots: [SidebarRoot(id: SidebarRootID(kind: .favorite, key: "home"), path: h, name: "t", symbol: "house")])
-        tree.home = h
-        let rootID = NodeID(root: SidebarRootID(kind: .favorite, key: "home"), path: h)
-        tree.children[rootID] = .loaded([h + "/Pictures", h + "/Desktop", h + "/项目"])
-        tree.userExpanded.insert(rootID)
-        let rows = tree.rows().filter { if case .folder = $0.kind { true } else { false } }
-        let pictures = FolderDisplayName.table["Pictures"] ?? "Pictures"
-        let desktop = FolderDisplayName.table["Desktop"] ?? "Desktop"
-        #expect(rows.contains { $0.name == pictures && $0.nodeID?.path == h + "/Pictures" })
-        #expect(rows.contains { $0.name == desktop && $0.nodeID?.path == h + "/Desktop" })
-        #expect(rows.contains { $0.name == "项目" })
-        // 显示的顺序就是按显示名字排的顺序
-        let shown = rows.dropFirst().compactMap { $0.nodeID?.path }
-        #expect(shown == FolderDisplayName.sorted([h + "/Pictures", h + "/Desktop", h + "/项目"], home: h))
     }
 
     @Test("上一个 / 下一个文件夹按同样的顺序走（GO-12、SB-221）")

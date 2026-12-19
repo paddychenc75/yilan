@@ -113,8 +113,8 @@ enum ShotHooks {
     static let contextMenu: String? = value("shot-context-menu")
     /// v0.8 `--shot-eject-hover` 边栏里推出按钮摆成鼠标停在上面的样子（画板 517 ⑨）
     static let sidebarEjectHover = CommandLine.arguments.contains("--shot-eject-hover")
-    /// v0.8 通栏（画板 517、539）：`--shot-sidebar-hover=名字` 摆成鼠标在边栏玻璃里、停在名字是这个的行上（三角变亮、那一行白 6%）；
-    /// 写 `fold` 停在折叠行上；写空（`--shot-sidebar-hover=`）只是鼠标在玻璃里
+    /// v0.8 通栏（画板 517）：`--shot-sidebar-hover=名字` 摆成鼠标在边栏玻璃里、停在名字是这个的行上（那一行白 6%）；
+    /// 写空（`--shot-sidebar-hover=`）只是鼠标在玻璃里
     static let sidebarHover: String? = value("shot-sidebar-hover")
     /// v0.8 通栏（画板 518、539 ④）：`--shot-sidebar-keys=tab,down,down` 启动后按这几个键（tab 进边栏、up / down / left / right / return），
     /// 键盘停下后不自动打开（等 0.5 秒打开的那一步不做）
@@ -158,7 +158,7 @@ enum ShotHooks {
     static let contextMenuFolder: String? = contextMenu.flatMap { $0.hasPrefix("folder:") ? String($0.dropFirst("folder:".count)) : nil }
     /// `--shot-sidebar-drop=folder-between:2`（文件夹格子拖到个人收藏第 2 行上面的行间，行号从 0 数，只数个人收藏里的项）、
     /// `--shot-sidebar-drop=folder-below`（拖到这一组下面的空白处）：摆出插入线（画板 560）。
-    /// 老写法 `--shot-sidebar-drop=3` 照旧走 sidebarDrop。TODO(乙)：还没有效果
+    /// 老写法 `--shot-sidebar-drop=3` 照旧走 sidebarDrop
     static let sidebarFolderDrop: ShotFolderDrop? = ShotFolderDrop.parse(value("shot-sidebar-drop"))
     /// `--shot-drop=tile:名字` 摆成照片拖到名字是这个的文件夹格子上停住（画板 561）。TODO(甲)：还没有效果
     static let dropTile: String? = value("shot-drop").flatMap { $0.hasPrefix("tile:") ? String($0.dropFirst("tile:".count)) : nil }

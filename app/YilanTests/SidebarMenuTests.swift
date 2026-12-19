@@ -13,6 +13,13 @@ private func titles(_ entries: [SidebarMenuEntry]) -> [String] {
 
 private let pictures = NodeID(root: SidebarRootID(kind: .favorite, key: "pictures"), path: "/Users/t/Pictures")
 
+/// 当前文件夹（测试用的临时文件夹）。一层边栏里没有它这一行（SB-227），菜单照它的路径出，和右键边栏里一项一样
+@MainActor
+private func currentID(_ m: BrowserModel) throws -> NodeID {
+    let url = try #require(m.folderURL)
+    return NodeID(root: SidebarRootID(kind: .favorite, key: "home"), path: VolumeTable.normalized(url.standardizedFileURL.path))
+}
+
 @Suite("边栏的右键菜单", .serialized)
 @MainActor
 struct SidebarMenuTests {
@@ -20,7 +27,7 @@ struct SidebarMenuTests {
     func folderMenu() throws {
         let folder = try MetaFixtures.copy(["aurora.jpg"])
         let m = try T5.model(folder)
-        let id = try #require(m.sidebar.tree.rows().first { $0.isCurrent }?.nodeID)
+        let id = try currentID(m)
         let entries = m.sidebarMenu(for: id)
         #expect(titles(entries) == [String(localized: "新建文件夹…"), "—", String(localized: "在访达中显示"), String(localized: "拷贝路径"), "—",
                                     String(localized: "加入个人收藏"), String(localized: "设为常用文件夹")])
@@ -39,7 +46,7 @@ struct SidebarMenuTests {
     func favoritesToggle() throws {
         let folder = try MetaFixtures.copy(["aurora.jpg"])
         let m = try T5.model(folder)
-        let id = try #require(m.sidebar.tree.rows().first { $0.isCurrent }?.nodeID)
+        let id = try currentID(m)
         let add = try #require(m.sidebarMenu(for: id).first { $0.title == String(localized: "加入个人收藏") })
         guard case .command(let command) = add.kind else { return }
         m.performSidebarMenu(command)
@@ -54,7 +61,7 @@ struct SidebarMenuTests {
     func copyPath() throws {
         let folder = try MetaFixtures.copy(["aurora.jpg"])
         let m = try T5.model(folder)
-        let id = try #require(m.sidebar.tree.rows().first { $0.isCurrent }?.nodeID)
+        let id = try currentID(m)
         m.performSidebarMenu(.copyPath(id.path))
         #expect(NSPasteboard.general.string(forType: .string) == id.path)
         #expect(m.toast == nil)
@@ -64,8 +71,13 @@ struct SidebarMenuTests {
     func unreachableRow() throws {
         let folder = try MetaFixtures.copy(["aurora.jpg"])
         let m = try T5.model(folder)
-        let id = try #require(m.sidebar.tree.rows().first { $0.isCurrent }?.nodeID)
-        m.sidebar.markProblem(URL(fileURLWithPath: id.path), .unreachable)
+        // 收藏里另一个文件夹，从边栏点开时连不上：那一行下面说明（SB-110）
+        let other = try MetaFixtures.copy(["aurora.jpg"])
+        _ = m.sidebar.addFavorites([URL(fileURLWithPath: other.path, isDirectory: true)])
+        let id = try #require(m.sidebar.list.rows().last { $0.nodeID?.root.kind == .favorite }?.nodeID)
+        m.sidebar.openFolder = { [weak m] url in m?.sidebar.openBegan(url) }
+        m.sidebar.click(id)
+        m.sidebar.openEnded(URL(fileURLWithPath: id.path), outcome: .unreachable)
         let facts = m.sidebarFolderFacts(id)
         #expect(facts.unreachable)
         #expect(!m.sidebarCanNewFolder(facts))
@@ -73,14 +85,14 @@ struct SidebarMenuTests {
         #expect(entries.first { $0.title == String(localized: "在访达中显示") }?.enabled == false)
         #expect(entries.first { $0.title == String(localized: "设为常用文件夹") }?.enabled == false)
         #expect(entries.first { $0.title == String(localized: "拷贝路径") }?.enabled == true)
-        #expect(entries.first { $0.title == String(localized: "加入个人收藏") }?.enabled == true)
+        #expect(entries.first { $0.title == String(localized: "从个人收藏中移除") }?.enabled == true)
     }
 
     @Test("SB-169：批量操作进行中：新建文件夹、设为常用文件夹灰，菜单照常")
     func batchRunning() throws {
         let folder = try MetaFixtures.copy(["aurora.jpg"])
         let m = try T5.model(folder)
-        let id = try #require(m.sidebar.tree.rows().first { $0.isCurrent }?.nodeID)
+        let id = try currentID(m)
         m.batchProgress = BatchProgress(kind: .move, total: 10)
         defer { m.batchProgress = nil }
         #expect(!m.sidebarCanNewFolder(m.sidebarFolderFacts(id)))
@@ -103,18 +115,19 @@ struct SidebarMenuTests {
     }
 
     @Test("SidebarFolderFacts 只用边栏已经知道的：只读的卷、没有权限、找不到的收藏、没接上的盘；打开菜单不碰盘")
-    func factsFromTree() async {
+    func factsFromList() async {
         let disk = FakeSidebarDisk()
         disk.snapshot = VolumeSnapshot(volumes: [VolumeInfo(mountPoint: "/Volumes/CARD", name: "CARD", kind: .removable,
                                                             readOnly: true, ejectable: true)])
-        disk.listings["/Users/t/Pictures"] = .failed(.denied)
         let (s, _) = makeSidebar(disk)
         s.adopt(disk.snapshot)
         let card = NodeID(root: SidebarRootID(kind: .volume, key: "/Volumes/CARD"), path: "/Volumes/CARD")
         let cardFacts = s.facts(for: card)
         #expect(cardFacts.volumeReadOnly && cardFacts.writable == false)
         #expect(s.isVolumeRow(card))
-        s.toggleDisclosure(pictures)
+        s.openFolder = { [weak s] url in s?.openBegan(url) }
+        s.click(pictures)
+        s.openEnded(URL(fileURLWithPath: "/Users/t/Pictures"), outcome: .denied)
         await settle(s)
         let before = disk.touched
         let picturesFacts = s.facts(for: pictures)
@@ -127,29 +140,30 @@ struct SidebarMenuTests {
         #expect(disk.touched == before)
     }
 
-    @Test("SB-117、SB-119：刷新重读读过、展开着的层（先留着旧的），收起着的丢掉、下次展开再读")
-    func refreshRereads() async {
+    @Test("SB-240：刷新重新列卷、看收藏在不在、连不上的网络盘回来了没有（只看盘的根），不读任何文件夹里面")
+    func refreshChecksOnly() async {
         let disk = FakeSidebarDisk()
-        disk.listings["/Users/t/Pictures"] = listed("a")
-        disk.listings["/Users/t/Pictures/a"] = listed("x")
+        let nas = VolumeInfo(mountPoint: "/Volumes/nas", name: "nas", kind: .network, readOnly: false, ejectable: true,
+                             server: "smb://nas/photo", uuid: nil)
+        disk.snapshot = VolumeSnapshot(volumes: [nas], boot: nil)
         let (s, _) = makeSidebar(disk)
-        s.toggleDisclosure(pictures)
-        await settle(s)
-        let a = NodeID(root: pictures.root, path: "/Users/t/Pictures/a")
-        s.toggleDisclosure(a)
-        await settle(s)
-        s.toggleDisclosure(a)   // 收起“a”：读过，但不展开
-        disk.listings["/Users/t/Pictures"] = listed("a", "b")
-        disk.delays["/Users/t/Pictures"] = 0.1
+        s.adopt(disk.snapshot)
+        let nasID = NodeID(root: SidebarRootID(kind: .volume, key: "/Volumes/nas"), path: "/Volumes/nas")
+        s.openFolder = { [weak s] url in s?.openBegan(url) }
+        s.click(nasID)
+        s.openEnded(URL(fileURLWithPath: "/Volumes/nas"), outcome: .unreachable)
+        #expect(s.unreachableVolumes == ["/Volumes/nas"])
+        #expect(s.list.note(nasID) == .unreachable)
+        // 还连不上：照样变淡
         s.refresh()
-        // 读的期间先留着旧的
-        guard case .loading(_, _, let previous) = s.tree.state(pictures) else {
-            Issue.record("没有重读展开着的层")
-            return
-        }
-        #expect(previous == ["/Users/t/Pictures/a"])
-        #expect(s.tree.state(a) == .unread)
-        await settle(s, extra: .milliseconds(150))
-        #expect(s.tree.state(pictures) == .loaded(["/Users/t/Pictures/a", "/Users/t/Pictures/b"]))
+        await settle(s)
+        #expect(s.unreachableVolumes == ["/Volumes/nas"])
+        // 回来了：恢复，说明撤掉
+        disk.existing.insert("/Volumes/nas")
+        s.refresh()
+        await settle(s)
+        #expect(s.unreachableVolumes.isEmpty)
+        #expect(s.list.note(nasID) == nil)
+        #expect(Set(disk.touched) == ["/Volumes/nas"])
     }
 }

@@ -64,12 +64,11 @@ final class AppSettings {
         static let favoriteFolders = "favoriteFolders"
         /// 0.8 的常用文件夹（种类、名字、方式，FV-106）：用户第一次改动时才写
         static let favoriteFolders2 = "favoriteFolders2"
-        /// v0.8 边栏（技术方案第二部分第 3 节，SB-171 至 SB-174）：用户的开关（不含自动收起）、宽度、个人收藏、展开过的层、授权记录。
+        /// v0.8 边栏（技术方案第二部分第 3 节，SB-171 至 SB-174、SB-243）：用户的开关（不含自动收起）、宽度、个人收藏、授权记录。
         /// 读写都在 SidebarStore 里，读不出来按默认
         static let sidebarVisible = "sidebarVisible"
         static let sidebarWidth = "sidebarWidth"
         static let sidebarFavorites = "sidebarFavorites"
-        static let sidebarExpanded = "sidebarExpanded"
         static let sidebarGrants = "sidebarGrants"
     }
 
@@ -79,8 +78,9 @@ final class AppSettings {
     static let pairingDefaultOn = true
 
     /// 已经不用的键名（v0.7 去掉简洁模式，spec SM-20）。老用户的偏好里还有这些键，不能拿来存别的东西；
-    /// 代码不读、不写、不删。第一个是 0.5、0.6 的简洁模式开关；后三个是 0.5 开发期间试用版存过的
-    static let retiredKeys = ["simpleMode", "featureRating", "featureFilter", "featureEdit"]
+    /// 代码不读、不写、不删。第一个是 0.5、0.6 的简洁模式开关；中间三个是 0.5 开发期间试用版存过的；
+    /// sidebarExpanded 是 0.8 开发版边栏树“展开过的层”（第六部分边栏只有一层后不再用，SB-243）
+    static let retiredKeys = ["simpleMode", "featureRating", "featureFilter", "featureEdit", "sidebarExpanded"]
 
     /// 设置里“默认显示”的选项：沿用上次，或者固定一种
     enum StartFilter: String, CaseIterable, Identifiable {

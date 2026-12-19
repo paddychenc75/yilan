@@ -184,7 +184,9 @@ struct FavoriteSlotMenuTests {
     func sidebarMenu() throws {
         let folder = try MetaFixtures.copy(["aurora.jpg"])
         let m = try FV.model(folder, [FV.inside("精修"), FV.fixed(folder, .copy)])
-        let id = try #require(m.sidebar.tree.rows().first { $0.isCurrent }?.nodeID)
+        // 一层边栏里没有当前文件夹（临时文件夹）这一行（SB-227）：加进个人收藏，右键它那一行
+        _ = m.sidebar.addFavorites([URL(fileURLWithPath: folder.path, isDirectory: true)])
+        let id = try #require(m.sidebar.list.rows().first { $0.isCurrent }?.nodeID)
         let entry = try #require(m.sidebarMenu(for: id).last)
         guard case .favoriteSlots(let item) = entry.kind else {
             Issue.record("最后一项不是“设为常用文件夹 ›”")

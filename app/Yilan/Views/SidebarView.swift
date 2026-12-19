@@ -29,7 +29,8 @@ struct SidebarPanel: View {
         SidebarOutline(sidebar: sidebar, revision: sidebar.revision, revealRevision: sidebar.revealRevision,
                        keyboardSelection: sidebar.keyboardSelection, keyboardFocus: model.sidebarHasKeyboardFocus,
                        menuFor: { [model] id in Self.contextMenu(model, id) }, pointerInGlass: sidebar.pointerInGlass,
-                       sidebarWidth: presentation.width)
+                       sidebarWidth: presentation.width, previewInsertion: sidebar.previewFavoriteInsertion,
+                       menuTarget: sidebar.menuTarget)
         .padding(.top, max(0, content.top - SidebarOutlineView.sourceListTopPadding))
         .padding(.leading, content.leading)
         .padding(.trailing, content.trailing)
@@ -60,7 +61,7 @@ struct SidebarPanel: View {
         }
     }
 
-    /// 右键一行的菜单（SB-159、MN-23 至 MN-25）：项和灰不灰由模型排（BrowserModel+SidebarMenu），这里变成系统菜单
+    /// 右键一行的菜单（SB-159、SB-244、MN-23 至 MN-25）：项和灰不灰由模型排（BrowserModel+SidebarMenu），这里变成系统菜单
     @MainActor
     static func contextMenu(_ model: BrowserModel, _ id: NodeID) -> NSMenu {
         let entries = model.sidebarMenu(for: id).map { entry -> ContextMenuPresenter.Entry in
