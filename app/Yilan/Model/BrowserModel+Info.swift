@@ -3,7 +3,11 @@ import SwiftUI
 
 /// 信息面板：开关、读取当前文件的信息、拷贝
 extension BrowserModel {
-    func toggleInfo() { setInfoVisible(!infoVisible) }
+    /// 图标视图里只选了文件夹格子时没有反应（GF-29）
+    func toggleInfo() {
+        if !infoVisible, gridSelectsOnlyFolders { return }
+        setInfoVisible(!infoVisible)
+    }
 
     func setInfoVisible(_ visible: Bool) {
         guard visible != infoVisible else { return }

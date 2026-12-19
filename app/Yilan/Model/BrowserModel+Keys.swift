@@ -84,6 +84,8 @@ enum KeyCommand: Hashable, Sendable {
     /// 显示或隐藏边栏、上一级文件夹、上一个 / 下一个文件夹、后退 / 前进、新建文件夹、用所选项新建文件夹、刷新（第二部分）
     case sidebar, enclosingFolder, siblingFolder(forward: Bool), history(back: Bool)
     case newFolder, newFolderWithSelection, refresh
+    /// ⌘↓：进入文件夹（v0.8 第六部分 GF-38、GF-41，固定键）。只在图标视图里有用，画廊视图里吞掉、没有反应
+    case enterFolder
 }
 
 /// 固定键表的范围：图标视图先查 `.grid`，再查 `.shared`；大图视图先查 `.shared`，再查 `.gallery`
@@ -129,6 +131,8 @@ enum KeyBindings {
         rows += codeShiftToo(KeyCode.home, .gallery, .first)
         rows += codeShiftToo(KeyCode.end, .gallery, .last)
         rows += codeShiftToo(KeyCode.space, .gallery, .spaceBack)
+        // ⌘↓ 进入文件夹只在图标视图里有用（GF-41）：画廊视图里接住、什么都不做
+        rows.append(code(KeyCode.down, [.command], .gallery, .enterFolder, repeats: false))
         return rows
     }()
 
@@ -151,6 +155,8 @@ enum KeyBindings {
         rows += codeShiftToo(KeyCode.pageDown, .grid, .gridPage(down: true))
         // 回车、小键盘回车、空格：看大图。按住不放的重复不算
         for c in [KeyCode.returnKey, KeyCode.keypadEnter, KeyCode.space] { rows += codeShiftToo(c, .grid, .gridOpen, repeats: false) }
+        // ⌘↓：焦点在文件夹格子上时进去（GF-38、GF-41）
+        rows.append(code(KeyCode.down, [.command], .grid, .enterFolder, repeats: false))
         return rows
     }()
 
@@ -252,6 +258,8 @@ extension BrowserModel {
         }
         if sidebarHasKeyboardFocus {
             if let handled = handleSidebarKey(chord, isRepeat: isRepeat) { return handled }
+            // 焦点在边栏里时 ⌘↓ 没有反应，不进文件夹格子（GF-41、GF-53）
+            if chord == KeyChord(.code(KeyCode.down), [.command]) { return true }
             if let match, Self.sidebarBlocks(match.action, mods: chord.mods) { return true }
             // 不在查找表里的不带 ⌘ 的键（字母、空格、⌦ 等）也一律不处理，不交给下面的固定键和视频（SB-140、SB-141）
             if !chord.mods.contains(.command) { return true }
@@ -417,6 +425,9 @@ extension BrowserModel {
             // 从图标视图进来看图片：再按空格回去（spec V3-05）；视频上空格仍是播放 / 暂停（交给视频那一层）
             guard cameFromGrid, current?.kind != .video else { return false }
             returnToGrid()
+        case .enterFolder:
+            // 画廊视图里没有反应（GF-41）；图标视图里由 handleGridKey 执行
+            return true
         case .selectAll, .deselectAll, .gridMove, .gridEdge, .gridPage, .gridOpen:
             // 只在 `.grid` 范围里出现，由 handleGridKey 执行
             return false

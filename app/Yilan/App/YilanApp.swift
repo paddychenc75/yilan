@@ -311,7 +311,7 @@ struct AppCommands: Commands {
     @ViewBuilder
     private func viewToggle(_ title: LocalizedStringKey, _ mode: ViewMode) -> some View {
         let toggle = Toggle(title, isOn: Binding(get: { model.viewMode == mode }, set: { _ in model.setViewMode(mode) }))
-            .disabled(!model.canSwitchView || !model.mainWindowIsKey)
+            .disabled(!model.canSelectViewMode(mode) || !model.mainWindowIsKey)
         // 写的是“画廊视图 ↔ 图标视图”现在的键；没有键时两项都不写（KC-144）
         if model.viewMode == mode { toggle } else { toggle.keyboardShortcut(key(.viewToggleMode)) }
     }
