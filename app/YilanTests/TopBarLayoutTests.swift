@@ -2,97 +2,98 @@ import CoreGraphics
 import Testing
 @testable import Yilan
 
-@Suite("顶部栏收缩（spec E1-10）")
+@Suite("顶部栏收缩（spec E1-10，v0.8 UI-28 至 UI-34）")
 struct TopBarLayoutTests {
-    /// 设计稿「给开发的说明」里量好的中文控件宽度（序号按带“· ★4”的最宽情况）
-    let zh = TopBarWidths(segFull: 263, segSlim: 152, filterFull: 199, filterCount: 116, filterIcon: 63,
-                          zoomFull: 132, zoomPercent: 68, counter: 102, tools: 102)
+    /// 中文控件宽度（筛选按钮 v0.8 UI-31：count 是“漏斗 + 筛选”，icon 只有漏斗）
+    let zh = TopBarWidths(segFull: 263, segSlim: 152, filterFull: 84, filterCount: 84, filterIcon: 36,
+                          zoomFull: 90, zoomPercent: 68, counter: 60, tools: 160, toolsCompact: 80,
+                          viewSwitch: 68, identity: 120)
 
-    private func step(_ width: CGFloat) -> Int {
-        let tier = TopBarTier.choose(width: width, widths: zh, hasZoom: true)
-        return TopBarTier.steps.firstIndex(of: tier)!
+    private func tier(_ window: CGFloat, _ w: TopBarWidths? = nil, hasZoom: Bool = true) -> TopBarTier {
+        TopBarTier.choose(width: window, widths: w ?? zh, hasZoom: hasZoom)
     }
 
-    @Test("按设计稿的宽度算出的阈值和设计稿一致（±10）")
+    @Test("窗口宽度的硬规定：不到 1110 筛选不写字，不到 1100 类型合成菜单，不到 900 缩放旋转编辑收进 ⋯（UI-30、UI-31、UI-34）")
     func thresholds() {
-        // 筛选按钮只写条件个数后，原来第一档（完整条件，1260）取消，其余阈值不变：1180 / 1050 / 940 / 890 / 730
-        // v0.7 设计稿 420 恢复全文一档，负责人 2026-12-07 同意：第一档（完整条件，1260）回来，后面各档编号加 1
-        let design: [(CGFloat, Int)] = [(1260, 0), (1180, 1), (1050, 2), (940, 3), (890, 4), (730, 5)]
-        for (threshold, index) in design {
-            #expect(step(threshold) <= index, "宽 \(threshold) 应该不超过第 \(index) 档")
-            #expect(step(threshold - 10) >= index + 1, "宽 \(threshold - 10) 应该进入第 \(index + 1) 档")
-        }
-        #expect(step(1400) == 0)
-        #expect(step(640) == 6)  // v0.7 设计稿 420 恢复全文一档，负责人 2026-12-07 同意
+        #expect(tier(1110).filter == .count)
+        #expect(tier(1109).filter == .icon)
+        #expect(!tier(1100).segSlim)
+        #expect(tier(1099).segSlim)
+        #expect(!tier(900).compactTools && tier(900).zoom == .full)
+        #expect(tier(899).compactTools && tier(899).zoom == .menu)
+        // 1280：都在，中间一组居中
+        let wide = tier(1280)
+        #expect(wide == TopBarTier.steps[0])
+        #expect(!wide.leftAligned)
     }
 
-    @Test("从 1400 到 640 每一档都不重叠")
+    @Test("从 1400 到 640 每个宽度选出来的那一档都放得下（最后一档除外）")
     func noOverlap() {
         for w in stride(from: CGFloat(1400), through: 640, by: -1) {
-            let tier = TopBarTier.choose(width: w, widths: zh, hasZoom: true)
-            if tier != TopBarTier.steps.last { #expect(tier.fits(width: w, widths: zh, hasZoom: true), "宽 \(w)") }
+            let t = tier(w)
+            let last = TopBarTier.steps[TopBarTier.steps.count - 1].forced(windowWidth: w)
+            if t != last { #expect(t.fits(width: w, widths: zh, hasZoom: true), "宽 \(w)") }
         }
     }
 
     @Test("英文更宽时提前收缩（PD-03）")
     func english() {
         var en = zh
-        en.segFull = 300
-        en.filterFull = 260
-        en.filterCount = 130
-        let zhTier = TopBarTier.choose(width: 1215, widths: zh, hasZoom: true)
-        let enTier = TopBarTier.choose(width: 1215, widths: en, hasZoom: true)
-        #expect(TopBarTier.steps.firstIndex(of: enTier)! > TopBarTier.steps.firstIndex(of: zhTier)!)
-        #expect(enTier.fits(width: 1215, widths: en, hasZoom: true))
+        en.segFull = 420
+        en.filterCount = 120
+        en.identity = 200
+        let zhTier = tier(1200)
+        let enTier = tier(1200, en)
+        #expect(zhTier == TopBarTier.steps[0])
+        #expect(enTier != zhTier)
+        #expect(enTier.fits(width: 1200, widths: en, hasZoom: true))
     }
 
-    @Test("v0.8 通栏：标题对齐看图区左边，边栏很窄时跟在左上角一组后面 14；收起时照 0.7 跟在后面（SB-197）")
+    @Test("文件夹名按钮：收起时跟在视图切换后面 12；停靠时取它和“边栏宽 + 8”中大的那个（UI-24）")
     func titleLeft() {
-        var w = zh
-        w.viewSwitch = 72
-        // 收起：视图切换 132–204，标题在 218
-        #expect(TopBarTier.titleLeft(w) == 218)
-        // 停靠：顶部栏这一层从边栏宽开始，标题在看图区左边（窗口 x = 边栏宽 + 16）
-        let cases: [(CGFloat, CGFloat)] = [(232, 248), (360, 376), (180, 218)]
+        var w = TopBarWidths()
+        w.viewSwitch = 68
+        // 收起：视图切换 132–200，标题在 212
+        #expect(TopBarTier.titleLeft(w) == 212)
+        let cases: [(CGFloat, CGFloat)] = [(232, 240), (360, 368), (180, 212)]
         for (sidebar, expected) in cases {
             var d = w
             d.barMinX = sidebar
-            d.stageMinX = sidebar + 16
             #expect(TopBarTier.titleLeft(d) + d.barMinX == expected, "边栏 \(sidebar)")
         }
-        // 欢迎页没有视图切换：停靠时也在看图区左边，收起时跟在边栏按钮后面 14（画板 516）
+        // 欢迎页没有视图切换：收起时跟在边栏按钮后面 12，停靠时在边栏右边 8
         var welcome = TopBarWidths()
         #expect(TopBarTier.titleLeft(welcome) == 132)
         welcome.barMinX = 232
-        welcome.stageMinX = 248
-        #expect(TopBarTier.titleLeft(welcome) == 16)
+        #expect(TopBarTier.titleLeft(welcome) == 8)
     }
 
-    @Test("v0.8 通栏：1280 宽、边栏 232 停靠时，中间一组的中线是看图区中线 756；靠左时从看图区左边开始（SB-198）")
-    func centerOnStage() {
-        // 显式设成显示：不依赖默认值（v0.8 第二轮界面改成默认收起，UI-01）
+    @Test("中间一组的中线是窗口的中线，边栏停靠时也一样（UI-28）；靠左时跟在文件夹名按钮后面 14")
+    func centerOnWindow() {
+        #expect(TopBarTier.centerX(width: 1280, widths: TopBarWidths()) == 640)
         let p = SidebarLayout.decide(.init(windowWidth: 1280, userWantsVisible: true))
-        let stage = StageFrame.make(windowWidth: 1280, presentation: p)
-        // 顶部栏这一层 232–1280，看图区在里面左右各缩 16，两个的中线一样
-        let barWidth = 1280 - p.inset
-        #expect(p.inset + barWidth / 2 == 756)
-        #expect(stage.midX == 756)
         var d = zh
-        d.viewSwitch = 72
         d.barMinX = p.inset
-        d.stageMinX = stage.minX
-        #expect(TopBarTier.leftEdge(d) + d.barMinX == 248)
-        // 靠左那一档放不放得下：照这一层的坐标算
-        let left = TopBarTier.steps[6]
-        let rightStart = barWidth - left.rightWidth(d, hasZoom: true)
-        #expect(left.fits(width: barWidth, widths: d, hasZoom: true) == (16 + left.centerWidth(d) + TopBarTier.gap <= rightStart))
+        #expect(TopBarTier.centerX(width: 1280 - p.inset, widths: d) + d.barMinX == 640)
+        #expect(TopBarTier.leftEdge(d) == TopBarTier.titleLeft(d) + d.identity + TopBarTier.gap)
+        var none = d
+        none.identity = 0
+        #expect(TopBarTier.leftEdge(none) + none.barMinX == max(TopBarTier.viewSwitchX + d.viewSwitch + TopBarTier.switchGap, p.inset))
+    }
+
+    @Test("窗口不到 900：右边一组按收起后的工具宽算，缩放不占位（UI-34）")
+    func compactRight() {
+        let t = tier(880)
+        #expect(t.rightWidth(zh, hasZoom: true) == zh.toolsCompact + TopBarTier.trailing + zh.counter + TopBarTier.rightSpacing)
+        #expect(tier(1280).rightWidth(zh, hasZoom: true)
+                == zh.tools + TopBarTier.trailing + zh.counter + TopBarTier.rightSpacing + zh.zoomFull + TopBarTier.rightSpacing)
     }
 
     @Test("没有图片时不算缩放控件")
     func noZoom() {
-        let tier = TopBarTier.choose(width: 1100, widths: zh, hasZoom: false)
-        #expect(tier.filter == .full)  // v0.7 设计稿 420 恢复全文一档，负责人 2026-12-07 同意
-        #expect(tier.rightWidth(zh, hasZoom: false) == CGFloat(102 + 16 + 102 + 14))
+        let t = tier(1200, hasZoom: false)
+        #expect(t.filter == .count)
+        #expect(t.rightWidth(zh, hasZoom: false) == zh.tools + TopBarTier.trailing + zh.counter + TopBarTier.rightSpacing)
     }
 }
 

@@ -2,16 +2,21 @@ import SwiftUI
 
 /// 顶部栏各控件的实际宽度（由隐藏的测量视图报上来，中英文各不相同）
 struct TopBarWidths: Equatable {
+    /// 类型分段（v0.8 UI-29）
     var segFull: CGFloat = 263
+    /// 类型合成的菜单按钮（v0.8 UI-30；名字沿用 0.7 的“只留图标”那一档）
     var segSlim: CGFloat = 152
-    /// 筛选按钮三种样子；没有筛选按钮时都是 0
+    /// 筛选按钮三种样子；没有筛选按钮时都是 0。v0.8 UI-31：full、count 都是“漏斗 + 筛选（+ 个数）”，icon 是“漏斗（+ 个数）”
     var filterFull: CGFloat = 0
     var filterCount: CGFloat = 0
     var filterIcon: CGFloat = 0
     var zoomFull: CGFloat = 132
     var zoomPercent: CGFloat = 68
     var counter: CGFloat = 0
+    /// 右边一组的工具（分隔线、旋转、编辑、信息、⋯）
     var tools: CGFloat = 102
+    /// 窗口不到 900 宽时的工具（分隔线、信息、⋯，UI-34）；0 = 和 tools 一样
+    var toolsCompact: CGFloat = 0
     /// 红绿灯右边的视图切换；没有时是 0（spec TB-03）
     var viewSwitch: CGFloat = 0
     /// 计数只显示数量部分时的宽度（spec TB-04）；0 = 没有这一档
@@ -21,42 +26,64 @@ struct TopBarWidths: Equatable {
     /// 顶部栏这一层的左边在窗口里的 x：边栏停靠时这一层从边栏宽开始（StageFrame.contentMinX），其余 0。
     /// TopBarTier 算出来的位置都是从这里量的
     var barMinX: CGFloat = 0
+    /// 标题里的文件夹名按钮（和窄窗时跟在后面的文件名一行）至少占多宽（v0.8 UI-23、UI-26）；欢迎页 0
+    var identity: CGFloat = 0
+    /// 标题里文件名一行自己的宽（UI-26）；没有时 0
+    var fileLine: CGFloat = 0
 }
 
-/// 筛选按钮的样子：完整摘要 / “筛选 · 2” / 漏斗 + 徽标
+/// 筛选按钮的样子（v0.8 UI-31）：full、count 都是“漏斗 + 筛选”，有条件时后面带个数的小圆标；icon 是“漏斗 + 小圆标”
 enum FilterButtonMode: Equatable { case full, count, icon }
 /// 缩放控件：完整 / 只留百分比 / 收进 ⋯ 菜单
 enum ZoomControlMode: Equatable { case full, percent, menu }
 
-/// 顶部栏收缩到哪一档（spec E1-10）：按设计稿的顺序一步步收，找第一档放得下的
+/// 顶部栏收缩到哪一档（spec E1-10，v0.8 UI-28 至 UI-34）：按顺序一步步收，找第一档放得下的。
+/// 窗口宽度还有几条硬规定，不管放不放得下都照办（`forced(windowWidth:)`）：
+/// 不到 1110 筛选按钮不写字（UI-31），不到 1100 类型合成菜单（UI-30），不到 900 缩放、旋转、编辑收进 ⋯（UI-34）
 struct TopBarTier: Equatable {
     var filter: FilterButtonMode
     var zoom: ZoomControlMode
+    /// 类型合成一个菜单按钮（UI-30）
     var segSlim: Bool
     var leftAligned: Bool
     /// 计数只显示数量部分（spec TB-04）：最后一档
     var counterShort = false
+    /// 缩放、旋转、编辑收进 ⋯ 菜单最上面一组（UI-34）
+    var compactTools = false
 
-    /// 放得下时筛选按钮写全文（「筛选 · 长焦」，v0.7 设计稿 420 恢复这一档，FL-65、FL-70）；放不下再只写条件个数（“筛选 · 2”）。
-    /// 收缩顺序：⓪ 筛选只写个数 ① 缩放只留百分比 ② 类型只留图标 ③ 筛选缩成漏斗 ④ 缩放进 ⋯ 菜单 ⑤ 筛选组靠左
+    /// 收缩顺序：⓪ 都在 ① 筛选不写字 ② 类型合成菜单 ③ 中间一组靠左 ④ 缩放、旋转、编辑收进 ⋯ ⑤ 计数只写数量
     static let steps: [TopBarTier] = [
-        .init(filter: .full, zoom: .full, segSlim: false, leftAligned: false),
         .init(filter: .count, zoom: .full, segSlim: false, leftAligned: false),
-        .init(filter: .count, zoom: .percent, segSlim: false, leftAligned: false),
-        .init(filter: .count, zoom: .percent, segSlim: true, leftAligned: false),
-        .init(filter: .icon, zoom: .percent, segSlim: true, leftAligned: false),
-        .init(filter: .icon, zoom: .menu, segSlim: true, leftAligned: false),
-        .init(filter: .icon, zoom: .menu, segSlim: true, leftAligned: true),
-        .init(filter: .icon, zoom: .menu, segSlim: true, leftAligned: true, counterShort: true),
+        .init(filter: .icon, zoom: .full, segSlim: false, leftAligned: false),
+        .init(filter: .icon, zoom: .full, segSlim: true, leftAligned: false),
+        .init(filter: .icon, zoom: .full, segSlim: true, leftAligned: true),
+        .init(filter: .icon, zoom: .menu, segSlim: true, leftAligned: true, compactTools: true),
+        .init(filter: .icon, zoom: .menu, segSlim: true, leftAligned: true, counterShort: true, compactTools: true),
     ]
+
+    /// 筛选按钮写“筛选”两个字的最小窗口宽（UI-31）
+    static let filterTextFrom: CGFloat = 1110
+    /// 类型分段的最小窗口宽，再窄合成菜单（UI-30）
+    static let typeSegmentsFrom: CGFloat = 1100
+    /// 缩放、旋转、编辑留在标题栏的最小窗口宽（UI-34）；视图切换合成一个按钮也是这个宽度（UI-22）
+    static let fullToolsFrom: CGFloat = 900
+
+    /// 这个窗口宽度下必须收的几样（UI-30、UI-31、UI-34）
+    func forced(windowWidth: CGFloat) -> TopBarTier {
+        var t = self
+        if windowWidth < Self.filterTextFrom { t.filter = .icon }
+        if windowWidth < Self.typeSegmentsFrom { t.segSlim = true }
+        if windowWidth < Self.fullToolsFrom { t.compactTools = true; t.zoom = .menu }
+        return t
+    }
 
     /// 0.7 红绿灯区域的右边（设计稿：靠左时筛选组距左 84 = 左 20 + 红绿灯 52 + 12）
     static let trafficLightsEdge: CGFloat = 84
     /// 顶部栏左边距：红绿灯第一个按钮离窗口左边
     static let barLeading: CGFloat = 20
-    /// v0.8 通栏：标题栏左上角一组的位置写死，开关边栏都不动（SB-195、SB-24）。
-    /// 红绿灯 20–72，边栏按钮（32 宽）左边 86，视图切换左边 132
-    static let sidebarButtonWidth: CGFloat = 32
+    /// v0.8 通栏：标题栏左上角一组的位置写死，开关边栏都不动（SB-195、UI-11）。
+    /// 红绿灯 20–72，边栏按钮（34 宽，UI-21）左边 86，视图切换左边 132（前面 7 处一条竖线，UI-22）
+    static let sidebarButtonWidth: CGFloat = 34
     static let sidebarButtonX: CGFloat = 86
     static let viewSwitchX: CGFloat = 132
 
@@ -65,21 +92,26 @@ struct TopBarTier: Equatable {
         viewSwitch > 0 ? viewSwitchX + viewSwitch : sidebarButtonX + sidebarButtonWidth
     }
 
-    /// 边栏收起时的左缘：84 + 32 + 14 = 130（中间一组靠左时从这里开始，没有视图切换时）
+    /// 没有视图切换、没有标题时的左缘：86 + 34 + 12 = 132
     static let leftEdge: CGFloat = sidebarButtonX + sidebarButtonWidth + switchGap
-    /// 视图切换和中间一组靠左时的间距
+    /// 视图切换和后面东西的间距（文件夹名按钮离视图切换 12，UI-24）
     static let switchGap: CGFloat = 12
+    /// 边栏停靠时文件夹名按钮离边栏右边（UI-24）
+    static let dockedTitleInset: CGFloat = 8
 
-    /// 中间一组靠左时的左缘（从顶部栏这一层的左边量）：跟在左上角一组后面 12（spec TB-03）；
-    /// 边栏停靠时再不早于看图区左边（SB-198 靠左时靠在标题的位置）
+    /// 中间一组靠左时的左缘（从顶部栏这一层的左边量）：跟在文件夹名按钮后面 14（UI-28）；
+    /// 没有文件夹名按钮时跟在左上角一组后面 12（spec TB-03）
     static func leftEdge(_ w: TopBarWidths) -> CGFloat {
-        max(leadingGroupRight(viewSwitch: w.viewSwitch) + switchGap, w.stageMinX) - w.barMinX
+        if w.identity > 0 { return titleLeft(w) + w.identity + gap }
+        return max(leadingGroupRight(viewSwitch: w.viewSwitch) + switchGap, w.barMinX) - w.barMinX
     }
 
-    /// 标题（文件名 / 文件夹名）的左边（从顶部栏这一层的左边量，SB-197）：边栏停靠时对齐看图区左边；
-    /// 边栏拖得很窄、左上角一组右边再留 14 已经超过看图区左边时，跟在左上角一组后面 14。不停靠时照 0.7 跟在后面 14
+    /// 文件夹名按钮的左边（从顶部栏这一层的左边量，UI-24）：停靠时取“视图切换右边 + 12”和“边栏宽 + 8”中大的那个
+    /// （默认宽度时 240）；不停靠时在视图切换右边 + 12
     static func titleLeft(_ w: TopBarWidths) -> CGFloat {
-        max(leadingGroupRight(viewSwitch: w.viewSwitch) + gap, w.stageMinX) - w.barMinX
+        let afterGroup = leadingGroupRight(viewSwitch: w.viewSwitch) + switchGap
+        let docked = w.barMinX > 0 ? w.barMinX + dockedTitleInset : 0
+        return max(afterGroup, docked) - w.barMinX
     }
     /// 控件之间至少留的距离
     static let gap: CGFloat = 14
@@ -99,30 +131,41 @@ struct TopBarTier: Equatable {
         return filterWidth > 0 ? seg + Self.groupSpacing + filterWidth : seg
     }
 
-    /// 右边一组（缩放、序号、工具组）加右边距
+    /// 右边一组（缩放、计数、工具）加右边距
     func rightWidth(_ w: TopBarWidths, hasZoom: Bool) -> CGFloat {
-        var total = w.tools + Self.trailing
-        if w.counter > 0 { total += (counterShort && w.counterShort > 0 ? w.counterShort : w.counter) + Self.gap }
+        var total = (compactTools && w.toolsCompact > 0 ? w.toolsCompact : w.tools) + Self.trailing
+        if w.counter > 0 { total += (counterShort && w.counterShort > 0 ? w.counterShort : w.counter) + Self.rightSpacing }
         if hasZoom {
             switch zoom {
-            case .full: total += w.zoomFull + Self.gap
-            case .percent: total += w.zoomPercent + Self.gap
+            case .full: total += w.zoomFull + Self.rightSpacing
+            case .percent: total += w.zoomPercent + Self.rightSpacing
             case .menu: break
             }
         }
         return total
     }
+    /// 右边一组里各样之间（UI-32：按钮之间隔 4）
+    static let rightSpacing: CGFloat = 4
 
+    /// 中间一组的中线（从顶部栏这一层的左边量）：窗口的中线（UI-28），停靠时也一样
+    static func centerX(width: CGFloat, widths: TopBarWidths) -> CGFloat {
+        (width + widths.barMinX) / 2 - widths.barMinX
+    }
+
+    /// width 是顶部栏这一层的宽（停靠时 = 窗口宽 − 边栏宽）
     func fits(width: CGFloat, widths: TopBarWidths, hasZoom: Bool) -> Bool {
         let c = centerWidth(widths)
         let rightStart = width - rightWidth(widths, hasZoom: hasZoom)
         let left = Self.leftEdge(widths)
         if leftAligned { return left + c + Self.gap <= rightStart }
-        return width / 2 + c / 2 + Self.gap <= rightStart && width / 2 - c / 2 >= left
+        let mid = Self.centerX(width: width, widths: widths)
+        return mid + c / 2 + Self.gap <= rightStart && mid - c / 2 >= left
     }
 
-    /// 这个窗口宽度用哪一档；都放不下时用最后一档
+    /// 这个宽度用哪一档；都放不下时用最后一档
     static func choose(width: CGFloat, widths: TopBarWidths, hasZoom: Bool) -> TopBarTier {
-        steps.first { $0.fits(width: width, widths: widths, hasZoom: hasZoom) } ?? steps[steps.count - 1]
+        let window = width + widths.barMinX
+        let candidates = steps.map { $0.forced(windowWidth: window) }
+        return candidates.first { $0.fits(width: width, widths: widths, hasZoom: hasZoom) } ?? candidates[candidates.count - 1]
     }
 }
