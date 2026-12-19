@@ -268,7 +268,10 @@ struct CounterText: ViewModifier {
 /// 右上角工具组（v0.8 UI-32、UI-34）：一条竖线（左右各 9）、旋转、编辑、信息、⋯，按钮之间隔 4，不带胶囊底。
 /// 窗口不到 900 宽（compact）：旋转、编辑和缩放收进 ⋯ 菜单最上面一组，标题栏上只留竖线、信息、⋯
 struct ToolGroup: View {
-    let enabled: Bool
+    /// 旋转能不能点：看视频、打不开时灰（UI-110、UI-112）
+    let rotateEnabled: Bool
+    /// 信息能不能点：打不开时灰（UI-110）
+    let infoEnabled: Bool
     let infoSelected: Bool
     /// 浏览时转过（「保存旋转」胶囊出现时旋转按钮高亮，设计稿 edit 09）
     var rotateSelected = false
@@ -291,6 +294,8 @@ struct ToolGroup: View {
     /// 窗口很窄时缩放控件收进这里（spec E1-10 ⑤）
     var zoomState: ZoomState? = nil
     var zoomInMenu = false
+    /// 缩放能不能用：看视频、打不开时灰，收进 ⋯ 菜单时菜单里也是灰的（UI-110、UI-112）
+    var zoomEnabled = true
     var onZoom: (ZoomCommand.Action) -> Void = { _ in }
     /// 有新版本：⋯ 按钮上的小点和菜单第一项（spec U2-04）
     var updateVersion: String? = nil
@@ -307,31 +312,34 @@ struct ToolGroup: View {
             if !compact {
                 // 按钮图标是逆时针箭头，点按向左转；R 向右转、⇧R 向左转（菜单“文件 › 向右旋转”）
                 if showsRotate {
-                    ToolButton(symbol: "arrow.counterclockwise", help: Shortcuts.help(String(localized: "向左旋转"), .rotateLeft), selected: rotateSelected, action: onRotate)
-                        .disabled(!enabled)
+                    // 灰的时候不用 disabled，好让悬停提示照常出现（UI-114）
+                    ToolButton(symbol: "arrow.counterclockwise", help: Shortcuts.help(String(localized: "向左旋转"), .rotateLeft), selected: rotateSelected,
+                               unavailable: !rotateEnabled, action: onRotate)
                 }
                 // 编辑（spec ED-01、ED-02）：不支持时不用 disabled，好让悬停提示照常出现
                 if showsEdit {
                     EditEntryButton(unsupported: editUnsupported, previewOnly: editBlockedByPreview, rawOnly: editBlockedByRaw, action: onEdit)
                 }
             }
-            ToolButton(symbol: "info.circle", help: Shortcuts.help(String(localized: "信息", comment: "顶部栏 ⓘ 的悬停提示（KC-166）"), .info), selected: infoSelected, action: onInfo)
-                .disabled(!enabled)
+            ToolButton(symbol: "info.circle", help: Shortcuts.help(String(localized: "信息", comment: "顶部栏 ⓘ 的悬停提示（KC-166）"), .info), selected: infoSelected,
+                       unavailable: !infoEnabled, action: onInfo)
             Menu {
                 if let updateVersion {
                     Button(String(localized: "有新版本 v\(updateVersion)…", comment: "菜单：有新版本；%@ 是版本号"), action: onUpdate)
                     Divider()
                 }
-                if zoomInMenu, let zoomState {
-                    Section(String(localized: "缩放 · \(ZoomPercentLabel.text(zoomState.percent))", comment: "⋯ 菜单里缩放组的标题；%@ 是当前比例")) {
-                        ZoomMenuItems(state: zoomState, includeSteps: true, stepsFirst: true, onZoom: onZoom)
+                if zoomInMenu {
+                    // 打不开时没有比例可写，组名只写“缩放”（UI-110）
+                    Section(zoomState.map { String(localized: "缩放 · \(ZoomPercentLabel.text($0.percent))", comment: "⋯ 菜单里缩放组的标题；%@ 是当前比例") }
+                            ?? String(localized: "缩放")) {
+                        ZoomMenuItems(state: zoomState, includeSteps: true, stepsFirst: true, enabled: zoomEnabled, onZoom: onZoom)
                     }
                     Divider()
                 }
                 // 窗口窄时旋转、编辑收在最上面一组（UI-34，规格 7.15 第 3 项）
                 if compact && (showsRotate || showsEdit) {
                     if showsRotate {
-                        Button(String(localized: "向左旋转"), action: onRotate).disabled(!enabled)
+                        Button(String(localized: "向左旋转"), action: onRotate).disabled(!rotateEnabled)
                     }
                     if showsEdit {
                         Button(String(localized: "编辑"), action: onEdit).disabled(editUnsupported)
@@ -384,23 +392,33 @@ struct ToolButton: View {
     var selected = false
     /// 图形的光学校正（只挪图形，不挪按钮）
     var opticalOffset: CGSize = .zero
+    /// 灰的但不用 disabled（悬停提示照常出现，ED-02、UI-114）：点了不做事，没有悬停和按下的底
+    var unavailable = false
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
+    /// 灰掉的按钮整个透明到这么多（参数表 toolDisabled，VP-53）
+    nonisolated static let disabledOpacity: Double = 0.32
+
     var body: some View {
-        Button(action: action) { ToolButtonLabel(symbol: symbol, selected: selected, opticalOffset: opticalOffset) }
-            .buttonStyle(ToolPressStyle())
-            .opacity(isEnabled ? 1 : 0.3)
+        let dimmed = unavailable || !isEnabled
+        Button { if !dimmed { action() } } label: {
+            ToolButtonLabel(symbol: symbol, selected: selected && !dimmed, opticalOffset: opticalOffset, dimmed: dimmed)
+        }
+            .buttonStyle(ToolPressStyle(dimmed: dimmed))
+            .opacity(dimmed ? Self.disabledOpacity : 1)
             .help(Text(verbatim: help))
     }
 }
 
-/// 按下时的底（VP-02 fillPress）
+/// 按下时的底（VP-02 fillPress）；灰的按钮没有（VP-53）
 struct ToolPressStyle: ButtonStyle {
+    var dimmed = false
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(RoundedRectangle(cornerRadius: ToolButtonLabel.radius, style: .continuous)
-                .fill(configuration.isPressed ? Look.fillPress : .clear))
+                .fill(configuration.isPressed && !dimmed ? Look.fillPress : .clear))
     }
 }
 
@@ -419,10 +437,7 @@ struct EditEntryButton: View {
                    help: previewOnly ? String(localized: "这张 RAW 显示的是相机预览图，不能直接编辑。先“导出为 JPEG”，再编辑导出的那一张。")
                        : rawOnly ? String(localized: "RAW 不能直接编辑。先“导出为 JPEG”，再编辑导出的那一张。")
                        : unsupported ? String(localized: "此类文件不支持编辑") : Shortcuts.help(String(localized: "编辑"), .edit),
-                   opticalOffset: Self.opticalOffset) {
-            if !unsupported { action() }
-        }
-        .opacity(unsupported ? 0.3 : 1)
+                   opticalOffset: Self.opticalOffset, unavailable: unsupported, action: action)
         .accessibilityLabel(Text("编辑"))
     }
 
@@ -437,6 +452,8 @@ struct ToolButtonLabel: View {
     let symbol: String
     var selected = false
     var opticalOffset: CGSize = .zero
+    /// 灰的：没有悬停的底（VP-53）
+    var dimmed = false
     @State private var hovering = false
 
     static let width: CGFloat = 34
@@ -452,7 +469,7 @@ struct ToolButtonLabel: View {
             .offset(opticalOffset)
             .frame(width: Self.width, height: Self.height)
             .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
-                .fill(selected ? Look.fillOn : hovering ? Look.fillHover : .clear))
+                .fill(selected ? Look.fillOn : hovering && !dimmed ? Look.fillHover : .clear))
             .contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
             .onHover { hovering = $0 }
     }

@@ -5,8 +5,13 @@ import SwiftUI
 extension BrowserModel {
     func toggleInfo() { setInfoVisible(!infoVisible) }
 
+    /// 现在打不开信息面板：画廊视图里当前项打不开（UI-110）
+    var infoOpenBlocked: Bool { !isGrid && current != nil && failure != nil }
+
     func setInfoVisible(_ visible: Bool) {
         guard visible != infoVisible else { return }
+        // 画廊视图里打不开的图片：信息按钮灰，按 I 打不开面板（v0.8 UI-110，画板 553）；已经开着的照样能关
+        if visible, infoOpenBlocked { return }
         withAnimation(.easeInOut(duration: 0.25)) { infoVisible = visible }
         if visible { refreshInfo() } else { infoTask?.cancel() }
     }
