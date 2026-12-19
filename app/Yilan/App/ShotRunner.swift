@@ -50,7 +50,7 @@ enum ShotRunner {
         guard ShotHooks.openInfo || ShotHooks.deleteState != nil || ShotHooks.fullScreenState != nil || ShotHooks.fillState != nil
                 || ShotHooks.dumpMenus
                 || ShotHooks.windowSize != nil || ShotHooks.anyRatingShot || ShotHooks.view != nil || ShotHooks.contextMenu != nil
-                || ShotHooks.folderSearch != nil
+                || ShotHooks.folderSearch != nil || ShotHooks.round2Shot
         else { return }
         Task { @MainActor in
             // 等文件夹打开、当前文件显示出来（最多 40 秒：几万个文件的文件夹扫描要十几秒）
@@ -258,6 +258,10 @@ enum ShotRunner {
                 break
             }
             if let state = ShotHooks.edit { await showEdit(state, model: model) }
+            // v0.8 第二轮界面：三包各自在文件末尾自己那一段里摆（技术方案第五部分 8.1 第 5 条）
+            await arrangeJia(model: model)
+            await arrangeYi(model: model)
+            await arrangeBing(model: model)
             if ShotHooks.dumpMenus {
                 try? await Task.sleep(for: .milliseconds(300))
                 // SwiftUI 的菜单在要打开时才按最新状态（改过的键等）更新：打印前先让每一层都更新一次，和用户点开时看到的一样
@@ -581,3 +585,28 @@ enum ShotRunner {
         #endif
     }
 }
+
+// v0.8 第二轮界面的截图参数（ShotHooks 里“第二轮界面”一段）怎么摆。三包只在自己那一段里写，不改 run() 和别的包的那一段
+#if DEBUG
+// MARK: - 甲
+
+extension ShotRunner {
+    /// 甲：`--shot-sidebar-pref`、`--shot-sidebar=docked`、`--shot-path-menu`、`--shot-sidebar-drop`、`--shot-sort`。
+    /// TODO(甲)：准备提交里什么都不做
+    static func arrangeJia(model: BrowserModel) async {}
+}
+
+// MARK: - 乙
+
+extension ShotRunner {
+    /// 乙：`--shot-zoom`、`--shot-ambient=off`。TODO(乙)：准备提交里什么都不做
+    static func arrangeYi(model: BrowserModel) async {}
+}
+
+// MARK: - 丙
+
+extension ShotRunner {
+    /// 丙：`--shot-error=unreadable`。TODO(丙)：准备提交里什么都不做
+    static func arrangeBing(model: BrowserModel) async {}
+}
+#endif
