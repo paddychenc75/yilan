@@ -211,3 +211,69 @@ struct SidebarKeysTests {
         #expect(!m.sidebarHasKeyboardFocus && m.sidebar.keyboardSelection == nil)
     }
 }
+
+@Suite("窄窗浮出、默认收起（v0.8 第二轮 UI-01 至 UI-07、UI-85）", .serialized)
+@MainActor
+struct SidebarOverlayTests {
+    @Test("UI-01：没存过选择时边栏默认收起")
+    func defaultCollapsed() {
+        let suite = T5.suite()
+        let store = SidebarStore(defaults: suite.defaults)
+        #expect(store.visible == false)
+        store.visible = true
+        #expect(SidebarStore(defaults: suite.defaults).visible)
+    }
+
+    @Test("UI-02、UI-03：宽窗里点边栏按钮在停靠和收起之间切换并记下；窄窗里点一下浮出，不改用户的选择，再点收回")
+    func toggle() throws {
+        let m = try browser()
+        m.sidebar.userWantsVisible = false
+        m.sidebarLayoutChanged(windowWidth: 1280)
+        m.toggleSidebar()
+        #expect(m.sidebarPresentation.state == .docked && m.sidebar.userWantsVisible)
+        m.toggleSidebar()
+        #expect(m.sidebarPresentation.state == .hiddenByUser && !m.sidebar.userWantsVisible)
+        m.sidebarLayoutChanged(windowWidth: 800)
+        m.toggleSidebar()
+        #expect(m.sidebarPresentation.overlay)
+        #expect(!m.sidebar.userWantsVisible)
+        m.toggleSidebar()
+        #expect(!m.sidebarPresentation.visible)
+        // UI-07：浮着时拉宽到放得下，回到用户原来的选择（收起）
+        m.toggleSidebar()
+        m.sidebarLayoutChanged(windowWidth: 1280)
+        #expect(m.sidebarPresentation.state == .hiddenByUser && !m.sidebar.overlayOpen)
+    }
+
+    @Test("UI-04：浮出的边栏里点的文件夹打开成功才收回；打开别的不算；打开失败留着")
+    func closeOnSuccess() throws {
+        let m = try browser()
+        m.sidebarLayoutChanged(windowWidth: 800)
+        m.sidebar.overlayOpen = true
+        m.sidebar.closeOverlayOnOpen = "/Users/t/Pictures"
+        m.sidebarOpenSucceeded(URL(fileURLWithPath: "/Users/t/Desktop"))
+        #expect(m.sidebar.overlayOpen)
+        #expect(m.sidebar.closeOverlayOnOpen == nil)
+        m.sidebar.closeOverlayOnOpen = "/Users/t/Pictures"
+        m.sidebarOpenSucceeded(URL(fileURLWithPath: "/Users/t/Pictures", isDirectory: true))
+        #expect(!m.sidebar.overlayOpen)
+    }
+
+    @Test("UI-84、UI-85：“显示文件夹边栏”宽窗里停靠并记成显示，窄窗里浮出；显示着时卡片不出按钮")
+    func showFromCard() throws {
+        let m = try browser()
+        m.sidebar.userWantsVisible = false
+        m.sidebarLayoutChanged(windowWidth: 800)
+        #expect(!m.sidebarShownForCards)
+        m.showSidebarFromCard()
+        #expect(m.sidebarPresentation.overlay && !m.sidebar.userWantsVisible)
+        #expect(m.sidebarShownForCards)
+        // 再调一次不会收回
+        m.showSidebarFromCard()
+        #expect(m.sidebarPresentation.overlay)
+        m.closeSidebarOverlay()
+        m.sidebarLayoutChanged(windowWidth: 1280)
+        m.showSidebarFromCard()
+        #expect(m.sidebarPresentation.state == .docked && m.sidebar.userWantsVisible)
+    }
+}

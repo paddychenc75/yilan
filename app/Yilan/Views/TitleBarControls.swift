@@ -1,59 +1,148 @@
 import SwiftUI
 
-/// 顶部中间的类型切换（设计稿 .seg）：高 36，内边距 3，选中项高亮像液体一样滑动
+// MARK: - 分段控件的滑动胶囊（第三轮细节稿第十三节，Look.segmentSpring 等）
+
+/// 分段里一段的文字颜色（不加底）：未选中 74%，悬停 95%，按下 60%，选中 100%
+struct SegmentLabelStyle: ButtonStyle {
+    let selected: Bool
+    let hovering: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let color: Color = selected ? Look.segmentTextOn
+            : configuration.isPressed ? Look.segmentTextPress
+            : hovering ? Look.segmentTextHover : Look.segmentTextIdle
+        configuration.label
+            .foregroundStyle(color)
+            .animation(reduceMotion ? Look.segmentReduced : Look.segmentText, value: color)
+    }
+}
+
+/// 选中那一段背后的胶囊：同一组里只有一块，选别的段时滑过去、宽度一起变（matchedGeometryEffect）；
+/// 减少动态效果时不滑，旧的淡出、新的淡入（0.15 秒）
+struct SegmentThumb<Thumb: View>: ViewModifier {
+    let selected: Bool
+    let id: String
+    let namespace: Namespace.ID
+    @ViewBuilder let thumb: () -> Thumb
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.background {
+            if selected {
+                if reduceMotion {
+                    thumb().transition(.opacity)
+                } else {
+                    thumb().matchedGeometryEffect(id: id, in: namespace)
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    func segmentThumb<Thumb: View>(selected: Bool, id: String, in namespace: Namespace.ID,
+                                   @ViewBuilder _ thumb: @escaping () -> Thumb) -> some View {
+        modifier(SegmentThumb(selected: selected, id: id, namespace: namespace, thumb: thumb))
+    }
+
+    /// 整组切换时用的动画：弹簧滑动，减少动态效果时淡入淡出
+    func segmentAnimation<V: Equatable>(_ value: V, reduceMotion: Bool) -> some View {
+        animation(reduceMotion ? Look.segmentReduced : Look.segmentSpring, value: value)
+    }
+}
+
+/// 类型分段的选中胶囊（polish.css `.modes .seg-thumb`）
+struct TypeSegmentThumb: View {
+    var body: some View {
+        Capsule(style: .continuous)
+            .fill(Look.segmentThumbType)
+            .overlay(Capsule(style: .continuous).strokeBorder(Look.segmentThumbTypeRing, lineWidth: 0.5))
+            .overlay(alignment: .top) {
+                Capsule(style: .continuous).strokeBorder(Look.segmentThumbTypeSheen, lineWidth: 0.5)
+                    .mask(alignment: .top) { Rectangle().frame(height: 1.5) }
+            }
+            .lookShadow([Look.segmentThumbTypeShadow], in: Capsule(style: .continuous))
+    }
+}
+
+/// 类型分段、类型菜单按钮的底板（VP-08，material.css `.modes`）：高 33，圆角 18，白 7% → 4.7%，1 点白 7% 描边
+struct TypeTrack: ViewModifier {
+    var height: CGFloat = FilterControl.height
+    func body(content: Content) -> some View {
+        content
+            .frame(height: height)
+            .background(RoundedRectangle(cornerRadius: FilterControl.radius, style: .continuous).fill(Look.typeTrack))
+            .overlay(RoundedRectangle(cornerRadius: FilterControl.radius, style: .continuous).strokeBorder(Look.typeTrackStroke, lineWidth: 1))
+            .overlay(alignment: .top) {
+                RoundedRectangle(cornerRadius: FilterControl.radius, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0x05 / 255), lineWidth: 1).padding(1)
+                    .mask(alignment: .top) { Rectangle().frame(height: 3) }
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
+/// 顶部中间的类型分段（v0.8 UI-29，设计稿 .modes）：高 33、圆角 18、有底板；里面每段 27 高，左右 14，字 13 号，个数 11.5 号。
+/// 选中的胶囊滑过去（第三轮细节稿第十三节）
 struct FilterControl: View {
     let selection: MediaFilter
     let counts: [MediaFilter: Int]
+    /// 合成一个菜单按钮（UI-30）
     let compact: Bool
+    /// 640 宽那一档：菜单按钮矮一点（material.css `.micro .compact-type` 高 28）
+    var micro = false
     let onSelect: (MediaFilter) -> Void
+
+    static let height: CGFloat = 33
+    static let radius: CGFloat = 18
+    static let segmentHeight: CGFloat = 27
 
     @Namespace private var highlight
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(MediaFilter.allCases) { filter in
-                segment(filter)
+        if compact {
+            MediaTypeMenuButton(selection: selection, counts: counts, micro: micro, onSelect: onSelect)
+        } else {
+            HStack(spacing: 0) {
+                ForEach(MediaFilter.allCases) { filter in
+                    TypeSegment(filter: filter, count: counts[filter] ?? 0, selected: filter == selection,
+                                highlight: highlight) { onSelect(filter) }
+                }
             }
+            .padding(2)
+            .modifier(TypeTrack())
+            .segmentAnimation(selection, reduceMotion: reduceMotion)
         }
-        .padding(3)
-        .frame(height: 36)
-        .regularGlass(Capsule())
-        .animation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.4, dampingFraction: 0.8), value: selection)
     }
+}
 
-    private func segment(_ filter: MediaFilter) -> some View {
-        let count = counts[filter] ?? 0
-        let selected = filter == selection
-        return Button {
-            onSelect(filter)
-        } label: {
+private struct TypeSegment: View {
+    let filter: MediaFilter
+    let count: Int
+    let selected: Bool
+    let highlight: Namespace.ID
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: filter.symbol)
-                    .font(.system(size: 12, weight: .medium))
-                    .opacity(0.85)
-                if !compact {
-                    Text(filter.title)
-                        .font(.system(size: 12.5, weight: .medium))
-                }
+                Text(filter.title)
+                    .font(.system(size: 13, weight: selected ? .medium : .regular))
                 Text(verbatim: Formatting.count(count))
-                    .font(Theme.mono(11))
-                    .foregroundStyle(selected ? Color.white.opacity(0.75) : Theme.text3)
+                    .font(Look.numbers(.system(size: 11.5, weight: .regular)))
+                    .tracking(0.05)
+                    .opacity(selected ? 0.9 : 0.71)
             }
-            .foregroundStyle(selected ? Color.white : Color.white.opacity(0.82))
-            .padding(.horizontal, compact ? 10 : 13)
-            .frame(height: 28)
-            .background {
-                if selected {
-                    Capsule()
-                        .fill(Theme.selectedFill)
-                        .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
-                        .matchedGeometryEffect(id: "selection", in: highlight)
-                }
-            }
+            .padding(.horizontal, 14)
+            .frame(height: FilterControl.segmentHeight)
             .contentShape(Capsule())
+            .segmentThumb(selected: selected, id: "type", in: highlight) { TypeSegmentThumb() }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SegmentLabelStyle(selected: selected, hovering: hovering && count > 0))
+        .onHover { hovering = $0 }
         .disabled(count == 0)
         .opacity(count == 0 ? 0.32 : 1)
         .help(Text(verbatim: filter.help))
@@ -62,17 +151,80 @@ struct FilterControl: View {
     }
 }
 
-/// 序号胶囊：“9 / 20”
+/// 类型合成的菜单按钮（UI-30，设计稿 .compact-type）：当前类型的图标加一个向下箭头；
+/// 菜单里“全部 ⌘1、图片 ⌘2、视频 ⌘3”，当前那项打勾（UI-T04，键从“设置 › 快捷键”读）
+struct MediaTypeMenuButton: View {
+    let selection: MediaFilter
+    let counts: [MediaFilter: Int]
+    var micro = false
+    let onSelect: (MediaFilter) -> Void
+    @State private var hovering = false
+    @State private var open = false
+    @State private var anchor = MenuAnchor.Box()
+
+    var body: some View {
+        Button(action: popUp) {
+            HStack(spacing: 5) {
+                Image(systemName: selection.symbol)
+                    .font(.system(size: 15, weight: .regular))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(FolderTitleButton.chevronColor)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, micro ? 6 : 8)
+            .frame(maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: FilterControl.radius, style: .continuous)
+                .fill(open ? Look.fillOn : hovering ? Look.fillHover : .clear))
+            .contentShape(RoundedRectangle(cornerRadius: FilterControl.radius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .modifier(TypeTrack(height: micro ? 28 : FilterControl.height))
+        .onHover { hovering = $0 }
+        .background(MenuAnchor(box: anchor))
+        .help(Text(verbatim: selection.help))
+        .accessibilityLabel(selection.accessibilityLabel(count: counts[selection] ?? 0))
+    }
+
+    private func popUp() {
+        guard let view = anchor.view else { return }
+        let keymap = KeymapStore.shared.keymap
+        let entries = MediaFilter.allCases.map { f in
+            ContextMenuPresenter.Entry(title: String(localized: f.title), shortcut: keymap.menuKey(for: f.action)?.menuShortcut,
+                                       checked: f == selection, enabled: (counts[f] ?? 0) > 0 || f == selection,
+                                       run: { onSelect(f) }, image: f.symbol)
+        }
+        open = true
+        DispatchQueue.main.async {
+            ContextMenuPresenter.popUp(ContextMenuPresenter.makeMenu(entries: entries), below: view.bounds, in: view)
+            open = false
+            hovering = false
+        }
+    }
+}
+
+extension MediaFilter {
+    /// 对应的快捷键动作（类型菜单里写的键，UI-T04）
+    var action: ShortcutAction {
+        switch self {
+        case .all: .typeAll
+        case .images: .typeImages
+        case .videos: .typeVideos
+        }
+    }
+}
+
+/// 计数（v0.8 UI-33，VP-10）：画廊视图“7 / 22”，纯文字，不带胶囊；排序不是默认时前面加滑杆图标、强调色，整个可以点
 struct CounterPill: View {
     let index: Int
     let total: Int
-    /// 缩略图栏隐藏或全屏时序号后面带星级“· ★4”（spec R3-05）；nil 或 0 不显示
+    /// 0.7 的“· ★4”：v0.8 星级挪到标题的文件名一行（UI-26），这里不再显示；参数留着不用
     var rating: Int? = nil
     /// 缩略图栏隐藏或全屏时，「相机预览图」标签跟在计数后面（spec C1-08）
     var tag: String? = nil
     /// 放不下时只显示第几个（spec TB-04），悬停显示完整文字
     var short = false
-    /// 当前文件夹的排序和默认不一样：数字前面多一个小标记，整颗胶囊可以点（v0.7 ST-38 至 ST-42）
+    /// 当前文件夹的排序和默认不一样：数字前面多一个小标记，整个可以点（v0.7 ST-38 至 ST-42）
     var sortMark: SortMark? = nil
     var onSortMark: () -> Void = {}
 
@@ -83,25 +235,38 @@ struct CounterPill: View {
     private var pill: some View {
         HStack(spacing: 0) {
             if sortMark != nil { SortMarkIcon() }
-            Text(verbatim: short ? Formatting.count(index + 1) : "\(Formatting.count(index + 1)) / \(Formatting.count(total))")
-            if let rating, rating > 0, !short {
-                Text(verbatim: " · ").foregroundStyle(Theme.text3)
-                StarShape().fill(Theme.Brand.sun).frame(width: 11, height: 11).padding(.trailing, 3)
-                Text(verbatim: "\(rating)")
+            if short {
+                Text(verbatim: Formatting.count(index + 1))
+            } else {
+                Text(verbatim: Formatting.count(index + 1))
+                // 斜杠淡一点（style.css `.counter em` 白 39%）
+                Text(verbatim: " / ").foregroundStyle(Color.white.opacity(0x63 / 255))
+                Text(verbatim: Formatting.count(total))
             }
             if let tag, !short { PreviewTag(text: tag).padding(.leading, 8) }
         }
-            .help(sortMark != nil ? "" : short ? "\(Formatting.count(index + 1)) / \(Formatting.count(total))" : "")
-            .font(Theme.mono(12))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 14)
-            .frame(height: 36)   // 和分段控件、工具组同高（36），顶部一排对齐
-            .regularGlass(Capsule())
-            .accessibilityLabel("第 \(index + 1) 个，共 \(total) 个")
+        .help(sortMark != nil ? "" : short ? "\(Formatting.count(index + 1)) / \(Formatting.count(total))" : "")
+        .modifier(CounterText(sorted: sortMark != nil))
+        .accessibilityLabel("第 \(index + 1) 个，共 \(total) 个")
     }
 }
 
-/// 右上角工具组（设计稿 .tools / .ib）：旋转、信息、更多
+/// 计数的字（material.css `.counter`、polish.css `.counter.sorted`）：12.5 号常规、等宽数字、#BBBDC0；
+/// 排序改过时强调色、中等。左右各 8、高 32，和工具按钮一排
+struct CounterText: ViewModifier {
+    let sorted: Bool
+    func body(content: Content) -> some View {
+        content
+            .font(Look.numbers(.system(size: 12.5, weight: sorted ? .medium : .regular)))
+            .foregroundStyle(sorted ? Look.accentTint : Look.counterText)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .frame(height: 32)
+    }
+}
+
+/// 右上角工具组（v0.8 UI-32、UI-34）：一条竖线（左右各 9）、旋转、编辑、信息、⋯，按钮之间隔 4，不带胶囊底。
+/// 窗口不到 900 宽（compact）：旋转、编辑和缩放收进 ⋯ 菜单最上面一组，标题栏上只留竖线、信息、⋯
 struct ToolGroup: View {
     let enabled: Bool
     let infoSelected: Bool
@@ -130,17 +295,24 @@ struct ToolGroup: View {
     /// 有新版本：⋯ 按钮上的小点和菜单第一项（spec U2-04）
     var updateVersion: String? = nil
     var onUpdate: () -> Void = {}
+    /// 窗口不到 900 宽：旋转、编辑收进 ⋯（UI-34）
+    var compact = false
+    /// 前面的竖线（左边有计数或缩放时才画）
+    var divider = true
 
     var body: some View {
-        HStack(spacing: 2) {
-            // 按钮图标是逆时针箭头，点按向左转；R 向右转、⇧R 向左转（菜单“文件 › 向右旋转”）
-            if showsRotate {
-                ToolButton(symbol: "arrow.counterclockwise", help: Shortcuts.help(String(localized: "向左旋转"), .rotateLeft), selected: rotateSelected, action: onRotate)
-                    .disabled(!enabled)
-            }
-            // 编辑（spec ED-01、ED-02）：不支持时不用 disabled，好让悬停提示照常出现
-            if showsEdit {
-                EditEntryButton(unsupported: editUnsupported, previewOnly: editBlockedByPreview, rawOnly: editBlockedByRaw, action: onEdit)
+        HStack(spacing: TopBarTier.rightSpacing) {
+            if divider { ToolbarDivider().padding(.horizontal, 9 - TopBarTier.rightSpacing) }
+            if !compact {
+                // 按钮图标是逆时针箭头，点按向左转；R 向右转、⇧R 向左转（菜单“文件 › 向右旋转”）
+                if showsRotate {
+                    ToolButton(symbol: "arrow.counterclockwise", help: Shortcuts.help(String(localized: "向左旋转"), .rotateLeft), selected: rotateSelected, action: onRotate)
+                        .disabled(!enabled)
+                }
+                // 编辑（spec ED-01、ED-02）：不支持时不用 disabled，好让悬停提示照常出现
+                if showsEdit {
+                    EditEntryButton(unsupported: editUnsupported, previewOnly: editBlockedByPreview, rawOnly: editBlockedByRaw, action: onEdit)
+                }
             }
             ToolButton(symbol: "info.circle", help: Shortcuts.help(String(localized: "信息", comment: "顶部栏 ⓘ 的悬停提示（KC-166）"), .info), selected: infoSelected, action: onInfo)
                 .disabled(!enabled)
@@ -152,6 +324,16 @@ struct ToolGroup: View {
                 if zoomInMenu, let zoomState {
                     Section(String(localized: "缩放 · \(ZoomPercentLabel.text(zoomState.percent))", comment: "⋯ 菜单里缩放组的标题；%@ 是当前比例")) {
                         ZoomMenuItems(state: zoomState, includeSteps: true, stepsFirst: true, onZoom: onZoom)
+                    }
+                    Divider()
+                }
+                // 窗口窄时旋转、编辑收在最上面一组（UI-34，规格 7.15 第 3 项）
+                if compact && (showsRotate || showsEdit) {
+                    if showsRotate {
+                        Button(String(localized: "向左旋转"), action: onRotate).disabled(!enabled)
+                    }
+                    if showsEdit {
+                        Button(String(localized: "编辑"), action: onEdit).disabled(editUnsupported)
                     }
                     Divider()
                 }
@@ -180,9 +362,16 @@ struct ToolGroup: View {
             .fixedSize()
             .help("更多")
         }
-        .padding(.horizontal, 3)
-        .frame(height: 36)
-        .regularGlass(Capsule())
+        .frame(height: 32)
+    }
+}
+
+/// 工具栏的竖线（参数表 toolbarDivider：1 × 16，白 14%）
+struct ToolbarDivider: View {
+    var body: some View {
+        Rectangle().fill(Look.toolbarDivider)
+            .frame(width: Look.toolbarDividerSize.width, height: Look.toolbarDividerSize.height)
+            .accessibilityHidden(true)
     }
 }
 
@@ -190,7 +379,7 @@ struct ToolButton: View {
     let symbol: String
     /// 悬停提示（已经翻译好；带键的用 `Shortcuts.help` 拼，KC-165）
     let help: String
-    /// 打开状态（信息面板显示时 ⓘ 高亮，白 24% 底）
+    /// 打开状态（信息面板显示时 ⓘ 用 fillOn 底）
     var selected = false
     /// 图形的光学校正（只挪图形，不挪按钮）
     var opticalOffset: CGSize = .zero
@@ -199,9 +388,18 @@ struct ToolButton: View {
 
     var body: some View {
         Button(action: action) { ToolButtonLabel(symbol: symbol, selected: selected, opticalOffset: opticalOffset) }
-            .buttonStyle(.plain)
+            .buttonStyle(ToolPressStyle())
             .opacity(isEnabled ? 1 : 0.3)
             .help(Text(verbatim: help))
+    }
+}
+
+/// 按下时的底（VP-02 fillPress）
+struct ToolPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(RoundedRectangle(cornerRadius: ToolButtonLabel.radius, style: .continuous)
+                .fill(configuration.isPressed ? Look.fillPress : .clear))
     }
 }
 
@@ -233,38 +431,47 @@ struct EditEntryButton: View {
     nonisolated static let opticalOffset = CGSize(width: 0, height: -0.75)
 }
 
+/// 标题栏的图标按钮（material.css `.titlebar .ib`）：最小 34 × 32，圆角 9，图标 19；悬停 fillHover，打开 fillOn
 struct ToolButtonLabel: View {
     let symbol: String
     var selected = false
     var opticalOffset: CGSize = .zero
     @State private var hovering = false
 
+    static let width: CGFloat = 34
+    static let height: CGFloat = 32
+    static let radius: CGFloat = 9
+    /// SF Symbols 的字号：图形约 19 点高（设计稿图标 19 × 19）
+    static let symbolSize: CGFloat = 16
+
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 14.5, weight: .medium))
+            .font(.system(size: Self.symbolSize, weight: .regular))
             .foregroundStyle(.white)
             .offset(opticalOffset)
-            .frame(width: 30, height: 30)
-            .background(Circle().fill(selected ? Theme.selectedFill : Color.white.opacity(hovering ? 0.12 : 0)))
-            .contentShape(Circle())
+            .frame(width: Self.width, height: Self.height)
+            .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+                .fill(selected ? Look.fillOn : hovering ? Look.fillHover : .clear))
+            .contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
             .onHover { hovering = $0 }
     }
 }
 
-// MARK: - 计数旁的排序标记（v0.7 ST-38 至 ST-47，设计稿 424）
+// MARK: - 计数旁的排序标记（v0.7 ST-38 至 ST-47；v0.8 UI-33 改样子）
 
-/// 数字前面的小上下箭头：和文字同色，不用强调色（ST-38）
+/// 数字前面 14 的滑杆图标，颜色跟着计数（强调色，VP-10）
 struct SortMarkIcon: View {
     var body: some View {
-        Image(systemName: "arrow.up.arrow.down")
-            .font(.system(size: 10, weight: .semibold))
-            .padding(.trailing, 6)
+        Image(systemName: "slider.horizontal.3")
+            .font(.system(size: 12, weight: .medium))
+            .frame(width: 14, height: 14)
+            .padding(.trailing, 5)
             .accessibilityHidden(true)
     }
 }
 
-/// 有标记时整颗计数胶囊变成按钮：悬停变亮、提示写当前排序和怎么改回（ST-40、ST-41），点一下改回默认（ST-42）。
-/// 没有标记时原样，和 0.6 一样不能点（ST-39）
+/// 有标记时计数变成按钮：悬停 fillHover、按下 fillPress，提示 UI-T08（ST-40、UI-33），点一下改回默认（ST-42）。
+/// 没有标记时原样，不能点（ST-39）
 struct SortMarkButton<Pill: View>: View {
     let mark: SortMark?
     let action: () -> Void
@@ -275,12 +482,13 @@ struct SortMarkButton<Pill: View>: View {
         if let mark {
             Button(action: action) {
                 pill
-                    .overlay(Capsule().fill(Color.white.opacity(hovering ? 0.1 : 0)).allowsHitTesting(false))
-                    .contentShape(Capsule())
+                    .background(RoundedRectangle(cornerRadius: ToolButtonLabel.radius, style: .continuous)
+                        .fill(hovering ? Look.fillHover : .clear))
+                    .contentShape(RoundedRectangle(cornerRadius: ToolButtonLabel.radius, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ToolPressStyle())
             .onHover { hovering = $0 }
-            .help(mark.help)
+            .help(String(localized: "恢复默认排序", comment: "排序改过时，计数按钮的悬停提示（UI-T08）"))
             .accessibilityHint(Text(verbatim: mark.help))
         } else {
             pill
@@ -288,47 +496,48 @@ struct SortMarkButton<Pill: View>: View {
     }
 }
 
-// MARK: - 边栏按钮（v0.8 SB-24 至 SB-26、SB-33，设计稿 .sbtog）
+// MARK: - 边栏按钮（v0.8 UI-21，设计稿 .sidebar-btn）
 
-/// 标题栏左上角红绿灯后面的边栏按钮（v0.8 通栏 SB-24，设计稿 .tg9）：32 × 32 圆形，不带胶囊，图标白 82%。
-/// 边栏停靠或临时浮出时是按下的样子（白 16% 底、图标白）；收起时没有底；悬停白 22% 底、图标白。
+/// 标题栏左上角红绿灯后面的边栏按钮：34 × 32、圆角 9，图标 21。停靠或浮出时换成“开着”的图标（左栏实心），没有底；
+/// 悬停时 fillHover 底。欢迎页上、窗口宽超过 800 时图标后面写“边栏”（UI-T01）。
 /// 铺满、全屏里叫出的顶部栏上灰 45%、点了没反应，悬停提示照常（SB-33）
 struct SidebarToggleButton: View {
-    /// 边栏看得见（停靠或临时浮出）：按下的样子，提示“隐藏边栏”
+    /// 边栏看得见（停靠或临时浮出）：开着的图标，提示“隐藏边栏”
     let shown: Bool
     let enabled: Bool
+    /// 欢迎页、窗口宽超过 800：图标后面带文字（UI-21）
+    var showsTitle = false
     let action: () -> Void
     @State private var hovering = false
 
     static let size: CGFloat = TopBarTier.sidebarButtonWidth
+    static let height: CGFloat = 32
 
     var body: some View {
-        let lit = (hovering && enabled) || shown
-        Image(systemName: "sidebar.left")
-            .font(.system(size: 15, weight: .regular))
-            .foregroundStyle(Color.white.opacity(lit ? 1 : 0.82))
-            .frame(width: Self.size, height: Self.size)
-            .background(background)
-            .contentShape(Circle())
-            .opacity(enabled ? 1 : 0.45)
-            .onHover { hovering = $0 }
-            .onTapGesture { if enabled { action() } }
-            .help(Shortcuts.help(Self.title(shown: shown), .sidebarToggle))
-            .accessibilityElement()
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(Text(verbatim: Self.spoken(shown: shown)))
-            .accessibilityAction { if enabled { action() } }
-    }
-
-    @ViewBuilder
-    private var background: some View {
-        if hovering && enabled {
-            Circle().fill(Color.white.opacity(0.22))
-        } else if shown {
-            Circle().fill(Color.white.opacity(0.16))
-        } else {
-            Color.clear
+        Button { if enabled { action() } } label: {
+            HStack(spacing: 6) {
+                Image(systemName: shown ? "rectangle.leftthird.inset.filled" : "sidebar.left")
+                    .font(.system(size: 17, weight: .regular))
+                    .foregroundStyle(shown ? Color(red: 0xF5 / 255, green: 0xF6 / 255, blue: 0xF7 / 255) : .white)
+                    .frame(width: 22)
+                if showsTitle {
+                    Text("边栏", comment: "“显示”菜单：边栏的开关（SB-T01）")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white)
+                        .fixedSize()
+                }
+            }
+            .padding(.horizontal, showsTitle ? 8 : 0)
+            .frame(minWidth: Self.size, minHeight: Self.height, maxHeight: Self.height)
+            .background(RoundedRectangle(cornerRadius: ToolButtonLabel.radius, style: .continuous)
+                .fill(hovering && enabled ? Look.fillHover : .clear))
+            .contentShape(RoundedRectangle(cornerRadius: ToolButtonLabel.radius, style: .continuous))
         }
+        .buttonStyle(ToolPressStyle())
+        .opacity(enabled ? 1 : 0.45)
+        .onHover { hovering = $0 }
+        .help(Shortcuts.help(Self.title(shown: shown), .sidebarToggle))
+        .accessibilityLabel(Text(verbatim: Self.spoken(shown: shown)))
     }
 
     /// 悬停提示的名字（SB-T03、SB-T04；键由 Shortcuts.help 照“设置 › 快捷键”拼，没有键只写文字，SB-25）
@@ -343,7 +552,7 @@ struct SidebarToggleButton: View {
 
 // MARK: - 图标视图的计数（v0.8 第二轮界面准备提交从 GridChrome.swift 挪过来）
 
-/// 图标视图右上角的计数（spec V1-14）：选中一张「10 / 46」；没有选中「46 项」；多选是强调色底的「已选 5 项」
+/// 图标视图右上角的计数（spec V1-14，v0.8 UI-33）：选中一张「10 / 46」；没有选中「46 项」；多选「已选 5 项」。纯文字
 struct GridCounterPill: View {
     enum Content: Equatable {
         case position(index: Int, total: Int)
@@ -367,19 +576,9 @@ struct GridCounterPill: View {
             if sortMark != nil { SortMarkIcon() }
             Text(verbatim: short ? shortText : text)
         }
-            .font(isSelection ? .system(size: 12, weight: .semibold) : Theme.mono(12))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 14)
-            .frame(height: 36)
-            .background { if isSelection { Capsule().fill(Theme.accent) } }
-            .modifier(GlassUnless(plain: isSelection))
+            .modifier(CounterText(sorted: sortMark != nil))
             .help(sortMark != nil ? "" : short ? text : "")
             .accessibilityLabel(Text(verbatim: text))
-    }
-
-    private var isSelection: Bool {
-        if case .selected = content { return true }
-        return false
     }
 
     var text: String {
@@ -395,12 +594,5 @@ struct GridCounterPill: View {
         case .position(let index, _): Formatting.count(index + 1)
         case .total(let n), .selected(let n): Formatting.count(n)
         }
-    }
-}
-
-private struct GlassUnless: ViewModifier {
-    let plain: Bool
-    func body(content: Content) -> some View {
-        if plain { content.clipShape(Capsule()) } else { content.regularGlass(Capsule()) }
     }
 }

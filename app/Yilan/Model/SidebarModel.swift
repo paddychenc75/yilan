@@ -51,8 +51,11 @@ final class SidebarModel {
     }
     /// 边栏这一列的宽度（180–360）。拖动中只改这里，松手时 commitWidth() 存（SB-07、SB-09）
     var width: CGFloat
-    /// 自动收起时临时浮出（SB-45 至 SB-48）
+    /// 窄窗里临时浮出（SB-45 至 SB-48，v0.8 第二轮 UI-03）
     var overlayOpen = false
+    /// 浮出的边栏里点了（或回车打开了）这个文件夹：打开成功才收回（UI-04、UI-05 ②）。打开失败、换了别的时清掉。
+    /// 键盘 ↑ ↓ 停下 0.5 秒打开的不记，所以不收回（UI-05 ①）
+    @ObservationIgnored var closeOverlayOnOpen: String?
     /// 窗口内容区的宽度（RootView 报上来，自动收起按它算）
     var windowWidth: CGFloat = 1280
     /// 键盘焦点在边栏里（⇥ 进入，SB-130）。焦点是这里的状态，不是 AppKit 的第一响应者（做法 A2、A11）
@@ -104,6 +107,8 @@ final class SidebarModel {
     @ObservationIgnored var openFolder: ((URL) -> Void)?
     /// 现在不能换文件夹时返回 true，并自己出提示（BrowserModel 接上，GO-62）
     @ObservationIgnored var switchBlocked: (() -> Bool)?
+    /// 收回浮出的边栏、焦点回到图片（BrowserModel 接上 closeSidebarOverlay，UI-05 ②）
+    @ObservationIgnored var closeOverlayNow: (() -> Void)?
 
     @ObservationIgnored private var nextToken = 0
     @ObservationIgnored private var started = false
@@ -135,6 +140,14 @@ final class SidebarModel {
         self.io = io
         self.home = VolumeTable.normalized(home)
         userWantsVisible = store.visible
+        #if DEBUG
+        // 截图参数（v0.8 第二轮界面）：当作偏好是这样，不写进设置（init 里赋值不走 didSet）
+        if let pref = ShotHooks.sidebarPref {
+            userWantsVisible = pref == "shown"
+        } else if ShotHooks.sidebar == "docked" {
+            userWantsVisible = true
+        }
+        #endif
         width = store.width
         favorites = store.favorites()
         grants = store.grants()
@@ -286,6 +299,9 @@ final class SidebarModel {
         if path != nil { revealRevision += 1 }
     }
 
+    /// 把当前文件夹那一行滚到看得见（“显示文件夹边栏”打开边栏时，UI-85）
+    func revealCurrentRow() { revealRevision += 1 }
+
     /// 下次换到 url 时展开它（上一级，GO-30）
     func expandWhenOpened(_ url: URL) {
         expandOnArrival = VolumeTable.normalized(url.standardizedFileURL.path)
@@ -416,7 +432,9 @@ final class SidebarModel {
     /// 点了一行的名字或图标（点三角走 toggleDisclosure）。焦点不进边栏（SB-82）
     func click(_ id: NodeID) { activate(id, closeOverlay: true) }
 
-    /// 打开一行：点了它，或键盘停在它上面 0.5 秒（SB-134）。键盘打开时临时浮出的边栏不收回（SB-48：和平常的边栏一样，焦点还在边栏里）
+    /// 打开一行：点了它，或键盘停在它上面 0.5 秒（SB-134）。
+    /// closeOverlay：浮出时打开成功就收回（鼠标点、回车，UI-04、UI-05 ②）；键盘 ↑ ↓ 停下打开的不收（UI-05 ①）。
+    /// v0.8 第二轮起不在这里立即收回，只记下要收的那一个，等 BrowserModel.open 成功了再收（技术方案第五部分 3.1）
     private func activate(_ id: NodeID, closeOverlay: Bool) {
         guard let root = tree.root(id.root) else { return }
         let isRoot = VolumeTable.normalized(root.path) == id.path
@@ -428,7 +446,7 @@ final class SidebarModel {
         // 点当前已经打开的文件夹：什么都不发生（SB-84、SB-85）
         if tree.current == id.path { return }
         if switchBlocked?() == true { return }
-        if closeOverlay { overlayOpen = false }   // 临时浮出的边栏点了文件夹就收回（SB-46）
+        closeOverlayOnOpen = closeOverlay && overlayOpen ? id.path : nil
         // 这一层没读过（或读不了）：同时开始读（点名字时授权框和读取一起，SB-93、SB-95、SB-99）
         switch tree.state(id) {
         case .unread, .pathOnly, .denied, .unreachable, .missing: load(id)
@@ -788,6 +806,21 @@ final class SidebarModel {
         keyboardFocus = false
         keyboardSelection = nil
         if openPending, let pending { activate(pending, closeOverlay: false) }
+    }
+
+    /// 回车（SB-137，v0.8 第二轮 UI-05 ②）：回到图片；还在等 0.5 秒的那一行立即打开。
+    /// 浮出时：打开成功后收回；选中的就是已经打开的文件夹时直接收回
+    func confirmKeyboardSelection() {
+        let pending = pendingKeyOpen
+        let selected = keyboardSelection
+        cancelKeyOpen()
+        keyboardFocus = false
+        keyboardSelection = nil
+        if let pending {
+            activate(pending, closeOverlay: true)
+        } else if overlayOpen, let selected, tree.current == selected.path {
+            closeOverlayNow?()
+        }
     }
 
     /// ↑ ↓（SB-134、SB-135）：移到上 / 下一个文件夹行，跳过组标题和说明行，到头不动；停下 0.5 秒才打开，连按时中间的不读不开

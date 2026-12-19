@@ -21,6 +21,12 @@ enum ContextMenuPresenter {
         /// 子菜单（v0.7「排序方式」，ST-15）：内容是 FileMenuItem 清单，选了交给 perform
         var submenu: [FileMenuItem]? = nil
         var perform: (@MainActor (FileAction) -> Void)? = nil
+        /// 名字前面的图标（SF Symbols 的名字，v0.8 路径菜单 GO-78）
+        var image: String? = nil
+        /// 分组标题（NSMenuItem.sectionHeader，不能点；v0.8 路径菜单的“上层文件夹”，GO-T14）
+        var header = false
+        /// 悬停提示（名字太长、中间省略时写全名）
+        var toolTip: String? = nil
         static let separator = Entry()
     }
 
@@ -33,6 +39,10 @@ enum ContextMenuPresenter {
         let menu = NSMenu()
         menu.autoenablesItems = false
         for entry in entries {
+            if entry.header {
+                menu.addItem(NSMenuItem.sectionHeader(title: entry.title))
+                continue
+            }
             if let children = entry.submenu, let perform = entry.perform {
                 let item = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
                 item.submenu = make(children, perform: perform)
@@ -51,10 +61,22 @@ enum ContextMenuPresenter {
             item.representedObject = target
             item.isEnabled = entry.enabled
             item.state = entry.checked ? .on : .off
+            item.toolTip = entry.toolTip
+            if let symbol = entry.image, let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) {
+                image.isTemplate = true
+                item.image = image
+            }
             menu.addItem(item)
         }
         menu.appearance = NSAppearance(named: .darkAqua)
         return menu
+    }
+
+    /// 在一个矩形下面弹出（v0.8 路径菜单，GO-77）：菜单左边和矩形左边对齐，顶边离矩形下边 gap。
+    /// rect 是 view 里的坐标（view 是翻转的或不是都行，按 view 自己的坐标算）
+    static func popUp(_ menu: NSMenu, below rect: NSRect, in view: NSView, gap: CGFloat = 4) {
+        let y = view.isFlipped ? rect.maxY + gap : rect.minY - gap
+        menu.popUp(positioning: nil, at: NSPoint(x: rect.minX, y: y), in: view)
     }
 
     /// 在鼠标处弹出。菜单不挂在窗口上弹出时不继承窗口的深色外观，要自己设（设计师修改意见 2）。

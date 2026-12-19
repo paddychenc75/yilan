@@ -186,10 +186,21 @@ struct SidebarModelTests {
         m.click(picturesID)
         #expect(opened == 0)
         #expect(m.overlayOpen)
+        #expect(m.closeOverlayOnOpen == nil)
         m.switchBlocked = { false }
         m.click(picturesID)
         #expect(opened == 1)
-        #expect(!m.overlayOpen)   // 点了文件夹，临时浮出的边栏收回（SB-46）
+        // v0.8 第二轮（UI-04）：点了先不收，记下这一个，打开成功才收（BrowserModel.sidebarOpenSucceeded）
+        #expect(m.overlayOpen)
+        #expect(m.closeOverlayOnOpen == "/Users/t/Pictures")
+    }
+
+    @Test("没浮出时点文件夹不记（UI-04）；键盘 ↑ ↓ 停下打开的不记，回车才记（UI-05）")
+    func closeMarker() {
+        let (m, _) = makeSidebar(FakeSidebarDisk())
+        m.openFolder = { _ in }
+        m.click(picturesID)
+        #expect(m.closeOverlayOnOpen == nil)
     }
 
     @Test("批量进行中点边栏：出 GO-T10 / GO-T11 的深色警告条")
