@@ -24,7 +24,8 @@ extension RootView {
         let size = layout.size
         let width = gridWidth(size)
         return ZStack(alignment: .topLeading) {
-            GridCollection(model: model, items: model.items, selection: model.grid.selection,
+            GridCollection(model: model, items: model.items, folders: model.subfolders, noMatchRow: model.showsGridNoMatchRow,
+                           selection: model.grid.selection,
                            ratings: model.displayRatings, size: model.gridSize,
                            viewport: CGSize(width: width, height: size.height),
                            sideMargin: DockGeometry.gridSideMargin(docked: layout.docked), scrollRequest: model.gridScrollRequest,
@@ -79,9 +80,17 @@ extension RootView {
 
     /// 图标视图底栏（v0.8 第二轮 UI-73）：只选中一项时是文件信息行（和缩略图栏上的同一行，UI-54）；
     /// 没选中、选了多项时左边“文件夹 · N 项”（UI-T13），多选时右边“合计 X”（UI-T14）
+    /// v0.8 第六部分（GF-27、GF-28）：选了不止一格（文件夹也算）时左边照没选中时写，右边只加选中照片的大小、只选了文件夹时不写；
+    /// 只选中一个文件夹格子时左边写文件夹名、右边写“文件夹”
     var gridInfoBar: GridInfoBar {
-        if model.isMultiSelection {
-            return GridInfoBar(left: .summary(text: model.gridBarFolderText), trailing: model.selectionSummary.totalText,
+        if model.grid.isMultiple {
+            return GridInfoBar(left: .summary(text: model.gridBarFolderText),
+                               trailing: model.selectionCount > 0 ? model.selectionSummary.totalText : "",
+                               size: model.gridSize, onSize: { model.setGridSize($0) })
+        }
+        if let only = model.grid.only, model.isFolderEntry(only) {
+            // 画板 557：名字靠左、“文件夹”靠右（和多选时左右分开的排法一样），不是照片那种居中的文件信息行
+            return GridInfoBar(left: .summary(text: FolderDisplayName.name(of: only)), trailing: String(localized: "文件夹"),
                                size: model.gridSize, onSize: { model.setGridSize($0) })
         }
         guard let item = model.current else {
@@ -100,15 +109,24 @@ extension RootView {
     }
 
     /// 右上角的计数（spec V1-14）；空列表时不显示
+    /// v0.8 第六部分（GF-20 至 GF-25）：“项”只数照片；有子文件夹时前面加“N 个文件夹”，选了文件夹格子时加“已选 N 个文件夹”
     var gridCounter: GridCounterPill.Content? {
         guard model.isGrid, model.hasOpenedFolder else { return nil }
-        if model.isMultiSelection { return .selected(model.grid.selection.count) }
+        if model.grid.isMultiple {
+            let photos = model.selectionCount
+            let folders = model.grid.selection.count - photos
+            return folders > 0 ? .selectedFolders(folders: folders, items: photos) : .selected(photos)
+        }
         if let i = model.currentIndex { return .position(index: i, total: model.items.count) }
+        if !model.subfolders.isEmpty {
+            return .folders(model.subfolders.count, items: model.allItems.isEmpty ? nil : model.items.count)
+        }
         return .total(model.items.count)
     }
 
     /// 多选、没有选中时的信息面板（spec V10-04、V10-05）
     var gridSummaryPanel: GridSummaryPanel {
+        // 选中里有照片也有文件夹时只讲照片（GF-30）
         if model.isMultiSelection {
             let s = model.selectionSummary
             return GridSummaryPanel(title: String(localized: "所选项目", comment: "信息面板标题：图标视图多选（UI-T11）"),
@@ -149,15 +167,13 @@ extension RootView {
                       onReveal: model.revealCurrentInFinder, onNext: model.next)
                 .offset(y: -34)
                 .onHover { model.setHovering("card", $0) }
-        } else if model.hasOpenedFolder && model.allItems.isEmpty {
+        } else if model.showsEmptyFolderCard {
+            // 什么都没有的文件夹（GF-70）；只有子文件夹时显示文件夹格子，不出这张卡片（GF-65）
             VacantBackdrop()
                 .frame(width: size.width, height: size.height)
                 .zIndex(-1)
             DockedCardLayout(top: cardTop, bottom: cardBottom) {
-                EmptyFolderCard(sidebarVisible: model.sidebarShownForCards,
-                                folderName: model.folderURL.map { FolderDisplayName.name(of: $0) } ?? "",
-                                hasSubfolders: model.emptyFolderHasSubfolders,
-                                onShowSidebar: model.showSidebarFromMenu,
+                EmptyFolderCard(folderName: model.folderURL.map { FolderDisplayName.name(of: $0) } ?? "",
                                 onOpen: model.showOpenPanel)
             }
         } else if model.showsEmptyFilterResult {

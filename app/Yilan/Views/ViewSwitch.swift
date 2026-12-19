@@ -7,6 +7,8 @@ struct ViewSwitch: View {
     let mode: ViewMode
     /// 窗口不到 900 宽：合成一个按钮
     var single = false
+    /// 只有子文件夹、没有照片时画廊不能用（v0.8 GF-66）：画廊那一段（合成一个按钮时是这个按钮）灰，悬停写原因
+    var galleryDisabled = false
     let onSelect: (ViewMode) -> Void
 
     @Namespace private var highlight
@@ -28,10 +30,13 @@ struct ViewSwitch: View {
         Group {
             if single {
                 let other: ViewMode = mode == .gallery ? .grid : .gallery
+                let off = galleryDisabled && other == .gallery
                 ToolButton(symbol: Self.symbol(other),
-                           help: Shortcuts.help(String(localized: "切换视图", comment: "视图切换合成一个按钮时的悬停提示，后面由 Shortcuts.help 接上键（UI-T02）"), .viewToggleMode)) {
+                           help: off ? Self.galleryUnavailableHelp
+                               : Shortcuts.help(String(localized: "切换视图", comment: "视图切换合成一个按钮时的悬停提示，后面由 Shortcuts.help 接上键（UI-T02）"), .viewToggleMode)) {
                     onSelect(other)
                 }
+                .disabled(off)
                 .accessibilityLabel(other == .grid ? Text("切换到图标视图") : Text("切换到画廊视图"))
             } else {
                 HStack(spacing: Self.spacing) {
@@ -51,12 +56,22 @@ struct ViewSwitch: View {
         mode == .gallery ? "dock.rectangle" : "square.grid.3x3.fill"
     }
 
+    /// 灰的那一段的透明度（folders.css `.ib.off{opacity:.32}`）
+    static let offOpacity: Double = 0.32
+
+    /// GF-T07
+    static var galleryUnavailableHelp: String {
+        String(localized: "这里没有照片或视频，只能用图标视图", comment: "GF-T07：只有子文件夹时画廊视图按钮的悬停提示")
+    }
+
     private func segment(_ target: ViewMode) -> some View {
         let selected = target == mode
-        return SwitchSegment(symbol: Self.symbol(target), selected: selected, highlight: highlight) {
+        let off = galleryDisabled && target == .gallery
+        return SwitchSegment(symbol: Self.symbol(target), selected: selected, highlight: highlight, off: off) {
             onSelect(target)
         }
-        .help(Text(verbatim: Shortcuts.help(target == .gallery ? String(localized: "画廊视图") : String(localized: "图标视图"), .viewToggleMode)))
+        .help(Text(verbatim: off ? Self.galleryUnavailableHelp
+            : Shortcuts.help(target == .gallery ? String(localized: "画廊视图") : String(localized: "图标视图"), .viewToggleMode)))
         .accessibilityLabel(target == .gallery ? Text("画廊视图") : Text("图标视图"))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -79,18 +94,21 @@ private struct SwitchSegment: View {
     let symbol: String
     let selected: Bool
     let highlight: Namespace.ID
+    /// 灰（GF-66，VP-53）：同 toolDisabled，透明 32%，没有悬停和按下的底；悬停提示照常
+    var off = false
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
+        Button(action: { if !off { action() } }) {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .regular))
                 .frame(width: ViewSwitch.segmentWidth, height: ViewSwitch.segmentHeight)
                 .contentShape(RoundedRectangle(cornerRadius: ViewSwitch.radius, style: .continuous))
                 .segmentThumb(selected: selected, id: "view", in: highlight) { ViewSegmentThumb() }
         }
-        .buttonStyle(SegmentLabelStyle(selected: selected, hovering: hovering))
+        .buttonStyle(SegmentLabelStyle(selected: selected, hovering: hovering && !off))
+        .opacity(off ? ViewSwitch.offOpacity : 1)
         .onHover { hovering = $0 }
     }
 }

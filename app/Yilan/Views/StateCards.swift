@@ -40,36 +40,23 @@ struct ErrorCard: View {
     }
 }
 
-/// 空文件夹（画板 547，UI-84）：青色文件夹插画、标题（SB-T29，边栏开不开都写这一句）、说明（有子文件夹 UI-T21，没有 UI-T22）；
-/// 边栏没显示、并且有子文件夹时，主按钮“显示文件夹边栏”（UI-T23），旁边是次按钮“打开其他文件夹”；其余情况只有“打开其他文件夹”
+/// 空文件夹（画板 563，GF-70）：青色文件夹插画、标题（SB-T29）、说明 UI-T22、主按钮“打开其他文件夹”
 struct EmptyFolderCard: View {
-    /// 边栏此刻显示着（停靠或浮出）：不出“显示文件夹边栏”
-    var sidebarVisible = false
     var folderName = ""
-    /// 打开时已经读到的内容里有没有子文件夹（不另外读盘，UI-84）
-    var hasSubfolders = false
-    var onShowSidebar: () -> Void = {}
     let onOpen: () -> Void
 
-    var showsSidebarButton: Bool { !sidebarVisible && hasSubfolders }
-
+    /// v0.8 第六部分（GF-70、UI7）：有子文件夹的不再出这张卡片（图标视图显示文件夹格子），
+    /// 所以不再有“显示文件夹边栏”按钮，说明只写 UI-T22（UI-85 作废）
     var body: some View {
         StateCardStack {
             EmptyFolderArt()
             StateCardTitle(text: String(localized: "“\(folderName)”里没有图片或视频",
                                         comment: "空文件夹卡片标题，边栏开着时（SB-T29）；%@ 是文件夹名"))
-            StateCardMessage(text: hasSubfolders
-                             ? String(localized: "可以在边栏里继续浏览子文件夹。", comment: "空文件夹说明，有子文件夹时（UI-T21）")
-                             : String(localized: "试试打开其他文件夹。", comment: "空文件夹说明，没有子文件夹时（UI-T22）"))
+            StateCardMessage(text: String(localized: "试试打开其他文件夹。", comment: "空文件夹说明，没有子文件夹时（UI-T22）"))
         } buttons: {
-            if showsSidebarButton {
-                Button(action: onShowSidebar) {
-                    Label(String(localized: "显示文件夹边栏", comment: "空文件夹的主按钮（UI-T23）"), systemImage: "sidebar.left")
-                }
-                .buttonStyle(PrimaryCapsuleButtonStyle())
-            }
+            // 只剩这一个按钮，画板 563 上是强调色胶囊（主按钮）
             Button(String(localized: "打开其他文件夹", comment: "空文件夹卡片的按钮。按钮上不写省略号（2026-12-19 负责人）"), action: onOpen)
-                .buttonStyle(SecondaryButtonStyle())
+                .buttonStyle(PrimaryCapsuleButtonStyle())
         }
     }
 }
@@ -125,6 +112,9 @@ struct StateCardMessage: View {
 
 /// 空文件夹的青色文件夹插画（VP-39，material.css `.empty-folder`）：66 × 47，后片、纸、前片
 struct EmptyFolderArt: View {
+    /// 上下各留 10（卡片里用）；图标视图的文件夹格子不要留白（v0.8 GF-10，FolderTileArt）
+    var padded = true
+
     var body: some View {
         ZStack(alignment: .topLeading) {
             // 后片和左上的签
@@ -151,7 +141,7 @@ struct EmptyFolderArt: View {
                 .lookShadow([Look.EmptyFolderArt.shadow], in: Rectangle())
         }
         .frame(width: 66, height: 47)
-        .padding(.vertical, 10)
+        .padding(.vertical, padded ? 10 : 0)
         .accessibilityHidden(true)
     }
 }

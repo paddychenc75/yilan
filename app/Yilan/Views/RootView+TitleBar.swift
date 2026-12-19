@@ -16,8 +16,9 @@ extension RootView {
         windowWidth(size) < ViewSwitch.narrowBelow
     }
 
-    /// 空文件夹（没有图片和视频）：中间一组、右边一组都不显示，右边只写“0 项”（UI-35）
-    var titleBarEmptyFolder: Bool { model.hasOpenedFolder && model.allItems.isEmpty }
+    /// 空文件夹（没有图片和视频，也没有子文件夹）：中间一组、右边一组都不显示，右边只写“0 项”（UI-35、GF-70）。
+    /// 只有子文件夹时中间一组照样不显示，右边是计数、竖线、信息、⋯（GF-67）
+    var titleBarEmptyFolder: Bool { model.showsEmptyFolderCard }
 
     /// 标题里的文件名一行（UI-26）：缩略图栏隐藏（或铺满时叫出的标题栏）、画廊视图、有当前项时才有
     func titleFileLine(_ layout: StageLayout, inline: Bool) -> TitleFileLine? {
@@ -44,6 +45,7 @@ extension RootView {
         // 标题最多到中间一组左边再留 14；中间一组靠左时它就跟在标题后面，标题照自己的宽
         let centerLeft = tier.leftAligned ? TopBarTier.leftEdge(widths) : TopBarTier.centerX(width: size.width, widths: widths) - center / 2
         let titleMax = titleBarEmptyFolder ? size.width - titleLeft - 80
+            : model.showsOnlySubfolders ? max(0, size.width - titleLeft - widths.counter - widths.tools - TopBarTier.trailing - TopBarTier.gap)
             : tier.leftAligned ? max(widths.identity, 0) : max(0, centerLeft - TopBarTier.gap - titleLeft)
         let _ = ShotHooks.logTopBar(width: size.width, widths: widths, tier: tier)
         ZStack(alignment: .top) {
@@ -75,7 +77,7 @@ extension RootView {
             .padding(.trailing, TopBarTier.trailing)
             .frame(height: Theme.titleBarHeight)
 
-            if model.hasOpenedFolder && !titleBarEmptyFolder {
+            if model.hasOpenedFolder && !model.allItems.isEmpty {
                 centerGroup(tier: tier, micro: window < TopBarTier.microBelow)
                     // 悬停要写在撑大尺寸的 padding / frame / position 之前：macOS 15 上，写在后面会让撑出来的整片空白都吃掉点击
                     .onHover { model.setHovering("filter", $0) }
@@ -150,7 +152,7 @@ extension RootView {
                                     showsTitle: !model.hasOpenedFolder && full.width > 800) { model.toggleSidebar() }
                     .onHover { model.setHovering("sidebarToggle", $0) }
                 if model.hasOpenedFolder {
-                    ViewSwitch(mode: model.viewMode, single: switchIsSingle(layout.size)) { model.setViewMode($0) }
+                    ViewSwitch(mode: model.viewMode, single: switchIsSingle(layout.size), galleryDisabled: model.galleryUnavailable) { model.setViewMode($0) }
                         .padding(.leading, TopBarTier.viewSwitchX - TopBarTier.sidebarButtonX - TopBarTier.sidebarButtonWidth)
                         .onHover { model.setHovering("viewSwitch", $0) }
                 }
@@ -216,8 +218,8 @@ extension RootView {
     func toolGroup(zoomInMenu: Bool, grid: Bool? = nil, compact: Bool = false) -> ToolGroup {
         let grid = grid ?? model.isGrid
         return ToolGroup(
-            // 图标视图里信息按钮一直可用（spec TB-05）
-            enabled: grid || (model.current != nil && model.failure == nil),
+            // 图标视图里信息按钮一直可用（spec TB-05）；只选了文件夹格子时灰（GF-29、GF-32）
+            enabled: grid ? !model.gridSelectsOnlyFolders : (model.current != nil && model.failure == nil),
             infoSelected: showsInfoPanel,
             rotateSelected: model.rotation != 0,
             editUnsupported: model.editUnsupported,
