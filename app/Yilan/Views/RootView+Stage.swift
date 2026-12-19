@@ -218,9 +218,8 @@ extension RootView {
         let size = layout.size
         if model.current != nil {
             ZStack(alignment: .topLeading) {
+                // 显不显示由各个键自己按 PagerMode 算（跟着视频控制条的键不看 arrowsVisible，UI-106）
                 arrows(layout)
-                    .opacity(arrowsVisible ? 1 : 0)
-                    .allowsHitTesting(arrowsVisible)
                 // 暂停着时画面中间的播放钮一直在，不跟控件一起淡出（VX-11）
                 if showsVideoGlyph {
                     VideoPosterOverlay { model.video.play() }
@@ -391,20 +390,24 @@ extension RootView {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 
-    /// 左右翻页键（第三轮细节第 48–53 条，取代 UI-57 的“平时没有底”）：圆形液态玻璃，直径 44，离窗口边 / 边栏边 / 面板边 16；
-    /// 照片外留白够（≥ 68）时常驻，不够时靠近那一侧 80 点内或键盘聚焦才出现；到头时 40% 透明、不能点
+    /// 左右翻页键（第三轮细节第 48–53 条，取代 UI-57 的“平时没有底”；规格 UI-100 至 UI-109）：圆形液态玻璃，直径 44，离窗口边 / 边栏边 / 面板边 16；
+    /// 画面外留白够（≥ 68）时常驻；不够时照片靠近那一侧 80 点内或键盘聚焦才出现，视频跟着控制条一起显隐（UI-106）；到头时 40% 透明、不能点
     func arrows(_ layout: StageLayout) -> some View {
         // 箭头高度在画面区的中线上（照片和视频的画面区相同，切换时箭头不跳）
         let y = stageCenter(layout).y
         let zoomed = !(model.zoomState?.isFit ?? true)
         let photo = model.failure != nil ? nil : fittedPhotoRect(layout)
-        let rests = layout.pagerRests(photo: photo, zoomed: zoomed)
+        // 幻灯片里没有视频控制条（SL-87），照照片的规则
+        let modes = layout.pagerModes(photo: photo, zoomed: zoomed, video: isVideo && model.slideshow == nil)
         return StagePagers(
             size: layout.size, y: y,
-            left: .init(x: layout.leftArrowX, rests: rests.left, enabled: model.canGoPrevious),
+            left: .init(x: layout.leftArrowX, mode: modes.left, enabled: model.canGoPrevious),
             right: layout.showsRightPager(zoomed: zoomed)
-                ? .init(x: layout.rightArrowX, rests: rests.right, enabled: model.canGoNext) : nil,
+                ? .init(x: layout.rightArrowX, mode: modes.right, enabled: model.canGoNext) : nil,
             zone: layout.pagerZone(stripShown: stripShown(layout)),
+            barVisible: model.floatingBarVisible,
+            chromeVisible: arrowsVisible,
+            onHoldBar: { model.setFloatingBarHold(.pager, $0) },
             onPrevious: { model.previous() }, onNext: { model.next() })
     }
 
@@ -760,11 +763,20 @@ struct StageLayout {
         return (photo.minX >= need, pagerRightEdge - photo.maxX >= need)
     }
 
-    /// 接口 D（v0.8 第六部分，技术方案 3.10、10.6；丙自用）：一侧翻页键用哪种显示方式。margin 是画面到这一侧那条边的留白。
-    /// 第 0 步是现在的规则（照片、视频一样：留白够 68 常驻，不够靠近才出现），还没有地方调它；
-    /// 丙改成视频且留白不够时 .followsBar（UI-106）
+    /// 接口 D（v0.8 第六部分，技术方案 3.10、10.6）：一侧翻页键用哪种显示方式。margin 是画面到这一侧那条边的留白。
+    /// 留白 ≥ 68 常驻（UI-103，照片视频一样）；不够时照片靠近才出现（UI-104），视频跟着控制条（UI-106）。
+    /// 跟着控制条只在平时的窗口里：铺满、全屏的键另有显隐规则（VX-22、UI-59），照旧
     func pagerMode(video: Bool, margin: CGFloat) -> PagerMode {
-        margin >= Look.pagerRestGutter - 0.5 ? .always : .peek
+        if margin >= Look.pagerRestGutter - 0.5 { return .always }
+        return video && mode == .normal ? .followsBar : .peek
+    }
+
+    /// 两侧各用哪种显示方式。photo 是画面适应窗口时的位置（视频是视频画面），nil（打不开、还没出画面）时两边常驻；
+    /// 照片放大着两边都靠近才出现（第三轮细节第 51 条，画板 555）；视频不放大
+    func pagerModes(photo: CGRect?, zoomed: Bool, video: Bool) -> (left: PagerMode, right: PagerMode) {
+        if zoomed && !video { return (.peek, .peek) }
+        guard let photo, photo.width > 0 else { return (.always, .always) }
+        return (pagerMode(video: video, margin: photo.minX), pagerMode(video: video, margin: pagerRightEdge - photo.maxX))
     }
 
     /// 右键显不显示：信息面板开着时，放大着（或铺满、全屏）不显示（UI-57 照旧，第三轮细节第 54 条）
