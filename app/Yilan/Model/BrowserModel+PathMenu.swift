@@ -140,12 +140,11 @@ extension BrowserModel {
             }
             // 更上面的某一层：直接打开，边栏展开到它，刚才的路径列在它下面（GO-83 ②）；读不了照 GO-35，和 ⌘↑ 同一条路
             guard canGoEnclosing else { return }
-            sidebar.expandWhenOpened(url)
             open(url, asFolder: true, via: .enclosing)
         case .sibling(let forward):
             goSiblingFolder(forward: forward)
         case .showSidebar:
-            showSidebarFromCard()
+            showSidebarFromMenu()
         }
     }
 }

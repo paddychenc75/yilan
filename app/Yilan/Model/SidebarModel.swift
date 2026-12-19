@@ -22,6 +22,32 @@ struct SidebarFolderFacts: Equatable, Sendable {
     let missing: Bool
 }
 
+/// 打开一个文件夹的结果（v0.8 第六部分接口 A，技术方案 10.6）：BrowserModel.open 结束时告诉边栏，边栏按它显示行下的说明
+enum SidebarOpenOutcome: Equatable, Sendable {
+    /// 打开了；URL 是打开后得到的真实路径（打开时用的是符号链接的，高亮按它再比一次，3.9）
+    case opened(URL)
+    /// 没有权限访问
+    case denied
+    /// 这个位置现在连不上
+    case unreachable
+    /// 找不到
+    case missing
+    /// 别的原因打不开（照 0.7 出“无法打开：原因”，边栏不出说明）。技术方案 10.6 只列了五种，第 0 步补的这一种
+    case failed
+    /// 没读完就被新的打开顶掉了
+    case cancelled
+
+    /// 读不了的原因换成结果
+    init(_ problem: FolderIOProblem) {
+        switch problem {
+        case .denied: self = .denied
+        case .unreachable: self = .unreachable
+        case .missing: self = .missing
+        case .other: self = .failed
+        }
+    }
+}
+
 /// 边栏碰盘的几件事（测试替身，写法同 FolderIO.Disk）。都在 DiskQueues 上调
 struct SidebarIO: Sendable {
     /// 列一层子文件夹（SB-102 至 SB-105 的过滤在 FolderIO 里）
@@ -311,6 +337,36 @@ final class SidebarModel {
     func adoptListingWhenOpened(_ target: URL, parent: URL, children: [Subfolder]) {
         let p = VolumeTable.normalized(parent.standardizedFileURL.path)
         listingOnArrival = (VolumeTable.normalized(target.standardizedFileURL.path), p, children.map { Self.childPath(p, $0.name) })
+    }
+
+    // MARK: - 打开文件夹的开始和结束（v0.8 第六部分接口 A，技术方案 3.9、10.6）
+
+    /// BrowserModel.open 开始读一个文件夹时调（经 BrowserModel.sidebarOpenBegan）。
+    /// 第 0 步只定签名、什么都不做；乙在这里做“0.2 秒还没完就在那一行下面出‘正在读取…’”（FT8、SB-237）
+    func openBegan(_ url: URL) {}
+
+    /// BrowserModel.open 结束时调一次（成功、读不了、被新的打开顶掉都调，经 BrowserModel.sidebarOpenEnded）。
+    /// 第 0 步只定签名、什么都不做；乙在这里把那一行设回平时或对应的说明，成功时记授权（DR-05）
+    func openEnded(_ url: URL, outcome: SidebarOpenOutcome) {}
+
+    // MARK: - 当前文件夹有没有子文件夹（空文件夹卡片 UI-84；第 0 步从 BrowserModel+Grid 挪过来）
+
+    /// 边栏已经读过当前文件夹这一层时：有没有子文件夹；没读过（或正在第一次读）返回 nil，由调用方自己看。
+    /// 一层边栏不读任何层，乙删树时改成一直返回 nil（甲删空卡片的这一处用法后可以一起删）
+    var currentFolderHasSubfolders: Bool? {
+        guard let path = tree.current, let root = tree.currentRoot else { return nil }
+        return Self.knownSubfolders(tree.state(NodeID(root: root, path: path)))
+    }
+
+    /// 边栏读到的这一层：有结论时返回有没有子文件夹；还没读过（或正在第一次读）返回 nil
+    nonisolated static func knownSubfolders(_ state: Children) -> Bool? {
+        switch state {
+        case .unread: nil
+        case .pathOnly: true
+        case .loaded(let list): !list.isEmpty
+        case .loading(_, _, let previous): previous.map { !$0.isEmpty }
+        case .denied, .unreachable, .missing: false
+        }
     }
 
     // MARK: - 很深的路径中间折起来（SB-210 至 SB-220，技术方案第四部分第 8 节）

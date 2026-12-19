@@ -50,7 +50,7 @@ enum ShotRunner {
         guard ShotHooks.openInfo || ShotHooks.deleteState != nil || ShotHooks.fullScreenState != nil || ShotHooks.fillState != nil
                 || ShotHooks.dumpMenus
                 || ShotHooks.windowSize != nil || ShotHooks.anyRatingShot || ShotHooks.view != nil || ShotHooks.contextMenu != nil
-                || ShotHooks.folderSearch != nil || ShotHooks.round2Shot
+                || ShotHooks.folderSearch != nil || ShotHooks.round2Shot || ShotHooks.folderShot
         else { return }
         Task { @MainActor in
             // 等文件夹打开、当前文件显示出来（最多 40 秒：几万个文件的文件夹扫描要十几秒）
@@ -129,13 +129,11 @@ enum ShotRunner {
             // 右键菜单（v0.8 画板 534、536）：菜单弹出后会一直开着（系统的菜单循环），截完图按 Esc 关掉
             if let which = ShotHooks.contextMenu, let window = model.window {
                 try? await Task.sleep(for: .milliseconds(800))
-                // `sidebar:名字` 弹名字是这个的那一行（个人收藏里的项、存储卡，画板 521）；不写名字是当前文件夹那一行
-                let named = which.hasPrefix("sidebar:") ? String(which.dropFirst("sidebar:".count)) : nil
-                let id = model.sidebar.tree.rows().first { row in named.map { row.name == $0 } ?? row.isCurrent }?.nodeID
+                // 边栏行的右键菜单（sidebar、sidebar:名字、slots）在文件末尾“第六部分 乙”一段里排（v0.8 第六部分第 0 步挪过去）；
+                // 文件夹格子的（folder:名字）由“第六部分 甲”一段自己弹，这里不弹
                 let menu: NSMenu? = switch which {
-                case "sidebar": id.map { SidebarPanel.contextMenu(model, $0) }
-                case _ where named != nil: id.map { SidebarPanel.contextMenu(model, $0) }
-                case "slots": id.flatMap { SidebarPanel.contextMenu(model, $0).items.last?.submenu }
+                case _ where isSidebarContextMenu(which): sidebarContextMenu(which, model: model)
+                case _ where ShotHooks.contextMenuFolder != nil: nil
                 // 画板 538：图标视图里选中几项的右键菜单；大图右键菜单里“评星 ›”的子菜单
                 case "grid": ContextMenuPresenter.make(model.fileMenu(.gridItem), perform: { _ in })
                 case "rating": ContextMenuPresenter.make(model.fileMenu(.single), perform: { _ in }).items.first { $0.submenu != nil && $0.title == String(localized: "评星") }?.submenu
@@ -155,22 +153,8 @@ enum ShotRunner {
             if let count = ShotHooks.copyNames { model.showCopiedNamesToast(count) }
             // 正在找上一个 / 下一个文件夹的提示（v0.8 画板 523）：真的找太快，直接摆出来
             if let way = ShotHooks.folderSearch { model.folderSearchChip = way != "prev" }
-            // 边栏的键盘焦点（v0.8 画板 518、539 ④）：后台截图收不到真按键，直接按这几个键；停下后不自动打开
-            if let keys = ShotHooks.sidebarKeys {
-                model.sidebar.keyOpenDelay = .seconds(3600)
-                try? await Task.sleep(for: .milliseconds(600))
-                for key in keys {
-                    switch key {
-                    case "tab": _ = model.enterSidebarKeyboardFocus()
-                    case "up": _ = model.handleSidebarKey(KeyChord(.code(KeyCode.up)), isRepeat: false)
-                    case "down": _ = model.handleSidebarKey(KeyChord(.code(KeyCode.down)), isRepeat: false)
-                    case "left": _ = model.handleSidebarKey(KeyChord(.code(KeyCode.left)), isRepeat: false)
-                    case "right": _ = model.handleSidebarKey(KeyChord(.code(KeyCode.right)), isRepeat: false)
-                    case "return": _ = model.handleSidebarKey(KeyChord(.code(KeyCode.returnKey)), isRepeat: false)
-                    default: break
-                    }
-                }
-            }
+            // 边栏的键盘焦点（v0.8 画板 518、539 ④）：在文件末尾“第六部分 乙”一段里按（第 0 步挪过去）
+            if let keys = ShotHooks.sidebarKeys { await pressSidebarKeys(keys, model: model) }
             // 新建文件夹的对话框（v0.8 画板 525、526）：主窗口不是 key、菜单项是灰的，直接摆出来
             if let state = ShotHooks.newFolder { await showNewFolder(state, model: model) }
             // 实况播放中（v0.7 C13）：等后台验明出标记，播到约 1.2 秒停住，标记停在「1.2 / 总长」
@@ -262,6 +246,10 @@ enum ShotRunner {
             await arrangeJia(model: model)
             await arrangeYi(model: model)
             await arrangeBing(model: model)
+            // v0.8 第六部分：三包各自在文件末尾“第六部分”自己那一段里摆（技术方案 8.3、10.1 第 6 条）
+            await arrangeGridFolders(model: model)
+            await arrangeFlatSidebar(model: model)
+            await arrangeVideoPager(model: model)
             if ShotHooks.dumpMenus {
                 try? await Task.sleep(for: .milliseconds(300))
                 // SwiftUI 的菜单在要打开时才按最新状态（改过的键等）更新：打印前先让每一层都更新一次，和用户点开时看到的一样
@@ -648,5 +636,64 @@ extension ShotRunner {
             try? await Task.sleep(for: .milliseconds(100))
         }
     }
+}
+
+// v0.8 第六部分（图标视图里的文件夹、边栏只有一层）的截图参数（ShotHooks 里“第六部分”一段）怎么摆。
+// 甲、乙、丙只在下面自己那一段里写，不改 run() 和别人的那一段（技术方案 10.1 第 6 条、10.5）
+
+// MARK: - 甲（第六部分：数据模型和图标视图）
+
+extension ShotRunner {
+    /// 甲：`--shot-grid-folders`、`--shot-select=folder:…`、`--shot-context-menu=folder:名字`、`--shot-drop=tile:名字`
+    /// （画板 556 至 559、561、562、563）。第 0 步还没有效果
+    static func arrangeGridFolders(model: BrowserModel) async {}
+}
+
+// MARK: - 乙（第六部分：边栏一层）
+
+extension ShotRunner {
+    /// 乙：`--shot-sidebar-drop=folder-between:N` / `folder-below`（画板 560）。第 0 步还没有效果
+    static func arrangeFlatSidebar(model: BrowserModel) async {}
+
+    /// `--shot-context-menu=sidebar|sidebar:名字|slots` 是不是边栏行的右键菜单（画板 534、536、521）
+    static func isSidebarContextMenu(_ which: String) -> Bool {
+        which == "sidebar" || which == "slots" || which.hasPrefix("sidebar:")
+    }
+
+    /// 边栏行的右键菜单（第 0 步从 run() 原样挪过来）：`sidebar:名字` 弹名字是这个的那一行（个人收藏里的项、存储卡，画板 521）；
+    /// 不写名字是当前文件夹那一行；slots 是它的“设为常用文件夹 ›”子菜单
+    static func sidebarContextMenu(_ which: String, model: BrowserModel) -> NSMenu? {
+        let named = which.hasPrefix("sidebar:") ? String(which.dropFirst("sidebar:".count)) : nil
+        let id = model.sidebar.tree.rows().first { row in named.map { row.name == $0 } ?? row.isCurrent }?.nodeID
+        return switch which {
+        case "slots": id.flatMap { SidebarPanel.contextMenu(model, $0).items.last?.submenu }
+        default: id.map { SidebarPanel.contextMenu(model, $0) }
+        }
+    }
+
+    /// `--shot-sidebar-keys=tab,down,down`（画板 518、539 ④，第 0 步从 run() 原样挪过来）：后台截图收不到真按键，直接按这几个键；
+    /// 停下后不自动打开
+    static func pressSidebarKeys(_ keys: [String], model: BrowserModel) async {
+        model.sidebar.keyOpenDelay = .seconds(3600)
+        try? await Task.sleep(for: .milliseconds(600))
+        for key in keys {
+            switch key {
+            case "tab": _ = model.enterSidebarKeyboardFocus()
+            case "up": _ = model.handleSidebarKey(KeyChord(.code(KeyCode.up)), isRepeat: false)
+            case "down": _ = model.handleSidebarKey(KeyChord(.code(KeyCode.down)), isRepeat: false)
+            case "left": _ = model.handleSidebarKey(KeyChord(.code(KeyCode.left)), isRepeat: false)
+            case "right": _ = model.handleSidebarKey(KeyChord(.code(KeyCode.right)), isRepeat: false)
+            case "return": _ = model.handleSidebarKey(KeyChord(.code(KeyCode.returnKey)), isRepeat: false)
+            default: break
+            }
+        }
+    }
+}
+
+// MARK: - 丙（第六部分：视频翻页键和评审小改）
+
+extension ShotRunner {
+    /// 丙：`--shot-video-pager=shown|hidden`（画板 552）；553 的灰色缩放用已有的 `--shot-error`。第 0 步还没有效果
+    static func arrangeVideoPager(model: BrowserModel) async {}
 }
 #endif

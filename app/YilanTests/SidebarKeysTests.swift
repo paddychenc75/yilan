@@ -265,15 +265,15 @@ struct SidebarOverlayTests {
         m.sidebar.userWantsVisible = false
         m.sidebarLayoutChanged(windowWidth: 800)
         #expect(!m.sidebarShownForCards)
-        m.showSidebarFromCard()
+        m.showSidebarFromMenu()
         #expect(m.sidebarPresentation.overlay && !m.sidebar.userWantsVisible)
         #expect(m.sidebarShownForCards)
         // 再调一次不会收回
-        m.showSidebarFromCard()
+        m.showSidebarFromMenu()
         #expect(m.sidebarPresentation.overlay)
         m.closeSidebarOverlay()
         m.sidebarLayoutChanged(windowWidth: 1280)
-        m.showSidebarFromCard()
+        m.showSidebarFromMenu()
         #expect(m.sidebarPresentation.state == .docked && m.sidebar.userWantsVisible)
     }
 }

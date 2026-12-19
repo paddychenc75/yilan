@@ -381,6 +381,82 @@
         }
       }
     },
+    "%lld 个文件夹 · %lld 项" : {
+      "comment" : "v0.8 GF-T01：标题栏计数，有子文件夹也有照片；第一个是文件夹数，第二个是照片数",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@folders@ · %#@items@"
+          },
+          "substitutions" : {
+            "folders" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg folder"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg folders"
+                    }
+                  }
+                }
+              }
+            },
+            "items" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 个文件夹" : {
+      "comment" : "v0.8 GF-T02：标题栏计数，只有子文件夹；%lld 是文件夹数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld folder"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld folders"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld 项会移到新文件夹里。" : {
       "comment" : "用所选项新建文件夹对话框说明（NF-T22）；项数",
       "localizations" : {
@@ -1131,6 +1207,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enclosing Folder"
+          }
+        }
+      }
+    },
+    "进入文件夹" : {
+      "comment" : "v0.8 GF-T13：录键时 ⌘↓ 是固定的键，括号里写的用途",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter Folder"
           }
         }
       }
@@ -3751,6 +3838,82 @@
         }
       }
     },
+    "已选 %lld 个文件夹 · %lld 项" : {
+      "comment" : "v0.8 GF-T03：多选的计数，有文件夹也有照片；第一个是文件夹数，第二个是照片数",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@folders@ · %#@items@ selected"
+          },
+          "substitutions" : {
+            "folders" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg folder"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg folders"
+                    }
+                  }
+                }
+              }
+            },
+            "items" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "已选 %lld 个文件夹" : {
+      "comment" : "v0.8 GF-T04：多选的计数，只有文件夹；%lld 是文件夹数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld folder selected"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld folders selected"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "帧率" : {
       "localizations" : {
         "en" : {
@@ -6348,6 +6511,50 @@
         }
       }
     },
+    "这里没有照片或视频，只能用图标视图" : {
+      "comment" : "v0.8 GF-T07：只有子文件夹时画廊视图按钮的悬停提示",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No photos or videos here, so only Icon View is available"
+          }
+        }
+      }
+    },
+    "没有符合条件的照片" : {
+      "comment" : "v0.8 GF-T09：筛选后只剩文件夹格子时格子下面的说明行",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Matching Photos"
+          }
+        }
+      }
+    },
+    "已把“%@”加入个人收藏" : {
+      "comment" : "v0.8 GF-T10：提示条，从文件夹格子加入个人收藏；%@ 是文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added “%@” to Favorites"
+          }
+        }
+      }
+    },
+    "已把“%@”从个人收藏中移除" : {
+      "comment" : "v0.8 GF-T11：提示条，从文件夹格子移出个人收藏；%@ 是文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed “%@” from Favorites"
+          }
+        }
+      }
+    },
     "没有视频轨道 · %@" : {
       "comment" : "%@ 是文件大小",
       "localizations" : {
@@ -8480,6 +8687,92 @@
                     "stringUnit" : {
                       "state" : "translated",
                       "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@ · %lld 个文件夹 · %lld 项" : {
+      "comment" : "v0.8 GF-T05：图标视图底栏左边，有子文件夹也有照片；%1$@ 是文件夹名，%2$lld 是文件夹数，%3$lld 是照片数",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %#@folders@ · %#@items@"
+          },
+          "substitutions" : {
+            "folders" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg folder"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg folders"
+                    }
+                  }
+                }
+              }
+            },
+            "items" : {
+              "argNum" : 3,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@ · %lld 个文件夹" : {
+      "comment" : "v0.8 GF-T06：图标视图底栏左边，只有子文件夹；%1$@ 是文件夹名，%2$lld 是文件夹数",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %#@folders@"
+          },
+          "substitutions" : {
+            "folders" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg folder"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg folders"
                     }
                   }
                 }
@@ -14056,6 +14349,24 @@
         }
       }
     },
+    "shortcuts.unchangeable.enterFolder" : {
+      "comment" : "设置 › 快捷键“不能改的”一组（v0.8 KC-T04、GF-T13）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter Folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "进入文件夹"
+          }
+        }
+      }
+    },
     "shortcuts.unchangeable.escape" : {
       "comment" : "设置 › 快捷键“不能改的”一组（v0.8 KC-T04）",
       "extractionState" : "manual",
@@ -15565,6 +15876,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上一级文件夹"
+          }
+        }
+      }
+    },
+    "cheatSheet.row.enterFolder" : {
+      "comment" : "速查表：文件夹组（v0.8 GF-T13）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "进入文件夹"
           }
         }
       }

@@ -646,6 +646,16 @@ extension RootView {
     }
 }
 
+/// 翻页键的显示方式（v0.8 第六部分接口 D，UI-103、UI-104、UI-106）
+enum PagerMode: Equatable, Sendable {
+    /// 常驻（画面外留白 ≥ 68，pagerRestRule）
+    case always
+    /// 靠近这一侧 80 点以内或键盘聚焦才出现（pagerPeek）
+    case peek
+    /// 视频、留白不够：和视频控制条一起出现、一起淡出（pagerWithVideoBar）
+    case followsBar
+}
+
 /// 舞台布局规则。平时：照片区上 64、左右 32（边栏停靠时离看图区边 32）、下 132 或 24（UI-52）；
 /// 平时信息面板浮在照片上，照片区不变（SB-21；UI-60 的让位 2026-12-19 取消）。
 /// 铺满窗口（v0.7 VX-89 至 VX-92）：面板开着、面板左边还够 320 时，画面和控制条让到面板左边那块里居中。
@@ -748,6 +758,13 @@ struct StageLayout {
         guard let photo, photo.width > 0 else { return (true, true) }
         let need = Look.pagerRestGutter - 0.5
         return (photo.minX >= need, pagerRightEdge - photo.maxX >= need)
+    }
+
+    /// 接口 D（v0.8 第六部分，技术方案 3.10、10.6；丙自用）：一侧翻页键用哪种显示方式。margin 是画面到这一侧那条边的留白。
+    /// 第 0 步是现在的规则（照片、视频一样：留白够 68 常驻，不够靠近才出现），还没有地方调它；
+    /// 丙改成视频且留白不够时 .followsBar（UI-106）
+    func pagerMode(video: Bool, margin: CGFloat) -> PagerMode {
+        margin >= Look.pagerRestGutter - 0.5 ? .always : .peek
     }
 
     /// 右键显不显示：信息面板开着时，放大着（或铺满、全屏）不显示（UI-57 照旧，第三轮细节第 54 条）
