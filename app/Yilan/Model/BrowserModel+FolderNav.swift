@@ -241,8 +241,6 @@ extension BrowserModel {
     }
 
     private func openSibling(_ target: URL, parent: URL, folders: [Subfolder]) {
-        // 边栏：上一级列全部同级、不再读一次（GO-27）
-        sidebarSiblingsListed(target: target, parent: parent, folders: folders)
         open(target, asFolder: true, via: .sibling)
     }
 

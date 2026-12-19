@@ -91,8 +91,9 @@ extension BrowserModel {
     var filterFacets: FilterFacets { currentFacets() }
 
     /// 结果为空：显示“没有符合条件的文件”卡片（spec F-05）
+    /// 图标视图里有文件夹格子时不出卡片，改在格子下面另起一行说明（v0.8 GF-73、GF-75）
     var showsEmptyFilterResult: Bool {
-        hasOpenedFolder && !allItems.isEmpty && items.isEmpty && chosenFilter.isActive
+        hasOpenedFolder && !allItems.isEmpty && items.isEmpty && chosenFilter.isActive && !(isGrid && !subfolders.isEmpty)
     }
 
     // MARK: - 改条件

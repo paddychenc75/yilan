@@ -94,8 +94,18 @@ final class BrowserModel {
         }
     }
     /// 当前文件夹的子文件夹（v0.8 第六部分 FT25，技术方案 3.1）：只给图标视图的文件夹格子用，不进 items、allItems，
-    /// 画廊、缩略图栏、筛选的计数都不看它。第 0 步只加这一项，一直是空的（扫描还没带回子文件夹，甲接上）
-    internal(set) var subfolders: [Subfolder] = []
+    /// 画廊、缩略图栏、筛选的计数都不看它。打开文件夹时那一次列目录顺带拿到，已按显示的名字排好（GF-06）
+    internal(set) var subfolders: [Subfolder] = [] {
+        didSet {
+            guard subfolders != oldValue else { return }
+            subfolderURLs = Set(subfolders.map(\.url))
+            subfoldersDidChange(old: oldValue)
+        }
+    }
+    /// subfolders 的 URL 集合：判断一个 URL 是不是文件夹格子时查它（选中集合里文件夹和照片混在一起）
+    @ObservationIgnored var subfolderURLs: Set<URL> = []
+    /// apply 换文件夹的半中间（子文件夹换了、照片还是旧的）：先不判断“只有子文件夹”，apply 末尾再判断一次
+    @ObservationIgnored var applyingScan = false
     /// 列表、选中集合每变一次加 1：下面几个「按选中算出来的东西」靠它判断缓存还能不能用
     @ObservationIgnored var itemsVersion = 0
     /// 按键数据（v0.8 第一部分）：分发查它的查找表。程序里就是 `KeymapStore.shared`，测试换成自己造的
@@ -293,7 +303,7 @@ final class BrowserModel {
     /// 批量操作进行中用户要求退出：做完这一批再退（spec X3-08）
     @ObservationIgnored var terminateAfterBatch = false
 
-    @ObservationIgnored var gridDragSource: GridDragSource?
+    @ObservationIgnored var gridDragSource: (any NSDraggingSource)?
     /// 正在拖出窗口的文件：格子变淡（spec X8-03）
     internal(set) var gridDragging: Set<URL> = []
     /// 图标视图里选中的那一张的基本信息（信息条右边的尺寸，spec V1-10）
@@ -665,6 +675,8 @@ final class BrowserModel {
         if via != .sidebar { openError = nil }
         // 告诉边栏开始读了（v0.8 第六部分接口 A）；下面每一条出口都配一次 sidebarOpenEnded
         sidebarOpenBegan(url, via: via)
+        // 从图标视图进子文件夹、回上一级（⌘↑、路径菜单）：留在图标视图，不看设置（GF-42）
+        let stayInGrid = viewMode == .grid && (via == .descend || via == .enclosing)
         saveRecentCover()
         rememberPosition()   // 离开这个文件夹：记下停在哪一张（RM-01）
         Perf.mark("open")
@@ -688,11 +700,13 @@ final class BrowserModel {
                 // 记进系统的“最近使用”（系统会为它取书签，要碰盘）：v0.8 挪到扫描成功之后，读不了的位置不去碰
                 NSDocumentController.shared.noteNewRecentDocumentURL(url)
                 // 打开的是一个具体文件：始终先用画廊视图看它；打开文件夹：按设置（spec V6-03、V6-04）
-                prepareView(forFolder: asFolder || isDirectory)
+                prepareView(forFolder: asFolder || isDirectory, stayInGrid: stayInGrid)
                 // 换了文件夹：之前的删除不能再撤销（文件夹已经不在眼前）
                 if r.folder.standardizedFileURL.path != folderURL?.standardizedFileURL.path { undoHistory.removeAll() }
                 let previous = folderURL
                 apply(r)
+                // 回到上一级（⌘↑、路径菜单、后退）：选中刚才那个文件夹的格子（GF-45、GF-46）
+                if via == .enclosing || via == .history { selectChildAfterAscending(from: previous) }
                 // 后退记录（GO-36、GO-38）：后退 / 前进打开的不记；别的方式打开了新文件夹，离开的那个进后退记录、能前进的清掉
                 if via == .history {
                     historyCursor = nil
@@ -760,6 +774,8 @@ final class BrowserModel {
             scheduleMemoryTrim(for: result.folder, previous: folderURL)
         }
         folderURL = result.folder
+        applyingScan = true
+        subfolders = result.subfolders
         adoptScannedFiles(result.items, companions: result.companions)
         sidecars = result.sidecars
         // v0.8：读扫描时在后台算好的值，不在主线程碰盘；测试里直接造的结果没有这一项，才当场算
@@ -778,6 +794,9 @@ final class BrowserModel {
         items = resultList()
         displayed = nil
         displayedItem = nil
+        // 没有照片、只有子文件夹：不管设置是什么都用图标视图，不记成“上次的视图”（GF-65）
+        applyingScan = false
+        enforceGridIfOnlySubfolders()
         let index = opened == nil && result.openedFolder ? rememberedIndex(in: result.folder)
             : FilterSelection.index(keeping: opened, in: allItems, newList: items)
         select(index)
@@ -811,6 +830,7 @@ final class BrowserModel {
         resetPairs()
         undoHistory.removeAll()
         folderURL = nil
+        subfolders = []
         sidecars = .empty
         adoptScannedFiles([])
         items = []

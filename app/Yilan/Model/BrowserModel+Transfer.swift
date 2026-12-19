@@ -116,8 +116,8 @@ extension BrowserModel {
         let outcome = await DiskQueues.shared.run(for: created.url) { FolderIO.removeIfEmpty(created) }
         switch outcome {
         case .removed:
-            // 告诉边栏（NF-24、FV-65；边栏展开着上一级时去掉这一行）
-            sidebarFolderRemoved(created.url)
+            // 删的是当前文件夹里的：它的文件夹格子当场消失（GF-103a 的反面）
+            removeSubfolderEntry(created.url)
         case .keptNotEmpty, .keptReplaced:
             break
         case .failed(let reason):
@@ -419,6 +419,11 @@ extension BrowserModel {
             forgetMetadata(for: gone)
             // 列表一次性更新，选中集合里移走的自动去掉（spec R9-08）
             replaceFiles(allFiles.filter { !gone.contains($0.url) }, showing: target)
+            // 图标视图里拖动移走（拖到文件夹格子、边栏）：什么都不选，文件夹格子也不选；焦点留在上面定的那一格（GF-115）
+            if isGrid, origin == .drag, !grid.selection.isEmpty {
+                grid = GridSelection.deselectAll(grid)
+                syncCurrentToGrid()
+            }
         }
         let name = finish.name
         if reportTransferProblems(.move, result, to: folder, plan: plan, origin: origin) { return }

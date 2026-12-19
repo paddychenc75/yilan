@@ -47,15 +47,15 @@ extension BrowserModel {
                 return
             }
             syncPending = false
-            applySync(scanned.0, sidecars: scanned.1, companions: scanned.2)
+            applySync(scanned.0, sidecars: scanned.1, companions: scanned.2, subfolders: scanned.3)
         }
     }
 
-    /// 同步用的一次扫描（后台）：文件、小文件索引、相机附带文件名
-    nonisolated static func scanForSync(_ folder: URL, priority: TaskPriority = .utility) async -> ([MediaItem], SidecarIndex, [String])? {
-        await Task.detached(priority: priority) { () -> ([MediaItem], SidecarIndex, [String])? in
-            guard let found = try? FolderScanner.scanWithCompanions(folder: folder) else { return nil }
-            return (found.items, SidecarIndex.scan(folder: folder, media: found.items), found.companions)
+    /// 同步用的一次扫描（后台）：文件、小文件索引、相机附带文件名、子文件夹（v0.8 FT32：同一趟列目录，不另外读）
+    nonisolated static func scanForSync(_ folder: URL, priority: TaskPriority = .utility) async -> ([MediaItem], SidecarIndex, [String], [Subfolder])? {
+        await Task.detached(priority: priority) { () -> ([MediaItem], SidecarIndex, [String], [Subfolder])? in
+            guard let found = try? FolderScanner.scanFolder(folder) else { return nil }
+            return (found.items, SidecarIndex.scan(folder: folder, media: found.items), found.companions, found.subfolders)
         }.value
     }
 
@@ -80,7 +80,7 @@ extension BrowserModel {
             }
             if serial == localChangeSerial, !ownWorkInFlight {
                 syncPending = false
-                applySync(scanned.0, sidecars: scanned.1, companions: scanned.2)
+                applySync(scanned.0, sidecars: scanned.1, companions: scanned.2, subfolders: scanned.3)
                 return
             }
         }
@@ -104,9 +104,12 @@ extension BrowserModel {
 
     /// 用新的扫描结果更新列表（测试里直接调用）。
     /// 当前文件还在就不动；被改名时继续显示它；被删除或移走时显示相邻的一个
-    /// companions：同一趟扫到的相机附带文件名（nil：不变）
-    func applySync(_ scannedItems: [MediaItem], sidecars newSidecars: SidecarIndex? = nil, companions: [String]? = nil) {
+    /// companions：同一趟扫到的相机附带文件名（nil：不变）；subfolders：同一趟扫到的子文件夹（nil：不变，v0.8 FT32）
+    func applySync(_ scannedItems: [MediaItem], sidecars newSidecars: SidecarIndex? = nil, companions: [String]? = nil,
+                   subfolders newSubfolders: [Subfolder]? = nil) {
         if let companions { companionNames = companions }
+        // 子文件夹先跟上（GF-100 至 GF-102）：照片没变时下面会提前返回
+        if let newSubfolders { syncSubfolders(newSubfolders) }
         // 一览自己写星级改了的文件（大小变了、修改时间没变）：当作没变，沿用原来的条目（技术方案 3.4、4.5）
         let oldByPath = Dictionary(allFiles.map { ($0.url.path, $0) }, uniquingKeysWith: { a, _ in a })
         let scanned = scannedItems.map { item -> MediaItem in
