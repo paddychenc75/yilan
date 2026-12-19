@@ -193,25 +193,17 @@ extension BrowserModel {
         if !grid.selection.contains(folder.url) { gridClick(folder.url, command: false, shift: false) }
     }
 
-    /// 格子的已知状态（技术方案 3.8）：卷只读从卷表拿，能不能写不知道（打开菜单不碰盘，SB-170），其余为 false
-    func gridFolderFacts(_ folder: Subfolder) -> SidebarFolderFacts {
-        let path = folder.url.standardizedFileURL.path
-        let volumes = sidebar.volumes
-        let readOnly = VolumeTable.mountPoint(for: path, in: volumes.map(\.mountPoint))
-            .flatMap { mp in volumes.first { $0.mountPoint == mp } }?.readOnly ?? false
-        return SidebarFolderFacts(url: URL(fileURLWithPath: path, isDirectory: true), volumeReadOnly: readOnly,
-                                  writable: readOnly ? false : nil, unreachable: false, denied: false, missing: false)
-    }
+    /// 格子的已知状态（技术方案 3.8）：用乙的 sidebar.facts(forFolder:)，卷只读从卷表拿，能不能写不知道（打开菜单不碰盘，SB-170）
+    func gridFolderFacts(_ folder: Subfolder) -> SidebarFolderFacts { sidebar.facts(forFolder: folder.url) }
 
     /// 菜单最前面的“打开”能不能点（GF-92、GF-47）
     var canEnterFolder: Bool { isGrid && canSwitchFolder }
 
     /// 文件夹格子右键菜单“打开”下面的几项（GF-90）：在访达中显示、拷贝路径 ／ 加入（移除）个人收藏、设为常用文件夹 › ／ 新建文件夹…。
-    /// 项和文字取乙的接口 C（folderMenu），按画板 559 的顺序重排；没有“推出”。接口 C 还没给出项时按同一套文字自己排
+    /// 项和文字取乙的接口 C（folderMenu），按画板 559 的顺序重排（不依赖接口 C 给出的顺序）；没有“推出”
     func gridFolderMenu(for folder: Subfolder) -> [SidebarMenuEntry] {
         let facts = gridFolderFacts(folder)
-        var shared = folderMenu(for: facts.url, facts: facts).filter { $0.kind != .separator }
-        if shared.isEmpty { shared = gridFolderMenuFallback(facts) }
+        let shared = folderMenu(for: facts.url, facts: facts).filter { $0.kind != .separator }
         func pick(_ match: (SidebarMenuEntry) -> Bool) -> [SidebarMenuEntry] { shared.filter(match) }
         let finder = pick {
             if case .command(.reveal) = $0.kind { return true }
@@ -226,28 +218,6 @@ extension BrowserModel {
         }
         let create = pick { if case .command(.newFolder) = $0.kind { return true }; return false }
         return [finder, favorites, create].filter { !$0.isEmpty }.joined(separator: [.separator]).map { $0 }
-    }
-
-    /// 接口 C 还是空的时候用：和边栏行的右键菜单同一套文字（SB-T22 至 SB-T27）
-    private func gridFolderMenuFallback(_ facts: SidebarFolderFacts) -> [SidebarMenuEntry] {
-        let path = facts.url.standardizedFileURL.path
-        var entries: [SidebarMenuEntry] = [
-            SidebarMenuEntry(kind: .command(.reveal(NodeID(root: SidebarRootID(kind: .bootVolume, key: "/"), path: path))),
-                             title: String(localized: "在访达中显示"), shortcut: MenuShortcut(key: "r", command: true, shift: true)),
-            SidebarMenuEntry(kind: .command(.copyPath(path)), title: String(localized: "拷贝路径", comment: "边栏右键菜单（SB-T24）")),
-        ]
-        if sidebar.isFavorite(path) {
-            entries.append(SidebarMenuEntry(kind: .command(.removeFavorite(path)),
-                                            title: String(localized: "从个人收藏中移除", comment: "边栏右键菜单（SB-T26）")))
-        } else {
-            entries.append(SidebarMenuEntry(kind: .command(.addFavorite(facts.url)),
-                                            title: String(localized: "加入个人收藏", comment: "边栏右键菜单（SB-T25）")))
-        }
-        let slots = favoriteSlotSubmenu(for: facts)
-        entries.append(SidebarMenuEntry(kind: .favoriteSlots(slots), title: slots.title, enabled: slots.enabled))
-        entries.append(SidebarMenuEntry(kind: .command(.newFolder(facts.url)), title: String(localized: "新建文件夹…", comment: "边栏右键菜单（SB-T22）"),
-                                        enabled: sidebarCanNewFolder(facts)))
-        return entries
     }
 
     /// 选了格子右键菜单里的一项。加入、移出个人收藏多一条提示条（GF-78、GF-79），别的和边栏行一样（GF-93 至 GF-96）
