@@ -23,7 +23,9 @@ import Foundation
 /// 配合 `--shot-crop=0.3,0.16,0.46,0.62`（裁切框占图片的比例 x,y,w,h）、`--shot-ratio=square|r4x3|r3x2|r16x9|original`、
 /// `--shot-resize=40`（缩小到 40%）。v0.8 `--shot-sidebar=overlay|hidden` 边栏临时浮出 / 收起。saved 会真的另存副本（只对 /tmp 下的测试副本生效）。
 /// v0.8 第二轮界面加的参数（`--shot-sidebar-pref`、`--shot-sidebar=docked`、`--shot-path-menu`、`--shot-zoom`、`--shot-ambient`、
-/// `--shot-sidebar-drop`、`--shot-sort`、`--shot-error`）见下面“第二轮界面”一段。
+/// `--shot-sidebar-drop`、`--shot-sort`、`--shot-error`）见下面“第二轮界面”一段；
+/// v0.8 第六部分加的（`--shot-grid-folders`、`--shot-select=folder:…`、`--shot-context-menu=folder:…`、
+/// `--shot-sidebar-drop=folder-…`、`--shot-drop=tile:…`、`--shot-video-pager`）见“第六部分”一段。
 enum ShotHooks {
     #if DEBUG
     private static func value(_ name: String) -> String? {
@@ -31,7 +33,8 @@ enum ShotHooks {
             .map { String($0.dropFirst(name.count + 3)) }
     }
     static let hoverFraction: Double? = value("shot-hover").flatMap(Double.init)
-    static let dropPath: String? = value("shot-drop")
+    /// `--shot-drop=tile:名字` 是第六部分的另一种用法（照片拖到文件夹格子上，见 dropTile），不当成路径
+    static let dropPath: String? = value("shot-drop").flatMap { $0.hasPrefix("tile:") ? nil : $0 }
     static let settingsPane: String? = value("shot-settings")
     static let openSettings = CommandLine.arguments.contains("--shot-settings") || settingsPane != nil
     static let openInfo = CommandLine.arguments.contains("--shot-info")
@@ -143,7 +146,32 @@ enum ShotHooks {
     static let ambientOff = value("shot-ambient") == "off"
     /// `--shot-error=unreadable` 当前项摆成打不开（画板 553，也可以直接用坏文件）。TODO(丙)：还没有效果
     static let error: String? = value("shot-error")
+
+    // MARK: v0.8 第六部分（技术方案 8.3）：第 0 步先只解析，各包在 ShotRunner 末尾“第六部分”自己那一段里摆
+
+    /// `--shot-grid-folders=夹具名` 打开带子文件夹的测试文件夹（画板 556、557、562、563）。TODO(甲)：还没有效果
+    static let gridFolders: String? = value("shot-grid-folders")
+    /// `--shot-select=folder:1,folder:2,item:3,item:4,item:5` 选中这几个文件夹格子和照片格子（各自从 0 数，画板 558）。
+    /// 带了 folder: / item: 前缀才是这一种；不带前缀的老写法（2,5,7、all、none）照旧走 select。TODO(甲)：还没有效果
+    static let selectEntries: [ShotGridPick]? = ShotGridPick.parse(select)
+    /// `--shot-context-menu=folder:名字` 弹名字是这个的文件夹格子的右键菜单（画板 559）。TODO(甲)：还没有效果
+    static let contextMenuFolder: String? = contextMenu.flatMap { $0.hasPrefix("folder:") ? String($0.dropFirst("folder:".count)) : nil }
+    /// `--shot-sidebar-drop=folder-between:2`（文件夹格子拖到个人收藏第 2 行上面的行间，行号从 0 数，只数个人收藏里的项）、
+    /// `--shot-sidebar-drop=folder-below`（拖到这一组下面的空白处）：摆出插入线（画板 560）。
+    /// 老写法 `--shot-sidebar-drop=3` 照旧走 sidebarDrop。TODO(乙)：还没有效果
+    static let sidebarFolderDrop: ShotFolderDrop? = ShotFolderDrop.parse(value("shot-sidebar-drop"))
+    /// `--shot-drop=tile:名字` 摆成照片拖到名字是这个的文件夹格子上停住（画板 561）。TODO(甲)：还没有效果
+    static let dropTile: String? = value("shot-drop").flatMap { $0.hasPrefix("tile:") ? String($0.dropFirst("tile:".count)) : nil }
+    /// `--shot-video-pager=shown|hidden` 看视频、留白不够时翻页键跟控制条一起显示 / 一起淡出的两种样子（画板 552）。
+    /// 画板 553 的灰色缩放用已有的 `--shot-error`。TODO(丙)：还没有效果
+    static let videoPager: String? = value("shot-video-pager")
     #else
+    static let gridFolders: String? = nil
+    static let selectEntries: [ShotGridPick]? = nil
+    static let contextMenuFolder: String? = nil
+    static let sidebarFolderDrop: ShotFolderDrop? = nil
+    static let dropTile: String? = nil
+    static let videoPager: String? = nil
     static let sidebarPref: String? = nil
     static let pathMenu: String? = nil
     static let sidebarDrop: Int? = nil
@@ -221,12 +249,56 @@ enum ShotHooks {
             || ambientOff || error != nil
     }
 
+    /// v0.8 第六部分的截图参数有没有给（ShotRunner.run 看到它才去等文件夹打开、再交给各包摆）
+    static var folderShot: Bool {
+        gridFolders != nil || selectEntries != nil || contextMenuFolder != nil || sidebarFolderDrop != nil || dropTile != nil
+            || videoPager != nil
+    }
+
     /// 截图时不让控件自动隐藏
     static var keepsChrome: Bool { hoverFraction != nil || openInfo || deleteState != nil || showStars || edit != nil || peek != nil }
     static var anyRatingShot: Bool {
         rating != nil || showStars || hint != nil || stripHidden || seedRatings || filterSpec != nil || filterPanel || update != nil
             || edit != nil || live != nil || peek != nil || cheatSheet || favorite != nil || copyNames != nil || newFolder != nil
             || favoriteSend != nil || favoriteSet != nil
+    }
+}
+
+/// `--shot-select=folder:1,item:3` 里的一项（v0.8 第六部分）：第几个文件夹格子、第几张照片（各自从 0 数）
+enum ShotGridPick: Equatable, Sendable {
+    case folder(Int)
+    case item(Int)
+
+    /// 没有 folder: / item: 前缀（老写法）返回 nil；认不出的项跳过
+    static func parse(_ text: String?) -> [ShotGridPick]? {
+        guard let text, text.contains(":") else { return nil }
+        let picks = text.split(separator: ",").compactMap { token -> ShotGridPick? in
+            let parts = token.split(separator: ":")
+            guard parts.count == 2, let n = Int(parts[1]), n >= 0 else { return nil }
+            switch parts[0] {
+            case "folder": return .folder(n)
+            case "item": return .item(n)
+            default: return nil
+            }
+        }
+        return picks.isEmpty ? nil : picks
+    }
+}
+
+/// `--shot-sidebar-drop=folder-between:2` / `folder-below`（v0.8 第六部分，画板 560）：文件夹格子拖到个人收藏的哪个落点
+enum ShotFolderDrop: Equatable, Sendable {
+    /// 第 n 行上面的行间（只数个人收藏里的项，从 0 数）
+    case between(Int)
+    /// 这一组下面的空白处（插到最后）
+    case below
+
+    /// 老写法（数字）和别的写法返回 nil
+    static func parse(_ text: String?) -> ShotFolderDrop? {
+        guard let text else { return nil }
+        if text == "folder-below" { return .below }
+        let prefix = "folder-between:"
+        if text.hasPrefix(prefix), let n = Int(text.dropFirst(prefix.count)), n >= 0 { return .between(n) }
+        return nil
     }
 }
 
