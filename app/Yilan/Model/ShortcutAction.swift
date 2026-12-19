@@ -226,7 +226,7 @@ enum ShortcutDefaults {
         return rows
     }()
 
-    /// “不能改的”一组（KC-12、KC-T04）：只给设置表画 5 行灰字，不是动作
+    /// “不能改的”一组（KC-12、KC-T04）：只给设置表画 6 行灰字，不是动作；“进入文件夹 ⌘↓”是 v0.8 GF-41a 加的
     /// Esc 的用途（“不能改的”一组那一行；录到 Esc 时红字括号里也写它，KA-79）
     static let escapePurpose = LocalizedStringResource("shortcuts.unchangeable.escape", defaultValue: "关闭速查表、退出全屏等", comment: "设置 › 快捷键“不能改的”一组")
 
@@ -235,6 +235,7 @@ enum ShortcutDefaults {
         (LocalizedStringResource("shortcuts.unchangeable.copy", defaultValue: "拷贝文件", comment: "设置 › 快捷键“不能改的”一组"), ["⌘C"]),
         (LocalizedStringResource("shortcuts.unchangeable.undo", defaultValue: "撤销 / 重做", comment: "设置 › 快捷键“不能改的”一组"), ["⌘Z", "⇧⌘Z"]),
         (LocalizedStringResource("shortcuts.unchangeable.open", defaultValue: "打开…", comment: "设置 › 快捷键“不能改的”一组"), ["⌘O"]),
+        (LocalizedStringResource("shortcuts.unchangeable.enterFolder", defaultValue: "进入文件夹", comment: "设置 › 快捷键“不能改的”一组（v0.8 KC-T04、GF-T13）"), ["⌘↓"]),
         (escapePurpose, ["Esc"]),
     ]
 

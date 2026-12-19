@@ -127,6 +127,27 @@ struct KeymapStorageTests {
         #expect(Set(k.unknown.keys) == ["rate.4", "rate.5"])
     }
 
+    @Test("KA-81：旧设置里录给别的动作的 ⌘↓ 载入时去掉，其他键不变；只有这一个键的显示“未设置”；去掉后和默认一样的行不算改动；⌥⌘↓ 不动")
+    func enterFolderStripped() throws {
+        let d = suite()
+        let layout = try abc()
+        let json = #"{"actions":{"folder.next":[{"code":125,"mods":["opt","cmd"]},{"char":"k","code":40}],"info":[{"code":125,"mods":["cmd"]}],"rate.4":[{"code":125,"mods":["cmd"]},{"code":21,"keypad":true}],"rate.5":[{"code":125,"mods":["cmd"]},{"char":"p","code":35}]},"version":1}"#
+        d.set(Data(json.utf8), forKey: key)
+        let store = KeymapStore(defaults: d, layout: layout)
+        let k = store.keymap
+        #expect(k.keys(for: .rate5) == [P])
+        #expect(k.keys(for: .info).isEmpty && k.overrides[.info] == [])
+        #expect(ShortcutTableModel.row(for: .info, keymap: k, layout: layout).caps.map(\.style) == [.unset])
+        #expect(k.overrides[.rate4] == nil && k.keys(for: .rate4) == ShortcutAction.rate4.defaults.keys)
+        #expect(k.keys(for: .folderNext) == [.code(KeyCode.down, [.option, .command]), .char("k", 40)])
+        #expect(k.unknown.isEmpty)
+        #expect(store.match(KeyCode.down, [.command]) == nil)
+        // 不提示，下次存的时候就不再有 ⌘↓
+        store.apply(store.keymap)
+        #expect(stored(d)?.contains(#"{"code":125,"mods":["cmd"]}"#) == false)
+        #expect(stored(d)?.contains(#""info":[]"#) == true)
+    }
+
     @Test("KC-131：以后的版本加的默认键正好是用户设给别的动作的键：以用户的为准，这个动作没有键；不存这个结果")
     func newDefaultYields() throws {
         let d = suite()

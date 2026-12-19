@@ -82,7 +82,7 @@ struct SystemShortcutsTests {
         }
     }
 
-    @Test("固定键 KA-70 至 KA-75（带不带 ⇧）不能设；⌘ / ⌥ / ⌃ 加方向键、Home、End 不是固定键（KA-79）")
+    @Test("固定键 KA-70 至 KA-75（带不带 ⇧）不能设；⌘↓ 是固定键（KA-81）；别的 ⌘ / ⌥ / ⌃ 加方向键、Home、End 不是固定键（KA-79）")
     func fixed() throws {
         let layout = try abc()
         let rows: [(UInt16, String)] = [
@@ -96,7 +96,12 @@ struct SystemShortcutsTests {
                 #expect(entry?.rule == rule && entry?.kind == .fixed, "\(code) \(mods.rawValue)")
             }
         }
+        // ⌘↓ 是固定键（KA-81）：只认 ⌘ 加 ↓
+        let enter = SystemShortcuts.check(.code(KeyCode.down, [.command]), in: layout)
+        #expect(enter?.rule == "KA-81" && enter?.kind == .fixed)
+        #expect(enter?.message.contains("⌘↓") == true && enter?.message.contains(String(localized: "进入文件夹")) == true)
         for stroke in [KeyStroke.code(KeyCode.up, [.command]), .code(KeyCode.up, [.option, .command]), .code(KeyCode.down, [.option, .command]),
+                       .code(KeyCode.down, [.shift, .command]), .code(KeyCode.down, [.control, .command]),
                        .code(KeyCode.left, [.command]), .code(KeyCode.home, [.command]), .code(KeyCode.end, [.option]),
                        .code(KeyCode.pageDown, [.control])] {
             #expect(SystemShortcuts.check(stroke, in: layout) == nil, "\(stroke.label(in: layout))")

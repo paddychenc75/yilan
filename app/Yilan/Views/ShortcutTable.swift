@@ -60,7 +60,7 @@ enum ShortcutTableModel {
         }
     }
 
-    /// “不能改的”一组的 5 行（KC-12）
+    /// “不能改的”一组的 6 行（KC-12、GF-41a）
     static var unchangeable: [(name: String, keys: [String])] {
         ShortcutDefaults.unchangeable.map { (String(localized: $0.name), $0.keys) }
     }
