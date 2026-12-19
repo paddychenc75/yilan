@@ -966,7 +966,7 @@ struct AmbientGlow: View {
     }
 
     /// 往上淡出的遮罩：Look.ambientFadeTop 上端以上全透明，下端以下全不透明，中间按 smoothstep 取几个点
-    static func topFadeStops(height: CGFloat) -> [Gradient.Stop] {
+    nonisolated static func topFadeStops(height: CGFloat) -> [Gradient.Stop] {
         let h = max(height, 1)
         let from = min(Look.ambientFadeTop.lowerBound / h, 1), to = min(Look.ambientFadeTop.upperBound / h, 1)
         let ease: [(CGFloat, Double)] = [(0, 0), (0.25, 0.156), (0.5, 0.5), (0.75, 0.844), (1, 1)]
