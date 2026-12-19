@@ -1,13 +1,13 @@
 import AppKit
 
-// 边栏的键盘、从边栏点开文件夹读不了（v0.8 第六部分第 0 步从 BrowserModel+FolderNav 原样挪过来，技术方案 10.1）：
-// 这些只和边栏有关，挪出来以后乙改一层边栏（去掉 → ←、折叠行）时不用碰甲的 FolderNav。
+// 边栏的键盘、从边栏点开文件夹读不了（v0.8 第六部分第 0 步从 BrowserModel+FolderNav 挪过来，技术方案 10.1）。
+// 一层边栏（SB-233）：⇥ 进，↑ ↓ 走，回车开，→ ← 和 ⌘↓ 什么都不做。
 
 extension BrowserModel {
-    /// 从边栏点的文件夹读不了（没有权限、连不上、找不到）：右边保持原样，边栏那一行下面说明原因（SB-88、SB-89、SB-62）
+    /// 从边栏点的文件夹读不了（没有权限、连不上、找不到）：右边保持原样（SB-88、SB-89、SB-62）。
+    /// 那一行下面的说明由接口 A 的 sidebarOpenEnded 设（SidebarModel.openEnded），这里只记日志
     func sidebarOpenFailed(_ url: URL, problem: FolderIOProblem) {
         Log.app.info("从边栏打开失败 \(url.lastPathComponent, privacy: .public)：\(String(describing: problem), privacy: .public)")
-        sidebar.markProblem(url, problem)
     }
 }
 
@@ -24,16 +24,11 @@ extension BrowserModel {
         return true
     }
 
-    /// 边栏自己的键（⇥ ⇧⇥ ↑ ↓ → ← 回车 Esc，以及 ⇧⌘R）。nil = 不是边栏自己的键，分发接着按 KC-114 判断（写法同 `handleGridKey`）
+    /// 边栏自己的键（⇥ ⇧⇥ ↑ ↓ → ← ⌘↓ 回车 Esc，以及 ⇧⌘R）。nil = 不是边栏自己的键，分发接着按 KC-114 判断（写法同 `handleGridKey`）
     func handleSidebarKey(_ chord: KeyChord, isRepeat: Bool) -> Bool? {
         guard sidebarHasKeyboardFocus else { return nil }
         let mods = chord.mods
         switch chord.key {
-        // 回车在折叠行上：等于点它，焦点留在边栏，选中的行落在展开出来的第 2 层那个文件夹上（SB-220）
-        case .code(KeyCode.returnKey) where mods.isEmpty && sidebar.keyboardSelectionIsFold,
-             .code(KeyCode.keypadEnter) where mods.isEmpty && sidebar.keyboardSelectionIsFold:
-            if !isRepeat { sidebar.unfold() }
-            return true
         // ⇥、⇧⇥：回到图片；还在等 0.5 秒的那一行立即打开，浮出的边栏不收回（SB-131、UI-05 ④）
         case .code(KeyCode.tab) where mods.subtracting(.shift).isEmpty:
             if !isRepeat { sidebar.leaveKeyboardFocus(openPending: true) }
@@ -55,12 +50,9 @@ extension BrowserModel {
         case .code(KeyCode.down) where mods.isEmpty:
             sidebar.moveKeyboardSelection(down: true)
             return true
-        // → ←：展开 / 收起（SB-136）
-        case .code(KeyCode.right) where mods.isEmpty:
-            if !isRepeat { sidebar.expandKeyboardSelection() }
-            return true
-        case .code(KeyCode.left) where mods.isEmpty:
-            if !isRepeat { sidebar.collapseKeyboardSelection() }
+        // → ←：什么都不做，不展开、不收起、不翻照片（SB-233）；⌘↓ 也没有反应（不进图标视图的“进入文件夹”）
+        case .code(KeyCode.right) where mods.isEmpty, .code(KeyCode.left) where mods.isEmpty,
+             .code(KeyCode.down) where mods == [.command]:
             return true
         // ⇧⌘R：显示边栏里选中的文件夹（SB-142）。“在访达中显示”这一项欢迎页上是灰的，键在这里认领
         case .char("r") where mods == [.command, .shift]:
@@ -73,17 +65,17 @@ extension BrowserModel {
 
     /// 焦点在边栏时的“在访达中显示”（SB-142）：显示边栏里选中的文件夹
     func revealSidebarSelection() {
-        // 选中的是折叠行：没有反应（SB-142、SB-220）
-        guard let id = sidebar.keyboardSelection, !sidebar.keyboardSelectionIsFold else { return }
-        revealSidebarFolder(id)
+        guard let id = sidebar.keyboardSelection else { return }
+        revealSidebarFolder(URL(fileURLWithPath: id.path, isDirectory: true))
     }
 
-    /// 在访达里打开这个文件夹所在的位置并选中它；是盘时打开这个盘（SB-163）
-    func revealSidebarFolder(_ id: NodeID) {
-        if sidebar.isVolumeRow(id) || id.path == "/" {
-            NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: id.path)
+    /// 在访达里打开这个文件夹所在的位置并选中它；是盘的根时打开这个盘（SB-163、GF-93）
+    func revealSidebarFolder(_ url: URL) {
+        let path = VolumeTable.normalized(url.standardizedFileURL.path)
+        if path == "/" || sidebar.volumes.contains(where: { VolumeTable.normalized($0.mountPoint) == path }) {
+            NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
         } else {
-            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: id.path, isDirectory: true)])
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path, isDirectory: true)])
         }
     }
 }
