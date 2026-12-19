@@ -25,9 +25,10 @@ extension BrowserModel {
         let picked = all.filter { selection.contains($0.url) }
         return picked.count == all.count ? all : picked
     }
-    var selectionCount: Int { isGrid ? grid.selection.count : (current == nil ? 0 : 1) }
-    /// 多选：选中 2 张及以上
-    var isMultiSelection: Bool { isGrid && grid.selection.count > 1 }
+    /// 选中的照片数（v0.8 第六部分技术方案 3.2）：文件夹格子不算。“对几张照片做事”的地方都看它，所以自然跳过文件夹
+    var selectionCount: Int { isGrid ? selectedItems.count : (current == nil ? 0 : 1) }
+    /// 多选：选中的照片有 2 张及以上（界面上选了几格看 grid.isMultiple）
+    var isMultiSelection: Bool { isGrid && selectedItems.count > 1 }
 
     /// 能不能切换视图：打开了文件夹，没有在编辑，没有确认框和批量操作
     var canSwitchView: Bool {
@@ -39,9 +40,12 @@ extension BrowserModel {
     /// G、切换控件、菜单
     func toggleViewMode() { setViewMode(isGrid ? .gallery : .grid) }
 
+    /// 能不能切到这个视图：只有子文件夹时没有画廊可切（GF-66）
+    func canSelectViewMode(_ mode: ViewMode) -> Bool { canSwitchView && !(mode == .gallery && galleryUnavailable) }
+
     /// remember：这次是用户主动选的视图，记下来（spec V6-01）。从图标视图打开一张、再回去，都不算
     func setViewMode(_ mode: ViewMode, remember: Bool = true) {
-        guard canSwitchView else { return }
+        guard canSelectViewMode(mode) else { return }
         if remember { settings.lastViewMode = mode }
         guard mode != viewMode else { return }
         if filterPanelOpen { closeFilterPanel() }
@@ -66,13 +70,14 @@ extension BrowserModel {
             noteMouseActivity()   // 图标视图里控件始终显示（spec V1-18）
             // 选中集合变成只有当前这一张，并滚到完整可见（spec SEL-03）
             grid = .single(cur?.url)
-            gridKnownURLs = itemURLs
+            gridKnownURLs = gridEntryURLs
             syncCurrentToGrid()
             if let cur { requestGridScroll(to: cur.url) }
             // 切到图标视图：「相机预览图」说明卡收起（spec PV3-01）
             collapseCameraPreviewHintIfNeeded()
         case .gallery:
-            // 显示选中的那一张；多选时显示最后点的那一张，选中收成它（spec SEL-04）
+            // 显示选中的那一张；多选时显示最后点的那一张，选中收成它（spec SEL-04）。
+            // 只在照片里挑：最后点的是文件夹时取选中照片里排最前的；只选了文件夹时取焦点所在的照片或第一张（GF-34）
             let target = GridSelection.representative(grid, items: itemURLs)
             let transition = makeViewSwitch(to: .gallery, target: target)
             grid = .single(target)
@@ -99,9 +104,10 @@ extension BrowserModel {
         setViewMode(.grid, remember: false)
     }
 
-    /// 打开文件或文件夹前决定用哪种视图（spec V6-03、V6-04）。这里不改「上次的视图」的记忆
-    func prepareView(forFolder: Bool) {
-        let mode: ViewMode = forFolder ? settings.viewModeForFolder : .gallery
+    /// 打开文件或文件夹前决定用哪种视图（spec V6-03、V6-04）。这里不改「上次的视图」的记忆。
+    /// stayInGrid：从图标视图进子文件夹、回上一级，留在图标视图，不看设置（GF-42）
+    func prepareView(forFolder: Bool, stayInGrid: Bool = false) {
+        let mode: ViewMode = stayInGrid ? .grid : forFolder ? settings.viewModeForFolder : .gallery
         cameFromGrid = false
         viewSwitch = nil
         guard mode != viewMode else { return }
@@ -116,7 +122,7 @@ extension BrowserModel {
     func selectInGridAfterOpen(_ index: Int?) {
         let url = index.flatMap { items.indices.contains($0) ? items[$0].url : nil }
         grid = .single(url)
-        gridKnownURLs = itemURLs
+        gridKnownURLs = gridEntryURLs
         syncCurrentToGrid()
         if let url { requestGridScroll(to: url) }
     }
@@ -139,9 +145,10 @@ extension BrowserModel {
     /// 列表变了（筛选、同步、删除）：不在列表里的从选中里去掉（items 的 didSet 调用）
     func gridListChanged(old: [MediaItem]) {
         let had = grid.only
-        grid = GridSelection.reconcile(grid, items: itemURLs, oldItems: old.map(\.url), renamed: gridPendingRenames)
+        let folders = subfolders.map(\.url)
+        grid = GridSelection.reconcile(grid, items: gridEntryURLs, oldItems: folders + old.map(\.url), renamed: gridPendingRenames)
         gridPendingRenames = [:]
-        gridKnownURLs = itemURLs
+        gridKnownURLs = gridEntryURLs
         if had != nil, grid.selection.isEmpty { gridLostOnlySelection = true }
     }
 
@@ -156,10 +163,20 @@ extension BrowserModel {
         syncCurrentToGrid()
     }
 
-    /// 让 currentIndex 跟上选中集合：恰好一张时指向它，否则 nil
+    /// 让 currentIndex 跟上选中集合：选中的照片恰好一张时指向它（选中里的文件夹不算，技术方案 3.2），否则 nil
     func syncCurrentToGrid() {
-        let index = grid.only.flatMap { url in items.firstIndex { $0.url == url } }
+        let index: Int?
+        if let only = grid.only {
+            index = isFolderEntry(only) ? nil : items.firstIndex { $0.url == only }
+        } else if !subfolders.isEmpty, grid.selection.count <= subfolders.count + 1 {
+            let photos = grid.selection.filter { !isFolderEntry($0) }
+            index = photos.count == 1 ? items.firstIndex { $0.url == photos.first! } : nil
+        } else {
+            index = nil
+        }
         if currentIndex != index { currentIndex = index }
+        // 只选了文件夹格子：信息面板关掉，重新选中照片后不自己打开（GF-29）
+        if infoVisible, gridSelectsOnlyFolders { setInfoVisible(false) }
         // 选中的换了：相机预览图气泡关掉（spec PV2-04）
         if cameraPreviewPopoverURL != current?.url { closeCameraPreviewPopover() }
         // 选择变了：「标签…」面板关掉（TG9-05）
@@ -179,24 +196,24 @@ extension BrowserModel {
             let keep = stickies.intersection(new.selection)
             stickyURL = stickyURL.flatMap { keep.contains($0) ? $0 : nil }
             stickyBatch = keep.subtracting(stickyURL.map { [$0] } ?? [])
-            let old = itemURLs
+            let old = gridEntryURLs
             let fresh = resultList()
             if fresh != items {
                 grid = new
                 items = fresh          // didSet 里按新列表收拾 grid
-                new = GridSelection.reconcile(new, items: itemURLs, oldItems: old)
+                new = GridSelection.reconcile(new, items: gridEntryURLs, oldItems: old)
             }
         }
         gridLostOnlySelection = false
         grid = new
-        gridKnownURLs = itemURLs
+        gridKnownURLs = gridEntryURLs
         syncCurrentToGrid()
         if scrollToFocus, let focus = new.focus { requestGridScroll(to: focus) }
     }
 
-    /// 点了某一张（spec X1-01 至 X1-04）
+    /// 点了某一格（spec X1-01 至 X1-04）：文件夹格子和照片格子一样（GF-48），⇧ 点按跨过的两种都选上
     func gridClick(_ url: URL, command: Bool, shift: Bool) {
-        let urls = itemURLs
+        let urls = gridEntryURLs
         // 不在眼前列表里的文件（集合视图里留着复用的旧格子）不接（macOS 15 复查第 1、2 条）
         guard isGrid, !batchRunning, urls.contains(url) else { return }
         let new: GridSelectionState
@@ -209,13 +226,16 @@ extension BrowserModel {
     /// 框选时视图报上来的选中集合（spec X1-08）
     func gridViewSelectionChanged(_ urls: Set<URL>) {
         guard isGrid, !batchRunning, urls != grid.selection else { return }
-        setGridSelection(GridSelection.replace(with: urls, state: grid, items: itemURLs))
+        setGridSelection(GridSelection.replace(with: urls, state: grid, items: gridEntryURLs))
     }
 
-    /// ⌘A（spec X1-05）
+    /// ⌘A（spec X1-05）：只选眼前的照片，不选文件夹格子；焦点在文件夹上或没有焦点时到第一张照片。没有照片时没有反应（GF-51）
     func selectAllInGrid() {
-        guard isGrid, !batchRunning else { return }
-        setGridSelection(GridSelection.selectAll(itemURLs, state: grid))
+        guard isGrid, !batchRunning, !items.isEmpty else { return }
+        var state = grid
+        if let focus = state.focus, isFolderEntry(focus) { state.focus = nil }
+        if let anchor = state.anchor, isFolderEntry(anchor) { state.anchor = nil }
+        setGridSelection(GridSelection.selectAll(itemURLs, state: state))
     }
 
     /// ⌥⌘A、Esc、点空白处（spec X1-06）
@@ -243,7 +263,7 @@ extension BrowserModel {
     func handleGridKey(_ chord: KeyChord, match: Keymap.Match?, isRepeat: Bool) -> Bool? {
         guard let binding = KeyBindings.command(for: chord, in: .grid) else { return handleGridAction(match, isRepeat: isRepeat) }
         if !binding.allowsRepeat, isRepeat { return true }   // 按住不放的重复吞掉、不执行
-        let urls = itemURLs
+        let urls = gridEntryURLs
         switch binding.command {
         case .zoomIn: stepGridSize(larger: true)
         case .zoomOut: stepGridSize(larger: false)
@@ -261,12 +281,28 @@ extension BrowserModel {
             setGridSelection(GridSelection.movePage(down: down, state: grid, items: urls, columns: gridColumns,
                                                     rows: gridVisibleRows, firstVisible: gridFirstVisible), scrollToFocus: true)
         case .gridOpen:
-            // 回车、空格：看大图（spec V3-02）。没有选中时没有反应
-            if !grid.selection.isEmpty, let url = GridSelection.representative(grid, items: urls) { openFromGrid(url) }
+            gridOpenKey(space: chord.key == .code(KeyCode.space))
+        case .enterFolder:
+            // ⌘↓：焦点在选中的文件夹格子上时进去，别的时候没有反应（GF-38 至 GF-40）
+            if let folder = focusedFolderToEnter { enterFolder(folder) }
         default:
             break
         }
         return true
+    }
+
+    /// 回车、空格（GF-38 至 GF-40）：焦点在选中的文件夹格子上时回车进去、空格没有反应；
+    /// 否则照旧看大图（spec V3-02），只在选中的照片里挑；没有选中、只选了文件夹时没有反应
+    func gridOpenKey(space: Bool) {
+        guard !grid.selection.isEmpty else { return }
+        if let folder = focusedFolderToEnter {
+            if !space { enterFolder(folder) }
+            return
+        }
+        if let focus = grid.focus, isFolderEntry(focus) { return }
+        let photos = selectedItems
+        guard !photos.isEmpty else { return }
+        if let url = GridSelection.representative(grid, items: photos.map(\.url)) { openFromGrid(url) }
     }
 
     /// 图标视图里按动作认的键（技术方案第一部分 3.5 第 8 层）：放大 / 缩小调缩略图大小；上一个 / 下一个 / 第一个 / 最后一个
@@ -295,17 +331,18 @@ extension BrowserModel {
     // MARK: - 菜单栏「前往」（spec MB-06）
 
     func goPrevious() {
-        if isGrid { setGridSelection(GridSelection.move(.left, state: grid, items: itemURLs, columns: gridColumns, firstVisible: gridFirstVisible), scrollToFocus: true) } else { previous() }
+        if isGrid { setGridSelection(GridSelection.move(.left, state: grid, items: gridEntryURLs, columns: gridColumns, firstVisible: gridFirstVisible), scrollToFocus: true) } else { previous() }
     }
 
     func goNext() {
-        if isGrid { setGridSelection(GridSelection.move(.right, state: grid, items: itemURLs, columns: gridColumns, firstVisible: gridFirstVisible), scrollToFocus: true) } else { next() }
+        if isGrid { setGridSelection(GridSelection.move(.right, state: grid, items: gridEntryURLs, columns: gridColumns, firstVisible: gridFirstVisible), scrollToFocus: true) } else { next() }
     }
 
     func goEdge(first: Bool) {
         if isGrid {
-            guard !items.isEmpty else { return }
-            setGridSelection(GridSelection.moveToEdge(first: first, items: itemURLs), scrollToFocus: true)
+            let urls = gridEntryURLs
+            guard !urls.isEmpty else { return }
+            setGridSelection(GridSelection.moveToEdge(first: first, items: urls), scrollToFocus: true)
         } else if first { self.first() } else { last() }
     }
 
@@ -369,20 +406,25 @@ extension BrowserModel {
         return value
     }
 
-    /// 图标视图底栏左边（v0.8 第二轮 UI-73、UI-T13）：「02 海岸 · 22 项」；筛选生效时「02 海岸 · 显示 12 / 共 46 项」
+    /// 图标视图底栏左边（v0.8 第二轮 UI-73、UI-T13）：「02 海岸 · 22 项」；筛选生效时「02 海岸 · 显示 12 / 共 46 项」。
+    /// 有子文件夹时（GF-27）：「02 海岸 · 3 个文件夹 · 23 项」（“项”数筛选后剩下的照片），只有子文件夹时「婚礼 · 3 个文件夹」
     var gridBarFolderText: String {
         let folder = folderURL.map { FolderDisplayName.name(of: $0) } ?? ""
+        let folders = subfolders.count
+        if folders > 0 {
+            if allItems.isEmpty {
+                return folder.isEmpty ? String(localized: "\(folders) 个文件夹", comment: "GF-T02：只有子文件夹时的计数；%lld 是文件夹数")
+                    : String(localized: "\(folder) · \(folders) 个文件夹", comment: "GF-T06：图标视图底栏左边，只有子文件夹；%1$@ 是文件夹名，%2$lld 是子文件夹数")
+            }
+            return folder.isEmpty ? Self.foldersAndItemsText(folders: folders, items: items.count)
+                : String(localized: "\(folder) · \(folders) 个文件夹 · \(items.count) 项", comment: "GF-T05：图标视图底栏左边，有子文件夹也有照片；%1$@ 是文件夹名，%2$lld 是子文件夹数，%3$lld 是照片数")
+        }
         return folder.isEmpty ? listCountText : folder + " · " + listCountText
     }
 
-    /// 空文件夹卡片（UI-84）：当前文件夹有没有子文件夹。边栏已经读过这一层就按边栏读到的算（列出了子文件夹算有；
-    /// 读过但是空的、没权限、连不上、找不到算没有）；边栏没读过（边栏收起时一般没读过）时，看一眼这个文件夹本身的
-    /// 第一层（只在没有图片和视频、要显示这张卡片时看，结果按文件夹和这次扫描记住，不往下读子层）
-    var emptyFolderHasSubfolders: Bool {
-        guard let folder = folderURL else { return false }
-        // 边栏读过这一层的结论（SidebarModel.currentFolderHasSubfolders，v0.8 第六部分第 0 步挪过去，这里不再碰边栏的树）
-        if let known = sidebar.currentFolderHasSubfolders { return known }
-        return SubfolderProbe.shared.hasSubfolders(folder, version: itemsVersion)
+    /// 「3 个文件夹 · 23 项」（GF-T01）
+    nonisolated static func foldersAndItemsText(folders: Int, items: Int) -> String {
+        String(localized: "\(folders) 个文件夹 · \(items) 项", comment: "GF-T01：标题栏计数，有子文件夹也有照片；第一个 %lld 是文件夹数，第二个是照片数")
     }
 
     /// 「46 个项目」：文件夹里的总数，不随筛选变（spec V1-15）
@@ -419,31 +461,3 @@ extension BrowserModel {
         return (dims, parts.joined(separator: " · "), pair?.live == true ? pair?.text : nil)
     }
 }
-
-/// 空文件夹卡片用：看一眼文件夹第一层有没有子文件夹（不算隐藏的、不算 .app 这类包），结果按“文件夹 + 第几次扫描”记住，
-/// 画界面时不会反复读盘
-@MainActor
-final class SubfolderProbe {
-    static let shared = SubfolderProbe()
-    private var cache: [String: Bool] = [:]
-
-    func hasSubfolders(_ folder: URL, version: Int) -> Bool {
-        let key = "\(version)|\(folder.path)"
-        if let hit = cache[key] { return hit }
-        let value = Self.probe(folder)
-        if cache.count > 64 { cache.removeAll() }
-        cache[key] = value
-        return value
-    }
-
-    nonisolated static func probe(_ folder: URL) -> Bool {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey]
-        guard let urls = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys,
-                                                                       options: [.skipsHiddenFiles]) else { return false }
-        return urls.contains { url in
-            let v = try? url.resourceValues(forKeys: Set(keys))
-            return v?.isDirectory == true && v?.isPackage != true
-        }
-    }
-}
-

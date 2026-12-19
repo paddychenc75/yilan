@@ -219,6 +219,12 @@ struct ShortcutDisplayTests {
         // 尽量做没做的行不出现（KC-154、KC-157）
         let folders = try #require(s.first { $0.id == "文件夹" })
         #expect(folders.rows.contains { $0.id == "后退 / 前进" } == BuildFeature.backForward.isBuilt)
+        // ⌘↓ 是固定键，“上一级文件夹”下面一行，普通键帽（GF-41a、KC-154）
+        let fids = folders.rows.map(\.id)
+        let up = try #require(fids.firstIndex(of: "上一级文件夹"))
+        #expect(fids[up + 1] == "进入文件夹")
+        #expect(folders.rows[up + 1].items == [.cap("⌘↓", .normal)])
+        #expect(folders.rows[up + 1].title == String(localized: "cheatSheet.row.enterFolder"))
         let files = try #require(s.first { $0.id == "文件" })
         #expect(files.rows.contains { $0.id == "拷贝文件名" } == BuildFeature.copyFileNames.isBuilt)
         #expect(files.rows.last?.id == "撤销")

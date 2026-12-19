@@ -645,8 +645,48 @@ extension ShotRunner {
 
 extension ShotRunner {
     /// 甲：`--shot-grid-folders`、`--shot-select=folder:…`、`--shot-context-menu=folder:名字`、`--shot-drop=tile:名字`
-    /// （画板 556 至 559、561、562、563）。第 0 步还没有效果
-    static func arrangeGridFolders(model: BrowserModel) async {}
+    /// （画板 556 至 559、561、562、563）。要打开的文件夹照常写在参数里（带子文件夹的测试副本自己建在 /tmp 下）；
+    /// `--shot-grid-folders=任意名字` 表示打开后用图标视图（不写设置）。只有子文件夹时本来就是图标视图（GF-65）
+    static func arrangeGridFolders(model: BrowserModel) async {
+        #if DEBUG
+        guard ShotHooks.gridFolders != nil || ShotHooks.selectEntries != nil || ShotHooks.contextMenuFolder != nil
+                || ShotHooks.dropTile != nil else { return }
+        if !model.isGrid {
+            if let raw = ShotHooks.gridSize, let size = GridSize(rawValue: raw) { model.setGridSize(size) }
+            model.setViewMode(.grid, remember: false)
+        }
+        guard model.isGrid else { return }
+        // 照片格子、文件夹格子按各自的序号选（画板 558）；第一项单选，后面的按 ⌘ 加上。没写时什么都不选（画板 556、557）
+        if ShotHooks.selectEntries == nil, ShotHooks.select == nil { model.deselectAllInGrid() }
+        if let picks = ShotHooks.selectEntries {
+            for (n, pick) in picks.enumerated() {
+                let url: URL? = switch pick {
+                case .folder(let i): model.subfolders.indices.contains(i) ? model.subfolders[i].url : nil
+                case .item(let i): model.items.indices.contains(i) ? model.items[i].url : nil
+                }
+                if let url { model.gridClick(url, command: n > 0, shift: false) }
+            }
+            if let focus = model.grid.focus { model.requestGridScroll(to: focus) }
+        }
+        func folder(named name: String) -> Subfolder? {
+            model.subfolders.first { FolderDisplayName.name(of: $0.url) == name || $0.name == name }
+        }
+        // 照片拖到文件夹格子上停住（画板 561）：被拖的照片变淡、那一格高亮。鼠标带着的缩略图摆不出来
+        if let name = ShotHooks.dropTile, let target = folder(named: name) {
+            try? await Task.sleep(for: .milliseconds(600))
+            model.gridDragging = Set(model.selectedItems.map(\.url))
+            model.gridGeometry?.setDropTarget(target.url)
+        }
+        // 文件夹格子的右键菜单（画板 559）：菜单弹出后一直开着，截完图按 Esc 关掉
+        if let name = ShotHooks.contextMenuFolder, let target = folder(named: name), let window = model.window {
+            try? await Task.sleep(for: .milliseconds(800))
+            model.prepareFolderContextMenu(target)
+            let menu = GridCollection.Coordinator.folderMenu(model, target)
+            let frame = window.frame
+            menu.popUp(positioning: nil, at: NSPoint(x: frame.minX + 420, y: frame.maxY - 220), in: nil)
+        }
+        #endif
+    }
 }
 
 // MARK: - 乙（第六部分：边栏一层）

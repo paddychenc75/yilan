@@ -243,7 +243,9 @@ struct FileDropDelegate: DropDelegate {
     func validateDrop(info: DropInfo) -> Bool {
         // 自己拖出去的文件不算「拖入打开」（spec X8-04）。v0.8：认拖动板上的内部标记（实验 X11），gridDragging 留着做双保险
         guard BrowserModel.shared.gridDragging.isEmpty,
-              NSPasteboard(name: .drag).types?.contains(.yilanInternalDrag) != true else { return false }
+              NSPasteboard(name: .drag).types?.contains(.yilanInternalDrag) != true,
+              // 拖的是文件夹格子（v0.8 GF-84）：不当成“拖进来一个文件夹去打开”
+              NSPasteboard(name: .drag).types?.contains(.yilanFolderDrag) != true else { return false }
         return info.hasItemsConforming(to: [.fileURL])
     }
 

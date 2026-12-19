@@ -576,6 +576,10 @@ struct GridCounterPill: View {
         case position(index: Int, total: Int)
         case total(Int)
         case selected(Int)
+        /// 有子文件夹、没有选中照片（v0.8 GF-21、GF-22、GF-24）：「3 个文件夹 · 23 项」；items 为 nil（文件夹里根本没有照片）时「3 个文件夹」
+        case folders(Int, items: Int?)
+        /// 选了不止一格、里面有文件夹（GF-25）：「已选 2 个文件夹 · 3 项」；items 为 0 时「已选 2 个文件夹」
+        case selectedFolders(folders: Int, items: Int)
     }
 
     let content: Content
@@ -604,6 +608,11 @@ struct GridCounterPill: View {
         case .position(let index, let total): "\(Formatting.count(index + 1)) / \(Formatting.count(total))"
         case .total(let n): String(localized: "\(n) 项", comment: "图标视图没有选中时右上角的计数；%lld 是数量")
         case .selected(let n): String(localized: "已选 \(n) 项", comment: "多选时的计数；%lld 是数量")
+        case .folders(let f, let items?): BrowserModel.foldersAndItemsText(folders: f, items: items)
+        case .folders(let f, nil): String(localized: "\(f) 个文件夹", comment: "GF-T02：只有子文件夹时的计数；%lld 是文件夹数")
+        case .selectedFolders(let f, 0): String(localized: "已选 \(f) 个文件夹", comment: "GF-T04：多选，只有文件夹；%lld 是文件夹数")
+        case .selectedFolders(let f, let n):
+            String(localized: "已选 \(f) 个文件夹 · \(n) 项", comment: "GF-T03：多选，有文件夹也有照片；第一个 %lld 是文件夹数，第二个是照片数")
         }
     }
 
@@ -611,6 +620,8 @@ struct GridCounterPill: View {
         switch content {
         case .position(let index, _): Formatting.count(index + 1)
         case .total(let n), .selected(let n): Formatting.count(n)
+        case .folders(let f, let items): Formatting.count(items ?? f)
+        case .selectedFolders(let f, let n): Formatting.count(n > 0 ? n : f)
         }
     }
 }

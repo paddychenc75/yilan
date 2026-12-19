@@ -192,8 +192,11 @@ extension BrowserModel {
     func fileMenuDescription(_ context: FileMenuContext) -> [FileMenuItem] {
         // 图标视图里作用于选中的文件（spec M4-02）：多选时文字带数量，没有选中时置灰
         let multi = isMultiSelection
-        let count = grid.selection.count
+        // 只数选中的照片，文件夹格子不算（GF-64）
+        let count = selectionCount
         let hasFile = multi || current != nil
+        // “在访达中显示”：选中里有文件夹格子时也能用，文件夹和照片一起显示（GF-61）
+        let canReveal = hasFile || selectedFolderCount > 0
         let copyTitle = multi ? String(localized: "拷贝 \(count) 项", comment: "菜单：拷贝多个文件；%lld 是数量") : String(localized: "拷贝", comment: "菜单：把文件拷贝到剪贴板")
         let pathTitle = multi ? String(localized: "拷贝 \(count) 个文件路径", comment: "菜单；%lld 是数量") : String(localized: "拷贝文件路径")
         let trashTitle = multi ? String(localized: "将 \(count) 项移到废纸篓", comment: "菜单；%lld 是数量") : String(localized: "移到废纸篓")
@@ -269,7 +272,7 @@ extension BrowserModel {
         case .gridItem:
             var copy = item(.copy, copyTitle, copyKey, hasFile)
             copy.alternate = .init(action: .copyPath, title: pathTitle, shortcut: pathKey)
-            var items = [item(.reveal, String(localized: "在访达中显示"), revealKey, hasFile), copy, .separator] + useGroup
+            var items = [item(.reveal, String(localized: "在访达中显示"), revealKey, canReveal), copy, .separator] + useGroup
             // 没有旋转和编辑（spec V4a）；多选菜单也没有「显示信息」。RAW 时「导出为 JPEG」在「显示信息」之前（spec CM-08、CM-09）
             // v0.7 MN-26、SL-06：单张时「显示信息」下面是「幻灯片播放 ⇧⌘F」（没有铺满窗口）；多选没有（SL-07、MN-27）
             if !multi {
@@ -283,7 +286,7 @@ extension BrowserModel {
         case .more:
             // 这一版不变（spec CM-17）：「拷贝文件路径」仍单独一行，不显示快捷键；导出在「移到废纸篓」之前
             var items = [
-                item(.reveal, String(localized: "在访达中显示"), nil, hasFile),
+                item(.reveal, String(localized: "在访达中显示"), nil, canReveal),
                 item(.copy, copyTitle, nil, hasFile),
                 item(.copyPath, pathTitle, nil, hasFile),
                 .separator,
@@ -301,14 +304,14 @@ extension BrowserModel {
             // 「显示」菜单是 YilanApp 里手写的；从各家函数出的项分两处插进去，见 viewMenuSortItems()、viewMenuStageItems()
             return []
         case .menuBarFile:
-            return menuBarFileItems(hasFile: hasFile, pathTitle: pathTitle, trashTitle: trashTitle, canTrash: canTrash,
+            return menuBarFileItems(hasFile: hasFile, canReveal: canReveal, pathTitle: pathTitle, trashTitle: trashTitle, canTrash: canTrash,
                                     revealKey: revealKey, pathKey: pathKey, useGroup: useGroup, transferGroup: transferGroup)
         }
     }
 
     /// 菜单栏「文件」里「打开最近使用」之后的部分（spec MB-01、MB-04）。这里的快捷键是真的菜单快捷键，
     /// 可用与否沿用 v0.5 菜单栏的条件（主窗口不在前、图标视图里等情况）
-    private func menuBarFileItems(hasFile: Bool, pathTitle: String, trashTitle: String, canTrash: Bool,
+    private func menuBarFileItems(hasFile: Bool, canReveal: Bool, pathTitle: String, trashTitle: String, canTrash: Bool,
                                   revealKey: MenuShortcut, pathKey: MenuShortcut?,
                                   useGroup: [FileMenuItem], transferGroup: [FileMenuItem]) -> [FileMenuItem] {
         let item = { (action: FileAction, title: String, shortcut: MenuShortcut?, enabled: Bool) in
@@ -337,7 +340,7 @@ extension BrowserModel {
             tags,
             .separator,
             // 欢迎页、空文件夹没有作用对象：灰（v0.8 MN-17）
-            item(.reveal, String(localized: "在访达中显示"), revealKey, hasFile && !noneSelected),
+            item(.reveal, String(localized: "在访达中显示"), revealKey, (hasFile && !noneSelected) || (isGrid && selectedFolderCount > 0)),
             item(.copyPath, pathTitle, pathKey, hasFile && !noneSelected),
         ]
             // v0.8 SP1：「拷贝文件路径」下面一行「拷贝文件名」，默认没有键（SP-18、MN-01）；没做时没有这一项（SP-27、MN-15）
@@ -473,6 +476,8 @@ extension BrowserModel {
             return
         // 焦点在边栏时“在访达中显示”（⇧⌘R）显示的是边栏里选中的文件夹（SB-142）
         case .reveal where sidebarHasKeyboardFocus: revealSidebarSelection(); return
+        // 图标视图里选中有文件夹格子：文件夹和照片一起在访达里选中显示（GF-61，只读）
+        case .reveal where isGrid && selectedFolderCount > 0: revealGridSelection(); return
         default: break
         }
         // 多选：作用于全部选中的文件（spec X4）

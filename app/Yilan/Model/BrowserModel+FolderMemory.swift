@@ -7,7 +7,8 @@ extension BrowserModel {
     /// 空文件夹、筛选结果为空时不改原来记的（RM-24）
     func rememberPosition() {
         guard let folder = folderURL, !folderUnreadable, !positionsSuspended else { return }
-        let url = isGrid ? grid.focus : current?.url
+        // 焦点在文件夹格子上不算停在哪一张（只记照片，v0.8 GF-44）
+        let url = isGrid ? grid.focus.flatMap { isFolderEntry($0) ? nil : $0 } : current?.url
         guard let url else { return }
         folderMemory.setLastFile(url.lastPathComponent, for: folder)
     }

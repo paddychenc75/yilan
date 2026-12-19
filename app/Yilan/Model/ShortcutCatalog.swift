@@ -74,6 +74,8 @@ enum ShortcutCatalog {
             Section(id: "文件夹", title: text("cheatSheet.group.folders", "文件夹"), rows: [
                 b.optional(.sidebarToggle, id: "显示或隐藏边栏", title: text("cheatSheet.row.sidebar", "显示或隐藏边栏")),
                 b.optional(.folderEnclosing, id: "上一级文件夹", title: text("cheatSheet.row.enclosing", "上一级文件夹")),
+                // ⌘↓ 是固定键（v0.8 GF-41a、KA-81）：同选择组的 ⌘A，普通键帽
+                [Row(id: "进入文件夹", title: text("cheatSheet.row.enterFolder", "进入文件夹"), items: [.cap("⌘↓", .normal)])],
                 b.multi([.folderPrevious, .folderNext], id: "上一个 / 下一个文件夹", title: text("cheatSheet.row.folderPrevNext", "上一个 / 下一个文件夹")),
                 b.multi([.folderBack, .folderForward], id: "后退 / 前进", title: text("cheatSheet.row.backForward", "后退 / 前进")),
                 b.optional(.folderNew, id: "新建文件夹", title: text("cheatSheet.row.newFolder", "新建文件夹")),

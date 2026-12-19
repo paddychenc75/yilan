@@ -103,8 +103,9 @@ struct ShortcutDefaultsTests {
         // 必须做的 57 行，加上已经打开的尽量做那几行
         let optionalBuilt = ShortcutAction.allCases.filter { $0.defaults.feature?.isBuilt == true }.count
         #expect(ShortcutAction.allCases.filter(\.isBuilt).count == 57 + optionalBuilt)
-        // “不能改的”一组 5 行（KC-12）
-        #expect(ShortcutDefaults.unchangeable.map(\.keys) == [["⌘A", "⌥⌘A"], ["⌘C"], ["⌘Z", "⇧⌘Z"], ["⌘O"], ["Esc"]])
+        // “不能改的”一组 6 行（KC-12）：v0.8 在“打开…”后面、Esc 前面加“进入文件夹 ⌘↓”（GF-41a）
+        #expect(ShortcutDefaults.unchangeable.map(\.keys) == [["⌘A", "⌥⌘A"], ["⌘C"], ["⌘Z", "⇧⌘Z"], ["⌘O"], ["⌘↓"], ["Esc"]])
+        #expect(ShortcutDefaults.unchangeable[4].name.key == "shortcuts.unchangeable.enterFolder")
     }
 
     /// KA 表“默认键”一列（键帽文字）；固定键另列

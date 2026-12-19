@@ -250,7 +250,7 @@ struct AppCommands: Commands {
                 set: { model.setInfoVisible($0) }
             ))
             .keyboardShortcut(key(.info))
-            .disabled((model.current == nil && !(model.isGrid && model.hasOpenedFolder)) || !model.mainWindowIsKey || model.isEditing)
+            .disabled(!model.canToggleInfoFromMenu)
             Divider()
             // 刷新（v0.8 MN-07、SB-116）：单独一组
             Button(String(localized: "刷新", comment: "“显示”菜单（SB-T02）")) { model.refresh() }
@@ -311,7 +311,7 @@ struct AppCommands: Commands {
     @ViewBuilder
     private func viewToggle(_ title: LocalizedStringKey, _ mode: ViewMode) -> some View {
         let toggle = Toggle(title, isOn: Binding(get: { model.viewMode == mode }, set: { _ in model.setViewMode(mode) }))
-            .disabled(!model.canSwitchView || !model.mainWindowIsKey)
+            .disabled(!model.canSelectViewMode(mode) || !model.mainWindowIsKey)
         // 写的是“画廊视图 ↔ 图标视图”现在的键；没有键时两项都不写（KC-144）
         if model.viewMode == mode { toggle } else { toggle.keyboardShortcut(key(.viewToggleMode)) }
     }

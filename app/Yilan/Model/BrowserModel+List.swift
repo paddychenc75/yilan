@@ -122,6 +122,8 @@ extension BrowserModel {
         // 正在临时看 RAW，这一项却已经不是 RAW + JPEG 了（只删除了 RAW、RAW 在外面被删掉）：当场换回 JPEG 的画面。
         // 不换的话大图还是 RAW 的画面，信息行缺像素尺寸、缩放控件不见（macOS 15 复查第 3 条）
         if peekingOther, !canPeekOther { endPeekShowingJPEG() }
+        // 画廊视图里移走、删掉了最后一张，文件夹里还有子文件夹：换成图标视图（GF-68）
+        enforceGridIfOnlySubfolders()
     }
 
     /// 补验后再排：先按现有结论分组，对两边已有拍摄信息记录的候选当场判；判出结论就按它重新分组。

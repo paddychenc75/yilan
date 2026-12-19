@@ -260,33 +260,40 @@ enum FolderIO {
                 guard let v = try? child.resourceValues(forKeys: Set(keys)) else { continue }
                 if let folder = subfolder(child, v) { folders.append(folder) }
             }
-            // 按显示的名字排（SB-13、SB-221、GO-12：和访达、边栏一样）
-            // 每个文件夹的路径和显示的名字只算一次再排：原来在比较里算 standardizedFileURL，2,000 个要比两万多次，
-            // 列一层慢到 1 秒以上（SB-177 的测试 2026-12-15 抓到）
-            let home = NSHomeDirectory()
-            folders = folders
-                .map { folder -> (folder: Subfolder, shown: String, name: String) in
-                    let path = folder.url.standardizedFileURL.path
-                    return (folder, FolderDisplayName.name(ofPath: path, home: home), (path as NSString).lastPathComponent)
-                }
-                .sorted { a, b in
-                    let r = a.shown.localizedStandardCompare(b.shown)
-                    if r != .orderedSame { return r == .orderedAscending }
-                    return nameLess(a.name, b.name)
-                }
-                .map(\.folder)
-            return .listed(folders)
+            return .listed(sortSubfolders(folders))
         } catch {
             return .failed(problem(for: error, onNetworkVolume: isOnNetworkVolume(url.path)))
         }
     }
 
+    /// 子文件夹按显示的名字排（SB-13、SB-221、GO-12、GF-06：和访达、边栏一样）。纯计算，不碰盘（FolderDisplayName 只看路径文字）。
+    /// 每个文件夹的路径和显示的名字只算一次再排：原来在比较里算 standardizedFileURL，2,000 个要比两万多次，
+    /// 列一层慢到 1 秒以上（SB-177 的测试 2026-12-15 抓到）
+    static func sortSubfolders(_ folders: [Subfolder], home: String = NSHomeDirectory()) -> [Subfolder] {
+        folders
+            .map { folder -> (folder: Subfolder, shown: String, name: String) in
+                let path = folder.url.standardizedFileURL.path
+                return (folder, FolderDisplayName.name(ofPath: path, home: home), (path as NSString).lastPathComponent)
+            }
+            .sorted { a, b in
+                let r = a.shown.localizedStandardCompare(b.shown)
+                if r != .orderedSame { return r == .orderedAscending }
+                return nameLess(a.name, b.name)
+            }
+            .map(\.folder)
+    }
+
+    /// 一项算不算要列的子文件夹（SB-102 至 SB-105、GF-02）：“.”开头的、系统标了隐藏的、包、符号链接、访达替身都不要。
+    /// 只看列目录时已经取到的属性，不碰盘（v0.8 第六部分 3.1：打开文件夹的那一次列目录顺带拿子文件夹）
+    static func isListableSubfolder(name: String, values v: URLResourceValues) -> Bool {
+        v.isDirectory == true && v.isPackage != true && v.isHidden != true && v.isSymbolicLink != true && v.isAliasFile != true
+            && !name.hasPrefix(".")
+    }
+
     /// 一项是不是要列出来的子文件夹。指向文件夹的符号链接 isDirectory 读的是链接本身（false），再加 isSymbolicLink 保险；
     /// 替身是文件（实验 X21）
     static func subfolder(_ url: URL, _ v: URLResourceValues) -> Subfolder? {
-        guard v.isDirectory == true, v.isPackage != true, v.isHidden != true, v.isSymbolicLink != true, v.isAliasFile != true,
-              !url.lastPathComponent.hasPrefix(".")
-        else { return nil }
+        guard isListableSubfolder(name: url.lastPathComponent, values: v) else { return nil }
         return Subfolder(url: url, fileID: v.fileIdentifier)
     }
 

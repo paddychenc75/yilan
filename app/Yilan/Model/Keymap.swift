@@ -424,7 +424,8 @@ extension Keymap {
         for (raw, value) in actions {
             guard let row = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]) else { continue }
             if let a = ShortcutAction(rawValue: raw), a.isBuilt, let ks = try? decoder.decode([KeyStroke].self, from: row), ks.count <= 2 {
-                keymap.overrides[a] = ks
+                // ⌘↓ 在 v0.8 成了固定键（KA-81）：以前录给这个动作的，去掉这一键，其他键不变，不提示；只有这一个键的就成了“未设置”
+                keymap.overrides[a] = ks.filter { !isEnterFolderKey($0) }
                 rows[a] = row
             } else {
                 keymap.unknown[raw] = row
@@ -447,6 +448,12 @@ extension Keymap {
             }
         }
         return keymap
+    }
+
+    /// 存下的键是不是 ⌘↓（固定键，KA-81）。方向键按位置认，只会是 `.code`
+    private static func isEnterFolderKey(_ k: KeyStroke) -> Bool {
+        guard case .code(let c) = k.key else { return false }
+        return SystemShortcuts.isEnterFolder(c, k.mods)
     }
 }
 

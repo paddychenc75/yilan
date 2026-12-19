@@ -86,6 +86,25 @@ struct ShortcutRecorderTests {
         #expect(r.notice == nil && r.store.keymap.keys(for: .rate5) == [p])
     }
 
+    @Test("⌘↓ 是固定键（进入文件夹）：录到时不让设，红字照 KC-T12 写“⌘↓ 是固定的键（进入文件夹）……”，录键框继续等（KA-81、GF-41）；⌥⌘↓ 照旧能设")
+    func enterFolderRejected() throws {
+        let r = try recorder()
+        r.start(.rate5, slot: .replace(0))
+        let layout = try abc()
+        let stroke = ShortcutRecorder.stroke(keyCode: KeyCode.down, flags: [.command, .function, .numericPad], layout: layout)
+        #expect(stroke == .code(KeyCode.down, [.command]))
+        r.handle(stroke: stroke)
+        #expect(r.phase == .recording(.rate5, .replace(0)))
+        let purpose = String(localized: "进入文件夹")
+        #expect(r.notice?.action == .rate5)
+        #expect(r.notice?.message == String(localized: "\("⌘↓") 是固定的键（\(purpose)），不能设成快捷键。"))
+        #expect(r.store.keymap.keys(for: .rate5) == [.digit(5)])
+        r.cancel()
+        // ⌥⌘↓、⇧⌘↓ 不是固定键（KA-79）：⌥⌘↓ 是“下一个文件夹”的默认键，录给别的动作走冲突框
+        #expect(SystemShortcuts.check(.code(KeyCode.down, [.option, .command]), in: layout) == nil)
+        #expect(SystemShortcuts.check(.code(KeyCode.down, [.shift, .command]), in: layout) == nil)
+    }
+
     @Test("⌫ 能录：是“移到废纸篓”的键，先问；确认后 ⌫ 归评 5 星，废纸篓剩 ⌘⌫（KC-26、KC-57、KC-61）")
     func deleteKey() throws {
         let r = try recorder()
@@ -220,7 +239,7 @@ struct ShortcutRecorderTests {
 @Suite("快捷键：设置表每行显示什么、确认框的文字（K5）")
 @MainActor
 struct ShortcutTableModelTests {
-    @Test("分组和行序（KC-02、KC-03）：七组，评星拆成每个动作一行；没做的尽量做不出现（KC-16）；“不能改的”5 行（KC-12）")
+    @Test("分组和行序（KC-02、KC-03）：七组，评星拆成每个动作一行；没做的尽量做不出现（KC-16）；“不能改的”6 行（KC-12、GF-41a）")
     func groups() throws {
         let g = ShortcutTableModel.groups(.standard, layout: try abc())
         #expect(g.map(\.id) == [.rating, .tags, .browsing, .folders, .viewing, .files, .video])
@@ -228,7 +247,9 @@ struct ShortcutTableModelTests {
         let all = g.flatMap(\.rows).map(\.action)
         #expect(all.contains(.folderBack) == BuildFeature.backForward.isBuilt)
         #expect(all.contains(.copyFileNames) == BuildFeature.copyFileNames.isBuilt)
-        #expect(ShortcutTableModel.unchangeable.count == 5)
+        #expect(ShortcutTableModel.unchangeable.count == 6)
+        #expect(ShortcutTableModel.unchangeable.map(\.keys) == [["⌘A", "⌥⌘A"], ["⌘C"], ["⌘Z", "⇧⌘Z"], ["⌘O"], ["⌘↓"], ["Esc"]])
+        #expect(ShortcutTableModel.unchangeable[4].name == String(localized: "shortcuts.unchangeable.enterFolder"))
     }
 
     @Test("键帽的样子：默认、改过的、固定键、未设置（KC-06、KC-07）；改过的行有小箭头，提示写默认的键（KC-08、KC-T27）；满两个键不出 +（KC-48）")

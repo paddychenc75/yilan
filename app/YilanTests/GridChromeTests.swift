@@ -91,28 +91,23 @@ struct GridChromeTests {
         #expect(s.totalText.hasPrefix("合计") || !Locale.current.identifier.hasPrefix("zh"))
     }
 
-    @Test("空文件夹卡片：边栏没显示并且有子文件夹时才有“显示文件夹边栏”（UI-84）")
+    @Test("空文件夹卡片只剩“打开其他文件夹”：不再有“显示文件夹边栏”，有子文件夹的文件夹显示格子、不出这张卡片（v0.8 GF-70、UI7）")
     @MainActor
-    func emptyFolderButtons() {
-        func card(_ visible: Bool, _ sub: Bool) -> EmptyFolderCard {
-            EmptyFolderCard(sidebarVisible: visible, folderName: "婚礼", hasSubfolders: sub, onShowSidebar: {}, onOpen: {})
-        }
-        #expect(card(false, true).showsSidebarButton)
-        #expect(!card(true, true).showsSidebarButton)
-        #expect(!card(false, false).showsSidebarButton)
-        #expect(!card(true, false).showsSidebarButton)
-    }
-
-    @Test("第一层查看：有子文件夹算有；只有文件、隐藏文件夹、.app 包都不算（UI-84）")
-    func subfolderProbe() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("probe-\(UUID().uuidString)")
+    func emptyFolderCardHasNoSidebarButton() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("empty-card-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root.appendingPathComponent(".hidden"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: root.appendingPathComponent("Tool.app"), withIntermediateDirectories: true)
         try Data("x".utf8).write(to: root.appendingPathComponent("notes.txt"))
-        #expect(!SubfolderProbe.probe(root))
+        let model = BrowserModel(settings: T5.settings(), recents: RecentFolders(defaults: T5.suite().defaults))
+        model.apply(try FolderScanner.open(root))
+        // 只有隐藏文件夹、包：按“什么都没有”处理（GF-71）
+        #expect(model.subfolders.isEmpty && model.showsEmptyFolderCard)
         try FileManager.default.createDirectory(at: root.appendingPathComponent("02 仪式"), withIntermediateDirectories: true)
-        #expect(SubfolderProbe.probe(root))
+        model.apply(try FolderScanner.open(root))
+        #expect(model.subfolders.map(\.name) == ["02 仪式"])
+        #expect(!model.showsEmptyFolderCard && model.showsOnlySubfolders)
+        _ = EmptyFolderCard(folderName: "婚礼", onOpen: {})
     }
 
     @Test("选中的格子只有一圈外框，文件名变亮、中等粗细；格子本身没有底色（UI-70、UI-74）")

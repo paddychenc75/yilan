@@ -54,7 +54,9 @@ extension BrowserModel {
         }
         if isGrid {
             // 图标视图：右键点的那一项 / 唯一选中的 / 有焦点的 / 第一项（SL-12），进大图再开始（SL-13）
-            let start = item?.url ?? grid.only ?? (grid.isMultiple ? grid.focus : nil) ?? items[0].url
+            // 文件夹格子不算（GF-33）：唯一选中的、有焦点的是文件夹时往后找，最后是第一张照片
+            let photo = { (url: URL?) in url.flatMap { self.isFolderEntry($0) ? nil : $0 } }
+            let start = item?.url ?? photo(grid.only) ?? (grid.isMultiple ? photo(grid.focus) : nil) ?? items[0].url
             grid = .single(start)
             setViewMode(.gallery, remember: false)
             guard !isGrid else { return }

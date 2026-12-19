@@ -34,7 +34,7 @@ enum SystemShortcuts {
         let m = p.mods
         let x = stroke.label(in: layout)
         if let purpose = fixedPurpose(code, m) {
-            return Entry(rule: fixedRule(code), kind: .fixed,
+            return Entry(rule: fixedRule(code, m), kind: .fixed,
                          message: String(localized: "\(x) 是固定的键（\(purpose)），不能设成快捷键。", comment: "录键：录到固定键（KC-T12），第一个是键，第二个是它的用途"))
         }
         for s in standard where Keymap.chord(for: .char(s.char, s.code, s.mods), in: layout) == p {
@@ -49,10 +49,16 @@ enum SystemShortcuts {
         return mayBeUsed(code, m, label: x, layout: layout)
     }
 
-    // MARK: - 固定键（KA-70 至 KA-75）：不带修饰键或只带 ⇧
+    // MARK: - 固定键（KA-70 至 KA-75）：不带修饰键或只带 ⇧；另加 ⌘↓（KA-81）
+
+    /// ⌘↓ 是固定键（v0.8 KA-81、GF-41）：图标视图里进入焦点所在的文件夹。只认 ⌘ 加 ↓，⌥⌘↓、⇧⌘↓ 照旧能设
+    static func isEnterFolder(_ code: UInt16, _ m: KeyChord.Mods) -> Bool {
+        code == KeyCode.down && m == [.command]
+    }
 
     private static func fixedPurpose(_ code: UInt16, _ m: KeyChord.Mods) -> String? {
-        guard m.subtracting(.shift).isEmpty else { return nil }   // ⌘ / ⌥ / ⌃ 加方向键、Home、End 不是固定键（KA-79）
+        if isEnterFolder(code, m) { return String(localized: "进入文件夹", comment: "v0.8 GF-T13：录键时 ⌘↓ 是固定的键，括号里写的用途") }
+        guard m.subtracting(.shift).isEmpty else { return nil }   // 除了 ⌘↓，⌘ / ⌥ / ⌃ 加方向键、Home、End 不是固定键（KA-79）
         switch code {
         case KeyCode.escape: return String(localized: ShortcutDefaults.escapePurpose)
         case KeyCode.returnKey, KeyCode.keypadEnter: return String(localized: "看大图、确认", comment: "录键：回车是固定的键，括号里写的用途")
@@ -66,8 +72,9 @@ enum SystemShortcuts {
         }
     }
 
-    private static func fixedRule(_ code: UInt16) -> String {
-        switch code {
+    private static func fixedRule(_ code: UInt16, _ m: KeyChord.Mods) -> String {
+        if isEnterFolder(code, m) { return "KA-81" }
+        return switch code {
         case KeyCode.escape: "KA-70"
         case KeyCode.returnKey, KeyCode.keypadEnter: "KA-71"
         case KeyCode.space: "KA-72"

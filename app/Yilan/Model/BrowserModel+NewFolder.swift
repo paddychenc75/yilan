@@ -329,8 +329,10 @@ extension BrowserModel {
         folderCreateFailure = nil
     }
 
-    /// 建好了：告诉边栏（NF-24、NF-41；边栏那一侧怎么显示在 BrowserModel+Sidebar 的 sidebarFolderCreated）
+    /// 建好了：建在当前文件夹里的，图标视图里当场出现格子（GF-103a）。边栏只有一层以后不再在边栏里插行（v0.8 第六部分）
     func revealCreatedFolder(_ url: URL) {
+        insertCreatedSubfolder(url)
+        // 边栏那一侧（NF-24、NF-41）；乙把边栏改成一层以后这个适配函数是空的
         sidebarFolderCreated(url)
     }
 
