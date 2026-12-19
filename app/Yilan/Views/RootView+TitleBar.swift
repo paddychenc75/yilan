@@ -39,7 +39,7 @@ extension RootView {
         let widths = effectiveBarWidths(size)
         let tier = TopBarTier.choose(width: size.width, widths: widths, hasZoom: zoom != nil)
         let center = tier.centerWidth(widths)
-        // 文件夹名按钮的左边：停靠时 max(视图切换右边 + 12, 边栏宽 + 8)，不停靠时视图切换右边 + 12（UI-24）
+        // 文件夹名按钮的左边：停靠时 max(视图切换右边 + 12, 边栏宽 + 8)，不停靠时视图切换右边 + 12（UI-24；最窄那一档 + 6）
         let titleLeft = TopBarTier.titleLeft(widths)
         // 标题最多到中间一组左边再留 14；中间一组靠左时它就跟在标题后面，标题照自己的宽
         let centerLeft = tier.leftAligned ? TopBarTier.leftEdge(widths) : TopBarTier.centerX(width: size.width, widths: widths) - center / 2
@@ -76,7 +76,7 @@ extension RootView {
             .frame(height: Theme.titleBarHeight)
 
             if model.hasOpenedFolder && !titleBarEmptyFolder {
-                centerGroup(tier: tier, micro: window < 700)
+                centerGroup(tier: tier, micro: window < TopBarTier.microBelow)
                     // 悬停要写在撑大尺寸的 padding / frame / position 之前：macOS 15 上，写在后面会让撑出来的整片空白都吃掉点击
                     .onHover { model.setHovering("filter", $0) }
                     .frame(height: Theme.titleBarHeight)
@@ -172,13 +172,20 @@ extension RootView {
         let presentation = model.sidebarPresentation
         widths.barMinX = presentation.inset
         widths.stageMinX = presentation.docked ? presentation.inset + StageFrame.gap : 0
+        let window = windowWidth(size)
+        // 最窄那一档文件夹名按钮离视图切换 6（画板 546），其余 12（UI-24）
+        widths.titleGap = TopBarTier.titleGap(windowWidth: window)
         // 文件夹名按钮（和窄窗时跟在后面的文件名一行，至少留 90）
+        var fileLineShortfall: CGFloat = 0
         if model.pathMenuContent == nil {
             widths.identity = 0
         } else if barFileLineWidth > 0 {
-            widths.identity = windowWidth(size) < FolderTitleButton.compactBelow
-                ? barWidths.identity + 3 + min(barFileLineWidth, 90)
-                : max(barWidths.identity, min(barFileLineWidth + 12, FolderTitleButton.maxWidth))
+            if window < FolderTitleButton.compactBelow {
+                widths.identity = barWidths.identity + 3 + min(barFileLineWidth, 90)
+                fileLineShortfall = max(0, barFileLineWidth - 90)
+            } else {
+                widths.identity = max(barWidths.identity, min(barFileLineWidth + 12, FolderTitleButton.maxWidth))
+            }
         }
         if model.isGrid {
             // 图标视图：计数和工具组是另一副样子（spec V1-14、V4a-01）
@@ -188,6 +195,9 @@ extension RootView {
             widths.toolsCompact = gridToolsWidth
         } else if model.currentIndex == nil { widths.counter = 0; widths.counterShort = 0 }
         if !model.hasOpenedFolder { widths.tools = 0; widths.toolsCompact = 0 }
+        // 窄窗：中间一组靠左时后面还空着的地方让给文件名一行（画板 546 文件名整个写得下）
+        widths.identity = TopBarTier.identityWithRoom(width: size.width, widths: widths, hasZoom: showsZoomControl && model.zoomState != nil,
+                                                      fileLineShortfall: fileLineShortfall)
         return widths
     }
 
@@ -328,7 +338,7 @@ extension RootView {
         return ZStack {
             FilterControl(selection: model.filter, counts: model.filteredCounts, compact: false) { _ in }
                 .fixedSize().measure { barWidths.segFull = $0 }
-            FilterControl(selection: model.filter, counts: model.filteredCounts, compact: true, micro: window < 700) { _ in }
+            FilterControl(selection: model.filter, counts: model.filteredCounts, compact: true, micro: window < TopBarTier.microBelow) { _ in }
                 .fixedSize().measure { barWidths.segSlim = $0 }
             if let content = model.pathMenuContent {
                 FolderTitleButton(content: content, windowWidth: window, willOpen: { false }, onChoose: { _ in })

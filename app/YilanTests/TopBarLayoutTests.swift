@@ -144,3 +144,58 @@ struct SettingsPanesTests {
         }
     }
 }
+
+/// v0.8 第二轮合并后验收：640 宽文件名被挤成“IM…G”（画板 546）
+@Suite("顶部栏：最窄那一档的标题")
+struct TopBarMicroTests {
+    /// 640 宽英文实测（2026-12-19 Debug 版 YILAN_LOG_TOPBAR）：文件夹名按钮只有图标和箭头 54，文件名一行 118.5
+    private func widths640(titleGap: CGFloat) -> TopBarWidths {
+        var w = TopBarWidths(segFull: 243.5, segSlim: 45, filterFull: 69.5, filterCount: 69.5, filterIcon: 34,
+                             zoomFull: 83.5, zoomPercent: 83.5, counter: 59, tools: 171, toolsCompact: 95,
+                             viewSwitch: 34, counterShort: 32, identity: 54 + 3 + 90, fileLine: 118.5)
+        w.titleGap = titleGap
+        return w
+    }
+
+    @Test("文件夹名按钮离视图切换：不到 700 宽 6（画板 546），700 起照旧 12（UI-24）；视图切换的位置不动")
+    func microTitleGap() {
+        #expect(TopBarTier.titleGap(windowWidth: 640) == 6 && TopBarTier.titleGap(windowWidth: 699) == 6)
+        #expect(TopBarTier.titleGap(windowWidth: 700) == 12 && TopBarTier.titleGap(windowWidth: 1280) == 12)
+        #expect(TopBarTier.viewSwitchX == 132 && TopBarTier.sidebarButtonX == 86)
+        // 一个按钮的视图切换 132–166，后面 6：172；宽窗照旧 + 12
+        #expect(TopBarTier.titleLeft(widths640(titleGap: 6)) == 172)
+        var wide = widths640(titleGap: 12)
+        wide.viewSwitch = 68
+        #expect(TopBarTier.titleLeft(wide) == CGFloat(132 + 68 + 12))
+        // 停靠时仍取“边栏宽 + 8”和它中大的那个
+        wide.barMinX = 232
+        #expect(TopBarTier.titleLeft(wide) == 8)
+    }
+
+    @Test("640 宽：中间一组靠左时后面空着的地方让给文件名一行，118.5 宽的文件名整个放得下，选出来的档不变")
+    func fileLineRoom() {
+        let w = widths640(titleGap: 6)
+        let before = TopBarTier.choose(width: 640, widths: w, hasZoom: false)
+        #expect(before.leftAligned && before.compactTools)
+        // 右边一组 95 + 16 + 59 + 4 = 174，从 466 起；中间一组 45 + 10 + 34 = 89 跟在标题后面 14：空 30，补上差的 28.5
+        let grown = TopBarTier.identityWithRoom(width: 640, widths: w, hasZoom: false, fileLineShortfall: 118.5 - 90)
+        #expect(grown == CGFloat(147 + 28.5))
+        var after = w
+        after.identity = grown
+        let tier = TopBarTier.choose(width: 640, widths: after, hasZoom: false)
+        #expect(tier == before && tier.fits(width: 640, widths: after, hasZoom: false))
+        // 间距还是 12 时只空 24，文件名放不全（这就是改前“IM…G”的原因之一）
+        #expect(TopBarTier.identityWithRoom(width: 640, widths: widths640(titleGap: 12), hasZoom: false, fileLineShortfall: 28.5) == CGFloat(147 + 24))
+        // 文件名本来就放得下、或者没有文件名一行：不动
+        #expect(TopBarTier.identityWithRoom(width: 640, widths: w, hasZoom: false, fileLineShortfall: 0) == 147)
+    }
+
+    @Test("中间一组居中的档（宽窗）不让：标题本来就能长到中间一组前面")
+    func centeredTierUnchanged() {
+        var w = widths640(titleGap: 12)
+        w.viewSwitch = 68
+        let t = TopBarTier.choose(width: 1280, widths: w, hasZoom: true)
+        #expect(!t.leftAligned)
+        #expect(TopBarTier.identityWithRoom(width: 1280, widths: w, hasZoom: true, fileLineShortfall: 40) == w.identity)
+    }
+}
