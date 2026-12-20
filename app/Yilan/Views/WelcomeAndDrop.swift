@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// 没有打开任何文件时（画板 551，UI-80 至 UI-83）：没有玻璃卡片，内容居中；底由 RootView+Cards 画（VP-36）。
-/// 从上到下：一览图标 100、标题、副标题、“打开…”（唯一的主按钮）和“快捷键”、最近打开（有记录时）、“设置默认打开方式…”。
+/// 从上到下：一览图标 100、标题、副标题、“打开…”（唯一的主按钮）和“快捷键”、最近打开（有记录时）、“设置默认打开方式”。
 /// compact：窗口矮于 550 时（style.css `#app.short`）图标 48、标题 18、最近打开每行 26
 struct WelcomeCard: View {
     let recents: [RecentFolder]
@@ -245,13 +245,13 @@ struct FileDropDelegate: DropDelegate {
     }
 }
 
-/// 打开设置 › 文件格式（PD-18：v0.2 的「设为默认」按钮换成这个入口；v0.8 UI-83 字改成“设置默认打开方式…”，次要的链接样子）
+/// 打开设置 › 文件格式（PD-18：v0.2 的「设为默认」按钮换成这个入口；v0.8 UI-83 字改成“设置默认打开方式”，次要的链接样子；2026-12-20 去掉省略号，UI-T20）
 struct DefaultViewerLink: View {
     @State private var hovering = false
 
     var body: some View {
         Button { SettingsWindow.shared.show(pane: .formats) } label: {
-            Text("设置默认打开方式…", comment: "欢迎页最下面的链接（UI-T20）")
+            Text("设置默认打开方式", comment: "欢迎页最下面的链接（UI-T20）")
                 .font(.system(size: 12))
                 .foregroundStyle(hovering ? Color.white : Look.cardLink)
         }

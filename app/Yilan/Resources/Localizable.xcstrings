@@ -17300,13 +17300,13 @@
         }
       }
     },
-    "设置默认打开方式…" : {
+    "设置默认打开方式" : {
       "comment" : "欢迎页最下面的链接，打开“设置 › 文件格式”（UI-T20）",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Default app settings…"
+            "value" : "Default app settings"
           }
         }
       }
