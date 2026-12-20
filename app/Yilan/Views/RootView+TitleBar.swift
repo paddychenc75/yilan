@@ -40,13 +40,13 @@ extension RootView {
         let widths = effectiveBarWidths(size)
         let tier = TopBarTier.choose(width: size.width, widths: widths, hasZoom: zoom != nil)
         let center = tier.centerWidth(widths)
-        // 文件夹名按钮的左边：停靠时 max(视图切换右边 + 12, 边栏宽 + 8)，不停靠时视图切换右边 + 12（UI-24；最窄那一档 + 6）
+        // 标题的左边（“‹”的左边，FT33）：停靠时 max(视图切换右边 + 12, 边栏宽 + 8)，不停靠时视图切换右边 + 12（UI-24；最窄那一档 + 6）。
+        // 文件夹名按钮跟在“‹”后面 2（GO-100）
         let titleLeft = TopBarTier.titleLeft(widths)
-        // 标题最多到中间一组左边再留 14；中间一组靠左时它就跟在标题后面，标题照自己的宽
         let centerLeft = tier.leftAligned ? TopBarTier.leftEdge(widths) : TopBarTier.centerX(width: size.width, widths: widths) - center / 2
-        let titleMax = titleBarEmptyFolder ? size.width - titleLeft - 80
-            : model.showsOnlySubfolders ? max(0, size.width - titleLeft - widths.counter - widths.tools - TopBarTier.trailing - TopBarTier.gap)
-            : tier.leftAligned ? max(widths.identity, 0) : max(0, centerLeft - TopBarTier.gap - titleLeft)
+        // 文件夹名按钮最多多宽：标题最多到中间一组左边再留 14，有“‹”时再少 32（GO-101）
+        let titleMax = TopBarTier.folderButtonMax(width: size.width, widths: widths, tier: tier, hasEnclosing: model.showsEnclosingButton,
+                                                  emptyFolder: titleBarEmptyFolder, onlySubfolders: model.showsOnlySubfolders)
         let _ = ShotHooks.logTopBar(width: size.width, widths: widths, tier: tier)
         ZStack(alignment: .top) {
             // 标题栏底带（VP-01）：这一层停靠时从边栏右边开始，所以底带只铺在看图区上方（UI-20）
@@ -59,8 +59,14 @@ extension RootView {
                        onZoom: { model.zoom($0) }, onCancel: { model.cancelEdit() },
                        onSave: { model.saveEdit() }, onReplace: { model.requestReplace() })
           } else {
-            // 标题栏（高 56）：红绿灯、边栏按钮、视图切换在左上角那一层（titleBarLeadingGroup），这里放文件夹名按钮和右边一组
+            // 标题栏（高 56）：红绿灯、边栏按钮、视图切换在左上角那一层（titleBarLeadingGroup），这里放“‹”、文件夹名按钮和右边一组。
+            // “‹”和文件夹名按钮放在同一层：停靠边栏时跟着标题挪到边栏右边，全屏、铺满时跟着顶部栏出现（GO-99）
             HStack(spacing: 0) {
+                if model.showsEnclosingButton {
+                    EnclosingFolderButton(enabled: model.canGoEnclosing) { model.goEnclosingFolder() }
+                        .padding(.trailing, EnclosingFolderButton.spacing)
+                        .onHover { model.setHovering("enclosing", $0) }
+                }
                 if let content = model.pathMenuContent {
                     FolderTitleButton(content: content, windowWidth: window,
                                       fileLine: titleFileLine(layout, inline: window < FolderTitleButton.compactBelow),
@@ -195,6 +201,8 @@ extension RootView {
                 widths.identity = max(barWidths.identity, min(barFileLineWidth + 12, FolderTitleButton.maxWidth))
             }
         }
+        // 返回上一级的“‹”算标题的一部分（FT33、GO-101）：选档、中间一组靠左时的左缘都把它算进去
+        if widths.identity > 0, model.showsEnclosingButton { widths.identity += TopBarTier.enclosingSlot }
         if model.isGrid {
             // 图标视图：计数和工具组是另一副样子（spec V1-14、V4a-01）
             widths.counter = gridCounter == nil ? 0 : gridCounterWidth

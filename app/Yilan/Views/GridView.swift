@@ -119,6 +119,63 @@ final class GridCollectionNSView: NSCollectionView {
     }
 }
 
+/// 图标视图网格的滚动区。v0.8 FT33：在这里接两指往右滑、三指轻扫，回到上一级（spec GO-102 至 GO-104）。
+/// 只认手势开头明显往右的那一次（EnclosingGesture.SwipeStart）；上下滚动、往左滑照常交给系统滚动
+final class GridScrollView: NSScrollView {
+    weak var model: BrowserModel?
+    private var swipeStart = EnclosingGesture.SwipeStart()
+    /// 正在跟踪一次轻扫：这次手势剩下的滚动事件（含惯性）都吃掉，不滚格子
+    private var trackingSwipe = false
+    private var trackingSince: TimeInterval = 0
+
+    override func scrollWheel(with event: NSEvent) {
+        if trackingSwipe {
+            // 跟踪一直没收尾（例如网格被换掉）：过 3 秒、又开始了新的一次手势时放掉
+            if event.phase.contains(.began), event.timestamp - trackingSince > 3 { trackingSwipe = false } else { return }
+        }
+        // 系统设置“在页面之间轻扫”不是两指时不接（GO-104）；有没有判成轻扫都先看完这一个事件
+        guard NSEvent.isSwipeTrackingFromScrollEventsEnabled, event.hasPreciseScrollingDeltas,
+              let model, model.acceptsEnclosingGesture else {
+            super.scrollWheel(with: event)
+            return
+        }
+        let verdict = swipeStart.feed(began: event.phase.contains(.began), changed: event.phase.contains(.changed),
+                                      momentum: !event.momentumPhase.isEmpty,
+                                      deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY)
+        guard verdict == .swipeBack else {
+            super.scrollWheel(with: event)
+            return
+        }
+        trackSwipe(event)
+    }
+
+    /// 交给系统跟踪这次轻扫（只许往“后退”的方向：0 到 1），手指抬起、系统判成滑完了才回上一级，一次只回一次
+    private func trackSwipe(_ event: NSEvent) {
+        trackingSwipe = true
+        trackingSince = event.timestamp
+        var done = false
+        event.trackSwipeEvent(options: [.lockDirection, .clampGestureAmount], dampenAmountThresholdMin: 0, max: 1) {
+            [weak self] _, phase, isComplete, stop in
+            MainActor.assumeIsolated {
+                if EnclosingGesture.commits(phase: phase, alreadyDone: done) {
+                    done = true
+                    self?.model?.goEnclosingByGesture()
+                }
+                if isComplete {
+                    self?.trackingSwipe = false
+                    stop.pointee = true
+                }
+            }
+        }
+    }
+
+    /// 系统设成“用三指轻扫”（或“两指或三指”）时的三指轻扫（GO-104）
+    override func swipe(with event: NSEvent) {
+        if EnclosingGesture.isBackSwipe(deltaX: event.deltaX, deltaY: event.deltaY), let model, model.goEnclosingByGesture() { return }
+        super.swipe(with: event)
+    }
+}
+
 /// 图标视图的网格（设计稿 11）：NSCollectionView 包一层
 struct GridCollection: NSViewRepresentable {
     let model: BrowserModel
@@ -151,7 +208,8 @@ struct GridCollection: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSScrollView()
+        let scroll = GridScrollView()
+        scroll.model = model
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.scrollerStyle = .overlay

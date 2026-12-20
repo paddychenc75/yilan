@@ -394,6 +394,8 @@ struct ToolButton: View {
     var opticalOffset: CGSize = .zero
     /// 灰的但不用 disabled（悬停提示照常出现，ED-02、UI-114）：点了不做事，没有悬停和按下的底
     var unavailable = false
+    /// 按钮宽：平时 34；返回上一级的“‹”窄一点，30（画板 564）
+    var width: CGFloat = ToolButtonLabel.width
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
@@ -403,7 +405,7 @@ struct ToolButton: View {
     var body: some View {
         let dimmed = unavailable || !isEnabled
         Button { if !dimmed { action() } } label: {
-            ToolButtonLabel(symbol: symbol, selected: selected && !dimmed, opticalOffset: opticalOffset, dimmed: dimmed)
+            ToolButtonLabel(symbol: symbol, selected: selected && !dimmed, opticalOffset: opticalOffset, dimmed: dimmed, width: width)
         }
             .buttonStyle(ToolPressStyle(dimmed: dimmed))
             .opacity(dimmed ? Self.disabledOpacity : 1)
@@ -454,6 +456,8 @@ struct ToolButtonLabel: View {
     var opticalOffset: CGSize = .zero
     /// 灰的：没有悬停的底（VP-53）
     var dimmed = false
+    /// 按钮宽（默认 34；“‹”是 30，画板 564）
+    var width: CGFloat = Self.width
     @State private var hovering = false
 
     static let width: CGFloat = 34
@@ -467,7 +471,7 @@ struct ToolButtonLabel: View {
             .font(.system(size: Self.symbolSize, weight: .regular))
             .foregroundStyle(.white)
             .offset(opticalOffset)
-            .frame(width: Self.width, height: Self.height)
+            .frame(width: width, height: Self.height)
             .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
                 .fill(selected ? Look.fillOn : hovering && !dimmed ? Look.fillHover : .clear))
             .contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
@@ -511,6 +515,39 @@ struct SortMarkButton<Pill: View>: View {
         } else {
             pill
         }
+    }
+}
+
+// MARK: - 返回上一级的“‹”（v0.8 FT33，画板 564，spec GO-93 至 GO-101）
+
+/// 标题栏文件夹名按钮左边的“‹”：和边栏按钮、视图切换同一种（ToolButton），宽 30。点了就是 ⌘↑（goEnclosingFolder）。
+/// 盘的根等不能回上一级时用 unavailable 变灰（不用 disabled，悬停提示照常出现，GO-96）
+struct EnclosingFolderButton: View {
+    /// 能不能回上一级（BrowserModel.canGoEnclosing，和“前往 › 上一级文件夹”同一个判断）
+    let enabled: Bool
+    let action: () -> Void
+
+    /// 按钮宽（比工具按钮的 34 窄 4：“‹”图形窄，34 宽时离文件夹图标太远）
+    static let width: CGFloat = 30
+    /// 和后面文件夹名按钮之间空 2
+    static let spacing: CGFloat = 2
+    /// 在标题里占的宽：30 + 2（TopBarTier.enclosingSlot）
+    static let slot: CGFloat = width + spacing
+
+    var body: some View {
+        ToolButton(symbol: "chevron.left", help: Self.help(), unavailable: !enabled, width: Self.width, action: action)
+            .accessibilityLabel(Text(verbatim: Self.title))
+    }
+
+    /// 名字（KA-28，和“前往”菜单那一项同一个字符串）
+    static var title: String { String(localized: "上一级文件夹", comment: "“前往”菜单（GO-T01）") }
+
+    /// 悬停提示：“上一级文件夹（⌘↑）”，键跟着“设置 › 快捷键”变，删掉键时只写名字（GO-97、KC-165）
+    static func help() -> String { Shortcuts.help(title, .folderEnclosing) }
+
+    /// 同上，给定按键数据和布局（测试用）
+    static func help(keymap: Keymap, layout: KeyLayout) -> String {
+        Shortcuts.help(title, .folderEnclosing, keymap: keymap, layout: layout)
     }
 }
 

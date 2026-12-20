@@ -121,6 +121,30 @@ struct TopBarTier: Equatable {
         let docked = w.barMinX > 0 ? w.barMinX + dockedTitleInset : 0
         return max(afterGroup, docked) - w.barMinX
     }
+    /// 返回上一级的“‹”在标题里占的宽（FT33，画板 564）：按钮 30 + 和文件夹名按钮之间 2。
+    /// 打开了文件夹时 identity 多算这么多，“‹”的左边就是 titleLeft，文件夹名按钮往右让这么多（GO-100、GO-101）
+    static let enclosingSlot: CGFloat = 32
+
+    /// 文件夹名按钮的左边（从顶部栏这一层的左边量）：有“‹”时在 titleLeft + 32，没有（欢迎页）时就是 titleLeft
+    static func folderButtonLeft(_ w: TopBarWidths, hasEnclosing: Bool) -> CGFloat {
+        titleLeft(w) + (hasEnclosing ? enclosingSlot : 0)
+    }
+
+    /// 文件夹名按钮最多能有多宽（还要再和 46 取大的，UI-24）：标题最多到中间一组左边再留 14；中间一组靠左时它就跟在标题后面，
+    /// 标题照自己的宽；只有子文件夹时到计数前面；空文件夹时到右边 80。有“‹”时都再少 32（GO-101），
+    /// 这时 identity 里已经算上了“‹”，靠左那几档减掉它就是文件夹名按钮自己的宽
+    static func folderButtonMax(width: CGFloat, widths w: TopBarWidths, tier: TopBarTier, hasEnclosing: Bool,
+                                emptyFolder: Bool, onlySubfolders: Bool) -> CGFloat {
+        let left = titleLeft(w)
+        let slot = hasEnclosing ? enclosingSlot : 0
+        if emptyFolder { return width - left - 80 - slot }
+        if onlySubfolders { return max(0, width - left - w.counter - w.tools - trailing - gap - slot) }
+        if tier.leftAligned { return max(w.identity - slot, 0) }
+        let center = tier.centerWidth(w)
+        let centerLeft = centerX(width: width, widths: w) - center / 2
+        return max(0, centerLeft - gap - left - slot)
+    }
+
     /// 控件之间至少留的距离
     static let gap: CGFloat = 14
     /// 筛选组里类型切换和筛选按钮的间距
