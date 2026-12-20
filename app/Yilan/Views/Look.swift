@@ -313,9 +313,10 @@ extension Look {
     static let sidebarDocked = LinearGradient(colors: [Color(red: 0x26 / 255, green: 0x27 / 255, blue: 0x29 / 255),
                                                        Color(red: 0x1D / 255, green: 0x1E / 255, blue: 0x20 / 255)],
                                               startPoint: UnitPoint(x: 0.37, y: 0), endPoint: UnitPoint(x: 0.63, y: 0.88))
-    /// 浮出边栏底（VP-23，`.side.floating`）：153° #333538 90% → #212225 94%；描边 glassStroke，阴影 shadowPanel，圆角 17
-    static let sidebarFloating = LinearGradient(colors: [Color(red: 0x33 / 255, green: 0x35 / 255, blue: 0x38 / 255).opacity(0xE6 / 255),
-                                                         Color(red: 0x21 / 255, green: 0x22 / 255, blue: 0x25 / 255).opacity(0xEF / 255)],
+    /// 浮出边栏底（VP-23，2026-12-20 改 UI-133）：不透明，153° #2F3134 → #202124（原来 #333538 90% → #212225 94% 叠在 #0E0F10 上的结果），
+    /// 不加背景模糊和系统材质，盖在氛围上不透色；描边 glassStroke，阴影 shadowPanel，圆角 17
+    static let sidebarFloating = LinearGradient(colors: [Color(red: 0x2F / 255, green: 0x31 / 255, blue: 0x34 / 255),
+                                                         Color(red: 0x20 / 255, green: 0x21 / 255, blue: 0x24 / 255)],
                                                 startPoint: UnitPoint(x: 0.27, y: 0), endPoint: UnitPoint(x: 0.73, y: 1))
     static let sidebarFloatingRadius: CGFloat = 17
     /// 浮出时压暗（VP-24，`.shade` #0004：黑约 27%）
@@ -423,20 +424,48 @@ extension Look {
 
     // MARK: 环境光、窗口底色、缩略图栏衬底（VP-25、VP-26、VP-27）
 
-    /// 环境光（material.css `.aura`）：模糊 65、透明 32%、饱和 1.04
-    static let ambientBlur: CGFloat = 65
-    static let ambientOpacity: Double = 0.32
-    static let ambientSaturation: Double = 1.04
-    /// 色光往上在标题栏下半段淡出（离窗口顶的距离）：28（标题栏中线）以上不画，64（照片区上沿）以下照常画，中间柔和过渡。
-    /// 设计稿的 `.aura` 不裁边，模糊自己散开，靠标题栏底带、边栏、缩略图栏衬底盖住；程序原来裁在照片区里，照片离照片区边近时
-    /// 色光在框边被硬切，看得出一个方框。左右、下边不另加限制：色光离照片约 90 点就散没了，下面有缩略图栏衬底（VP-27），
-    /// 边栏停靠时这一层本来就从边栏右边开始
-    static let ambientFadeTop: ClosedRange<CGFloat> = 28...64
+    /// 氛围铺满看图那一层（UI-128）：框是这一层的 1.36 倍（四边各多 18%），居中
+    static let ambientOverscan: CGFloat = 1.36
+    /// 暗角（UI-128）：中心在横向 50%、纵向 45%，横半径 = 宽 × 1.2、纵半径 = 高 × 0.9；0–40% 透明，到 100% 黑 50%
+    static let ambientVignetteCenterY: CGFloat = 0.45
+    static let ambientVignetteRadius = CGSize(width: 1.2, height: 0.9)
+    static let ambientVignetteClearUntil: CGFloat = 0.4
+    static let ambientVignetteEdge: Double = 0.5
+    /// 换文件时氛围淡入淡出 0.5 秒，减弱动态效果时 0.15 秒（UI-129）
+    static let ambientFade: Double = 0.5
+    static let ambientFadeReduced: Double = 0.15
+
+    /// 标题栏、缩略图栏后面压暗的两层（UI-130，画板 565 `ambient.css`）：#0E0F10，按离窗口边的点数给不透明度
+    struct ScrimStop: Equatable, Sendable {
+        /// 离窗口顶（上面那层）或窗口底（下面那层）的点数
+        let offset: CGFloat
+        let opacity: Double
+    }
+    static let scrimColor = Color(red: 0x0E / 255, green: 0x0F / 255, blue: 0x10 / 255)
+    /// 标题栏后面：从窗口顶往下 136
+    static let topScrim: [ScrimStop] = [.init(offset: 0, opacity: 0.78), .init(offset: 44, opacity: 0.76), .init(offset: 64, opacity: 0.56),
+                                        .init(offset: 96, opacity: 0.24), .init(offset: 136, opacity: 0)]
+    /// 缩略图栏后面：从窗口底往上 196，只在显示缩略图栏时有
+    static let bottomScrim: [ScrimStop] = [.init(offset: 0, opacity: 0.74), .init(offset: 112, opacity: 0.70), .init(offset: 132, opacity: 0.60),
+                                           .init(offset: 164, opacity: 0.30), .init(offset: 196, opacity: 0)]
+
+    /// 某一层在离边 offset 点处的不透明度（按相邻两档线性插值；超出最后一档是 0）
+    nonisolated static func scrimOpacity(_ stops: [ScrimStop], at offset: CGFloat) -> Double {
+        guard let first = stops.first, let last = stops.last else { return 0 }
+        if offset <= first.offset { return first.opacity }
+        if offset >= last.offset { return last.opacity }
+        for (a, b) in zip(stops, stops.dropFirst()) where offset <= b.offset {
+            let t = Double((offset - a.offset) / (b.offset - a.offset))
+            return a.opacity + (b.opacity - a.opacity) * t
+        }
+        return last.opacity
+    }
+
     /// 窗口底色（material.css `#app`）：画廊 #0E0F10；“环境光背景”关时纯黑（style.css `#app.black`）
     static let stageBackground = Color(red: 0x0E / 255, green: 0x0F / 255, blue: 0x10 / 255)
     static let stageBackgroundAmbientOff = Color.black
-    /// 编辑模式的背景照 0.7：色光压暗到 50%（这一轮不改编辑模式）
-    static let ambientEditDim = Color(white: 0.5)
+    /// 编辑模式：氛围上再盖黑 32%（UI-135，0.7 设计稿 edit 02）
+    static let ambientEditShade: Double = 0.32
     /// 缩略图栏衬底（material.css 里 workspace 的 before 衬底）：从窗口底往上 132（矮窗 116），
     /// 透明 → #121314 66%（40% 处）→ #121314（91% 处）
     static let stripBackdrop = LinearGradient(stops: [

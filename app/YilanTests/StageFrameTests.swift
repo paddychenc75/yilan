@@ -20,7 +20,7 @@ private func layout(_ windowWidth: CGFloat, height: CGFloat = 800, width: CGFloa
     let p = presentation(windowWidth, width: width, user: user, suppressed: mode != .normal)
     let stage = StageFrame.make(windowWidth: windowWidth, presentation: p)
     let size = CGSize(width: windowWidth - stage.contentMinX, height: height)
-    return (StageLayout(size: size, mode: mode, panelOpen: panelOpen, stageInset: stage.contentInset), stage)
+    return (StageLayout(size: size, mode: mode, panelOpen: panelOpen, stageInset: stage.contentInset, windowWidth: windowWidth), stage)
 }
 
 @Suite("通栏：看图区和缩略图栏的宽度")
@@ -101,28 +101,28 @@ struct DockGeometryTests {
 
 @Suite("通栏：箭头、照片、信息面板按看图区")
 struct StageFrameLayoutTests {
-    @Test("停靠 1280 / 232：左箭头 248–292、右箭头 1220–1264；照片最宽 280–1232（SB-200、SB-201）")
+    @Test("停靠 1280 / 232：左箭头 248–292、右箭头 1220–1264；照片最宽 300–1212，离边栏和窗口右边各 68（SB-200、UI-138）")
     func dockedArrowsAndPhoto() {
         let (l, stage) = layout(1280)
         let x0 = stage.contentMinX
         #expect(x0 + l.leftArrowX - StageLayout.arrowSize / 2 == 248)
         #expect(x0 + l.rightArrowX + StageLayout.arrowSize / 2 == 1264)
         let i = l.stageInsets(stripVisible: true, hasCurrent: true)
-        #expect(x0 + i.left == 280 && x0 + l.size.width - i.right == 1232)
+        #expect(x0 + i.left == 300 && x0 + l.size.width - i.right == 1212)
         #expect(i.top == 64 && i.bottom == 132)
         #expect(l.stageInsets(stripVisible: false, hasCurrent: true).bottom == 24)
         // 照片在看图区里居中：画面区中线就是看图区中线 756
         #expect(x0 + l.stageCenter(stripVisible: true, hasCurrent: true).x == stage.midX)
     }
 
-    @Test("收起时：翻页键离窗口边 16，照片左右 32、缩略图栏最宽 900（第三轮细节第 49 条；SB-29“和 0.7 一样”作废）")
+    @Test("收起时：翻页键离窗口边 16，照片左右 68（1280 ≥ 900，UI-138）、缩略图栏最宽 900（第三轮细节第 49 条；SB-29“和 0.7 一样”作废）")
     func hiddenEdges() {
         let (l, stage) = layout(1280, user: false)
         #expect(!stage.docked && l.size == window1280 && l.stageInset == 0)
         #expect(l.edge == 16)
         #expect(l.leftArrowX - StageLayout.arrowSize / 2 == 16 && l.rightArrowX + StageLayout.arrowSize / 2 == 1264)
         let a = l.stageInsets(stripVisible: true, hasCurrent: true)
-        #expect(a.left == 32 && a.right == 32)
+        #expect(a.left == 68 && a.right == 68)
         #expect(l.dockWidth == 900 && l.gridBarWidth == 900)
         // 全屏：箭头 24、缩略图栏 960
         let (fs, _) = layout(1600, mode: .fullScreen)

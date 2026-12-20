@@ -144,21 +144,3 @@ struct GlassCapsuleButtonStyle: ButtonStyle {
             .contentShape(Capsule())
     }
 }
-
-/// macOS 15 浮出边栏的材质（UI-41）：HUD 材质、在窗口里混合（透出后面的照片），圆角 17。
-/// 只在 macOS 15 上用；macOS 26 用 glassEffect
-struct SidebarMaterialView: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .hudWindow
-        view.blendingMode = .withinWindow
-        view.state = .active
-        view.wantsLayer = true
-        view.layer?.cornerRadius = Theme.sidebarGlassRadius
-        view.layer?.cornerCurve = .continuous
-        view.layer?.masksToBounds = true
-        return view
-    }
-
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
-}

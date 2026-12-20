@@ -105,7 +105,7 @@ extension RootView {
     /// “环境光背景”开着（`--shot-ambient=off` 当作关，不写进设置）
     var ambientOn: Bool { model.settings.ambientBackground && !ShotHooks.ambientOff }
 
-    /// 当前照片适应窗口时在这一层里的位置：按像素尺寸和旋转算，不看大图区回报（放大、拖动时环境光和翻页键的判断不跟着跑）
+    /// 当前照片适应窗口时在这一层里的位置：按像素尺寸和旋转算，不看大图区回报（放大、拖动时翻页键的判断不跟着跑）
     func fittedPhotoRect(_ layout: StageLayout) -> CGRect? {
         guard let content = stageContent else { return nil }
         let turns = model.edit?.turns ?? model.stageRotation
@@ -116,18 +116,30 @@ extension RootView {
         return rect.width > 0 ? rect : nil
     }
 
-    /// 环境光（UI-50、UI-51）：照片所在的位置画一张同样大小的模糊小图，照设计稿 `.aura` 往四周自然散开，不在照片区边上硬切；
-    /// 往上在标题栏下半段淡出（Look.ambientFadeTop），不染标题栏；边栏停靠时这一层从边栏右边开始，不染边栏。
-    /// 图标视图、视频、打不开、铺满、全屏不画；编辑中照 0.7 铺满整个窗口（编辑模式这一轮不改）
+    /// 画廊视图里看照片或视频（不是打不开的）：氛围、压暗、纯黑按 UI-126 至 UI-132 画在看图那一层
+    var showsMediaBackdrop: Bool { !model.isGrid && model.current != nil && model.failure == nil }
+
+    /// 平时的布局（不铺满、不全屏、不在编辑）看照片或视频：标题栏底带、缩略图栏衬底都不画，
+    /// 开着环境光时换成压暗的两层，关着时纯黑（UI-131、UI-132）
+    func usesStageScrims(_ layout: StageLayout) -> Bool {
+        showsMediaBackdrop && layout.mode == .normal && model.edit == nil
+    }
+
+    /// 氛围（UI-126 至 UI-135，画板 565）：0.7 那张模糊小图铺满看图那一层（这一层停靠时从边栏右边开始，裁在里面，不画进边栏），
+    /// 加暗角；平时的布局里标题栏、缩略图栏后面各压一层渐暗的底；编辑时再盖黑 32%。“环境光背景”关时看图那一层纯黑。
+    /// 照片和视频一样（视频用缩略图那一帧，播放时不跟着变）；铺满、全屏、幻灯片也画，这时没有压暗的两层
     @ViewBuilder
     func ambientGlow(_ layout: StageLayout) -> some View {
-        if ambientOn, model.failure == nil, let image = model.ambient {
-            if model.edit != nil {
-                AmbientEditBackdrop(image: image, id: model.ambientItemURL)
-            } else if layout.mode == .normal, !isVideo, model.slideshow == nil,
-                      let photo = fittedPhotoRect(layout) {
-                AmbientGlow(image: image, id: model.ambientItemURL, photo: photo, layer: layout.size,
-                            turns: model.stageRotation)
+        if showsMediaBackdrop {
+            if ambientOn {
+                AmbientBackdrop(image: model.ambient, id: model.ambientItemURL)
+                if model.edit != nil {
+                    Color.black.opacity(Look.ambientEditShade).allowsHitTesting(false)
+                } else if layout.mode == .normal {
+                    AmbientScrims(size: layout.size, top: topVisible, bottom: model.stripVisible && bottomVisible)
+                }
+            } else if model.edit == nil {
+                Color.black.allowsHitTesting(false)
             }
         }
     }
@@ -222,7 +234,7 @@ extension RootView {
         let size = layout.size
         if model.current != nil {
             ZStack(alignment: .topLeading) {
-                // 显不显示由各个键自己按 PagerMode 算（跟着视频控制条的键不看 arrowsVisible，UI-106）
+                // 显不显示由各个键自己按 PagerMode 算（跟着视频控制条的键不看 arrowsVisible，UI-141）
                 arrows(layout)
                 // 暂停着时画面中间的播放钮一直在，不跟控件一起淡出（VX-11）
                 if showsVideoGlyph {
@@ -345,11 +357,13 @@ extension RootView {
     }
 
     /// 缩略图栏那一层：跟 bottomVisible（平时随自动隐藏，铺满、全屏随边缘唤出）。
-    /// 不带玻璃（UI-53）：后面衬一段从窗口底往上 132（矮窗 116）的底（VP-27），环境光关着时平时不衬
+    /// 不带玻璃（UI-53）：后面的衬底（VP-27）只在铺满、全屏和打不开的图时画（UI-131）
     func dockLayer(_ layout: StageLayout) -> some View {
         ZStack(alignment: .bottom) {
             if model.stripVisible {
-                if ambientOn || layout.edgeless {
+                // 平时看照片、视频时不画（换成压暗的底或纯黑，UI-131）；铺满、全屏叫出缩略图栏时照旧画（UI-134）；
+                // 打不开的图开着环境光时照旧画
+                if layout.edgeless || (ambientOn && !usesStageScrims(layout)) {
                     Look.stripBackdrop
                         .frame(height: layout.stripBottomInset)
                         .frame(maxWidth: .infinity)
@@ -395,7 +409,8 @@ extension RootView {
     }
 
     /// 左右翻页键（第三轮细节第 48–53 条，取代 UI-57 的“平时没有底”；规格 UI-100 至 UI-109）：圆形液态玻璃，直径 44，离窗口边 / 边栏边 / 面板边 16；
-    /// 画面外留白够（≥ 68）时常驻；不够时照片靠近那一侧 80 点内或键盘聚焦才出现，视频跟着控制条一起显隐（UI-106）；到头时 40% 透明、不能点
+    /// 窗口 ≥ 900 时照片区左右留 68，键常驻在留白里不压画面；不够 68 的一侧靠近 80 点内或键盘聚焦才出现，照片视频一样（UI-138、UI-140）；
+    /// 信息面板开着时右键跟着面板滑到面板左边，看照片一直显示、看视频跟着控制条（UI-141）；到头时 40% 透明、不能点
     func arrows(_ layout: StageLayout) -> some View {
         // 箭头高度在画面区的中线上（照片和视频的画面区相同，切换时箭头不跳）
         let y = stageCenter(layout).y
@@ -673,6 +688,8 @@ struct StageLayout {
     let panelOpen: Bool
     /// v0.8 通栏：看图区离这一层左右两边（StageFrame.contentInset）。边栏停靠时 16（这一层从边栏宽开始，看图区再往里 16）；其余 0
     var stageInset: CGFloat = 0
+    /// 整个窗口的宽（停靠时比这一层宽一个边栏）；不给时当作和这一层一样宽（没有停靠的边栏）
+    var windowWidth: CGFloat?
 
     /// 全屏特有的处理（菜单栏高度的偏移、缩略图栏用全屏的宽度、顶部栏滑入滑出）仍按这个判断
     var fullScreen: Bool { mode == .fullScreen }
@@ -700,8 +717,17 @@ struct StageLayout {
     var docked: Bool { stageInset > 0 }
     /// 翻页键离这一层的边（这一层停靠时从边栏右边开始）：16（第三轮细节第 49 条）；全屏照 0.7 的 24（UI-59）
     var edge: CGFloat { fullScreen ? 24 : Look.edgeInset }
-    /// 图片区左右边距：和面板无关。边栏停靠时离看图区边 32（SB-201），否则离窗口边 32
-    var imageSideInset: CGFloat { edgeless ? 0 : Theme.imageInsetSide + stageInset }
+    /// 窗口宽不小于这个数时，照片区左右各留 68，翻页键常驻在留白里（UI-138，画板 566 推荐做法）
+    nonisolated static let wideGutterMinWindow: CGFloat = 900
+    /// 照片区左右留 68（窗口 ≥ 900、平时的布局）
+    var wideGutters: Bool { !edgeless && (windowWidth ?? size.width) >= Self.wideGutterMinWindow }
+    /// 图片区左右边距（这一层的坐标，停靠时这一层从边栏右边开始）：和面板无关（UI-52）。
+    /// 窗口 ≥ 900：16 + 44 + 8 = 68，翻页键放在留白里不压画面（UI-138）；
+    /// < 900：照旧，边栏停靠时离看图区边 32（SB-201，离这一层边 48），否则离窗口边 32。铺满、全屏 0
+    var imageSideInset: CGFloat {
+        if edgeless { return 0 }
+        return wideGutters ? Look.pagerRestGutter : Theme.imageInsetSide + stageInset
+    }
     /// 缩略图栏的宽（SB-202）：停靠时和看图区一样宽，否则最宽 900（DockGeometry）
     var dockWidth: CGFloat { DockGeometry.width(contentWidth: size.width, stageInset: stageInset, fullScreen: fullScreen) }
     /// 图标视图底栏的宽（SB-204）：停靠时和看图区一样宽，否则最宽 900（图标视图没有全屏的另一套）
@@ -768,19 +794,22 @@ struct StageLayout {
     }
 
     /// 接口 D（v0.8 第六部分，技术方案 3.10、10.6）：一侧翻页键用哪种显示方式。margin 是画面到这一侧那条边的留白。
-    /// 留白 ≥ 68 常驻（UI-103，照片视频一样）；不够时照片靠近才出现（UI-104），视频跟着控制条（UI-106）。
-    /// 跟着控制条只在平时的窗口里：铺满、全屏的键另有显隐规则（VX-22、UI-59），照旧
-    func pagerMode(video: Bool, margin: CGFloat) -> PagerMode {
-        if margin >= Look.pagerRestGutter - 0.5 { return .always }
-        return video && mode == .normal ? .followsBar : .peek
+    /// 留白 ≥ 68 常驻；不够时靠近才出现，照片和视频一样（UI-140，2026-12-20 起视频不再跟着控制条）。
+    /// 铺满、全屏的键另有显隐规则（VX-22、UI-59），照旧
+    func pagerMode(margin: CGFloat) -> PagerMode {
+        margin >= Look.pagerRestGutter - 0.5 ? .always : .peek
     }
 
     /// 两侧各用哪种显示方式。photo 是画面适应窗口时的位置（视频是视频画面），nil（打不开、还没出画面）时两边常驻；
-    /// 照片放大着两边都靠近才出现（第三轮细节第 51 条，画板 555）；视频不放大
+    /// 照片放大着两边都靠近才出现（第三轮细节第 51 条，画板 555）；视频不放大。
+    /// 信息面板开着时（平时的布局）右键靠在面板左边、压在画面上：看照片一直显示，看视频跟着控制条一起出现、淡出（UI-141）
     func pagerModes(photo: CGRect?, zoomed: Bool, video: Bool) -> (left: PagerMode, right: PagerMode) {
         if zoomed && !video { return (.peek, .peek) }
         guard let photo, photo.width > 0 else { return (.always, .always) }
-        return (pagerMode(video: video, margin: photo.minX), pagerMode(video: video, margin: pagerRightEdge - photo.maxX))
+        let left = pagerMode(margin: photo.minX)
+        var right = pagerMode(margin: pagerRightEdge - photo.maxX)
+        if right == .peek && panelOpen && mode == .normal { right = video ? .followsBar : .always }
+        return (left, right)
     }
 
     /// 右键显不显示：信息面板开着时，放大着（或铺满、全屏）不显示（UI-57 照旧，第三轮细节第 54 条）
@@ -792,7 +821,7 @@ struct StageLayout {
     /// 但画面还在铺满的位置上，过渡图要从铺满的画面区起飞；其余照当前形态
     func viewSwitchGalleryInsets(toGrid: Bool, fromFill: Bool, stripVisible: Bool) -> NSEdgeInsets {
         let mode: StageMode = toGrid && fromFill ? .fill : self.mode
-        return StageLayout(size: size, mode: mode, panelOpen: panelOpen, stageInset: stageInset)
+        return StageLayout(size: size, mode: mode, panelOpen: panelOpen, stageInset: stageInset, windowWidth: windowWidth)
             .stageInsets(stripVisible: stripVisible, hasCurrent: true)
     }
 
@@ -933,8 +962,8 @@ extension StageZones {
 }
 
 /// 窗口底色（VP-25）。RootView 在“环境光背景”开着、没有当前项、出错时画它，其余是 Theme.stage。
-/// v0.8 第二轮界面：色光不再铺满窗口，只在照片区里画（AmbientGlow，UI-50）；照片区外面是中性的底，不跟照片变色。
-/// 没有图片时原来的品牌色光去掉（欢迎页的底由卡片那一层画，VP-36）。image、id 不再用，签名照旧（RootView.body 不改）
+/// 氛围本身不在这里画：画廊视图里看照片、视频时由 AmbientBackdrop 铺在看图那一层（UI-128，停靠时不进边栏）。
+/// image、id 不再用，签名照旧（RootView.body 不改）
 struct AmbientBackground: View {
     let image: CGImage?
     let id: URL?
@@ -945,76 +974,88 @@ struct AmbientBackground: View {
     }
 }
 
-/// 环境光（UI-50，设计稿 material.css `.aura`）：照片所在的位置画一张同样大小的模糊小图，模糊往四周散开、透明 32%。
-/// 设计稿的 `.aura` 不裁边：照片区边上不切，只在这一层（看图区）里画，往上在标题栏下半段淡出（Look.ambientFadeTop），
-/// 这样照片离照片区边近时也看不出方框。小图由 AmbientRenderer 预先模糊好（四周留了散开的边），这里只是摆放、不做实时模糊；
-/// 摆放按照片适应窗口时的位置（photo），放大、拖动时不跟着跑
-struct AmbientGlow: View {
-    let image: CGImage
+/// 氛围（UI-128、UI-129，就是 0.7 的 AmbientBackground）：96 像素宽的模糊小图按比例填满这一层 1.36 倍的框、居中，
+/// 超出的裁掉；上面一层暗角。换文件 0.5 秒淡入淡出（减弱动态效果 0.15 秒）。位置只看这一层，不跟照片走
+struct AmbientBackdrop: View {
+    let image: CGImage?
     let id: URL?
-    /// 照片适应窗口时的位置（这一层的坐标，已按旋转换过宽高）
-    let photo: CGRect
-    /// 这一层（看图区）的大小
-    let layer: CGSize
-    /// 显示方向（0–3 个 90°）
-    let turns: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let frame = AmbientRenderer.placement(imageSize: CGSize(width: image.width, height: image.height), photo: photo, turns: turns)
-        ZStack(alignment: .topLeading) {
-            Image(decorative: image, scale: 1)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: frame.width, height: frame.height)
-                .rotationEffect(.degrees(Double(turns) * 90))
-                .position(x: photo.midX, y: photo.midY)
-                .id(id)
-                .transition(.opacity)
+        GeometryReader { geo in
+            let size = geo.size
+            ZStack {
+                if let image {
+                    Image(decorative: image, scale: 1)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                        .frame(width: size.width * Look.ambientOverscan, height: size.height * Look.ambientOverscan)
+                        .position(x: size.width / 2, y: size.height / 2)
+                        .id(id)
+                        .transition(.opacity)
+                    // 暗角：radial-gradient(120% 90% at 50% 45%, 透明 40%, 黑 50% 100%)
+                    let vignette = Self.vignetteFrame(size)
+                    EllipticalGradient(
+                        stops: [.init(color: .clear, location: Look.ambientVignetteClearUntil),
+                                .init(color: .black.opacity(Look.ambientVignetteEdge), location: 1)],
+                        center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5
+                    )
+                    .frame(width: vignette.width, height: vignette.height)
+                    .position(x: vignette.midX, y: vignette.midY)
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .clipped()
+            .animation(.easeInOut(duration: reduceMotion ? Look.ambientFadeReduced : Look.ambientFade), value: id)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .opacity(Look.ambientOpacity)
-        .frame(width: layer.width, height: layer.height, alignment: .topLeading)
-        .mask(alignment: .topLeading) {
-            LinearGradient(stops: Self.topFadeStops(height: layer.height), startPoint: .top, endPoint: .bottom)
-                .frame(width: layer.width, height: layer.height)
-        }
-        .clipped()
         .allowsHitTesting(false)
-        .animation(.easeInOut(duration: reduceMotion ? 0.15 : 0.5), value: id)
-        // 照片位置变了（窗口改大小、缩略图栏开关）时色光跟着动
-        .animation(.easeInOut(duration: 0.25), value: photo)
     }
 
-    /// 往上淡出的遮罩：Look.ambientFadeTop 上端以上全透明，下端以下全不透明，中间按 smoothstep 取几个点
-    nonisolated static func topFadeStops(height: CGFloat) -> [Gradient.Stop] {
-        let h = max(height, 1)
-        let from = min(Look.ambientFadeTop.lowerBound / h, 1), to = min(Look.ambientFadeTop.upperBound / h, 1)
-        let ease: [(CGFloat, Double)] = [(0, 0), (0.25, 0.156), (0.5, 0.5), (0.75, 0.844), (1, 1)]
-        return [Gradient.Stop(color: .clear, location: 0)]
-            + ease.map { Gradient.Stop(color: Color.black.opacity($0.1), location: from + (to - from) * $0.0) }
-            + [Gradient.Stop(color: .black, location: 1)]
+    /// 小图填满的框（这一层的坐标）：宽高各 1.36 倍，中心在这一层中心
+    nonisolated static func imageFrame(_ size: CGSize) -> CGRect {
+        let w = size.width * Look.ambientOverscan, h = size.height * Look.ambientOverscan
+        return CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
+    }
+
+    /// 暗角椭圆外接的框：横半径 = 宽 × 1.2、纵半径 = 高 × 0.9，中心在横向 50%、纵向 45%
+    nonisolated static func vignetteFrame(_ size: CGSize) -> CGRect {
+        let w = size.width * Look.ambientVignetteRadius.width * 2, h = size.height * Look.ambientVignetteRadius.height * 2
+        return CGRect(x: size.width / 2 - w / 2, y: size.height * Look.ambientVignetteCenterY - h / 2, width: w, height: h)
     }
 }
 
-/// 编辑模式的背景（这一轮不改编辑模式）：照 0.7 把模糊小图放大铺满整个窗口、压暗，上面再由 RootView 盖 32% 黑
-struct AmbientEditBackdrop: View {
-    let image: CGImage
-    let id: URL?
+/// 标题栏、缩略图栏后面压暗的两层（UI-130）：#0E0F10 竖向渐变，按离窗口边的点数给不透明度；
+/// 跟着标题栏、缩略图栏一起淡入淡出（收起缩略图栏、自动隐藏控件时）
+struct AmbientScrims: View {
+    let size: CGSize
+    let top: Bool
+    let bottom: Bool
 
     var body: some View {
-        GeometryReader { geo in
-            Image(decorative: image, scale: 1)
-                .resizable()
-                .interpolation(.high)
-                .scaledToFill()
-                .frame(width: geo.size.width * 1.36, height: geo.size.height * 1.36)
-                .position(x: geo.size.width / 2, y: geo.size.height / 2)
-                .saturation(AmbientRenderer.legacySaturationBoost)
-                .colorMultiply(Look.ambientEditDim)
-                .id(id)
+        let topHeight = Look.topScrim.last?.offset ?? 0
+        let bottomHeight = Look.bottomScrim.last?.offset ?? 0
+        ZStack(alignment: .topLeading) {
+            LinearGradient(stops: Self.gradientStops(Look.topScrim, fromTop: true), startPoint: .top, endPoint: .bottom)
+                .frame(width: size.width, height: topHeight)
+                .opacity(top ? 1 : 0)
+            LinearGradient(stops: Self.gradientStops(Look.bottomScrim, fromTop: false), startPoint: .top, endPoint: .bottom)
+                .frame(width: size.width, height: bottomHeight)
+                .offset(y: size.height - bottomHeight)
+                .opacity(bottom ? 1 : 0)
         }
-        .clipped()
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
         .allowsHitTesting(false)
+        .animation(.easeInOut(duration: 0.25), value: top)
+        .animation(.easeInOut(duration: 0.25), value: bottom)
+    }
+
+    /// 换成 SwiftUI 的渐变点（从上往下 0–1）。上面那层从窗口顶往下排；下面那层离底的点数反过来排
+    nonisolated static func gradientStops(_ stops: [Look.ScrimStop], fromTop: Bool) -> [Gradient.Stop] {
+        let height = max(stops.last?.offset ?? 1, 1)
+        let ordered = fromTop ? stops : stops.reversed()
+        return ordered.map {
+            Gradient.Stop(color: Look.scrimColor.opacity($0.opacity), location: fromTop ? $0.offset / height : 1 - $0.offset / height)
+        }
     }
 }

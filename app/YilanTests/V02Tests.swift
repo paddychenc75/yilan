@@ -493,7 +493,9 @@ struct FloatingPanelLayoutTests {
                 #expect(open.leftArrowX == closed.leftArrowX)
             }
         }
-        #expect(StageLayout(size: CGSize(width: 1280, height: 800), mode: .normal, panelOpen: true).imageSideInset
+        // 窗口 ≥ 900 左右 68，< 900 照旧 32（UI-138）
+        #expect(StageLayout(size: CGSize(width: 1280, height: 800), mode: .normal, panelOpen: true).imageSideInset == 68)
+        #expect(StageLayout(size: CGSize(width: 899, height: 800), mode: .normal, panelOpen: true).imageSideInset
             == Theme.imageInsetSide)
     }
 

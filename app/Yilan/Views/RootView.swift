@@ -37,7 +37,8 @@ struct RootView: View {
             let stageFrame = StageFrame.make(windowWidth: full.width, presentation: presentation)
             let inset = stageFrame.contentMinX
             let size = CGSize(width: max(0, full.width - inset), height: full.height)
-            let layout = StageLayout(size: size, mode: model.stageMode, panelOpen: showsInfoPanel, stageInset: stageFrame.contentInset)
+            let layout = StageLayout(size: size, mode: model.stageMode, panelOpen: showsInfoPanel, stageInset: stageFrame.contentInset,
+                                     windowWidth: full.width)
             ZStack(alignment: .topLeading) {
             // 背景：铺满整个窗口（边栏下面也是同一片环境光）
             ZStack {

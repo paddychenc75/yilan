@@ -11,49 +11,75 @@ import Testing
 struct VideoPagerTests {
     private let window = CGSize(width: 1280, height: 800)
 
-    @Test("留白 ≥ 68 常驻（照片视频一样）；不够时照片靠近才出现，视频跟着控制条；正好 68 算够")
+    @Test("留白 ≥ 68 常驻，不够时靠近才出现，照片视频一样；正好 68 算够（UI-140）")
     func modeByMargin() {
         let l = StageLayout(size: window, mode: .normal, panelOpen: false)
         #expect(Look.pagerRestGutter == 68)
-        #expect(l.pagerMode(video: true, margin: 68) == .always)
-        #expect(l.pagerMode(video: false, margin: 68) == .always)
-        #expect(l.pagerMode(video: true, margin: 104) == .always)
-        #expect(l.pagerMode(video: true, margin: 67) == .followsBar)
-        #expect(l.pagerMode(video: false, margin: 67) == .peek)
-        #expect(l.pagerMode(video: true, margin: 0) == .followsBar)
+        #expect(l.pagerMode(margin: 68) == .always)
+        #expect(l.pagerMode(margin: 104) == .always)
+        #expect(l.pagerMode(margin: 67) == .peek)
+        #expect(l.pagerMode(margin: 0) == .peek)
     }
 
-    @Test("铺满、全屏时视频不跟控制条（那里的键另有显隐规则，照旧）")
+    @Test("铺满、全屏：不够 68 时靠近才出现（那里的键另有显隐规则，照旧）")
     func onlyNormalMode() {
         for mode in [StageMode.fill, .fullScreen] {
             let l = StageLayout(size: window, mode: mode, panelOpen: false)
-            #expect(l.pagerMode(video: true, margin: 10) == .peek)
-            #expect(l.pagerMode(video: true, margin: 100) == .always)
+            #expect(l.pagerMode(margin: 10) == .peek)
+            #expect(l.pagerMode(margin: 100) == .always)
+            // 信息面板开着也不跟控制条（UI-141 只管平时的布局）
+            let open = StageLayout(size: window, mode: mode, panelOpen: true)
+            #expect(open.pagerModes(photo: CGRect(x: 0, y: 0, width: 1280, height: 720), zoomed: false, video: true) == (.peek, .peek))
         }
     }
 
-    @Test("两侧各算各的：右边按信息面板左边算；放大的照片两边靠近才出现；没画面时常驻")
+    @Test("两侧各算各的；不够 68 时视频也靠近才出现；放大的照片两边靠近才出现；没画面时常驻（UI-140）")
     func modesPerSide() {
         let l = StageLayout(size: window, mode: .normal, panelOpen: false)
-        // 画板 552：视频 103 到 1176，左右各留 103、104，常驻
         let video = CGRect(x: 103, y: 64, width: 1073, height: 604)
         #expect(l.pagerModes(photo: video, zoomed: false, video: true) == (.always, .always))
-        // 竖着拉宽的视频贴着两边（离边 32）：跟控制条
+        // 贴着两边（离边 32，窄窗才会有）：照片、视频都靠近才出现，视频不再跟控制条
         let wide = CGRect(x: 32, y: 64, width: 1216, height: 604)
-        #expect(l.pagerModes(photo: wide, zoomed: false, video: true) == (.followsBar, .followsBar))
+        #expect(l.pagerModes(photo: wide, zoomed: false, video: true) == (.peek, .peek))
         #expect(l.pagerModes(photo: wide, zoomed: false, video: false) == (.peek, .peek))
         // 一边够一边不够
         let lopsided = CGRect(x: 100, y: 64, width: 1150, height: 604)
-        #expect(l.pagerModes(photo: lopsided, zoomed: false, video: true) == (.always, .followsBar))
-        // 信息面板开着：右边那条线是面板左边
-        let open = StageLayout(size: window, mode: .normal, panelOpen: true)
-        let beside = CGRect(x: 103, y: 64, width: open.pagerRightEdge - 103 - 40, height: 604)
-        #expect(open.pagerModes(photo: beside, zoomed: false, video: true) == (.always, .followsBar))
+        #expect(l.pagerModes(photo: lopsided, zoomed: false, video: true) == (.always, .peek))
         #expect(l.pagerModes(photo: video, zoomed: true, video: false) == (.peek, .peek))
         // 视频不放大，zoomed 不影响
-        #expect(l.pagerModes(photo: wide, zoomed: true, video: true) == (.followsBar, .followsBar))
+        #expect(l.pagerModes(photo: wide, zoomed: true, video: true) == (.peek, .peek))
         #expect(l.pagerModes(photo: nil, zoomed: false, video: true) == (.always, .always))
         #expect(l.pagerModes(photo: .zero, zoomed: false, video: true) == (.always, .always))
+    }
+
+    @Test("信息面板开着：右键靠面板左边 16；压在照片上时一直显示，压在视频上时跟控制条；不压时常驻（UI-141）")
+    func panelOpenRightPager() {
+        let open = StageLayout(size: window, mode: .normal, panelOpen: true)
+        // 1280 × 800 不停靠，3∶2 横图 187–1093：右键 904–948，压在照片上
+        let photo = StageLayout.fittedRect(pixelSize: CGSize(width: 6000, height: 4000), in: open.mediaRect(stripVisible: true),
+                                           allowsUpscale: false)
+        #expect(photo.minX == 187 && photo.maxX == 1093)
+        #expect(open.rightArrowX - StageLayout.arrowSize / 2 == 904 && open.rightArrowX + StageLayout.arrowSize / 2 == 948)
+        #expect(open.pagerModes(photo: photo, zoomed: false, video: false) == (.always, .always))
+        #expect(open.pagerModes(photo: photo, zoomed: false, video: true) == (.always, .followsBar))
+        // 竖图 439–841：离面板左边 123，常驻（照片、视频一样）
+        let tall = StageLayout.fittedRect(pixelSize: CGSize(width: 4000, height: 6000), in: open.mediaRect(stripVisible: true),
+                                          allowsUpscale: false)
+        #expect(open.pagerModes(photo: tall, zoomed: false, video: true) == (.always, .always))
+        // 放大着：不画右键（UI-109）
+        #expect(!open.showsRightPager(zoomed: true))
+        // 1280 停靠开面板看视频：这一层 1048，视频 68–980，面板左边 732，右键跟控制条，左键常驻
+        let docked = StageLayout(size: CGSize(width: 1048, height: 800), mode: .normal, panelOpen: true, stageInset: 16, windowWidth: 1280)
+        let video = StageLayout.fittedRect(pixelSize: CGSize(width: 1920, height: 1080), in: docked.mediaRect(stripVisible: true),
+                                           allowsUpscale: true)
+        #expect(video.minX == 68 && video.width == 912)
+        #expect(docked.pagerModes(photo: video, zoomed: false, video: true) == (.always, .followsBar))
+        #expect(docked.rightArrowX + StageLayout.arrowSize / 2 == docked.panelLeft - 16)
+        // 窄窗开面板看照片：左边不够 68 的照样靠近才出现，右键一直显示
+        let narrow = StageLayout(size: CGSize(width: 720, height: 800), mode: .normal, panelOpen: true)
+        let wide = StageLayout.fittedRect(pixelSize: CGSize(width: 6000, height: 4000), in: narrow.mediaRect(stripVisible: true),
+                                          allowsUpscale: false)
+        #expect(narrow.pagerModes(photo: wide, zoomed: false, video: false) == (.peek, .always))
     }
 
     @Test("显不显示：常驻看平时的控件；靠近才出现要靠近或有焦点；跟控制条看控制条、有键盘焦点时也显示（UI-106、UI-108）")

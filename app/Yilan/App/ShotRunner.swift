@@ -611,8 +611,15 @@ extension ShotRunner {
 extension ShotRunner {
     /// 乙：`--shot-zoom=1` 等当前图片出来后放大到 100%（画板 555）；`--shot-ambient=off` 不用摆，界面上直接读 ShotHooks.ambientOff
     static func arrangeYi(model: BrowserModel) async {
-        guard ShotHooks.zoom != nil else { return }
+        guard ShotHooks.zoom != nil || ShotHooks.zoomInSteps != nil else { return }
         for _ in 0..<100 where model.displayed == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        if let steps = ShotHooks.zoomInSteps {
+            for _ in 0..<steps {
+                model.zoom(.zoomIn)
+                try? await Task.sleep(for: .milliseconds(400))
+            }
+            return
+        }
         // 现在只有 100% 一档（数值留给以后别的倍数）
         model.zoom(.actualSize)
         try? await Task.sleep(for: .milliseconds(500))
@@ -760,6 +767,10 @@ extension ShotRunner {
             model.video.play()
             model.noteFloatingBarActivity()
             for _ in 0..<60 where model.floatingBarVisible { try? await Task.sleep(for: .milliseconds(100)) }
+            // 同时开着信息面板（--shot-info）时截图钩子不让控制条到点淡出，这里直接收起，摆出画板 566-recommend-info-video-idle 的样子
+            if model.floatingBarVisible && ShotHooks.keepsChrome {
+                model.floatingBarVisible = false
+            }
         default:
             model.noteFloatingBarActivity()
             // 截图要停在“刚动过”的样子：按住不让到点淡出

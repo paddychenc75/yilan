@@ -106,19 +106,12 @@ struct SidebarPanel: View {
     }
 }
 
-/// 浮出边栏的底（VP-23）：153° #333538 90% → #212225 94%，下面一层系统材质（macOS 26 玻璃、macOS 15 HUD 材质）；
-/// glassStroke 一圈、上沿 glassSheen、shadowPanel，圆角 17
+/// 浮出边栏的底（VP-23，2026-12-20 改 UI-133）：不透明的 153° #2F3134 → #202124，不加系统玻璃和半透明材质，
+/// 盖在氛围上不透色（负责人：“氛围光晕不要影响侧边栏”）；glassStroke 一圈、上沿 glassSheen、shadowPanel，圆角 17
 struct FloatingSidebarBackground: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.sidebarGlassRadius, style: .continuous)
-        ZStack {
-            if #available(macOS 26.0, *) {
-                shape.fill(.clear).glassEffect(.regular, in: shape)
-            } else {
-                SidebarMaterialView()
-            }
-            shape.fill(Look.sidebarFloating)
-        }
+        shape.fill(Look.sidebarFloating)
         .clipShape(shape)
         .compositingGroup()
         .lookShadow(Look.shadowPanel, in: shape)

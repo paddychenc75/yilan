@@ -49,10 +49,13 @@ extension RootView {
                                                   emptyFolder: titleBarEmptyFolder, onlySubfolders: model.showsOnlySubfolders)
         let _ = ShotHooks.logTopBar(width: size.width, widths: widths, tier: tier)
         ZStack(alignment: .top) {
-            // 标题栏底带（VP-01）：这一层停靠时从边栏右边开始，所以底带只铺在看图区上方（UI-20）
-            Look.titleBarBand
-                .frame(height: Look.titleBarBandHeight)
-                .allowsHitTesting(false)
+            // 标题栏底带（VP-01）：这一层停靠时从边栏右边开始，所以底带只铺在看图区上方（UI-20）。
+            // 平时看照片、视频时不画，换成氛围上压暗的底，环境光关时纯黑（UI-131、UI-132）
+            if !usesStageScrims(layout) {
+                Look.titleBarBand
+                    .frame(height: Look.titleBarBandHeight)
+                    .allowsHitTesting(false)
+            }
           if let session = model.edit {
             EditTopBar(session: session, zoom: model.zoomState, narrow: editNarrow(size),
                        titleMax: max(0, size.width - 560),

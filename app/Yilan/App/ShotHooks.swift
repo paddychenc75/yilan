@@ -142,6 +142,8 @@ enum ShotHooks {
     static let sort: String? = value("shot-sort")
     /// `--shot-zoom=1` 启动后放大到 100%（画板 555；数值是倍数）。TODO(乙)：还没有效果
     static let zoom: Double? = value("shot-zoom").flatMap(Double.init)
+    /// `--shot-zoom-in=2` 启动后按两次“放大”（2026-12-20 画板 565：极光图放大到占满照片区时看氛围）
+    static let zoomInSteps: Int? = value("shot-zoom-in").flatMap(Int.init)
     /// `--shot-ambient=off` 当作“环境光背景”关，不写进设置（UI-50）。TODO(乙)：还没有效果
     static let ambientOff = value("shot-ambient") == "off"
     /// `--shot-error=unreadable` 跳到文件夹里第一个打不开的文件（画板 553，也可以直接打开坏文件）
@@ -177,6 +179,7 @@ enum ShotHooks {
     static let sidebarDrop: Int? = nil
     static let sort: String? = nil
     static let zoom: Double? = nil
+    static let zoomInSteps: Int? = nil
     static let ambientOff = false
     static let error: String? = nil
     static let favoriteSend: [Int]? = nil
