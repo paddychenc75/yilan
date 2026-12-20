@@ -341,9 +341,21 @@
     "%lld 种默认用一览打开" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld open with Yilan"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld opens with Yilan"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld open with Yilan"
+                }
+              }
+            }
           }
         }
       }
@@ -1559,7 +1571,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hand all back to built-in apps…"
+            "value" : "Hand All Back to Built-In Apps…"
           }
         }
       }
@@ -3380,7 +3392,7 @@
         }
       }
     },
-    "已把 %lld 种格式交还给系统默认应用（预览 / QuickTime Player）。" : {
+    "已把 %lld 种格式交还给系统自带应用（预览 / Safari / QuickTime Player）。" : {
       "localizations" : {
         "en" : {
           "variations" : {
@@ -3388,13 +3400,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Handed %lld format back to the built-in apps (Preview / QuickTime Player)."
+                  "value" : "Handed %lld format back to the built-in apps (Preview / Safari / QuickTime Player)."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Handed %lld formats back to the built-in apps (Preview / QuickTime Player)."
+                  "value" : "Handed %lld formats back to the built-in apps (Preview / Safari / QuickTime Player)."
                 }
               }
             }
@@ -3535,7 +3547,29 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Changed %1$lld. You kept the current app in the macOS prompt, so Yilan stopped; %2$lld weren’t changed."
+            "value" : "Changed %1$lld. You kept the current app in the macOS prompt, so Yilan stopped; %#@left@ changed."
+          },
+          "substitutions" : {
+            "left" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg wasn’t"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg weren’t"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -3545,7 +3579,29 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Changed %1$lld. macOS didn’t accept %2$lld; they still open in their previous apps."
+            "value" : "Changed %1$lld. macOS didn’t accept %#@failed@."
+          },
+          "substitutions" : {
+            "failed" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg format; it still opens in its previous app"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg formats; they still open in their previous apps"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -4743,7 +4799,7 @@
         }
       }
     },
-    "把 %lld 种格式交还给系统默认应用？" : {
+    "把 %lld 种格式交还给系统自带应用？" : {
       "localizations" : {
         "en" : {
           "variations" : {
@@ -5427,7 +5483,7 @@
         }
       }
     },
-    "文件已被其他程序改动。" : {
+    "文件已被其他应用改动。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5437,7 +5493,7 @@
         }
       }
     },
-    "文件已被其他程序改动，已退出编辑。" : {
+    "文件已被其他应用改动，已退出编辑。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6456,7 +6512,7 @@
         }
       }
     },
-    "没有权限读取“%@”文件夹，只显示这一个文件。可在 系统设置 › 隐私与安全性 › 文件与文件夹 中允许一览访问。" : {
+    "没有权限读取“%@”文件夹，只显示这一个文件。可以到“系统设置 › 隐私与安全性 › 文件与文件夹”里允许一览访问。" : {
       "comment" : "打开文件时读不到所在文件夹；%@ 是文件夹名",
       "localizations" : {
         "en" : {
@@ -8865,7 +8921,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To create tags or change their colors, use Finder."
+            "value" : "To create tags or change their names and colors, use Finder."
           }
         }
       }
@@ -10658,13 +10714,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld item’s files aren’t the same photo. It’s now two items, and only the file shown is affected."
+                  "value" : "%lld item’s two files aren’t the same photo. It’s been split into two items, and only the file shown is affected."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld items’ files aren’t the same photo. They’re now separate items, and only the file shown is affected."
+                  "value" : "%lld items’ two files aren’t the same photo. They’ve been split into separate items, and only the files shown are affected."
                 }
               }
             }

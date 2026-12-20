@@ -199,6 +199,21 @@ struct EnglishPluralTests {
         #expect(try en("显示 %lld / 共 %lld 项", 1, 1) == "Showing 1 of 1 item")
         #expect(try en("%lld 声道", 1) == "1 Channel")
         #expect(try en("，%lld 张受保护的照片没有删除", 1) == ". 1 protected photo was kept.")
+        // v0.8 文案审读（2026-12-20，G59–G62）：文件格式页和拆成两项的说明，数到 1 时用单数
+        #expect(try en("%lld 种默认用一览打开", 1) == "1 opens with Yilan")
+        #expect(try en("%lld 种默认用一览打开", 2) == "2 open with Yilan")
+        #expect(try en("已改 %lld 种。你在系统确认框里选择了保留原来的应用，已停止，剩下 %lld 种没有改。", 3, 1)
+                == "Changed 3. You kept the current app in the macOS prompt, so Yilan stopped; 1 wasn’t changed.")
+        #expect(try en("已改 %lld 种。你在系统确认框里选择了保留原来的应用，已停止，剩下 %lld 种没有改。", 3, 2)
+                == "Changed 3. You kept the current app in the macOS prompt, so Yilan stopped; 2 weren’t changed.")
+        #expect(try en("已改 %lld 种，%lld 种 macOS 没有接受，仍由原来的应用打开。", 4, 1)
+                == "Changed 4. macOS didn’t accept 1 format; it still opens in its previous app.")
+        #expect(try en("已改 %lld 种，%lld 种 macOS 没有接受，仍由原来的应用打开。", 4, 2)
+                == "Changed 4. macOS didn’t accept 2 formats; they still open in their previous apps.")
+        #expect(try en("%lld 项的两个文件不是同一张照片，已拆成两项，只处理显示的那个文件。", 2)
+                == "2 items’ two files aren’t the same photo. They’ve been split into separate items, and only the files shown are affected.")
+        #expect(try en("已把 %lld 种格式交还给系统自带应用（预览 / Safari / QuickTime Player）。", 1)
+                == "Handed 1 format back to the built-in apps (Preview / Safari / QuickTime Player).")
     }
 
     @Test("英文里带数量的项目、照片、视频、文件、格式，都按数量变化（不是固定的复数）")

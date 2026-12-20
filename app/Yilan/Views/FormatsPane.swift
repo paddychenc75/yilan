@@ -235,7 +235,7 @@ struct FormatsPlanSheet: View {
     var body: some View {
         let n = plan.formats.count
         VStack(alignment: .leading, spacing: 12) {
-            Text(plan.turnOn ? "把 \(n) 种格式改成用一览打开？" : "把 \(n) 种格式交还给系统默认应用？")
+            Text(plan.turnOn ? "把 \(n) 种格式改成用一览打开？" : "把 \(n) 种格式交还给系统自带应用？")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.white)
             Text(plan.turnOn

@@ -363,7 +363,7 @@ final class DefaultHandlers {
         } else if plan.turnOn {
             text = String(localized: "已把 \(changed) 种格式设为用一览打开。")
         } else {
-            text = String(localized: "已把 \(changed) 种格式交还给系统默认应用（预览 / QuickTime Player）。")
+            text = String(localized: "已把 \(changed) 种格式交还给系统自带应用（预览 / Safari / QuickTime Player）。")
         }
         showBanner(Banner(kind: !declined && !userStopped && failed == 0 ? .ok : .warn, text: text))
     }

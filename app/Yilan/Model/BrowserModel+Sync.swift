@@ -150,7 +150,7 @@ extension BrowserModel {
             if !stillThere || changed {
                 edit = nil
                 rotation = session.startTurns
-                showToast(symbol: "info.circle", text: String(localized: "文件已被其他程序改动，已退出编辑。"), duration: 4)
+                showToast(symbol: "info.circle", text: String(localized: "文件已被其他应用改动，已退出编辑。"), duration: 4)
             }
         }
 

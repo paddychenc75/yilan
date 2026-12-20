@@ -90,7 +90,7 @@ enum RotationBackupStore {
             }
             if now != backup.written {
                 guard EditWriter.sourceInfo(url).orientation == new, (try? EditWriter.samePixels(url, backup.copy)) == true else {
-                    throw EditSaveError.other(String(localized: "文件已被其他程序改动。"))
+                    throw EditSaveError.other(String(localized: "文件已被其他应用改动。"))
                 }
                 return try EditWriter.setOrientation(url, to: old)
             }
@@ -102,7 +102,7 @@ enum RotationBackupStore {
                 throw EditSaveError.other(String(localized: "检查没有通过，原图没有改动。"))
             }
             // 换上之前再看一眼：复制副本的这一会儿文件又被改了，就不覆盖
-            guard DiskStamp(url) == backup.written else { throw EditSaveError.other(String(localized: "文件已被其他程序改动。")) }
+            guard DiskStamp(url) == backup.written else { throw EditSaveError.other(String(localized: "文件已被其他应用改动。")) }
             _ = try fm.replaceItemAt(url, withItemAt: temp)
         } catch {
             throw EditSaveError.from(error, folder: dir)
