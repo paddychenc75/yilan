@@ -188,30 +188,30 @@ struct FavoriteCheckTests {
                  look: { root in FV.look { url, f in
                      if url.standardizedFileURL.path.hasPrefix(root.standardizedFileURL.path) { f.volumeReadOnly = true; f.writable = false; f.volumeName = "EOS_DIGITAL" }
                  } },
-                 text: String(localized: "“\("EOS_DIGITAL")”是只读的，没有建“\("精修")”，照片没动。")),
+                 text: String(localized: "“\("EOS_DIGITAL")”是只读的，没有建“\("精修")”，什么都没动。")),
             Case(label: "盘的最上层", slot: FV.beside("精修"), prepare: { _, _ in },
                  look: { root in FV.look { url, f in
                      if FV.same(url, root.appendingPathComponent("张三")) { f.isVolumeRoot = true; f.volumeName = "EOS_DIGITAL" }
                  } },
-                 text: String(localized: "“\("EOS_DIGITAL")”已经是盘的最上层，旁边没有地方放“\("精修")”，照片没动。")),
+                 text: String(localized: "“\("EOS_DIGITAL")”已经是盘的最上层，旁边没有地方放“\("精修")”，什么都没动。")),
             Case(label: "连不上", slot: FV.inside("精修"), prepare: { _, _ in },
                  look: { root in FV.look { url, f in
                      if FV.same(url, root.appendingPathComponent("张三")) { f = FavoritePathFacts(kind: .absent(.unreachable), volumeName: "studio-nas") }
                  } },
-                 text: String(localized: "“\("studio-nas")”现在连不上，照片没动。")),
+                 text: String(localized: "“\("studio-nas")”现在连不上，什么都没动。")),
             Case(label: "文件占名", slot: FV.inside("精修"), prepare: { _, here in try Data("x".utf8).write(to: here.appendingPathComponent("精修")) },
                  look: { _ in .live },
-                 text: String(localized: "“\("张三")”里已经有一个叫“\("精修")”的文件，不是文件夹，照片没动。")),
+                 text: String(localized: "“\("张三")”里已经有一个叫“\("精修")”的文件，不是文件夹，什么都没动。")),
             Case(label: "没有权限建", slot: FV.beside("精修"), prepare: { root, _ in #expect(chmod(root.path, 0o555) == 0) },
                  look: { _ in .live },
-                 text: String(localized: "没有权限在“\("ROOT")”里建“\("精修")”，照片没动。")),
+                 text: String(localized: "没有权限在“\("ROOT")”里建“\("精修")”，什么都没动。")),
             Case(label: "已有不能写", slot: FV.inside("精修"), prepare: { _, here in
                      let dest = here.appendingPathComponent("精修")
                      try FileManager.default.createDirectory(at: dest, withIntermediateDirectories: false)
                      #expect(chmod(dest.path, 0o555) == 0)
                  },
                  look: { _ in .live },
-                 text: String(localized: "没有权限写入“\("精修")”，照片没动。")),
+                 text: String(localized: "没有权限写入“\("精修")”，什么都没动。")),
         ]
         for c in cases {
             let root = try FV.root()
@@ -231,7 +231,7 @@ struct FavoriteCheckTests {
         }
     }
 
-    @Test("当前文件夹在按键之前被删了：“找不到当前文件夹，照片没动。”，什么都不建（FV-118）")
+    @Test("当前文件夹在按键之前被删了：“找不到当前文件夹，什么都没动。”，什么都不建（FV-118）")
     func currentGoneOnKey() async throws {
         let root = try FV.root()
         defer { FV.cleanup(root) }
@@ -244,7 +244,7 @@ struct FavoriteCheckTests {
             m.hideToast()
             #expect(m.handleKey(try FV.optionDigit(n)))
             #expect(await FV.settle(m))
-            #expect(m.toast?.text == String(localized: "找不到当前文件夹，照片没动。"))
+            #expect(m.toast?.text == String(localized: "找不到当前文件夹，什么都没动。"))
         }
         #expect(try FV.tree(root) == before && !FV.exists(here))
     }

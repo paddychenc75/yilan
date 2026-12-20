@@ -43,7 +43,7 @@
 - Sort by name, date taken or date modified.
 - A RAW and a JPEG (or HEIF) with the same name, and the photo and video of a Live Photo, show as one item. Deleting or moving the item takes both files. Click the LIVE badge to play a Live Photo, and use View RAW to look at the RAW of a RAW + JPEG item. Delete RAW Only removes just the RAW, also for many items at once. You can turn combining off in Settings › Browsing. Sidecar files that DJI and GoPro cameras save next to a video (.LRF, .LRV, .THM) are deleted and moved with it.
 - In Icon View, select several items to rate them, move them to the Trash (⌘Z undoes it), copy them with ⌘C, or copy or move them to a folder.
-- Set up to three favorite folders in Settings, then move the current item or the selection there with ⌥1–⌥3, or copy it from the File menu.
+- Set up to three Quick Folders in Settings, then move the current item or the selection there with ⌥1–⌥3, or copy it from the File menu.
 
 ### Editing
 

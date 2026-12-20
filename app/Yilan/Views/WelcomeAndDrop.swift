@@ -11,8 +11,8 @@ struct WelcomeCard: View {
     let onOpen: () -> Void
     let onOpenRecent: (RecentFolder) -> Void
     let onRemoveRecent: (RecentFolder) -> Void
-
-    @State private var showsShortcuts = false
+    /// “快捷键”按钮：打开快捷键速查表，和「帮助 › 快捷键」、按 ? 是同一张（2026-12-20 负责人定，取代原来写死按键的弹出列表）
+    let onShowShortcuts: () -> Void
 
     /// 最近打开的列表宽 314（UI-82）
     static let recentWidth: CGFloat = 314
@@ -37,11 +37,10 @@ struct WelcomeCard: View {
                 }
                 .buttonStyle(PrimaryCapsuleButtonStyle(height: compact ? 32 : 36, minWidth: 125, horizontalPadding: 20))
                 .keyboardShortcut(.defaultAction)
-                Button { showsShortcuts.toggle() } label: {
+                Button(action: onShowShortcuts) {
                     Label("快捷键", systemImage: "keyboard")
                 }
                 .buttonStyle(SecondaryButtonStyle(height: compact ? 32 : 36, minor: true))
-                .popover(isPresented: $showsShortcuts, arrowEdge: .bottom) { ShortcutList() }
             }
             .padding(.top, compact ? 6 : 14)
             .padding(.bottom, compact ? 6 : 10)
@@ -138,43 +137,6 @@ struct RecentRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(folder.displayPath)
-    }
-}
-
-/// 快捷键一览（欢迎界面“快捷键”按钮）
-struct ShortcutList: View {
-    /// 左边按键（符号不翻译，只有“空格”要翻译），右边说明
-    private let rows: [(String, LocalizedStringResource)] = [
-        ("← → ↑ ↓", "上一个 / 下一个"),
-        ("Home / End", "第一个 / 最后一个"),
-        ("⌘1 ⌘2 ⌘3", "全部 / 只看图片 / 只看视频"),
-        ("1–5 / 0", "设置星级 / 清除星级"),
-        ("⌘9 / ⌘0", "适应窗口 / 实际大小"),
-        ("Z", "适应窗口 ↔ 实际大小（切换）"),
-        ("⌘F", "打开 / 关闭筛选面板"),
-        ("⌘+ ⌘−", "放大 / 缩小"),
-        ("T", "显示或隐藏缩略图栏"),
-        ("I", "显示或隐藏信息面板"),
-        ("F / Esc", "进入 / 退出全屏"),
-        ("R / ⇧R", "向右 / 向左旋转"),
-        (String(localized: "空格", comment: "快捷键列表里的空格键"), "视频：播放 / 暂停"),
-        ("J / L", "视频：快退 / 快进 5 秒"),
-        ("M", "视频：静音"),
-        ("⌫", "移到废纸篓"),
-        ("⌘Z", "撤销上一次评星 / 删除"),
-        ("⌘O", "打开…"),
-    ]
-
-    var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 7) {
-            ForEach(rows, id: \.0) { key, action in
-                GridRow {
-                    Text(key).font(Theme.mono(12)).foregroundStyle(.white)
-                    Text(action).font(.system(size: 12.5)).foregroundStyle(Theme.text2)
-                }
-            }
-        }
-        .padding(16)
     }
 }
 

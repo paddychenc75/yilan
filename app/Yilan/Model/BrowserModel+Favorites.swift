@@ -177,22 +177,22 @@ extension BrowserModel {
             showFavoriteMissingToast(slot, mode: mode)
             return
         case .currentMissing:
-            text = String(localized: "找不到当前文件夹，照片没动。", comment: "警告条：送到常用文件夹时当前文件夹不见了（FV-118、FV-T34）")
+            text = String(localized: "找不到当前文件夹，什么都没动。", comment: "警告条：送到常用文件夹时当前文件夹不见了（FV-118、FV-T34）")
         case .unreachable(let volume):
-            text = String(localized: "“\(volume)”现在连不上，照片没动。", comment: "警告条：当前文件夹所在的网络盘连不上（FV-58、FV-T32）；%@ 是盘名")
+            text = String(localized: "“\(volume)”现在连不上，什么都没动。", comment: "警告条：当前文件夹所在的网络盘连不上（FV-58、FV-T32）；%@ 是盘名")
         case .topLevel(let volume):
-            text = String(localized: "“\(volume)”已经是盘的最上层，旁边没有地方放“\(name)”，照片没动。",
+            text = String(localized: "“\(volume)”已经是盘的最上层，旁边没有地方放“\(name)”，什么都没动。",
                           comment: "警告条：当前文件夹旁边的、当前文件夹是盘的最上层（FV-52、FV-T31）；盘名、常用文件夹的名字")
         case .occupied(let parent):
             text = Self.favoriteOccupiedText(parent: parent, name: name)
         case .readOnlyVolume(let volume):
-            text = String(localized: "“\(volume)”是只读的，没有建“\(name)”，照片没动。",
+            text = String(localized: "“\(volume)”是只读的，没有建“\(name)”，什么都没动。",
                           comment: "警告条：要建常用文件夹的地方所在的盘是只读的（FV-56 ③、FV-T27）；盘名、常用文件夹的名字")
         case .noPermission(let parent):
-            text = String(localized: "没有权限在“\(parent)”里建“\(name)”，照片没动。",
+            text = String(localized: "没有权限在“\(parent)”里建“\(name)”，什么都没动。",
                           comment: "警告条：要建常用文件夹的地方没有写入权限（FV-56 ④、FV-T28）；要建在的文件夹名、常用文件夹的名字")
         case .notWritable:
-            text = String(localized: "没有权限写入“\(name)”，照片没动。", comment: "警告条：常用文件夹已有但不能写（FV-56 ⑤、FV-T29）；%@ 是名字")
+            text = String(localized: "没有权限写入“\(name)”，什么都没动。", comment: "警告条：常用文件夹已有但不能写（FV-56 ⑤、FV-T29）；%@ 是名字")
         }
         showToast(symbol: "exclamationmark.triangle", text: text, tone: .warning, solid: true, duration: 4)
     }

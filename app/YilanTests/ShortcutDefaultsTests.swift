@@ -253,7 +253,7 @@ struct ShortcutDefaultsTests {
         }
         // KA 表里写明的几条英文（最长的两条 KC-18）
         #expect(ShortcutDefaults.englishNames[.tagPurple] == "Add or Remove Purple Tag")
-        #expect(ShortcutDefaults.englishNames[.favorite1] == "Send to Favorite Folder 1")
+        #expect(ShortcutDefaults.englishNames[.favorite1] == "Send to Quick Folder 1")
         #expect(ShortcutDefaults.names[.favorite1] == "送到第 1 个常用文件夹")
         let groups = ["rating": ("评星", "Rating"), "tags": ("标签", "Tags"), "browsing": ("浏览", "Browsing"), "folders": ("文件夹", "Folders"),
                       "viewing": ("查看", "Viewing"), "files": ("文件", "Files"), "video": ("视频", "Video"),

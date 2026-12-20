@@ -163,7 +163,7 @@ struct FavoriteCreateTests {
         #expect(try FV.tree(root) == before && m.current?.name == "aurora.jpg")
     }
 
-    @Test("检查之后、建之前权限变了：“没能建立“精修”：没有权限。照片没动。”，什么都不送（FV-61）")
+    @Test("检查之后、建之前权限变了：“没能建立“精修”：没有权限。什么都没动。”，什么都不送（FV-61）")
     func createFailsAfterCheck() async throws {
         let root = try FV.root()
         defer { FV.cleanup(root) }
@@ -179,7 +179,7 @@ struct FavoriteCreateTests {
         })
         #expect(m.handleKey(try FV.optionDigit(0)))
         #expect(await FV.settle(m))
-        #expect(m.toast?.text == String(localized: "没能建立“\("精修")”：\(String(localized: "没有权限"))。照片没动。"))
+        #expect(m.toast?.text == String(localized: "没能建立“\("精修")”：\(String(localized: "没有权限"))。什么都没动。"))
         #expect(m.toast?.tone == .warning && m.toast?.solid == true)
         _ = chmod(here.path, 0o755)
         let now = try FV.snapshot(here)
@@ -215,7 +215,7 @@ struct FavoriteCreateTests {
         let before = try FV.snapshot(here)
         #expect(m.handleKey(try FV.optionDigit(0)))
         #expect(await FV.settle(m))
-        #expect(m.toast?.text == String(localized: "“\("张三")”里已经有一个叫“\("精修")”的文件，不是文件夹，照片没动。"))
+        #expect(m.toast?.text == String(localized: "“\("张三")”里已经有一个叫“\("精修")”的文件，不是文件夹，什么都没动。"))
         #expect(try FV.snapshot(here).filter { $0.key != "精修" } == before)
         #expect(try String(contentsOf: dest, encoding: .utf8) == "别人的")
     }
@@ -352,7 +352,7 @@ struct FavoriteCreateTests {
         #expect(chmod(here.path, 0o555) == 0)
         m.answerFavoriteConfirm(true)
         #expect(await FV.settle(m))
-        #expect(m.toast?.text == String(localized: "没有权限在“\("张三")”里建“\("精修")”，照片没动。"))
+        #expect(m.toast?.text == String(localized: "没有权限在“\("张三")”里建“\("精修")”，什么都没动。"))
         _ = chmod(here.path, 0o755)
         let now = try FV.snapshot(here)
         #expect(!FV.exists(here.appendingPathComponent("精修")) && now == before)

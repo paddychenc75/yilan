@@ -191,7 +191,8 @@ extension RootView {
                     compact: size.height < Self.compactCardHeight,
                     onOpen: model.showOpenPanel,
                     onOpenRecent: { model.open($0.url) },
-                    onRemoveRecent: { model.recents.remove($0) }
+                    onRemoveRecent: { model.recents.remove($0) },
+                    onShowShortcuts: { model.perform(.cheatSheet) }
                 )
             }
         }

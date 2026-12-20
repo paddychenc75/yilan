@@ -1137,16 +1137,6 @@
         }
       }
     },
-    "上一个 / 下一个" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Previous / next"
-          }
-        }
-      }
-    },
     "上一个 / 下一个；图标视图里上下左右移动" : {
       "localizations" : {
         "en" : {
@@ -1541,16 +1531,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All"
-          }
-        }
-      }
-    },
-    "全部 / 只看图片 / 只看视频" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All / photos only / videos only"
           }
         }
       }
@@ -2607,16 +2587,6 @@
         }
       }
     },
-    "向右 / 向左旋转" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rotate right / left"
-          }
-        }
-      }
-    },
     "向右旋转" : {
       "localizations" : {
         "en" : {
@@ -2817,7 +2787,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Switch Between Fit and 100%"
+            "value" : "Switch Between Zoom to Fit and Actual Size"
           }
         }
       }
@@ -4397,16 +4367,6 @@
         }
       }
     },
-    "打开 / 关闭筛选面板" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open / close the filter panel"
-          }
-        }
-      }
-    },
     "打开…" : {
       "localizations" : {
         "en" : {
@@ -4763,7 +4723,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Favorite %lld"
+            "value" : "Quick Folder %lld"
           }
         }
       }
@@ -4774,7 +4734,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set as Favorite Folder"
+            "value" : "Set as Quick Folder"
           }
         }
       }
@@ -5156,16 +5116,6 @@
         }
       }
     },
-    "撤销上一次评星 / 删除" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Undo last rating / delete"
-          }
-        }
-      }
-    },
     "撤销上一次评星 / 删除（批量删除一次全部撤销）" : {
       "localizations" : {
         "en" : {
@@ -5283,16 +5233,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zoom In"
-          }
-        }
-      }
-    },
-    "放大 / 缩小" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zoom in / out"
           }
         }
       }
@@ -5882,26 +5822,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show Info"
-          }
-        }
-      }
-    },
-    "显示或隐藏信息面板" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show or hide the info panel"
-          }
-        }
-      }
-    },
-    "显示或隐藏缩略图栏" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show or hide the thumbnail strip"
           }
         }
       }
@@ -7015,16 +6935,6 @@
         }
       }
     },
-    "第一个 / 最后一个" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "First / last"
-          }
-        }
-      }
-    },
     "等待中…" : {
       "localizations" : {
         "en" : {
@@ -7416,36 +7326,6 @@
         }
       }
     },
-    "视频：快退 / 快进 5 秒" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Video: back / forward 5 s"
-          }
-        }
-      }
-    },
-    "视频：播放 / 暂停" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Video: play / pause"
-          }
-        }
-      }
-    },
-    "视频：静音" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Video: mute"
-          }
-        }
-      }
-    },
     "解码失败" : {
       "localizations" : {
         "en" : {
@@ -7503,16 +7383,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set a rating"
-          }
-        }
-      }
-    },
-    "设置星级 / 清除星级" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Set rating / clear rating"
           }
         }
       }
@@ -7794,16 +7664,6 @@
         }
       }
     },
-    "进入 / 退出全屏" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter / exit full screen"
-          }
-        }
-      }
-    },
     "进入全屏幕" : {
       "localizations" : {
         "en" : {
@@ -7830,26 +7690,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zoom to Fit"
-          }
-        }
-      }
-    },
-    "适应窗口 / 实际大小" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fit window / actual size"
-          }
-        }
-      }
-    },
-    "适应窗口 ↔ 实际大小（切换）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toggle fit window ↔ actual size"
           }
         }
       }
@@ -10109,7 +9949,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Protect"
+            "value" : "Protection"
           }
         },
         "zh-Hans" : {
@@ -12751,7 +12591,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Favorite Folders"
+            "value" : "Quick Folders"
           }
         }
       }
@@ -12795,7 +12635,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No favorite folders yet"
+            "value" : "No quick folders yet"
           }
         }
       }
@@ -13015,7 +12855,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Favorite folder %lld isn’t set yet"
+            "value" : "Quick folder %lld isn’t set yet"
           }
         }
       }
@@ -13059,7 +12899,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@” is read-only and can’t be a favorite folder"
+            "value" : "“%@” is read-only and can’t be a quick folder"
           }
         }
       }
@@ -13070,7 +12910,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Move to favorite folder 1 / 2 / 3"
+            "value" : "Move to quick folder 1 / 2 / 3"
           }
         }
       }
@@ -13712,7 +13552,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fit Window"
+            "value" : "Zoom to Fit"
           }
         },
         "zh-Hans" : {
@@ -13748,7 +13588,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Toggle Fit Window ↔ Actual Size"
+            "value" : "Toggle Zoom to Fit ↔ Actual Size"
           }
         },
         "zh-Hans" : {
@@ -13946,7 +13786,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Send to Favorite Folder 1"
+            "value" : "Send to Quick Folder 1"
           }
         },
         "zh-Hans" : {
@@ -13964,7 +13804,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Send to Favorite Folder 2"
+            "value" : "Send to Quick Folder 2"
           }
         },
         "zh-Hans" : {
@@ -13982,7 +13822,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Send to Favorite Folder 3"
+            "value" : "Send to Quick Folder 3"
           }
         },
         "zh-Hans" : {
@@ -14462,7 +14302,7 @@
         }
       }
     },
-    "“%@”已经是盘的最上层，旁边没有地方放“%@”，照片没动。" : {
+    "“%@”已经是盘的最上层，旁边没有地方放“%@”，什么都没动。" : {
       "comment" : "警告条：当前文件夹旁边的、当前文件夹是盘的最上层（FV-52、FV-T31）；盘名、常用文件夹的名字",
       "localizations" : {
         "en" : {
@@ -14473,7 +14313,7 @@
         }
       }
     },
-    "“%@”是只读的，没有建“%@”，照片没动。" : {
+    "“%@”是只读的，没有建“%@”，什么都没动。" : {
       "comment" : "警告条：要建常用文件夹的地方所在的盘是只读的（FV-56 ③、FV-T27）；盘名、常用文件夹的名字",
       "localizations" : {
         "en" : {
@@ -14484,7 +14324,7 @@
         }
       }
     },
-    "“%@”现在连不上，照片没动。" : {
+    "“%@”现在连不上，什么都没动。" : {
       "comment" : "警告条：当前文件夹所在的网络盘连不上（FV-58、FV-T32）；%@ 是盘名",
       "localizations" : {
         "en" : {
@@ -14495,7 +14335,7 @@
         }
       }
     },
-    "“%@”里已经有一个叫“%@”的文件，不是文件夹，照片没动。" : {
+    "“%@”里已经有一个叫“%@”的文件，不是文件夹，什么都没动。" : {
       "comment" : "警告条：常用文件夹的名字被一个文件占着（FV-56 ②、FV-T30）；所在的文件夹名、名字",
       "localizations" : {
         "en" : {
@@ -14627,7 +14467,7 @@
         }
       }
     },
-    "找不到当前文件夹，照片没动。" : {
+    "找不到当前文件夹，什么都没动。" : {
       "comment" : "警告条：送到常用文件夹时当前文件夹不见了（FV-118、FV-T34）",
       "localizations" : {
         "en" : {
@@ -14638,7 +14478,7 @@
         }
       }
     },
-    "没有权限写入“%@”，照片没动。" : {
+    "没有权限写入“%@”，什么都没动。" : {
       "comment" : "警告条：常用文件夹已有但不能写（FV-56 ⑤、FV-T29）；%@ 是名字",
       "localizations" : {
         "en" : {
@@ -14649,7 +14489,7 @@
         }
       }
     },
-    "没有权限在“%@”里建“%@”，照片没动。" : {
+    "没有权限在“%@”里建“%@”，什么都没动。" : {
       "comment" : "警告条：要建常用文件夹的地方没有写入权限（FV-56 ④、FV-T28）；要建在的文件夹名、常用文件夹的名字",
       "localizations" : {
         "en" : {
@@ -14660,7 +14500,7 @@
         }
       }
     },
-    "没能建立“%@”：%@。照片没动。" : {
+    "没能建立“%@”：%@。什么都没动。" : {
       "comment" : "警告条：送到常用文件夹时建文件夹失败（FV-61、FV-T33）；文件夹名、系统给的原因",
       "localizations" : {
         "en" : {
@@ -15277,7 +15117,7 @@
         }
       }
     },
-    "原处的照片留着，不能撤销" : {
+    "原处的文件留着，不能撤销" : {
       "comment" : "设置：常用文件夹的方式是复制时的灰字（FV-T06）",
       "localizations" : {
         "en" : {
@@ -15338,7 +15178,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Same as favorite folder %lld."
+            "value" : "Same as quick folder %lld."
           }
         }
       }
@@ -15945,7 +15785,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Send to favorite 1 / 2 / 3"
+            "value" : "Send to quick folder 1 / 2 / 3"
           }
         },
         "zh-Hans" : {
@@ -16035,7 +15875,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fit window / actual size"
+            "value" : "Zoom to fit / actual size"
           }
         },
         "zh-Hans" : {
@@ -16647,7 +16487,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Toggle fit / actual size"
+            "value" : "Toggle zoom to fit / actual size"
           }
         },
         "zh-Hans" : {
@@ -17323,7 +17163,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Favorite folder %lld is now “%@”"
+            "value" : "Quick folder %lld is now “%@”"
           }
         }
       }
@@ -17334,7 +17174,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Favorite folder %lld is set to “%@”"
+            "value" : "Quick folder %lld is set to “%@”"
           }
         }
       }
@@ -17345,7 +17185,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Undo Set as Favorite Folder"
+            "value" : "Undo Set as Quick Folder"
           }
         }
       }

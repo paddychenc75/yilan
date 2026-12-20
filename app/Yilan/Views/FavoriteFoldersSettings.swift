@@ -141,7 +141,7 @@ struct FavoriteFoldersSettings: View {
                         if slot.mode == .move {
                             Text("送过去后原处就没有了，能撤销", comment: "设置：常用文件夹的方式是移动时的灰字（FV-T05）")
                         } else {
-                            Text("原处的照片留着，不能撤销", comment: "设置：常用文件夹的方式是复制时的灰字（FV-T06）")
+                            Text("原处的文件留着，不能撤销", comment: "设置：常用文件夹的方式是复制时的灰字（FV-T06）")
                         }
                     }
                     .font(.system(size: 11.5))

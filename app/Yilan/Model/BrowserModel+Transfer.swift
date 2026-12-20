@@ -270,7 +270,7 @@ extension BrowserModel {
         case .failure(.alreadyExists(isDirectory: false)):
             text = Self.favoriteOccupiedText(parent: FavoriteFolders.displayName(parent), name: name)
         case .failure(.failed(let problem)):
-            text = String(localized: "没能建立“\(name)”：\(Self.createFailureReason(problem))。照片没动。",
+            text = String(localized: "没能建立“\(name)”：\(Self.createFailureReason(problem))。什么都没动。",
                           comment: "警告条：送到常用文件夹时建文件夹失败（FV-61、FV-T33）；文件夹名、系统给的原因")
         }
         showToast(symbol: "exclamationmark.triangle", text: text, tone: .warning, solid: true, duration: 4)
@@ -287,9 +287,9 @@ extension BrowserModel {
         }
     }
 
-    /// 「“张三”里已经有一个叫“精修”的文件，不是文件夹，照片没动。」（FV-56 ②、FV-T30）
+    /// 「“张三”里已经有一个叫“精修”的文件，不是文件夹，什么都没动。」（FV-56 ②、FV-T30）
     static func favoriteOccupiedText(parent: String, name: String) -> String {
-        String(localized: "“\(parent)”里已经有一个叫“\(name)”的文件，不是文件夹，照片没动。",
+        String(localized: "“\(parent)”里已经有一个叫“\(name)”的文件，不是文件夹，什么都没动。",
                comment: "警告条：常用文件夹的名字被一个文件占着（FV-56 ②、FV-T30）；所在的文件夹名、名字")
     }
 

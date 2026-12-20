@@ -132,6 +132,24 @@ struct CheatSheetKeyTests {
         #expect(!m.cheatSheetOpen)
     }
 
+    @Test("欢迎页的“快捷键”按钮打开的是速查表（2026-12-20 负责人定）：按钮接到 perform(.cheatSheet)，和「帮助 › 快捷键」同一条路；写死按键的弹出列表去掉了")
+    @MainActor
+    func welcomeButtonOpensCheatSheet() throws {
+        // SwiftUI 按钮在测试里点不到（辅助功能树不建），看源码里的接法：RootView 把按钮接到 perform(.cheatSheet)
+        let sources = try T5.sources()
+        let cards = try #require(sources.first { $0.path == "Views/RootView+Cards.swift" })
+        #expect(cards.lines.contains { $0.contains("onShowShortcuts: { model.perform(.cheatSheet) }") })
+        let welcome = try #require(sources.first { $0.path == "Views/WelcomeAndDrop.swift" })
+        #expect(!welcome.lines.contains { $0.contains(".popover(") || $0.contains("ShortcutList") })
+        // 「帮助 › 快捷键」也是 perform(.cheatSheet)：欢迎页（还没打开文件夹）时开得了，再点一次关掉
+        let m = BrowserModel(settings: T5.settings(), recents: RecentFolders(defaults: T5.suite().defaults))
+        #expect(!m.hasOpenedFolder)
+        m.perform(.cheatSheet)
+        #expect(m.cheatSheetOpen)
+        m.perform(.cheatSheet)
+        #expect(!m.cheatSheetOpen)
+    }
+
     @Test("叫不出来的时候（KH-20、KB-06）：确认框开着、主窗口不在前；? 吃掉、没有反应，「帮助 › 快捷键」不可用")
     @MainActor
     func blocked() throws {
