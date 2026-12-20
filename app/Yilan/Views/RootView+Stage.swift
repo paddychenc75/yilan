@@ -67,6 +67,10 @@ extension RootView {
             // 适应窗口时把这一张拖到边栏的文件夹、访达（DR-01、DR-02，尽量做）；幻灯片里不拖
             onDragOut: BuildFeature.dragToSidebar.isBuilt && model.slideshow == nil
                 ? { event, view in model.beginStageDrag(event: event, from: view) } : nil,
+            // 单击视频画面播放 / 暂停（v0.8 VX16，UI-117）；幻灯片里不切换（UI-123）
+            onVideoClick: model.slideshow == nil ? { model.toggleVideoByClick() } : nil,
+            clickContext: StageClick.Context(isVideo: isVideo, slideshow: model.slideshow != nil,
+                                             livePhoto: model.liveVideo != nil),
             onMake: { model.stageView = $0; model.attachLiveStage($0) }
         )
     }

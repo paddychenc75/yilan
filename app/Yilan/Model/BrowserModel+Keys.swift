@@ -479,6 +479,15 @@ extension BrowserModel {
         return true
     }
 
+    /// 单击视频画面（v0.8 VX16，UI-117、UI-118）：和空格一样播放 / 暂停，控制条出现 2.5 秒（VX-14）。
+    /// 点不点得到、算不算点按由大图区判断（StageClick）；这里再挡一次不该切换的情况（UI-123）
+    func toggleVideoByClick() {
+        guard !isGrid, current?.kind == .video, failure == nil, video.isActive,
+              slideshow == nil, edit == nil else { return }
+        video.togglePlay()
+        revealFloatingBarForKey()
+    }
+
     // MARK: - Esc 的顺序（只写在这两个函数里，别处不接 Esc）
 
     /// 大图视图（KB-10）：一次 Esc 只做一件事（spec K-20）。

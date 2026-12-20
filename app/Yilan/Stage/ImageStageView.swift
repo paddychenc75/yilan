@@ -650,22 +650,36 @@ final class ImageStageView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        // 上一次按下如果开始了拖出去，系统的拖动接走了松开，这里收不到 mouseUp：先清掉
+        clickDown = nil
         // 标题栏区域归窗口：双击缩放窗口、拖动移动窗口，不碰图片的缩放
         if isInTitleBarZone(event) {
             if event.clickCount == 2 { performTitleBarDoubleClick() }
             else if event.clickCount == 1 { window?.performDrag(with: event) }
             return
         }
+        let point = convert(event.locationInWindow, from: nil)
+        // v0.8 VX16：按在视频画面上。单击要等松开时才知道是点按还是拖（UI-120）；
+        // 双击的第二下不切换、也不缩放（UI-121）
+        let onVideoPicture = onVideoClick != nil
+            && StageClick.isOnVideoPicture(point, pictureFrame: reportedFrame, context: clickContext, editing: isEditing)
+        if onVideoPicture {
+            guard event.clickCount == 1 else { return }
+            clickDown = event
+            clickMoved = 0
+        }
         if event.clickCount == 2 {
-            if allowsZoom { toggleZoom(at: convert(event.locationInWindow, from: nil)) }
+            if allowsZoom { toggleZoom(at: point) }
             return
         }
         // v0.8：适应窗口时按在照片上、移动超过 4 点 = 把这一张拖出去（DR-01 至 DR-03，尽量做）；按在照片外面照旧拖动窗口
         if scale == nil, event.clickCount == 1, !isEditing, onDragOut != nil, let frame = reportedFrame,
-           frame.contains(convert(event.locationInWindow, from: nil)) {
+           frame.contains(point) {
             dragOutDown = event   // 真正开始在 mouseDragged 里
             return
         }
+        // 视频画面上不拖窗口（要在松开时判断是不是点按）
+        if onVideoPicture { return }
         // 适应窗口时拖动大图 = 拖动窗口（编辑中不拖窗口）
         if scale == nil, event.clickCount == 1, !isEditing { window?.performDrag(with: event) }
     }
@@ -675,12 +689,35 @@ final class ImageStageView: NSView {
     /// 按在照片上、还没移动够 4 点的那次按下
     private var dragOutDown: NSEvent?
 
+    /// 单击视频画面切换播放 / 暂停（v0.8 VX16，UI-117）：BrowserModel.toggleVideoByClick。nil = 不切换（幻灯片里、编辑中）
+    var onVideoClick: (() -> Void)?
+    /// 这次点按算不算切换要知道的：当前是不是能播的视频、在不在幻灯片里、是不是实况照片（UI-123）
+    var clickContext = StageClick.Context()
+    /// 按在视频画面上的那次单击；松开时判断算不算点按（UI-120）
+    private var clickDown: NSEvent?
+    /// 从按下起离按下位置最远移动过多少点
+    private var clickMoved: CGFloat = 0
+
     override func mouseUp(with event: NSEvent) {
         dragOutDown = nil
+        if let down = clickDown {
+            clickDown = nil
+            let point = convert(down.locationInWindow, from: nil)
+            clickMoved = max(clickMoved, Self.distance(down, event))
+            if StageClick.togglesVideo(at: point, pictureFrame: reportedFrame, moved: clickMoved,
+                                       clickCount: event.clickCount, context: clickContext, editing: isEditing) {
+                onVideoClick?()
+            }
+        }
         super.mouseUp(with: event)
     }
 
+    private static func distance(_ a: NSEvent, _ b: NSEvent) -> CGFloat {
+        hypot(b.locationInWindow.x - a.locationInWindow.x, b.locationInWindow.y - a.locationInWindow.y)
+    }
+
     override func mouseDragged(with event: NSEvent) {
+        if let down = clickDown { clickMoved = max(clickMoved, Self.distance(down, event)) }
         if let down = dragOutDown {
             let dx = event.locationInWindow.x - down.locationInWindow.x, dy = event.locationInWindow.y - down.locationInWindow.y
             guard dx * dx + dy * dy > 16 else { return }   // 移动超过 4 点才开始（DR-03）
@@ -696,6 +733,38 @@ final class ImageStageView: NSView {
 
     override func resetCursorRects() {
         if scale != nil, !isEditing { addCursorRect(bounds, cursor: .openHand) }
+    }
+}
+
+/// 单击视频画面播放 / 暂停的判定（v0.8 VX16，规格 UI-117 至 UI-123）：纯函数，方便单独测试
+enum StageClick {
+    /// 按下后移动超过这么多点就是拖（拖出去 DR-03、放大时移动画面），不算点按（UI-120）
+    static let slop: CGFloat = 4
+
+    /// 判定时要知道的当前状态（由 RootView 给）
+    struct Context: Equatable {
+        /// 当前是能播的视频（不是出错卡片）
+        var isVideo = false
+        /// 幻灯片在放
+        var slideshow = false
+        /// 当前是实况照片
+        var livePhoto = false
+    }
+
+    /// 按下的位置是不是在会响应点按的视频画面上：视频、不在编辑 / 幻灯片 / 实况，位置在画面矩形里（UI-119、UI-123）。
+    /// 盖在画面上的控件（控制条、翻页键、大圆钮、顶部栏）由 SwiftUI 先接走，点不到这里；标题栏那一段在 mouseDown 里先分走
+    static func isOnVideoPicture(_ point: CGPoint, pictureFrame: CGRect?, context: Context, editing: Bool) -> Bool {
+        guard context.isVideo, !context.slideshow, !context.livePhoto, !editing else { return false }
+        guard let frame = pictureFrame, frame.contains(point) else { return false }
+        return true
+    }
+
+    /// 松开时：这次按下松开算不算一次点按，要切换播放 / 暂停。point 是按下的位置，moved 是按下后离按下位置最远移动过的距离。
+    /// 移动超过 4 点是拖，不切换（UI-120）；双击的第二下、三连击的第三下不切换（UI-121）；画面外不切换（UI-122）
+    static func togglesVideo(at point: CGPoint, pictureFrame: CGRect?, moved: CGFloat, clickCount: Int,
+                             context: Context, editing: Bool) -> Bool {
+        guard clickCount == 1, moved <= slop else { return false }
+        return isOnVideoPicture(point, pictureFrame: pictureFrame, context: context, editing: editing)
     }
 }
 
@@ -735,6 +804,10 @@ struct ImageStage: NSViewRepresentable {
     /// 建好时把视图交出去（切换动画要在它被移除前直接藏起画面）
     /// 适应窗口时把照片拖出去（v0.8 DR-01、DR-02，尽量做）；nil = 不能拖（编辑、幻灯片、没做 FT19）
     var onDragOut: ((NSEvent, NSView) -> Void)? = nil
+    /// 单击视频画面播放 / 暂停（v0.8 VX16，UI-117）；nil = 不切换（编辑、幻灯片）
+    var onVideoClick: (() -> Void)? = nil
+    /// 判定点按要知道的当前状态（UI-123）
+    var clickContext = StageClick.Context()
     var onMake: (ImageStageView) -> Void = { _ in }
 
     final class Coordinator {
@@ -770,6 +843,8 @@ struct ImageStage: NSViewRepresentable {
         view.allowsZoom = allowsZoom
         view.wheelBlocked = blocked
         view.onDragOut = onDragOut
+        view.onVideoClick = onVideoClick
+        view.clickContext = clickContext
         // 要在换图、改四边留白之前设好：那两处的布局直接按新的规则算（进出铺满的 0.25 秒过渡也是）
         view.upscalesToEdge = upscalesToEdge
         view.setContent(content, fade: !swapsWithTurn && !swapsInstantly, carry: carry, fadeDuration: fadeDuration)
