@@ -31,7 +31,7 @@
 - Fill Window (⇧F) shows the image or video edge to edge in the window; full screen with F.
 - Slideshow (⇧⌘F) with a choice of interval, shuffle and loop.
 - Gallery View and Icon View (G). Icon View fills the window with thumbnails, like Finder.
-- Info Panel (I) with file details and EXIF. Zoom, pan and rotate the display; double-click switches between fit to window and actual size. Turn on Keep Zoom When Switching Images in Settings to compare shots in a burst at the same zoom level and position.
+- Info Panel (I) with file details and EXIF. Zoom, pan and rotate the display; double-click switches between Zoom to Fit and Actual Size. Turn on Keep Zoom When Switching Images in Settings to compare shots in a burst at the same zoom level and position.
 - Each folder remembers its own sort order and the last item you viewed.
 - New files in the folder appear as they arrive.
 - Press ? to see all keyboard shortcuts.
