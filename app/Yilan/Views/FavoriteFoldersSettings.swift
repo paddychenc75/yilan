@@ -111,7 +111,7 @@ struct FavoriteFoldersSettings: View {
                         .disabled(picking)
                     if slot.place == .fixed {
                         fixedFolder(slot, look: look, gone: gone)
-                        Button { pickFixed(row: index) } label: { Text("更改…", comment: "设置：常用文件夹一行的按钮（TF-T03）") }
+                        Button { pickFixed(row: index) } label: { Text("更改", comment: "设置：常用文件夹一行的按钮（TF-T03）") }
                             .buttonStyle(GrayButtonStyle(enabled: !picking))
                             .disabled(picking)
                     } else {
@@ -212,7 +212,7 @@ struct FavoriteFoldersSettings: View {
                 Button { add() } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "plus").font(.system(size: 10, weight: .semibold))
-                        Text("添加…", comment: "设置：添加常用文件夹的按钮（FV-T07，取代 0.7 的“添加文件夹…”）")
+                        Text("添加", comment: "设置：添加常用文件夹的按钮（FV-T07，取代 0.7 的“添加文件夹…”）")
                     }
                 }
                 .buttonStyle(GrayButtonStyle())

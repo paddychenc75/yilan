@@ -1546,12 +1546,12 @@
         }
       }
     },
-    "全部交还给系统自带应用…" : {
+    "全部交还给系统自带应用" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hand All Back to Built-In Apps…"
+            "value" : "Hand All Back to Built-In Apps"
           }
         }
       }
@@ -2924,12 +2924,12 @@
         }
       }
     },
-    "存到其他位置…" : {
+    "存到其他位置" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Save Elsewhere…"
+            "value" : "Save Elsewhere"
           }
         }
       }
@@ -12607,13 +12607,13 @@
         }
       }
     },
-    "更改…" : {
+    "更改" : {
       "comment" : "设置：常用文件夹一行的按钮（TF-T03）",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Change…"
+            "value" : "Change"
           }
         }
       }
@@ -15271,13 +15271,13 @@
         }
       }
     },
-    "添加…" : {
+    "添加" : {
       "comment" : "设置：添加常用文件夹的按钮（FV-T07，取代 0.7 的“添加文件夹…”）",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add…"
+            "value" : "Add"
           }
         }
       }
@@ -16618,13 +16618,13 @@
         }
       }
     },
-    "全部恢复默认…" : {
+    "全部恢复默认" : {
       "comment" : "设置 › 快捷键页底部按钮（KC-T29）",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restore All Defaults…"
+            "value" : "Restore All Defaults"
           }
         }
       }

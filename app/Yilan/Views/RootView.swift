@@ -262,7 +262,7 @@ struct RootView: View {
             } else if let failure = session.failure {
                 EditAlert(symbol: "exclamationmark.triangle", symbolColor: Theme.yellow, title: String(localized: "没能保存"),
                           message: failure.message + "\n" + String(localized: "原图没有任何改动，编辑也还在。"),
-                          secondary: String(localized: "存到其他位置…"), primary: String(localized: "好"),
+                          secondary: String(localized: "存到其他位置"), primary: String(localized: "好"),
                           onSecondary: { model.saveEditElsewhere() }, onPrimary: { session.failure = nil })
                     .frame(width: size.width, height: size.height)
                     .transition(.opacity)

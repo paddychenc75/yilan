@@ -32,7 +32,7 @@ struct FormatsPane: View {
                     .foregroundStyle(Theme.text3)
                 Spacer(minLength: 0)
                 if model.anyOn {
-                    Button("全部交还给系统自带应用…") { model.requestAll(on: false) }
+                    Button("全部交还给系统自带应用") { model.requestAll(on: false) }
                         .buttonStyle(.plain)
                         .font(.system(size: 11.5))
                         .foregroundStyle(model.isBusy ? Theme.text3 : Theme.link)

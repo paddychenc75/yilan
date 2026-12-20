@@ -114,7 +114,7 @@ struct ShortcutsPane: View {
                     .foregroundStyle(Theme.text3)
             }
             Spacer(minLength: 0)
-            Button { recorder.askRestoreAll() } label: { Text("全部恢复默认…", comment: "设置 › 快捷键页底部按钮（KC-T29）") }
+            Button { recorder.askRestoreAll() } label: { Text("全部恢复默认", comment: "设置 › 快捷键页底部按钮（KC-T29）") }
                 .buttonStyle(GrayButtonStyle(height: 26, fontSize: 12, enabled: keymap.hasChanges))
                 .disabled(!keymap.hasChanges)
         }

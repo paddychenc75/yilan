@@ -384,7 +384,7 @@ extension BrowserModel {
         case .livePhoto: settings.didShowPairHintLive = true
         }
         showToast(symbol: hint.symbol, text: hint.text,
-                  detail: String(localized: "设置…", comment: "第一次遇到合成一项的提示条右边的蓝色链接（PR-263）"),
+                  detail: String(localized: "设置", comment: "第一次遇到合成一项的提示条右边的蓝色链接（PR-263；2026-12-20 按钮去省略号）"),
                   action: .openPairSettings, duration: Self.pairHintDuration, restartOnHoverEnd: true)
     }
 

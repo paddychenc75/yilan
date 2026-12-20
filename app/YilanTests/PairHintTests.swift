@@ -61,7 +61,7 @@ struct PairHintTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let toast = try #require(m.toast)
         #expect(toast.text == rawText && toast.symbol == "doc")
-        #expect(toast.action == .openPairSettings && toast.detail == String(localized: "设置…"))
+        #expect(toast.action == .openPairSettings && toast.detail == String(localized: "设置"))
         #expect(BrowserModel.pairHintDuration == 8)
         #expect(m.settings.didShowPairHintRaw && !m.settings.didShowPairHintLive)
         // 换一个也有 RAW + JPEG 的文件夹：不再出（PR-265）
