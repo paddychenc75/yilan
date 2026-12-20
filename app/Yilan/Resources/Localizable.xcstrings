@@ -840,6 +840,42 @@
         }
       }
     },
+    "shortcuts.a11y.addKey" : {
+      "comment" : "读屏：固定键行的空位、一行的操作（KC-T60、KC-T61）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add another key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再加一个键"
+          }
+        }
+      }
+    },
+    "shortcuts.a11y.restoreDefault" : {
+      "comment" : "读屏：一行的操作（KC-T61）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore default"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改回默认"
+          }
+        }
+      }
+    },
     "sidebar.favorite.desktop" : {
       "comment" : "边栏默认收藏（SB-T09）",
       "extractionState" : "manual",
@@ -1175,6 +1211,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enclosing Folder"
+          }
+        }
+      }
+    },
+    "再加一个键" : {
+      "comment" : "设置 › 快捷键：右键菜单项、固定键行空位的悬停提示（KC-T55、KC-T59）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Another Key"
+          }
+        }
+      }
+    },
+    "删掉“%@”" : {
+      "comment" : "设置 › 快捷键：右键菜单、读屏操作，删掉这一行的一个键（KC-T57、KC-T61）；%@ 是键",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove “%@”"
+          }
+        }
+      }
+    },
+    "最多两个键" : {
+      "comment" : "设置 › 快捷键：右键菜单里“再加一个键”变灰时下面的小字（KC-T56）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to two keys"
+          }
+        }
+      }
+    },
+    "点一个键可以换成别的键，右键一行可以再加一个键。改过的键是蓝色的，旁边的箭头可以改回默认。" : {
+      "comment" : "设置 › 快捷键页标题下的小字（KC-T54）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click a key to change it, or right-click a row to add another. Changed keys are blue; click the arrow next to one to restore its default."
           }
         }
       }
@@ -16981,17 +17061,6 @@
         }
       }
     },
-    "添加按键" : {
-      "comment" : "读屏：+（KC-T35）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add Key"
-          }
-        }
-      }
-    },
     "清除星级并跳到下一张" : {
       "comment" : "冲突确认框里的动作名（KC-T52，清除星级）",
       "localizations" : {
@@ -17010,17 +17079,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear Filters %@"
-          }
-        }
-      }
-    },
-    "点按一个键可以改成别的键。改过的键是蓝色的，旁边的箭头可以改回默认。" : {
-      "comment" : "设置 › 快捷键页标题下的小字（KC-T02）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Click a key to change it. Changed keys are blue; click the arrow next to one to restore its default."
           }
         }
       }

@@ -252,22 +252,21 @@ struct ShortcutTableModelTests {
         #expect(ShortcutTableModel.unchangeable[4].name == String(localized: "shortcuts.unchangeable.enterFolder"))
     }
 
-    @Test("键帽的样子：默认、改过的、固定键、未设置（KC-06、KC-07）；改过的行有小箭头，提示写默认的键（KC-08、KC-T27）；满两个键不出 +（KC-48）")
+    @Test("键帽的样子：默认、改过的、固定键、未设置、空位（KC-06、KC-07、KC-224）；改过的行有小箭头，提示写默认的键（KC-08、KC-T27）；满两个键动作名有提示（KC-48）")
     func rows() throws {
         let layout = try abc()
         var k = Keymap.standard.assigning(.char("a", 0), to: .goPrevious, slot: .add, layout: layout)
         k.setKeys([], for: .rateClear)
         let prev = ShortcutTableModel.row(for: .goPrevious, keymap: k, layout: layout)
-        #expect(prev.caps.map(\.text) == ["←", "↑", "A"])
-        #expect(prev.caps.map(\.style) == [.fixed, .fixed, .changed])
+        #expect(prev.caps.map(\.text) == ["←", "↑", "A", ""])
+        #expect(prev.caps.map(\.style) == [.fixed, .fixed, .changed, .slot])
         #expect(prev.caps[0].help == ShortcutTableModel.fixedHelp && prev.caps[0].slot == nil)
         #expect(prev.showsRestore && prev.restoreHelp == String(localized: "改回默认（\(ShortcutTableModel.unsetText)）"))
-        #expect(prev.canAdd)
         let clear = ShortcutTableModel.row(for: .rateClear, keymap: k, layout: layout)
         #expect(clear.caps.map(\.style) == [.unset] && clear.caps[0].slot == .add)
         #expect(clear.restoreHelp == String(localized: "改回默认（\("0")）"))
         let trash = ShortcutTableModel.row(for: .trash, keymap: .standard, layout: layout)
-        #expect(!trash.canAdd && trash.nameHelp != nil && !trash.showsRestore)
+        #expect(trash.nameHelp != nil && !trash.showsRestore && !trash.caps.contains { $0.style == .slot })
         #expect(trash.caps.map(\.text) == ["⌫", "⌘⌫"])
     }
 
@@ -275,7 +274,7 @@ struct ShortcutTableModelTests {
     func recordingRow() throws {
         let layout = try abc()
         let row = ShortcutTableModel.row(for: .rate5, keymap: .standard, layout: layout, phase: .recording(.rate5, .replace(0)))
-        #expect(row.caps.map(\.style) == [.recording] && row.recordButtons == true && row.line == .hint && !row.showsRestore && !row.canAdd)
+        #expect(row.caps.map(\.style) == [.recording] && row.recordButtons == true && row.line == .hint && !row.showsRestore)
         let add = ShortcutTableModel.row(for: .rate5, keymap: .standard, layout: layout, phase: .recording(.rate5, .add))
         #expect(add.caps.map(\.style) == [.normal, .recording] && add.recordButtons == false)
         let notice = ShortcutRecorder.Notice(action: .rate5, message: "x")
@@ -289,6 +288,215 @@ struct ShortcutTableModelTests {
         // 别的行不受影响
         let other = ShortcutTableModel.row(for: .rate4, keymap: .standard, layout: layout, phase: .recording(.rate5, .replace(0)))
         #expect(other.line == nil && other.caps.map(\.style) == [.normal])
+    }
+
+    // MARK: - 画板 567：右键一行的菜单、固定键行的空位（spec 8.29 KC-218 至 KC-228）
+
+    @Test("右键菜单的三段：再加一个键（满两个灰、副标题“最多两个键”）、每个能删的键一项、改回默认（默认的键，没改过灰）（KC-221）")
+    func contextMenu() throws {
+        let layout = try abc()
+        let add = ShortcutTableModel.addKeyTitle, full = ShortcutTableModel.maxTwoText
+        let menu = { (a: ShortcutAction, k: Keymap) in ShortcutTableModel.menu(for: a, keymap: k, layout: layout) }
+        let titles = { (m: [[ShortcutTableModel.MenuItem]]) in m.map { $0.map(\.title) } }
+        let enabled = { (m: [[ShortcutTableModel.MenuItem]]) in m.map { $0.map(\.enabled) } }
+        var k = Keymap.standard.assigning(p, to: .rate5, slot: .replace(0), layout: layout)
+        k = k.assigning(.char("d", 2), to: .goNext, slot: .add, layout: layout)
+        k.setKeys([], for: .rateClear)
+
+        // 普通行，改过：“评 5 星”改成 P
+        let rate5 = menu(.rate5, k)
+        #expect(titles(rate5) == [[add], [String(localized: "删掉“\("P")”")], [String(localized: "改回默认（\("5")）")]])
+        #expect(enabled(rate5) == [[true], [true], [true]])
+        #expect(rate5[0][0].subtitle == nil && rate5[0][0].command == .add && rate5[1][0].command == .remove(0) && rate5[2][0].command == .restore)
+        // 普通行，默认：改回默认是灰的
+        let rate1 = menu(.rate1, k)
+        #expect(titles(rate1) == [[add], [String(localized: "删掉“\("1")”")], [String(localized: "改回默认（\("1")）")]])
+        #expect(enabled(rate1) == [[true], [true], [false]])
+        // 满两个、已是默认：“移到废纸篓”
+        let trash = menu(.trash, k)
+        #expect(titles(trash) == [[add], [String(localized: "删掉“\("⌫")”"), String(localized: "删掉“\("⌘⌫")”")],
+                                  [String(localized: "改回默认（\("⌫ ⌘⌫")）")]])
+        #expect(enabled(trash) == [[false], [true, true], [false]])
+        #expect(trash[0][0].subtitle == full && trash[1].map(\.command) == [.remove(0), .remove(1)])
+        // 固定键行：固定键不在“删掉”里；默认没有自己的键，括号写“未设置”
+        let next = menu(.goNext, k)
+        #expect(titles(next) == [[add], [String(localized: "删掉“\("D")”")], [String(localized: "改回默认（\(ShortcutTableModel.unsetText)）")]])
+        #expect(enabled(next) == [[true], [true], [true]])
+        // 固定键行没加过键：没有“删掉”这一段
+        let prev = menu(.goPrevious, k)
+        #expect(titles(prev) == [[add], [String(localized: "改回默认（\(ShortcutTableModel.unsetText)）")]])
+        #expect(enabled(prev) == [[true], [false]])
+        // 删光了（未设置）：没有“删掉”这一段，改回默认能点
+        let clear = menu(.rateClear, k)
+        #expect(titles(clear) == [[add], [String(localized: "改回默认（\("0")）")]])
+        #expect(enabled(clear) == [[true], [true]])
+        // “删掉”项的个数 = 看得到的键的个数（固定键不算）
+        for a in ShortcutAction.allCases where a.isBuilt {
+            let removes = menu(a, k).joined().filter { if case .remove = $0.command { true } else { false } }
+            #expect(removes.count == k.keys(for: a).count)
+        }
+        // “不能改的”一组不是能改的行，没有菜单（KC-220）
+        #expect(!ShortcutTableModel.groups(k, layout: layout).contains { $0.id == .unchangeable })
+    }
+
+    @Test("系统菜单：段之间分隔线；满两个时“再加一个键”灰、副标题“最多两个键”；灰的项点不动；菜单项带命令（KC-221）")
+    func systemMenu() throws {
+        let layout = try abc()
+        let trash = RowMenuCatcher.menu(ShortcutTableModel.menu(for: .trash, keymap: .standard, layout: layout), target: nil, action: nil)
+        #expect(trash.items.map(\.isSeparatorItem) == [false, true, false, false, true, false])
+        #expect(trash.items[0].title == ShortcutTableModel.addKeyTitle && !trash.items[0].isEnabled
+                && trash.items[0].subtitle == ShortcutTableModel.maxTwoText)
+        #expect(trash.items[2].isEnabled && trash.items[3].isEnabled && !trash.items[5].isEnabled && !trash.autoenablesItems)
+        #expect([0, 2, 3, 5].map { RowMenuCatcher.command(of: trash.items[$0]) } == [.add, .remove(0), .remove(1), .restore])
+        let prev = RowMenuCatcher.menu(ShortcutTableModel.menu(for: .goPrevious, keymap: .standard, layout: layout), target: nil, action: nil)
+        #expect(prev.items.map(\.isSeparatorItem) == [false, true, false])
+        #expect(prev.items[0].isEnabled && prev.items[0].subtitle == nil && !prev.items[2].isEnabled)
+    }
+
+    @Test("读屏的操作和菜单里能点的项一样：再加一个键、删掉“P”、改回默认（KC-227）")
+    func accessibilityActions() throws {
+        let layout = try abc()
+        let k = Keymap.standard.assigning(p, to: .rate5, slot: .replace(0), layout: layout)
+        let addName = String(localized: ShortcutTableModel.addKeySpoken), restoreName = String(localized: ShortcutTableModel.restoreSpoken)
+        let rate5 = ShortcutTableModel.row(for: .rate5, keymap: k, layout: layout)
+        #expect(rate5.actions == [.init(command: .add, name: addName), .init(command: .remove(0), name: String(localized: "删掉“\("P")”")),
+                                  .init(command: .restore, name: restoreName)])
+        // 满两个、已是默认：只有两个“删掉”
+        let trash = ShortcutTableModel.row(for: .trash, keymap: k, layout: layout)
+        #expect(trash.actions.map(\.command) == [.remove(0), .remove(1)])
+        let prev = ShortcutTableModel.row(for: .goPrevious, keymap: k, layout: layout)
+        #expect(prev.actions.map(\.command) == [.add])
+        // 空位读作“再加一个键”
+        #expect(prev.caps.last?.spoken == addName)
+    }
+
+    @Test("固定键行的空位：0 个、1 个自己的键都有，满两个没有；录键时不显示；别的行没有（KC-224、KC-225）")
+    func slots() throws {
+        let layout = try abc()
+        let styles = { (a: ShortcutAction, k: Keymap, phase: ShortcutRecorder.Phase) in
+            ShortcutTableModel.row(for: a, keymap: k, layout: layout, phase: phase).caps.map(\.style)
+        }
+        var k = Keymap.standard
+        // 全默认：只有带固定键的 5 行有空位
+        let withSlot = ShortcutTableModel.groups(k, layout: layout).flatMap(\.rows).filter { $0.caps.contains { $0.style == .slot } }.map(\.action)
+        #expect(withSlot == [.goPrevious, .goNext, .goFirst, .goLast, .videoPlayPause])
+        #expect(withSlot.allSatisfy { !k.fixedKeys(for: $0).isEmpty })
+        #expect(styles(.goNext, k, .idle) == [.fixed, .fixed, .slot])
+        #expect(styles(.videoPlayPause, k, .idle) == [.fixed, .slot])
+        let slot = try #require(ShortcutTableModel.row(for: .goNext, keymap: k, layout: layout).caps.last)
+        #expect(slot.text.isEmpty && slot.slot == .add && slot.help == ShortcutTableModel.addKeyTitle && slot.id == 3)
+        // 1 个自己的键：键后面还有空位
+        k = k.assigning(.char("d", 2), to: .goNext, slot: .add, layout: layout)
+        #expect(styles(.goNext, k, .idle) == [.fixed, .fixed, .changed, .slot])
+        // 满两个：没有空位
+        k = k.assigning(.char("l", 37), to: .goNext, slot: .add, layout: layout)
+        #expect(styles(.goNext, k, .idle) == [.fixed, .fixed, .changed, .changed])
+        // 录键时这一行没有空位、没有小箭头；别的行照旧
+        let rec = ShortcutTableModel.row(for: .goFirst, keymap: k, layout: layout, phase: .recording(.goFirst, .add))
+        #expect(rec.caps.map(\.style) == [.fixed, .recording] && rec.recordButtons == false)
+        #expect(styles(.goLast, k, .recording(.goFirst, .add)) == [.fixed, .slot])
+        // 没有固定键的行：键少于两个也没有空位
+        #expect(styles(.rate1, k, .idle) == [.normal])
+    }
+
+    @Test("点空位开始录，录好后又出一个空位，满两个没有；菜单删掉一个，空位回来（KC-225、KC-222）")
+    func slotRecording() throws {
+        let r = try recorder()
+        let layout = r.store.layout
+        let row = { ShortcutTableModel.row(for: .goNext, keymap: r.store.keymap, layout: layout, phase: r.phase) }
+        let slot = try #require(row().caps.last?.slot)
+        r.start(.goNext, slot: slot)
+        #expect(r.phase == .recording(.goNext, .add))
+        #expect(row().caps.map(\.style) == [.fixed, .fixed, .recording] && row().recordButtons == false && row().line == .hint)
+        r.handle(stroke: .char("d", 2))
+        #expect(r.phase == .idle && r.store.keymap.keys(for: .goNext) == [.char("d", 2)])
+        #expect(row().caps.map(\.style) == [.fixed, .fixed, .changed, .slot] && row().showsRestore)
+        r.start(.goNext, slot: try #require(row().caps.last?.slot))
+        r.handle(stroke: .code(105))   // F13：没分给别的动作（L 是“快进 5 秒”的）
+        #expect(row().caps.map(\.style) == [.fixed, .fixed, .changed, .changed])
+        // 满两个：菜单里的“再加一个键”点不动
+        r.perform(.add, for: .goNext)
+        #expect(r.phase == .idle)
+        // 删掉 D：L 往前挪，空位回来
+        r.perform(.remove(0), for: .goNext)
+        #expect(r.store.keymap.keys(for: .goNext) == [.code(105)])
+        #expect(row().caps.map(\.style) == [.fixed, .fixed, .changed, .slot])
+        // 录到固定键照旧不让设（KC-67）
+        r.start(.goNext, slot: .add)
+        r.handle(stroke: .code(KeyCode.right))
+        #expect(r.phase == .recording(.goNext, .add) && r.notice != nil)
+        r.cancel()
+        #expect(row().caps.last?.style == .slot)
+    }
+
+    @Test("菜单项做的事：再加一个键开始录（只有取消）、删掉不问、改回默认同小箭头；没改过时改回默认什么都不做（KC-222）")
+    func menuCommands() throws {
+        let layout = try abc()
+        let r = try recorder(Keymap.standard.assigning(p, to: .rate5, slot: .replace(0), layout: layout))
+        r.perform(.add, for: .rate5)
+        #expect(r.phase == .recording(.rate5, .add))
+        #expect(ShortcutTableModel.row(for: .rate5, keymap: r.store.keymap, layout: layout, phase: r.phase).recordButtons == false)
+        r.cancel()
+        r.perform(.remove(0), for: .rate5)
+        #expect(r.phase == .idle && r.store.keymap.keys(for: .rate5).isEmpty)
+        r.perform(.restore, for: .rate5)
+        #expect(r.phase == .idle && r.store.keymap.keys(for: .rate5) == [.digit(5)] && !r.store.keymap.isChanged(.rate5))
+        let before = r.store.keymap.overrides
+        r.perform(.restore, for: .rate5)
+        #expect(r.store.keymap.overrides == before && r.phase == .idle)
+    }
+
+    @Test("录键时右键一行：先取消录键（黄字的键不设上），再按取消后的键出菜单；确认框开着时不出菜单（KC-223）")
+    func menuCancelsRecording() throws {
+        let r = try recorder()
+        r.start(.rate5, slot: .replace(0))
+        let m = try #require(r.openMenu(for: .rate4))
+        #expect(r.phase == .idle && r.activeAction == nil)
+        #expect(m.map { $0.map(\.command) } == [[.add], [.remove(0)], [.restore]])
+        // 同一行也一样
+        r.start(.rate5, slot: .replace(0))
+        _ = r.openMenu(for: .rate5)
+        #expect(r.phase == .idle)
+        // 黄色提示还在：取消，⌃2 不设上
+        r.start(.rate5, slot: .replace(0))
+        r.handle(stroke: .code(19, [.control]))
+        guard case .pendingSystem = r.phase else { Issue.record("应该是黄色提示"); return }
+        _ = r.openMenu(for: .rate1)
+        #expect(r.phase == .idle && r.store.keymap.keys(for: .rate5) == [.digit(5)])
+        // 确认框开着：不出菜单，确认框还在
+        r.askRestoreAll()
+        let layout = r.store.layout
+        r.store.apply(r.store.keymap.assigning(p, to: .rate5, slot: .replace(0), layout: layout))
+        r.askRestoreAll()
+        #expect(r.phase == .confirmingRestoreAll)
+        #expect(r.openMenu(for: .rate1) == nil && r.phase == .confirmingRestoreAll)
+        r.perform(.add, for: .rate1)
+        #expect(r.phase == .confirmingRestoreAll)
+    }
+
+    @Test("页顶说明换成新的一句；新文案中英文都有（KC-218、KC-T54 至 KC-T61）")
+    func newCopy() throws {
+        let en = try #require(Bundle.main.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)))
+        let zh = try #require(Bundle.main.path(forResource: "zh-Hans", ofType: "lproj").flatMap(Bundle.init(path:)))
+        let header = "点一个键可以换成别的键，右键一行可以再加一个键。改过的键是蓝色的，旁边的箭头可以改回默认。"
+        #expect(ShortcutTableModel.headerText == header)
+        let pairs: [(String, String)] = [
+            (header, "Click a key to change it, or right-click a row to add another. Changed keys are blue; click the arrow next to one to restore its default."),
+            ("再加一个键", "Add Another Key"),
+            ("最多两个键", "Up to two keys"),
+            ("删掉“%@”", "Remove “%@”"),
+            ("改回默认（%@）", "Restore Default (%@)"),
+        ]
+        for (key, english) in pairs {
+            #expect(en.localizedString(forKey: key, value: "缺", table: nil) == english)
+        }
+        #expect(en.localizedString(forKey: "shortcuts.a11y.addKey", value: "缺", table: nil) == "Add another key")
+        #expect(en.localizedString(forKey: "shortcuts.a11y.restoreDefault", value: "缺", table: nil) == "Restore default")
+        #expect(zh.localizedString(forKey: "shortcuts.a11y.addKey", value: "缺", table: nil) == "再加一个键")
+        #expect(zh.localizedString(forKey: "shortcuts.a11y.restoreDefault", value: "缺", table: nil) == "改回默认")
+        // 旧的页顶说明和“添加按键”不再有
+        #expect(en.localizedString(forKey: "添加按键", value: "缺", table: nil) == "缺")
+        #expect(en.localizedString(forKey: "点按一个键可以改成别的键。改过的键是蓝色的，旁边的箭头可以改回默认。", value: "缺", table: nil) == "缺")
     }
 
     @Test("键帽的悬停提示按 KC-45 连写：小键盘、⇧ 并跳 / ⇧ 也一样 / ⇧K 另算、法文 ⇧⌘；一句都不适用没有提示")
@@ -337,3 +545,4 @@ struct ShortcutTableModelTests {
         #expect(KeycapText.segments(t.title, open: ShortcutTableModel.capOpen, close: ShortcutTableModel.capClose).first == .key("⌃4"))
     }
 }
+

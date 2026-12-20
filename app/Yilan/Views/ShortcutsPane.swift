@@ -22,7 +22,8 @@ struct ShortcutsPane: View {
                     .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(height: 28)
-                Text("点按一个键可以改成别的键。改过的键是蓝色的，旁边的箭头可以改回默认。", comment: "设置 › 快捷键页标题下的小字（KC-T02）")
+                // 2026-12-20 画板 567 改了这句（KC-218、KC-T54）
+                Text(verbatim: ShortcutTableModel.headerText)
                     .font(.system(size: 12))
                     .lineSpacing(12 * 0.5 - 2.3)
                     .padding(.vertical, (12 * 0.5 - 2.3) / 2)
