@@ -33,7 +33,8 @@ struct SlideshowBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            SlideshowRoundButton(symbol: "backward.end.fill", help: String(localized: "上一张（←）"),
+            // 悬停提示按“上一个 / 下一个”“播放 / 暂停”现在的键拼（KC-165、v0.8 8.37 KO-17）
+            SlideshowRoundButton(symbol: "backward.end.fill", help: Shortcuts.help(String(localized: "上一张"), .goPrevious),
                                  label: String(localized: "上一张"), action: onPrevious)
             Button(action: onTogglePause) {
                 Image(systemName: paused ? "play.fill" : "pause.fill")
@@ -44,9 +45,9 @@ struct SlideshowBar: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .help(paused ? String(localized: "继续（空格）") : String(localized: "暂停（空格）"))
+            .help(Shortcuts.help(paused ? String(localized: "slideshow.resume") : String(localized: "暂停"), .videoPlayPause))
             .accessibilityLabel(paused ? String(localized: "slideshow.resume") : String(localized: "暂停"))
-            SlideshowRoundButton(symbol: "forward.end.fill", help: String(localized: "下一张（→）"),
+            SlideshowRoundButton(symbol: "forward.end.fill", help: Shortcuts.help(String(localized: "下一张"), .goNext),
                                  label: String(localized: "下一张"), action: onNext)
             if isVideo {
                 SlideshowDivider()

@@ -78,7 +78,7 @@ struct ShiftRateTests {
     @Test("⇧0 清除星级并跳；⇧ 加小键盘的 3 和 ⇧3 一样（KC-174）；改成 P 后 ⇧P 评 5 星并跳（KC-174）")
     func clearKeypadAndRemapped() async throws {
         let layout = try #require(KeyLayout.load(id: "com.apple.keylayout.ABC"))
-        let keymap = Keymap.standard.assigning(.char("p", 35), to: .rate5, slot: .replace(0), layout: layout)
+        let keymap = Keymap.standard.assigning(.char("p", 35), to: .rate5, layout: layout)
         let m = try await model(keymap: keymap)
         #expect(m.handleKey(try T5.key(85, "3", [.shift, .numericPad])))
         #expect(m.currentIndex == 1 && stars(m, 0) == 3)
@@ -170,7 +170,7 @@ struct ShiftRateTests {
     func french() async throws {
         let layout = try #require(KeyLayout.load(id: "com.apple.keylayout.French"))
         #expect(layout.digitRowNeedsShift)
-        let keymap = Keymap.standard.assigning(.char("p", 35), to: .rate5, slot: .replace(0), layout: layout)
+        let keymap = Keymap.standard.assigning(.char("p", 35), to: .rate5, layout: layout)
         let m = try await model(keymap: keymap, layout: "com.apple.keylayout.French")
         #expect(m.handleKey(try shiftDigit(3, chars: "3")))
         #expect(m.currentIndex == 0 && stars(m, 0) == 3)
@@ -182,7 +182,7 @@ struct ShiftRateTests {
     @Test("派生键明确分给了别的动作：评 5 星改成 R 后，⇧R 仍是向左旋转（KC-175）")
     func shadowed() async throws {
         let layout = try #require(KeyLayout.load(id: "com.apple.keylayout.ABC"))
-        let keymap = Keymap.standard.assigning(.char("r", 15), to: .rate5, slot: .replace(0), layout: layout)
+        let keymap = Keymap.standard.assigning(.char("r", 15), to: .rate5, layout: layout)
         let m = try await model(keymap: keymap)
         #expect(m.keymapStore.match(15, [.shift])?.action == .rotateLeft)
         #expect(m.keymapStore.match(15, [])?.action == .rate5)

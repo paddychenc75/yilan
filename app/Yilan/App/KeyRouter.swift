@@ -71,6 +71,9 @@ final class KeyRouter {
         case main
         /// 第 4 步：设置窗口里查找表的键吞掉，不发提示音、不动主窗口（KC-19）
         case swallow
+        /// 第 4 步：设置窗口里的方向键、Home / End、PageUp / PageDown、空格（不带或只带 ⇧）直接交给窗口里的控件
+        /// （滚动、选项、勾选），绕过菜单栏：它们现在是“上一个”等动作的键（8.37 KO-08）
+        case window
         /// 放行（设置窗口里不在查找表的键、其他窗口、主窗口上有 sheet）
         case pass
     }
@@ -89,6 +92,13 @@ final class KeyRouter {
         }
     }
 
+    /// 控件自己用的键：方向键、Home / End、PageUp / PageDown、空格，不带修饰键或只带 ⇧（8.37 KO-08）
+    nonisolated static func isNavigation(_ chord: KeyChord) -> Bool {
+        guard case .code(let c) = chord.key, chord.mods.subtracting(.shift).isEmpty else { return false }
+        return [KeyCode.left, KeyCode.right, KeyCode.up, KeyCode.down, KeyCode.home, KeyCode.end,
+                KeyCode.pageUp, KeyCode.pageDown, KeyCode.space].contains(c)
+    }
+
     /// 判断这次按键交给谁（技术方案第一部分 3.4 的表）
     nonisolated static func decide(_ chord: KeyChord, context: Context) -> Decision {
         // 1 录键：按键发生在设置窗口
@@ -104,8 +114,10 @@ final class KeyRouter {
         switch context.window {
         // 3 主窗口，没有 sheet
         case .main(hasSheet: false)?: return .main
-        // 4 设置窗口（不在录键）：查找表的键吞掉；⌘W、⌘Q、⌘, 等照常
-        case .settings?: return context.inKeymap ? .swallow : .pass
+        // 4 设置窗口（不在录键）：查找表的键吞掉，方向键这类给窗口里的控件；⌘W、⌘Q、⌘, 等照常
+        case .settings?:
+            guard context.inKeymap else { return .pass }
+            return isNavigation(chord) ? .window : .swallow
         // 5 其他窗口（主窗口上的 sheet、打开面板、关于窗口等）
         default: return .pass
         }
@@ -131,7 +143,7 @@ final class KeyRouter {
         case .recorder:
             recorder?.handle(event)
             return nil
-        case .textField(.sendEvent):
+        case .textField(.sendEvent), .window:
             window?.sendEvent(event)
             return nil
         case .textField(.action(let action)):

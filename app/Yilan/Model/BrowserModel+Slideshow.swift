@@ -494,8 +494,9 @@ extension BrowserModel {
     /// 打星、⌫、⌘Z、R、I、T、F、G、E、M、⌘1–⌘3、⌘F、⌥⌘F 都照常）
     func handleSlideshowKey(_ chord: KeyChord, match: Keymap.Match?, isRepeat: Bool) -> Bool? {
         guard slideshow != nil else { return nil }
-        // 空格：暂停 / 继续，包括从图标视图进来的（SL-60、SL-62）
-        if chord.key == .code(49), chord.mods.subtracting(.shift).isEmpty {
+        // “播放 / 暂停”的键（默认空格，⇧空格是派生键）：暂停 / 继续，包括从图标视图进来的（SL-60、SL-62）；
+        // 换了键就跟着新键，空格不再暂停（8.37 KO-06）
+        if match?.action == .videoPlayPause {
             if !isRepeat { toggleSlideshowPause() }
             return true
         }

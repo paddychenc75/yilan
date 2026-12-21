@@ -426,7 +426,7 @@ struct ProtectionMenuPathTests {
 
 @Suite("保护标记：一小批修改（设计师把关后）", .serialized)
 struct ProtectionPolishTests {
-    @Test("⌘⌫ 和 ⌫ 对单张受保护的照片：画廊、图标视图都只出黄色小锁警告条，不弹确认框、不删；不再询问时也一样")
+    @Test("⌫ 对单张受保护的照片：画廊、图标视图都只出黄色小锁警告条，不弹确认框、不删；不再询问时也一样；⌘⌫ 默认不删、没有反应（8.37 KO-03）")
     @MainActor
     func commandDeleteSingle() async throws {
         let (m, dir) = try await protectedModel(locked: ["IMG_2034.jpg"])
@@ -442,13 +442,13 @@ struct ProtectionPolishTests {
                 } else {
                     m.select(m.items.firstIndex { $0.name == "IMG_2034.jpg" })
                 }
-                for mods: NSEvent.ModifierFlags in [.command, []] {
-                    m.hideToast()
-                    #expect(m.handleKey(try T5.key(51, "\u{7F}", mods)))
-                    #expect(m.toast?.text == BrowserModel.protectedPhotoNotDeleted)
-                    #expect(m.toast?.symbol == "lock" && m.toast?.tone == .warning)
-                    #expect(m.pendingDelete == nil && m.pendingBatchDelete == nil)
-                }
+                m.hideToast()
+                #expect(!m.handleKey(try T5.key(51, "\u{7F}", .command)))
+                #expect(m.toast == nil && m.pendingDelete == nil && m.pendingBatchDelete == nil)
+                #expect(m.handleKey(try T5.key(51, "\u{7F}")))
+                #expect(m.toast?.text == BrowserModel.protectedPhotoNotDeleted)
+                #expect(m.toast?.symbol == "lock" && m.toast?.tone == .warning)
+                #expect(m.pendingDelete == nil && m.pendingBatchDelete == nil)
             }
         }
         m.settings.confirmBeforeDelete = true

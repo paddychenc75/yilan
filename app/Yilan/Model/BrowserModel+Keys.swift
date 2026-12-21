@@ -3,7 +3,8 @@ import SwiftUI
 
 // 按键分发（v0.8 技术方案第一部分 3.4、3.5；v0.7 第五部分 3.2）：按键只有一个入口（`KeyRouter` 的本地 keyDown 监听 →
 // `handleKey`），判断全部写在这个文件里。能改的动作查 `KeymapStore` 的查找表（物理按键 → 动作），
-// 固定键（Esc、方向键、Home / End、PageUp / PageDown、回车、空格、⌘A、⌥⌘A、⌘C）查 `KeyBindings`。
+// 固定键（Esc、⌘A、⌥⌘A、⌘C、⌘↓，图标视图里的方向键、Home / End、PageUp / PageDown、回车、空格）查 `KeyBindings`。
+// 大图里的方向键、Home / End、PageUp / PageDown、空格 2026-12-21 晚起是“上一个”等动作的键，查查找表（8.37 KO-05）。
 // 修饰键按「完全相等」比较；Esc 的顺序只写在 `handleEscapeInGallery()` / `handleEscapeInGrid()` 两个函数里。
 // 编辑中的按键是独立的一套（`handleEditKey`），不在这里。
 
@@ -68,7 +69,7 @@ enum KeyCommand: Hashable, Sendable {
     /// ⌥⌘F：清除筛选（v0.7 FL-81、KB-05、KB-16），和菜单「显示 › 清除筛选」、小叉同一个入口
     case clearFilter
     case previous, next, first, last
-    case strip, rotate(Int), info, fullScreen, viewMode, edit, spaceBack
+    case strip, rotate(Int), info, fullScreen, viewMode, edit
     /// ⇧F：铺满窗口（v0.7 VX-48）
     case fillWindow
     /// ⇧⌘F：开始 / 退出幻灯片（v0.7 SL-09）
@@ -122,21 +123,14 @@ enum KeyBindings {
     /// 两个视图共用：Esc、⇧Esc（顺序见 handleEscapeInGallery / handleEscapeInGrid）；⌘C 拷贝当前文件
     private static let shared: [KeyBinding] = codeShiftToo(KeyCode.escape, .shared, .escape) + [char("c", [.command], .shared, .copy)]
 
-    /// 大图视图：← ↑ PageUp 上一个，→ ↓ PageDown 下一个，Home、End，带不带 ⇧ 都算；
-    /// 空格：从图标视图进来看照片时回去，不是这种情况交给视频那一层
-    private static let gallery: [KeyBinding] = {
-        var rows: [KeyBinding] = []
-        for c in [KeyCode.left, KeyCode.up, KeyCode.pageUp] { rows += codeShiftToo(c, .gallery, .previous) }
-        for c in [KeyCode.right, KeyCode.down, KeyCode.pageDown] { rows += codeShiftToo(c, .gallery, .next) }
-        rows += codeShiftToo(KeyCode.home, .gallery, .first)
-        rows += codeShiftToo(KeyCode.end, .gallery, .last)
-        rows += codeShiftToo(KeyCode.space, .gallery, .spaceBack)
+    /// 大图视图：只剩 ⌘↓。← → ↑ ↓、PageUp / PageDown、Home / End、空格是“上一个”“下一个”“第一个”“最后一个”“播放 / 暂停”
+    /// 的键和附带的按法，在查找表里（8.37 KO-02、KO-04、KO-05），换了键就不再翻张
+    private static let gallery: [KeyBinding] = [
         // ⌘↓ 进入文件夹只在图标视图里有用（GF-41）：画廊视图里接住、什么都不做
-        rows.append(code(KeyCode.down, [.command], .gallery, .enterFolder, repeats: false))
-        return rows
-    }()
+        code(KeyCode.down, [.command], .gallery, .enterFolder, repeats: false),
+    ]
 
-    /// 图标视图（先于共用的查）
+    /// 图标视图（先于共用的查）：方向键、Home / End、PageUp / PageDown、回车、空格照 0.7，和这些键现在分给了谁无关（8.37 KO-07）
     private static let grid: [KeyBinding] = {
         var rows: [KeyBinding] = [
             // ⌘A 全选、⌥⌘A 取消全选。⇧⌘A 不再认（KB-27）
@@ -300,6 +294,11 @@ extension BrowserModel {
                 return true
             }
             if let handled = runShortcut(match, isRepeat: isRepeat) { return handled }
+            // “播放 / 暂停”的键（默认空格）：从图标视图进来看照片时回去（spec V3-05、8.37 KO-06）；视频上交给视频那一层
+            if match.action == .videoPlayPause, viewMode != .grid, cameFromGrid, current?.kind != .video {
+                if !isRepeat { returnToGrid() }
+                return true
+            }
         }
         if let binding = KeyBindings.command(for: chord, in: .shared) {
             if !binding.allowsRepeat, isRepeat { return true }
@@ -376,7 +375,7 @@ extension BrowserModel {
         }
     }
 
-    /// 执行共用和大图视图的命令。返回 false：这一层不处理，交给下面（目前只有空格）
+    /// 执行共用和大图视图的命令。返回 false：这一层不处理，交给下面
     private func run(_ command: KeyCommand) -> Bool {
         switch command {
         case .trash:
@@ -421,10 +420,6 @@ extension BrowserModel {
             sendToFavorite(index, source: .key)
         case .viewMode: toggleViewMode()      // G：画廊视图 ↔ 图标视图（spec K-01）
         case .edit: enterEdit()               // 不能编辑的文件上无反应（spec ED-02）
-        case .spaceBack:
-            // 从图标视图进来看图片：再按空格回去（spec V3-05）；视频上空格仍是播放 / 暂停（交给视频那一层）
-            guard cameFromGrid, current?.kind != .video else { return false }
-            returnToGrid()
         case .enterFolder:
             // 画廊视图里没有反应（GF-41）；图标视图里由 handleGridKey 执行
             return true
@@ -450,8 +445,8 @@ extension BrowserModel {
         return true
     }
 
-    /// 视频那一层（第 11 层）：空格（固定）播放 / 暂停，快退 / 快进 5 秒、静音、后退 / 前进一帧按动作认
-    /// （默认 J / L / M、逗号 / 句号，0.7 的“键位或打出的字符”由查找表的同义键给，VT-17）；方向键留给切换文件
+    /// 视频那一层（第 11 层）：播放 / 暂停（默认空格，8.37 KO-06）、快退 / 快进 5 秒、静音、后退 / 前进一帧按动作认
+    /// （默认 J / L / M、逗号 / 句号，0.7 的“键位或打出的字符”由查找表的同义键给，VT-17）；“上一个 / 下一个”的键在第 9 层切换文件
     func handleVideoKey(_ chord: KeyChord, match: Keymap.Match?, isRepeat: Bool) -> Bool {
         let action = match?.action
         // 当前是照片、实况正在播：只放行静音（不叫出控制条），仍是 video.toggleMute()，实况的声音跟着它走（v0.7 PR-68）
@@ -461,7 +456,6 @@ extension BrowserModel {
             return true
         }
         guard current?.kind == .video, failure == nil, video.isActive else { return false }
-        let space = chord.key == .code(KeyCode.space) && chord.mods.subtracting(.shift).isEmpty
         switch action {
         case .videoFrameBack?, .videoFrameForward?:
             video.stepFrame(action == .videoFrameForward ? 1 : -1)   // 没准备好时不动（VT-27），但键照样吃掉
@@ -471,9 +465,7 @@ extension BrowserModel {
         case .videoForward5?: video.skip(by: VideoTransport.skipSeconds)
         case .videoMute?: video.toggleMute()
         case .videoPlayPause?: video.togglePlay()
-        default:
-            guard space else { return false }
-            video.togglePlay()
+        default: return false
         }
         revealFloatingBarForKey()   // 控制条出现 2.5 秒，不动光标（VX-14）
         return true

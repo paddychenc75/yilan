@@ -17,12 +17,12 @@ final class ShortcutRecorder: KeyRecording {
 
     enum Phase: Equatable {
         case idle
-        /// 录着：替换这一行第几个键，或点 + 新加的
-        case recording(ShortcutAction, Keymap.Slot)
+        /// 录着：录好的键换掉这一行的键（一个动作一个键，8.37 KO-10）
+        case recording(ShortcutAction)
         /// 黄色提示，等“仍然使用 / 取消”（KC-68）
-        case pendingSystem(ShortcutAction, Keymap.Slot, KeyStroke, SystemShortcuts.Entry)
+        case pendingSystem(ShortcutAction, KeyStroke, SystemShortcuts.Entry)
         /// 冲突确认框（KC-57）；systemConfirmed：已经点过“仍然使用”（KC-69）
-        case pendingConflict(ShortcutAction, Keymap.Slot, KeyStroke, Keymap.ConflictInfo, systemConfirmed: Bool)
+        case pendingConflict(ShortcutAction, KeyStroke, Keymap.ConflictInfo, systemConfirmed: Bool)
         /// 单行恢复：第 index 个冲突的确认框（KC-120）
         case pendingRestore(ShortcutAction, [RestoreStep], index: Int)
         /// 全部恢复的确认框（KC-122）
@@ -68,15 +68,7 @@ final class ShortcutRecorder: KeyRecording {
     /// 正在录的是哪一行（录着、黄色提示、冲突确认框时）
     var activeAction: ShortcutAction? {
         switch phase {
-        case .recording(let a, _), .pendingSystem(let a, _, _, _), .pendingConflict(let a, _, _, _, _): a
-        default: nil
-        }
-    }
-
-    /// 正在录的位置
-    var activeSlot: Keymap.Slot? {
-        switch phase {
-        case .recording(_, let s), .pendingSystem(_, let s, _, _), .pendingConflict(_, let s, _, _, _): s
+        case .recording(let a), .pendingSystem(let a, _, _), .pendingConflict(let a, _, _, _): a
         default: nil
         }
     }
@@ -91,11 +83,11 @@ final class ShortcutRecorder: KeyRecording {
 
     // MARK: - 开始、取消
 
-    /// 点一个能点的键帽（包括“未设置”）或 +：开始录（KC-21、KC-10）。另一行正在录就先取消它（KC-23）
-    func start(_ action: ShortcutAction, slot: Keymap.Slot) {
+    /// 点一行的键帽（包括“未设置”）：开始录（KC-21、8.37 KO-10）。另一行正在录就先取消它（KC-23）
+    func start(_ action: ShortcutAction) {
         guard !dialogShown else { return }
         clearNotice()
-        phase = .recording(action, slot)
+        phase = .recording(action)
         watchUpdateSheet()
     }
 
@@ -106,10 +98,10 @@ final class ShortcutRecorder: KeyRecording {
         phase = .idle
     }
 
-    /// 点“删掉这个键”（KC-31）：连同附带的按法一起去掉，后面的往前挪
+    /// 点“删掉这个键”（KC-31）：连同附带的按法一起去掉，这一行变成“未设置”
     func removeKey() {
-        guard case .recording(let a, .replace(let i)) = phase else { return }
-        store.apply(store.keymap.removingKey(at: i, from: a))
+        guard case .recording(let a) = phase, !store.keymap.keys(for: a).isEmpty else { return }
+        store.apply(store.keymap.removingKey(from: a))
         cancel()
     }
 
@@ -132,10 +124,10 @@ final class ShortcutRecorder: KeyRecording {
                 if c == KeyCode.returnKey || c == KeyCode.keypadEnter { confirm() }
                 if c == KeyCode.escape { cancelDialog() }
             }
-        case .recording(let a, let slot), .pendingSystem(let a, let slot, _, _):
+        case .recording(let a), .pendingSystem(let a, _, _):
             // 下一次按键时红字消失（KC-67）；黄色提示还在时又按了别的键，当作重新录（KC-68）
             clearNotice()
-            record(stroke, for: a, slot: slot)
+            record(stroke, for: a)
         }
     }
 
@@ -147,20 +139,20 @@ final class ShortcutRecorder: KeyRecording {
         return c.isEmpty ? .code(keyCode, mods) : .char(c, keyCode, mods)
     }
 
-    private func record(_ stroke: KeyStroke, for a: ShortcutAction, slot: Keymap.Slot, systemConfirmed: Bool = false) {
-        switch store.keymap.proposal(stroke, for: a, slot: slot, layout: store.layout, systemConfirmed: systemConfirmed) {
+    private func record(_ stroke: KeyStroke, for a: ShortcutAction, systemConfirmed: Bool = false) {
+        switch store.keymap.proposal(stroke, for: a, layout: store.layout, systemConfirmed: systemConfirmed) {
         case .ready(let next):
             store.apply(next)
             phase = .idle
         case .unchanged:
             phase = .idle
         case .rejected(let entry):
-            phase = .recording(a, slot)
+            phase = .recording(a)
             showNotice(Notice(action: a, message: entry.message))
         case .systemWarning(let entry):
-            phase = .pendingSystem(a, slot, stroke, entry)
+            phase = .pendingSystem(a, stroke, entry)
         case .conflict(let info):
-            phase = .pendingConflict(a, slot, stroke, info, systemConfirmed: systemConfirmed)
+            phase = .pendingConflict(a, stroke, info, systemConfirmed: systemConfirmed)
         }
     }
 
@@ -168,8 +160,8 @@ final class ShortcutRecorder: KeyRecording {
 
     /// 点“仍然使用”：设上；还和一览自己的键冲突时再弹确认框
     func useAnyway() {
-        guard case .pendingSystem(let a, let slot, let stroke, _) = phase else { return }
-        record(stroke, for: a, slot: slot, systemConfirmed: true)
+        guard case .pendingSystem(let a, let stroke, _) = phase else { return }
+        record(stroke, for: a, systemConfirmed: true)
     }
 
     // MARK: - 确认框
@@ -177,8 +169,8 @@ final class ShortcutRecorder: KeyRecording {
     /// “改用这个键”“全部恢复”（回车同样）
     func confirm() {
         switch phase {
-        case .pendingConflict(let a, let slot, let stroke, _, let systemConfirmed):
-            store.apply(store.keymap.assigning(stroke, to: a, slot: slot, layout: store.layout, systemConfirmed: systemConfirmed))
+        case .pendingConflict(let a, let stroke, _, let systemConfirmed):
+            store.apply(store.keymap.assigning(stroke, to: a, layout: store.layout, systemConfirmed: systemConfirmed))
             phase = .idle
         case .pendingRestore(let a, let steps, let index):
             if index + 1 < steps.count {

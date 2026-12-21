@@ -7,7 +7,7 @@ import Foundation
 //
 // 以后再加一个能改的动作：
 // ① 加一个 case，原始值用新的稳定 ID（小写英文点分，表示“做什么”不表示“哪个键”），永不复用旧 ID；
-// ② `ShortcutDefaults` 加一行（组、默认键、固定键、按住重复、尽量做开关、`KeyCommand`）；
+// ② `ShortcutDefaults` 加一行（组、默认键、按住重复、尽量做开关、`KeyCommand`）；
 // ③ `KeyCommand` 加 case 并在 `run(_:)` 里转调；④ `isShortcutEnabled` 加一行；
 // ⑤ 菜单项用 `MenuShortcut.for` / `keyboardShortcut(for:)`；⑥ `Localizable.xcstrings` 加中英文名（`shortcuts.action.<ID>`）；
 // ⑦ `ShortcutDefaultsTests` 里的 ID 快照加一行。新默认键撞了老用户自己设的键时自动让给用户（KC-131），不用写迁移。
@@ -116,18 +116,17 @@ enum ShortcutGroup: CaseIterable, Sendable {
 struct ShortcutDefault: Sendable {
     let action: ShortcutAction
     let group: ShortcutGroup
-    /// 默认的“键”，最多两个，顺序即显示顺序（KC-07）
+    /// 默认的“键”：最多一个（v0.8 8.37 KO-01）；空数组 = 默认没有键
     let keys: [KeyStroke]
-    /// 固定键：只显示，不能改、不能删（上一个的 ← ↑、播放 / 暂停的空格；KA-15 至 KA-18、KA-60）。不进查找表，分发仍按 `KeyBindings` 认
-    let fixed: [KeyStroke]
     /// 按住不放时连续执行（KC-112，沿用 0.7 判定表各行的 allowsRepeat）
     let repeats: Bool
     /// 尽量做的开关；nil = 必须做的
     let feature: BuildFeature?
     /// 由哪个执行函数做。nil：不走 `run(_:)`，由自己那一层认（快捷键速查在分发第 2、6 层，视频的几个在视频那一层）
     let command: KeyCommand?
-    /// 0.7 的同义键（`via: .legacy`）：只挂在 `keys` 的第一个默认键上，用户删掉那个默认键就一起没了（技术方案 3.3）。
-    /// 按字符的照 0.7 的认法落键（`Keymap.legacyChords`），不走 `KeyLayout.locate`
+    /// 0.7 的同义键（`via: .legacy`）：只挂在默认键上，用户换掉或删掉那个默认键就一起没了（技术方案 3.3）。
+    /// 按字符的照 0.7 的认法落键（`Keymap.legacyChords`），不走 `KeyLayout.locate`。
+    /// “上一个 / 下一个”的 ↑ ↓、PageUp / PageDown 和带 ⇧ 的也放在这里，是 ← → 附带的按法（8.37 KO-04）
     var legacy: [KeyStroke] = []
 }
 
@@ -144,12 +143,13 @@ enum ShortcutDefaults {
 
     // swiftlint:disable:next function_body_length
     private static let rows: [ShortcutDefault] = {
-        func r(_ a: ShortcutAction, _ g: ShortcutGroup, _ keys: [KeyStroke], fixed: [KeyStroke] = [], repeats: Bool = true,
+        func r(_ a: ShortcutAction, _ g: ShortcutGroup, _ keys: [KeyStroke], repeats: Bool = true,
                feature: BuildFeature? = nil, _ command: KeyCommand?, legacy: [KeyStroke] = []) -> ShortcutDefault {
-            ShortcutDefault(action: a, group: g, keys: keys, fixed: fixed, repeats: repeats, feature: feature, command: command, legacy: legacy)
+            precondition(keys.count <= 1, "一个动作最多一个默认键（8.37 KO-01）")
+            return ShortcutDefault(action: a, group: g, keys: keys, repeats: repeats, feature: feature, command: command, legacy: legacy)
         }
-        let previousFixed: [S] = [.code(KeyCode.left), .code(KeyCode.up)]
-        let nextFixed: [S] = [.code(KeyCode.right), .code(KeyCode.down)]
+        // ← → 附带的按法（8.37 KO-04，0.7 的固定键）：↑ ↓、PageUp / PageDown，和它们带 ⇧ 的；⇧← ⇧→ 是派生键，不用写
+        func arrowTwins(_ codes: [UInt16]) -> [S] { codes.flatMap { [S.code($0), S.code($0, .shift)] } }
         var rows: [ShortcutDefault] = []
         // 评星：1–5、0，带小键盘那一份；按住只评一次（KA-01 至 KA-06）
         for n in 1...5 { rows.append(r(.rate(n), .rating, [.digit(n, keypad: true)], repeats: false, .rate(n))) }
@@ -159,12 +159,12 @@ enum ShortcutDefaults {
         for (i, a) in tags.enumerated() { rows.append(r(a, .tags, [.digit(i + 1, .control, keypad: true)], repeats: false, .tag(i + 1))) }
         rows.append(r(.tagClearAll, .tags, [.digit(0, .control, keypad: true)], repeats: false, .tag(0)))
         rows += [
-            // 浏览（KA-15 至 KA-26）。上一个 / 下一个 / 第一个 / 最后一个只有固定键，能再加两个（KC-49）；
-            // 固定键另有 PageUp / PageDown、带 ⇧ 的，设置表不列（KA-80），仍由 `KeyBindings` 认
-            r(.goPrevious, .browsing, [], fixed: previousFixed, .previous),
-            r(.goNext, .browsing, [], fixed: nextFixed, .next),
-            r(.goFirst, .browsing, [], fixed: [.code(KeyCode.home)], .first),
-            r(.goLast, .browsing, [], fixed: [.code(KeyCode.end)], .last),
+            // 浏览（KA-15 至 KA-26）。上一个 / 下一个 / 第一个 / 最后一个的 ← → Home End 是普通的键，能换能删（8.37 KO-02）；
+            // ↑ ↓、PageUp / PageDown 跟着 ← → 走（KO-04）。⇧← ⇧→ ⇧Home ⇧End 是派生键
+            r(.goPrevious, .browsing, [.code(KeyCode.left)], .previous, legacy: arrowTwins([KeyCode.up, KeyCode.pageUp])),
+            r(.goNext, .browsing, [.code(KeyCode.right)], .next, legacy: arrowTwins([KeyCode.down, KeyCode.pageDown])),
+            r(.goFirst, .browsing, [.code(KeyCode.home)], .first),
+            r(.goLast, .browsing, [.code(KeyCode.end)], .last),
             r(.viewToggleMode, .browsing, [.char("g", 5)], .viewMode),
             r(.typeAll, .browsing, [.digit(1, .command, keypad: true)], .type(.all)),
             r(.typeImages, .browsing, [.digit(2, .command, keypad: true)], .type(.images)),
@@ -209,12 +209,13 @@ enum ShortcutDefaults {
             r(.favorite1, .files, [.digit(1, .option, keypad: true)], repeats: false, .favorite(0)),
             r(.favorite2, .files, [.digit(2, .option, keypad: true)], repeats: false, .favorite(1)),
             r(.favorite3, .files, [.digit(3, .option, keypad: true)], repeats: false, .favorite(2)),
-            // ⌫ 和 ⌘⌫ 是两个键，默认已满（KC-46）；⌫ 没有派生键（KC-51）
-            r(.trash, .files, [.code(KeyCode.delete), .code(KeyCode.delete, .command)], .trash),
+            // 默认只有 ⌫，⌘⌫ 不再删照片（8.37 KO-03）；⌫ 没有派生键（KC-51）
+            r(.trash, .files, [.code(KeyCode.delete)], .trash),
             r(.copyPath, .files, [.char("c", 8, [.option, .command])], repeats: false, .copyPath),
             r(.copyFileNames, .files, [], repeats: false, feature: .copyFileNames, .copyFileNames),
-            // 视频（KA-55 至 KA-60）：由视频那一层按动作认，0.7 那一层不管按住。“播放 / 暂停”在设置表里排第一行（画板 507）
-            r(.videoPlayPause, .video, [], fixed: [.code(KeyCode.space)], nil),
+            // 视频（KA-55 至 KA-60）：由视频那一层按动作认，0.7 那一层不管按住。“播放 / 暂停”在设置表里排第一行（画板 507）。
+            // 空格是普通的键（8.37 KO-02），⇧空格是派生键；大图里回图标视图、幻灯片暂停也跟着这个键（KO-06）
+            r(.videoPlayPause, .video, [.code(KeyCode.space)], nil),
             r(.videoBack5, .video, [.char("j", 38)], nil),
             r(.videoForward5, .video, [.char("l", 37)], nil),
             // 逗号、句号：0.7 的认法（KC-97）同 ?：键位 43 / 47 号键；不按或按着 ⇧ 打出这个字符的键（含小键盘的 .）

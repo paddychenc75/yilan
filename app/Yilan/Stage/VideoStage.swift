@@ -368,7 +368,7 @@ struct VideoPosterOverlay: View {
         }
         .buttonStyle(.plain)
         .systemGlass(Circle(), interactive: true)
-        .help("播放（空格）")
+        .help(Shortcuts.help(String(localized: "播放"), .videoPlayPause))   // KC-165、v0.8 8.37 KO-17
         .accessibilityLabel("播放")
     }
 }

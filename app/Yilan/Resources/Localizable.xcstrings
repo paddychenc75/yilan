@@ -840,24 +840,6 @@
         }
       }
     },
-    "shortcuts.a11y.addKey" : {
-      "comment" : "读屏：固定键行的空位、一行的操作（KC-T60、KC-T61）",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add another key"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再加一个键"
-          }
-        }
-      }
-    },
     "shortcuts.a11y.restoreDefault" : {
       "comment" : "读屏：一行的操作（KC-T61）",
       "extractionState" : "manual",
@@ -1194,16 +1176,6 @@
         }
       }
     },
-    "上一个（← ↑）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Previous (← ↑)"
-          }
-        }
-      }
-    },
     "上一级文件夹" : {
       "comment" : "“前往”菜单（GO-T01）",
       "localizations" : {
@@ -1211,17 +1183,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enclosing Folder"
-          }
-        }
-      }
-    },
-    "再加一个键" : {
-      "comment" : "设置 › 快捷键：右键菜单项、固定键行空位的悬停提示（KC-T55、KC-T59）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add Another Key"
           }
         }
       }
@@ -1237,24 +1198,13 @@
         }
       }
     },
-    "最多两个键" : {
-      "comment" : "设置 › 快捷键：右键菜单里“再加一个键”变灰时下面的小字（KC-T56）",
+    "点一个键可以换成别的键。改过的键是蓝色的，旁边的箭头可以改回默认。" : {
+      "comment" : "设置 › 快捷键页标题下的小字（v0.8 8.37 KO-T01）",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Up to two keys"
-          }
-        }
-      }
-    },
-    "点一个键可以换成别的键，右键一行可以再加一个键。改过的键是蓝色的，旁边的箭头可以改回默认。" : {
-      "comment" : "设置 › 快捷键页标题下的小字（KC-T54）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Click a key to change it, or right-click a row to add another. Changed keys are blue; click the arrow next to one to restore its default."
+            "value" : "Click a key to change it. Changed keys are blue; click the arrow next to one to restore its default."
           }
         }
       }
@@ -1317,16 +1267,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Next Folder"
-          }
-        }
-      }
-    },
-    "下一个（→ ↓）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Next (→ ↓)"
           }
         }
       }
@@ -5257,16 +5197,6 @@
         }
       }
     },
-    "播放（空格）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Play (Space)"
-          }
-        }
-      }
-    },
     "改原图方向" : {
       "localizations" : {
         "en" : {
@@ -5902,16 +5832,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pause"
-          }
-        }
-      }
-    },
-    "暂停（空格）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pause (Space)"
           }
         }
       }
@@ -11753,39 +11673,6 @@
         }
       }
     },
-    "上一张（←）" : {
-      "comment" : "幻灯片控制条按钮的悬停提示（SL-94）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Previous (←)"
-          }
-        }
-      }
-    },
-    "下一张（→）" : {
-      "comment" : "幻灯片控制条按钮的悬停提示（SL-94）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Next (→)"
-          }
-        }
-      }
-    },
-    "继续（空格）" : {
-      "comment" : "幻灯片控制条暂停着时中间按钮的悬停提示（SL-94）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resume (Space)"
-          }
-        }
-      }
-    },
     "退出幻灯片（Esc）" : {
       "comment" : "幻灯片控制条右端退出按钮的悬停提示（SL-94）",
       "localizations" : {
@@ -17004,17 +16891,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digits pick a level · Esc closes"
-          }
-        }
-      }
-    },
-    "最多两个键。要换，点其中一个键重新录。" : {
-      "comment" : "满两个键时动作名的悬停提示（KC-T26）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Up to two keys. To change one, click it and press a new key."
           }
         }
       }

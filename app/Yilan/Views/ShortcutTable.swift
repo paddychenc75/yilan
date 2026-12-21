@@ -2,22 +2,23 @@ import AppKit
 import SwiftUI
 
 // “设置 › 快捷键”能改的表（v0.8 技术方案第一部分 3.11，spec KC-01 至 KC-20、KC-45、KC-57 至 KC-70、KC-119 至 KC-123，画板 502–507、512）。
-// 2026-12-20 画板 567（spec 8.29 KC-218 至 KC-228）：悬停不再冒 +，改成右键一行出菜单加键、删键、改回默认；固定键行后面一直有空位。
+// 2026-12-20 画板 567（spec 8.29 KC-218 至 KC-228）：悬停不冒按钮，右键一行出菜单。
+// 2026-12-21 晚（spec 8.37）：一个动作一个键，没有固定键行、空位和“再加一个键”；右键菜单只剩删键、改回默认。
 // `ShortcutTableModel` 算每一行显示什么、右键菜单有哪些项（纯函数，测试读它）；下面的视图只画。
 
 /// 每一行显示什么
 enum ShortcutTableModel {
     struct Cap: Identifiable, Equatable {
-        /// 固定键是负数，看得到的键是它在这一行的位置（0、1），录键框新加的那个是 2，固定键行的空位是 3
+        /// 这一行的键（或“未设置”）是 0，录键框是 2
         let id: Int
         let text: String
         let style: KeyCap.Style
-        /// 鼠标停上去的提示（KC-45、KC-13）；nil 没有
+        /// 鼠标停上去的提示（KC-45）；nil 没有
         let help: String?
         /// 读屏（KC-20）
         let spoken: String
-        /// 点了录哪个位置；固定键、录键框是 nil；“未设置”和空位是 `.add`
-        let slot: Keymap.Slot?
+        /// 点了开始录（键帽和“未设置”）；录键框、黄色的新键点不动
+        let recordable: Bool
     }
 
     /// 行下面的一行说明
@@ -40,9 +41,7 @@ enum ShortcutTableModel {
         let restoreHelp: String
         /// 读屏的操作（KC-227）：和右键菜单里能点的项一样
         let actions: [RowAction]
-        /// 满两个键时动作名的悬停提示（KC-48）
-        let nameHelp: String?
-        /// 录键框后面的小按钮：nil 不显示；false 只有“取消”（“再加一个键”或空位新加的，KC-32、KC-222、KC-225）；true 还有“删掉这个键”（KC-21）
+        /// 录键框后面的小按钮：nil 不显示；false 只有“取消”（这一行原来是“未设置”）；true 还有“删掉这个键”（KC-21、8.37 KO-10）
         let recordButtons: Bool?
         let line: Line?
     }
@@ -70,72 +69,56 @@ enum ShortcutTableModel {
     static func row(for a: ShortcutAction, keymap: Keymap, layout: KeyLayout, phase: ShortcutRecorder.Phase = .idle,
                     notice: ShortcutRecorder.Notice? = nil) -> Row {
         let table = keymap.resolved(in: layout)
-        let keys = keymap.keys(for: a)
-        let fixed = keymap.fixedKeys(for: a).enumerated().map { i, k in
-            let label = k.label(in: layout)
-            return Cap(id: -1 - i, text: label, style: .fixed, help: fixedHelp,
-                       spoken: String(localized: "按键 \(label)，固定，不能改", comment: "读屏：固定键（KC-T33）"), slot: nil)
-        }
-        var visible = keys.enumerated().map { i, k in
+        // 一个动作一个键（8.37 KO-01）：一个键帽，没有键时是“未设置”
+        let key = keymap.keys(for: a).first
+        var cap: Cap
+        if let k = key {
             let label = k.label(in: layout)
             let changed = !a.defaults.keys.contains(k)
-            return Cap(id: i, text: label, style: changed ? .changed : .normal, help: capHelp(k, of: a, table: table, keymap: keymap, layout: layout),
-                       spoken: changed ? String(localized: "按键 \(label)，已改过", comment: "读屏：改过的键帽（KC-T32）")
-                                       : String(localized: "按键 \(label)", comment: "读屏：键帽（KC-T31）"),
-                       slot: .replace(i))
+            cap = Cap(id: 0, text: label, style: changed ? .changed : .normal, help: capHelp(k, of: a, table: table, keymap: keymap, layout: layout),
+                      spoken: changed ? String(localized: "按键 \(label)，已改过", comment: "读屏：改过的键帽（KC-T32）")
+                                      : String(localized: "按键 \(label)", comment: "读屏：键帽（KC-T31）"),
+                      recordable: true)
+        } else {
+            cap = Cap(id: 0, text: unsetText, style: .unset, help: nil,
+                      spoken: String(localized: LocalizedStringResource("shortcuts.a11y.unset", defaultValue: "未设置", comment: "读屏：没有键（KC-T34）")),
+                      recordable: true)
         }
 
-        // 这一行在录：键帽换成录键框（或黄色的新键），“再加一个键”或空位新加的录键框接在后面
-        var slot: Keymap.Slot?
+        // 这一行在录：键帽换成录键框（或黄色的新键）
+        var recording = false
         var pendingStroke: KeyStroke?
         var line: Line?
         switch phase {
-        case .recording(let x, let s) where x == a:
-            slot = s
+        case .recording(let x) where x == a:
+            recording = true
             line = .hint
-        case .pendingConflict(let x, let s, _, _, _) where x == a:
-            slot = s
+        case .pendingConflict(let x, _, _, _) where x == a:
+            recording = true
             line = .hint
-        case .pendingSystem(let x, let s, let stroke, let entry) where x == a:
-            slot = s
+        case .pendingSystem(let x, let stroke, let entry) where x == a:
+            recording = true
             pendingStroke = stroke
             line = .warning(entry.message)
         default:
             break
         }
         if let n = notice, n.action == a { line = .rejected(n.message) }
-        if let slot {
-            let cap: Cap
+        if recording {
             if let pendingStroke {
                 let label = pendingStroke.label(in: layout)
-                cap = Cap(id: 2, text: label, style: .warning, help: nil, spoken: String(localized: "按键 \(label)", comment: "读屏：键帽（KC-T31）"), slot: nil)
+                cap = Cap(id: 2, text: label, style: .warning, help: nil, spoken: String(localized: "按键 \(label)", comment: "读屏：键帽（KC-T31）"),
+                          recordable: false)
             } else {
                 cap = Cap(id: 2, text: String(localized: "请按新按键", comment: "录键框（KC-T08）"), style: .recording, help: nil,
                           spoken: String(localized: LocalizedStringResource("shortcuts.a11y.recording", defaultValue: "请按新按键", comment: "读屏：录键框（KC-T37）")),
-                          slot: nil)
+                          recordable: false)
             }
-            if case .replace(let i) = slot, visible.indices.contains(i) { visible[i] = cap } else { visible.append(cap) }
         }
-        var caps = fixed + visible
-        if caps.isEmpty {
-            caps = [Cap(id: 0, text: unsetText, style: .unset, help: nil,
-                        spoken: String(localized: LocalizedStringResource("shortcuts.a11y.unset", defaultValue: "未设置", comment: "读屏：没有键（KC-T34）")),
-                        slot: .add)]
-        }
-        let recording = slot != nil
-        // 固定键行：没满两个键、这一行不在录时，最后面一直有一个空位，点它新加一个键（KC-224、KC-225）
-        if !fixed.isEmpty, keys.count < 2, !recording {
-            caps.append(Cap(id: 3, text: "", style: .slot, help: addKeyTitle,
-                            spoken: String(localized: addKeySpoken), slot: .add))
-        }
-        var buttons: Bool?
-        if recording, pendingStroke == nil {
-            if case .replace(let i) = slot, keys.indices.contains(i) { buttons = true } else { buttons = false }
-        }
-        return Row(action: a, name: ShortcutDefaults.name(a), caps: caps,
+        let buttons: Bool? = recording && pendingStroke == nil ? key != nil : nil
+        return Row(action: a, name: ShortcutDefaults.name(a), caps: [cap],
                    showsRestore: keymap.isChanged(a) && !recording, restoreHelp: restoreHelp(a, layout: layout),
                    actions: accessibilityActions(for: a, keymap: keymap, layout: layout),
-                   nameHelp: keys.count >= 2 ? String(localized: "最多两个键。要换，点其中一个键重新录。", comment: "满两个键时动作名的悬停提示（KC-T26）") : nil,
                    recordButtons: buttons, line: line)
     }
 
@@ -148,10 +131,8 @@ enum ShortcutTableModel {
 
     /// 菜单项、读屏操作要做的事
     enum Command: Equatable, Sendable {
-        /// 再加一个键：键帽后面新加一个录键框（KC-222）
-        case add
-        /// 删掉这一行看得到的第几个键（KC-31）
-        case remove(Int)
+        /// 删掉这一行的键（KC-31）
+        case remove
         /// 改回默认（KC-119 至 KC-121）
         case restore
     }
@@ -159,8 +140,6 @@ enum ShortcutTableModel {
     struct MenuItem: Equatable {
         let command: Command
         let title: String
-        /// 菜单项下面的小字（NSMenuItem.subtitle）：满两个键时“最多两个键”
-        let subtitle: String?
         let enabled: Bool
     }
 
@@ -169,39 +148,24 @@ enum ShortcutTableModel {
         let name: String
     }
 
-    /// 右键一行的菜单（KC-221）：三段，段之间一条分隔线。
-    /// ①“再加一个键”（满两个灰，副标题“最多两个键”）②每个看得到的键一项“删掉“P””，固定键不列，一个都没有时整段不出现
-    /// ③“改回默认（默认的键）”，同小箭头的悬停提示（KC-T27），没改过时灰
+    /// 右键一行的菜单（8.37 KO-12）：两段，中间一条分隔线。
+    /// ①有键时一项“删掉“P””，没有键时整段不出现；②“改回默认（默认的键）”，同小箭头的悬停提示（KC-T27），没改过时灰
     static func menu(for a: ShortcutAction, keymap: Keymap, layout: KeyLayout) -> [[MenuItem]] {
-        let keys = keymap.keys(for: a)
-        let full = keys.count >= 2
-        let add = MenuItem(command: .add, title: addKeyTitle, subtitle: full ? maxTwoText : nil, enabled: !full)
-        let removes = keys.enumerated().map { i, k in
-            MenuItem(command: .remove(i), title: removeTitle(k.label(in: layout)), subtitle: nil, enabled: true)
+        let removes = keymap.keys(for: a).map { k in
+            MenuItem(command: .remove, title: removeTitle(k.label(in: layout)), enabled: true)
         }
-        let restore = MenuItem(command: .restore, title: restoreHelp(a, layout: layout), subtitle: nil, enabled: keymap.isChanged(a))
-        return [[add], removes, [restore]].filter { !$0.isEmpty }
+        let restore = MenuItem(command: .restore, title: restoreHelp(a, layout: layout), enabled: keymap.isChanged(a))
+        return [removes, [restore]].filter { !$0.isEmpty }
     }
 
-    /// 读屏的操作（KC-227）：菜单里能点的项；名字用读屏的写法（KC-T61）
+    /// 读屏的操作（KC-227、KO-T02）：菜单里能点的项；名字用读屏的写法
     static func accessibilityActions(for a: ShortcutAction, keymap: Keymap, layout: KeyLayout) -> [RowAction] {
         menu(for: a, keymap: keymap, layout: layout).joined().filter(\.enabled).map { item in
             switch item.command {
-            case .add: RowAction(command: .add, name: String(localized: addKeySpoken))
-            case .remove: RowAction(command: item.command, name: item.title)
+            case .remove: RowAction(command: .remove, name: item.title)
             case .restore: RowAction(command: .restore, name: String(localized: restoreSpoken))
             }
         }
-    }
-
-    /// “再加一个键”：右键菜单项、空位的悬停提示（KC-T55、KC-T59）
-    static var addKeyTitle: String {
-        String(localized: "再加一个键", comment: "设置 › 快捷键：右键菜单项、固定键行空位的悬停提示（KC-T55、KC-T59）")
-    }
-
-    /// 满两个键时“再加一个键”下面的小字（KC-T56）
-    static var maxTwoText: String {
-        String(localized: "最多两个键", comment: "设置 › 快捷键：右键菜单里“再加一个键”变灰时下面的小字（KC-T56）")
     }
 
     /// “删掉“P””（KC-T57）
@@ -209,27 +173,24 @@ enum ShortcutTableModel {
         String(localized: "删掉“\(label)”", comment: "设置 › 快捷键：右键菜单、读屏操作，删掉这一行的一个键（KC-T57、KC-T61）；%@ 是键")
     }
 
-    /// 读屏：空位、一行的操作“再加一个键”（KC-T60、KC-T61）
-    static let addKeySpoken = LocalizedStringResource("shortcuts.a11y.addKey", defaultValue: "再加一个键",
-                                                      comment: "读屏：固定键行的空位、一行的操作（KC-T60、KC-T61）")
     /// 读屏：一行的操作“改回默认”（KC-T61）
     static let restoreSpoken = LocalizedStringResource("shortcuts.a11y.restoreDefault", defaultValue: "改回默认",
                                                        comment: "读屏：一行的操作（KC-T61）")
 
-    /// 页标题下的小字（KC-T54）
+    /// 页标题下的小字（8.37 KO-T01）
     static var headerText: String {
-        String(localized: "点一个键可以换成别的键，右键一行可以再加一个键。改过的键是蓝色的，旁边的箭头可以改回默认。",
-               comment: "设置 › 快捷键页标题下的小字（KC-T54）")
+        String(localized: "点一个键可以换成别的键。改过的键是蓝色的，旁边的箭头可以改回默认。",
+               comment: "设置 › 快捷键页标题下的小字（v0.8 8.37 KO-T01）")
     }
 
+    /// “不能改的”一组键帽的悬停提示（KC-T25）
     static var fixedHelp: String {
         String(localized: "固定键，不能改", comment: "设置 › 快捷键：固定键的悬停提示（KC-T25）")
     }
 
-    /// “改回默认（5）”：默认的键用空格隔开；默认没有键写“未设置”（KC-T27）
+    /// “改回默认（5）”：括号里写默认的键；默认没有键写“未设置”（KC-T27、KO-T03）
     static func restoreHelp(_ a: ShortcutAction, layout: KeyLayout) -> String {
-        let d = a.defaults.keys.map { $0.label(in: layout) }.joined(separator: " ")
-        let keys = d.isEmpty ? unsetText : d
+        let keys = a.defaults.keys.first?.label(in: layout) ?? unsetText
         return String(localized: "改回默认（\(keys)）", comment: "改回默认小箭头的悬停提示（KC-T27）；%@ 是默认的键")
     }
 
@@ -354,8 +315,8 @@ enum ShortcutTableModel {
 
 // MARK: - 一行
 
-/// 一行（画板 502、503、505、567）：左边动作名 13pt，右边小箭头、键帽（固定键行最后是空位）或录键的小按钮；下面可能有一行说明。
-/// 鼠标停在行上不冒任何按钮（KC-219）；右键一行出菜单（KC-220）
+/// 一行（画板 502、503、505、567）：左边动作名 13pt，右边小箭头、一个键帽或录键的小按钮；下面可能有一行说明。
+/// 鼠标停在行上不冒任何按钮（KC-219）；右键一行出菜单（KC-220、8.37 KO-12）
 struct ShortcutRowView: View {
     let row: ShortcutTableModel.Row
     let recorder: ShortcutRecorder
@@ -371,7 +332,6 @@ struct ShortcutRowView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                    .help(row.nameHelp.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
                     .rowActions(row, recorder: recorder)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if row.showsRestore {
@@ -411,9 +371,9 @@ struct ShortcutRowView: View {
     static var separator: some View { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
 
     @ViewBuilder private func capView(_ cap: ShortcutTableModel.Cap) -> some View {
-        let key = KeyCap(text: cap.text, style: cap.style, hovering: hoveredCap == cap.id && cap.slot != nil, minWidth: 24)
-        if let slot = cap.slot {
-            Button { recorder.start(row.action, slot: slot) } label: { key }
+        let key = KeyCap(text: cap.text, style: cap.style, hovering: hoveredCap == cap.id && cap.recordable, minWidth: 24)
+        if cap.recordable {
+            Button { recorder.start(row.action) } label: { key }
                 .buttonStyle(.plain)
                 .onHover { hoveredCap = $0 ? cap.id : (hoveredCap == cap.id ? nil : hoveredCap) }
                 .help(cap.help.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
@@ -458,7 +418,7 @@ struct ShortcutRowView: View {
     }
 }
 
-/// 读屏的操作（KC-227）：和右键菜单里能点的项一样，读屏用户不用右键也能加键、删键、改回默认
+/// 读屏的操作（KC-227）：和右键菜单里能点的项一样，读屏用户不用右键也能删键、改回默认
 private extension View {
     func rowActions(_ row: ShortcutTableModel.Row, recorder: ShortcutRecorder) -> some View {
         accessibilityActions {
@@ -483,12 +443,9 @@ extension ShortcutRecorder {
     func perform(_ command: ShortcutTableModel.Command, for a: ShortcutAction) {
         guard !dialogShown else { return }
         switch command {
-        case .add:
-            guard store.keymap.keys(for: a).count < 2 else { return }
-            start(a, slot: .add)
-        case .remove(let i):
+        case .remove:
             cancel()
-            store.apply(store.keymap.removingKey(at: i, from: a))
+            store.apply(store.keymap.removingKey(from: a))
         case .restore:
             guard store.keymap.isChanged(a) else { return }
             restore(a)
@@ -496,7 +453,7 @@ extension ShortcutRecorder {
     }
 }
 
-/// 盖在一行上的一层 AppKit 视图：只接右键和按住 ⌃ 的点按，弹出系统菜单（NSMenu，副标题用 NSMenuItem.subtitle）；
+/// 盖在一行上的一层 AppKit 视图：只接右键和按住 ⌃ 的点按，弹出系统菜单（NSMenu）；
 /// 别的鼠标事件（点按、悬停、悬停提示）在 hitTest 里放过去，给下面的 SwiftUI
 struct RowMenuCatcher: NSViewRepresentable {
     let action: ShortcutAction
@@ -589,7 +546,7 @@ struct RowMenuCatcher: NSViewRepresentable {
         }
     }
 
-    /// 系统菜单（KC-221）：段之间一条分隔线；灰的项点不动；满两个键时“再加一个键”下面是副标题“最多两个键”
+    /// 系统菜单（8.37 KO-12）：段之间一条分隔线；灰的项点不动
     @MainActor
     static func menu(_ sections: [[ShortcutTableModel.MenuItem]], target: AnyObject?, action: Selector?) -> NSMenu {
         let menu = NSMenu()
@@ -600,7 +557,6 @@ struct RowMenuCatcher: NSViewRepresentable {
                 let m = NSMenuItem(title: item.title, action: action, keyEquivalent: "")
                 m.target = target
                 m.isEnabled = item.enabled
-                m.subtitle = item.subtitle
                 m.representedObject = MenuCommand(item.command)
                 menu.addItem(m)
             }

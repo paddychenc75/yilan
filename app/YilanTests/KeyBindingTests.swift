@@ -66,24 +66,14 @@ private struct State: Equatable {
 
 @Suite("固定键表（v0.8 K2：判定表只剩固定键）")
 struct KeyBindingTableTests {
-    @Test("① 固定键逐行：Esc、⌘C、方向键、Home / End、PageUp / PageDown、回车、空格、⌘A、⌥⌘A")
+    @Test("① 固定键逐行：Esc、⌘C、图标视图的方向键、Home / End、PageUp / PageDown、回车、空格、⌘A、⌥⌘A；大图的方向键这些在查找表里（8.37 KO-05）")
     @MainActor
     func fixedRows() throws {
         let rows: [(UInt16, String, Mods, KeyScope, KeyCommand)] = [
             (53, "\u{1B}", [], .shared, .escape),
             (53, "\u{1B}", .shift, .shared, .escape),
             (8, "c", .command, .shared, .copy),
-            (123, "", [.numericPad, .function], .gallery, .previous),  // 方向键带这两个标志，也不算修饰键
-            (123, "", [.numericPad, .function, .shift], .gallery, .previous),
-            (126, "", .function, .gallery, .previous),
-            (116, "", .function, .gallery, .previous),
-            (124, "", .function, .gallery, .next),
-            (125, "", [.function, .shift], .gallery, .next),
-            (121, "", .function, .gallery, .next),
-            (115, "", .function, .gallery, .first),
-            (119, "", [.function, .shift], .gallery, .last),
-            (49, " ", [], .gallery, .spaceBack),
-            (49, " ", .shift, .gallery, .spaceBack),
+            (125, "", [.numericPad, .function, .command], .gallery, .enterFolder),  // 方向键带这两个标志，也不算修饰键
             (0, "a", .command, .grid, .selectAll),
             (0, "a", [.command, .option], .grid, .deselectAll),   // charactersIgnoringModifiers 是 a
             (8, "c", .command, .grid, .copy),
@@ -104,16 +94,28 @@ struct KeyBindingTableTests {
         }
         // 回车、空格看大图按住只算一次
         for binding in KeyBindings.all where binding.command == .gridOpen { #expect(!binding.allowsRepeat) }
-        // 能改的动作都不在固定键表里（两张表不重叠，技术方案 3.3）
+        // 大图里的固定键只剩 ⌘↓；方向键、Home / End、PageUp / PageDown、空格（带不带 ⇧）在查找表里
+        #expect(KeyBindings.all.filter { $0.scope == .gallery }.map(\.chord) == [KeyChord(.code(KeyCode.down), .command)])
+        for mods in [Mods(), .shift] {
+            for (code, chars) in [(UInt16(123), ""), (124, ""), (126, ""), (125, ""), (115, ""), (119, ""), (116, ""), (121, ""), (49, " ")] {
+                #expect(try lookup(code, chars, mods, .gallery) == nil, "\(code)")
+            }
+        }
+        // 能改的动作和固定键表不重叠（技术方案 3.3）；只有图标视图的方向键这些和“上一个”等的键重叠，图标视图先认固定键（KO-07）
         let layout = try abc()
         let table = Keymap.standard.resolved(in: layout)
+        let gridFirst: Set<ShortcutAction> = [.goPrevious, .goNext, .goFirst, .goLast, .videoPlayPause]
         for binding in KeyBindings.all {
             let physical: KeyChord
             switch binding.chord.key {
             case .code: physical = binding.chord
             case .char(let c): physical = Keymap.chord(for: .char(c, 0, binding.chord.mods), in: layout)
             }
-            #expect(table[physical] == nil, "\(binding.chord)")
+            if binding.scope == .grid, let a = table[physical]?.action {
+                #expect(gridFirst.contains(a), "\(binding.chord) \(a.rawValue)")
+            } else {
+                #expect(table[physical] == nil, "\(binding.chord)")
+            }
         }
     }
 
@@ -136,6 +138,7 @@ struct KeyBindingTableTests {
             (51, "\u{7F}", .shift),                        // ⇧⌫（⌫ 没有派生键，KC-51）
             (51, "\u{7F}", [.command, .shift]),            // ⇧⌘⌫
             (51, "\u{7F}", .option),
+            (51, "\u{7F}", .command),                      // ⌘⌫（8.37 KO-03）
             (3, "f", [.command, .control]),                // ⌃⌘F（charactersIgnoringModifiers 是 f）
             (29, "0", [.command, .option]), (29, "0", [.command, .control]),
             (25, "9", [.command, .option]), (25, "9", [.command, .control]),
@@ -229,7 +232,7 @@ struct KeyDispatchStrictTests {
         }
     }
 
-    @Test("⇧⌫、⇧⌘⌫ 不再删除，⌘⌫ 仍然移到废纸篓（先弹确认）；⌥ / ⌃ 加 ⌘ 数字不再切类型、不再缩放")
+    @Test("⇧⌫、⇧⌘⌫、⌘⌫ 不删除（⌘⌫ 2026-12-21 晚起不删，8.37 KO-03），⌫ 移到废纸篓（先弹确认）；⌥ / ⌃ 加 ⌘ 数字不再切类型、不再缩放")
     @MainActor
     func removedCombos() throws {
         let dir = try MetaFixtures.copy(samples)
@@ -246,7 +249,9 @@ struct KeyDispatchStrictTests {
         #expect(m.filter == .images)
         #expect(m.handleKey(try T5.key(18, "1", .command)))
         #expect(m.filter == .all)
-        #expect(m.handleKey(try T5.key(51, "\u{7F}", .command)))
+        #expect(!m.handleKey(try T5.key(51, "\u{7F}", .command)))
+        #expect(m.pendingDelete == nil)
+        #expect(m.handleKey(try T5.key(51, "\u{7F}")))
         #expect(m.pendingDelete != nil)
         m.cancelDelete()
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { !$0.hasPrefix(".") }.count == samples.count)

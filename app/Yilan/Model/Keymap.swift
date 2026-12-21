@@ -8,7 +8,7 @@ import SwiftUI
 // 录键结果、冲突、删除、恢复、“改过 N 个键”在下面的“改键”一节（3.8、3.9）；存储格式在“存储”一节（4.2、4.3）。
 
 struct Keymap: Sendable {
-    /// 和默认不一样的动作：有这一行就整行替换这个动作看得到的键（有序，最多两个；空数组 = 删光了 / 被挤光了，KC-127、KC-128）
+    /// 和默认不一样的动作：有这一行就替换这个动作的键（最多一个，8.37 KO-01；空数组 = 删掉了 / 被占走了，KC-127、KC-128）
     var overrides: [ShortcutAction: [KeyStroke]] = [:]
     /// 点过“仍然使用”的系统键（KC-69）；全部恢复时清掉（KC-123）
     var systemOK: [KeyStroke] = []
@@ -19,7 +19,7 @@ struct Keymap: Sendable {
     /// 全部默认（0.7 的键加上这一版的新默认键，KC-123、KC-129）
     static let standard = Keymap()
 
-    /// 这个动作看得到的键（设置表里的键帽，不含固定键），按显示顺序；没做的尽量做返回空。
+    /// 这个动作的键（设置表里的键帽，最多一个，8.37 KO-01）；没做的尽量做返回空。
     /// 没有改动行的动作用默认键，但默认键撞了用户设给别的动作的键（含附带的按法）时让给用户，不生效（KC-131；算出来的，不存）；
     /// 只是默认键的小键盘那一份、⇧⌘ 那一份被用户设给了别的动作时，键照留，不再带那一份（RV-06：这一行算改过）
     func keys(for a: ShortcutAction) -> [KeyStroke] {
@@ -49,17 +49,12 @@ struct Keymap: Sendable {
         return out
     }
 
-    /// 固定键（只显示，不能改；不进查找表）
-    func fixedKeys(for a: ShortcutAction) -> [KeyStroke] {
-        a.isBuilt ? a.defaults.fixed : []
-    }
-
-    /// 看得到的第一个键（第三部分常用文件夹设置页的键帽，FV-06；悬停提示，KC-165）
+    /// 这个动作的键（第三部分常用文件夹设置页的键帽，FV-06；悬停提示，KC-165）
     func primaryKey(for a: ShortcutAction) -> KeyStroke? {
         keys(for: a).first
     }
 
-    /// 菜单上写的键：排在前面的那个，小键盘的键写不出来就跳到下一个（KC-140、KC-142）
+    /// 菜单上写的键：这个动作的键；小键盘的键菜单写不出来，不写（8.37 KO-15）
     func menuKey(for a: ShortcutAction) -> KeyStroke? {
         keys(for: a).first { $0.menuShortcut != nil }
     }
@@ -69,7 +64,7 @@ struct Keymap: Sendable {
         menuKey(for: a)?.menuShortcut?.keyboardShortcut
     }
 
-    /// 0.7 的同义键：只在这个动作的第一个默认键还在时才有（技术方案 3.3）
+    /// 0.7 的同义键（含 ← → 附带的 ↑ ↓、PageUp / PageDown，8.37 KO-04）：只在这个动作的默认键还在时才有（技术方案 3.3）
     func legacyKeys(for a: ShortcutAction) -> [KeyStroke] {
         let d = a.defaults
         guard let first = d.keys.first, keys(for: a).contains(first) else { return [] }
@@ -129,7 +124,7 @@ extension Keymap {
 
     /// 解析成查找表：物理按键（`.code(键码)` + 修饰键）→ 动作。三档优先，低档不会盖掉高档；同一档里先到先得：
     /// ① 看得到的键；② 附带的按法（小键盘那一份、⇧⌘ 那一份、0.7 同义键，按这个顺序）；③ 派生键 ⇧K。
-    /// 固定键不进表（仍由 `KeyBindings` 认）；没做的尽量做不进表；评星的派生键只在做了 KC10 时才有（KC-52）
+    /// 没做的尽量做不进表；评星的派生键只在做了 KC10 时才有（KC-52）
     func resolved(in layout: KeyLayout) -> [KeyChord: Match] {
         var table: [KeyChord: Match] = [:]
         func put(_ chord: KeyChord, _ match: Match) {
@@ -198,12 +193,6 @@ extension Keymap: Equatable {
 // MARK: - 改键：录键结果、冲突、删除、恢复、“改过 N 个键”（技术方案第一部分 3.8、3.9）
 
 extension Keymap {
-    /// 录的是这一行的哪个位置：替换第几个键，或点 + 新加的
-    enum Slot: Equatable, Sendable {
-        case replace(Int)
-        case add
-    }
-
     /// 给评星动作录 K 时，⇧K 已经明确分给了别的动作（KC-65，做了 KC10 才有）
     struct Shadow: Equatable, Sendable {
         let action: ShortcutAction
@@ -245,17 +234,17 @@ extension Keymap {
     }
 
     /// 录键的判断（技术方案 3.8 的顺序）：不能设 → 没变化 → 清单甲 → 和一览自己的键冲突 → 设上
-    func proposal(_ stroke: KeyStroke, for action: ShortcutAction, slot: Slot, layout: KeyLayout,
+    func proposal(_ stroke: KeyStroke, for action: ShortcutAction, layout: KeyLayout,
                   systemConfirmed: Bool = false) -> RecordOutcome {
         let entry = SystemShortcuts.check(stroke, in: layout)
         if let entry, entry.kind.isRejected { return .rejected(entry) }
         let chord = Self.chord(for: stroke, in: layout)
-        // KC-33：这一行已有的键（同一个位置或另一个位置）
+        // KC-33：就是这一行的键
         if keys(for: action).contains(where: { Self.chord(for: $0, in: layout) == chord }) { return .unchanged }
         // KC-68、KC-69：清单甲，点过“仍然使用”的不再提示
         if let entry, !systemConfirmed, !isSystemOK(stroke, layout: layout) { return .systemWarning(entry) }
         if let info = conflict(stroke, for: action, layout: layout) { return .conflict(info) }
-        return .ready(assigning(stroke, to: action, slot: slot, layout: layout, systemConfirmed: systemConfirmed))
+        return .ready(assigning(stroke, to: action, layout: layout, systemConfirmed: systemConfirmed))
     }
 
     /// 这个键是不是别的动作的（它的键、附带的按法、派生键都算，KC-56、KC-57）；不是返回 nil
@@ -268,9 +257,8 @@ extension Keymap {
         let kind: ConflictInfo.Kind
         switch match.via {
         case .key(let i):
-            // 拿走后还剩：别的键、留下变成看得到的小键盘那一份（KC-41）、固定键
-            let stays = (ownerKeys[i].keypadTwinCode != nil ? 1 : 0) + ownerKeys.count - 1 + fixedKeys(for: owner).count
-            kind = .key(leavesNone: stays == 0)
+            // 拿走后原动作只可能剩下小键盘那一份（KC-41）；别的情况一个都不剩（8.37 KO-11）
+            kind = .key(leavesNone: ownerKeys[i].keypadTwinCode == nil)
         case .keypadTwin:
             let base = ownerKeys.first { k in k.keypadTwinCode.map { KeyChord(.code($0), k.mods) } == chord } ?? stroke
             kind = owner.group == .rating ? .keypadTwin(base: base) : .attached(base: base)
@@ -306,24 +294,18 @@ extension Keymap {
         return systemOK.contains { Self.chord(for: $0, in: layout) == chord }
     }
 
-    /// 设上（KC-24、KC-61）：新键归本动作、从原动作去掉，不自动互换。
+    /// 设上（KC-24、KC-61）：新键换掉本动作原来的键（一个动作一个键，8.37 KO-10），从原动作去掉，不自动互换。
     /// 原动作看得到的键被拿走：带小键盘那一份的，小键盘那一份留下变成看得到的键（KC-41），⇧⌘ 那一份跟着键走（KC-44）；
     /// 拿走的是小键盘那一份、⇧⌘ 那一份：原动作那个键不再带它（KC-42、KC-44）；同义键、派生键不用动原动作（明确的键优先）。
     /// 录到的键就是本动作的某个默认键时，用默认那一个（带它的附带按法）
-    func assigning(_ stroke: KeyStroke, to action: ShortcutAction, slot: Slot, layout: KeyLayout,
+    func assigning(_ stroke: KeyStroke, to action: ShortcutAction, layout: KeyLayout,
                    systemConfirmed: Bool = false) -> Keymap {
         var next = self
         let chord = Self.chord(for: stroke, in: layout)
         if systemConfirmed, !isSystemOK(stroke, layout: layout) { next.systemOK.append(stroke) }
         if let match = resolved(in: layout)[chord], match.action != action { next.strip(chord, match, layout: layout) }
         let stored = action.defaults.keys.first { Self.chord(for: $0, in: layout) == chord } ?? stroke
-        var ks = next.keys(for: action)
-        switch slot {
-        case .replace(let i) where ks.indices.contains(i): ks[i] = stored
-        default:
-            if ks.count < 2 { ks.append(stored) } else { ks[ks.count - 1] = stored }   // 一行最多两个（KC-36）
-        }
-        next.setKeys(ks, for: action)
+        next.setKeys([stored], for: action)
         return next
     }
 
@@ -351,17 +333,15 @@ extension Keymap {
         overrides[a] = Self.sameKeys(ks, a.defaults.keys) ? nil : ks
     }
 
-    /// 删掉这个键（KC-31）：连同它附带的按法一起去掉，后面的往前挪
-    func removingKey(at index: Int, from a: ShortcutAction) -> Keymap {
-        var ks = keys(for: a)
-        guard ks.indices.contains(index) else { return self }
-        ks.remove(at: index)
+    /// 删掉这个动作的键（KC-31）：连同它附带的按法一起去掉，这一行变成“未设置”
+    func removingKey(from a: ShortcutAction) -> Keymap {
+        guard !keys(for: a).isEmpty else { return self }
         var next = self
-        next.setKeys(ks, for: a)
+        next.setKeys([], for: a)
         return next
     }
 
-    /// 单行恢复要拿回来的物理按键：每个默认键，和它附带的小键盘那一份、⇧⌘ 那一份（RV-06、KC-44），按默认键的顺序
+    /// 单行恢复要拿回来的物理按键：默认键，和它附带的小键盘那一份、⇧⌘ 那一份（RV-06、KC-44）
     func restoreStrokes(for a: ShortcutAction) -> [KeyStroke] {
         a.defaults.keys.flatMap { k -> [KeyStroke] in
             var out = [k]
@@ -371,7 +351,7 @@ extension Keymap {
         }
     }
 
-    /// 单行恢复前要逐个问的冲突（KC-120）：默认的键（含附带的那一份，RV-06）里正被别的动作用着的，按默认键的顺序
+    /// 单行恢复前要逐个问的冲突（KC-120）：默认的键（含附带的那一份，RV-06）里正被别的动作用着的
     func restoreConflicts(for a: ShortcutAction, layout: KeyLayout) -> [(stroke: KeyStroke, info: ConflictInfo)] {
         restoreStrokes(for: a).compactMap { k in conflict(k, for: a, layout: layout).map { (k, $0) } }
     }
@@ -397,13 +377,10 @@ extension Keymap {
         a.isBuilt && !Self.sameKeys(keys(for: a), a.defaults.keys)
     }
 
-    /// “改过 N 个键”（KC-14）：每个改过的动作取“新加的键数”和“去掉的默认键数”里大的那个，再加起来；
-    /// 看得到的键没变、只少了附带的那一份的动作算 1 个（RV-07：改过的行至少算 1，不会出现“改过的 0 个键”）
+    /// “改过 N 个键”（KC-14）：一个动作一个键，N 就是改过的行数（8.37 KO-19）；
+    /// 键没变、只少了附带的那一份的动作也算 1 个（RV-07：不会出现“改过的 0 个键”）
     var changedCount: Int {
-        ShortcutAction.allCases.filter(isChanged).reduce(0) { sum, a in
-            let now = keys(for: a), d = a.defaults.keys
-            return sum + max(1, now.filter { !d.contains($0) }.count, d.filter { !now.contains($0) }.count)
-        }
+        ShortcutAction.allCases.filter(isChanged).count
     }
 
     /// “全部恢复默认…”能不能点（KC-15、RV-07）：有改过的键。只剩“仍然使用”过的系统键、没有改过的键时是灰的
@@ -433,7 +410,8 @@ extension Keymap {
 
     /// 读存下的数据（4.3）：读不出来全部默认（KC-132）；认不出的行原样留着不生效；两个动作存了同一个键，这几行用默认（KC-193）；
     /// 以后的新默认键撞了用户的键让给用户（KC-131，在 `keys(for:)` 里算）。
-    /// 一行里录键时不能设的键（固定键、系统标准键、一定被系统拿走的键，按 `layout` 认）和同一个键的第二份读出来时去掉（v0.8 RV-05）
+    /// 一行里录键时不能设的键（固定键、系统标准键、一定被系统拿走的键，按 `layout` 认）读出来时去掉（v0.8 RV-05）；
+    /// 0.8 开发中存过两个键的行只留第一个能用的（8.37 KO-14）。存的数据里没有“固定键”：存了“下一个 [D]”就是 D
     static func decoded(from data: Data?, layout: KeyLayout) -> Keymap {
         guard let data, let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let actions = root["actions"] as? [String: Any] else { return Keymap() }
@@ -442,16 +420,16 @@ extension Keymap {
         var rows: [ShortcutAction: Data] = [:]
         for (raw, value) in actions {
             guard let row = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]) else { continue }
-            if let a = ShortcutAction(rawValue: raw), a.isBuilt, let ks = try? decoder.decode([KeyStroke].self, from: row), ks.count <= 2 {
-                // ⌘↓ 在 v0.8 成了固定键（KA-81）：以前录给这个动作的，去掉这一键，其他键不变，不提示；只有这一个键的就成了“未设置”。
-                // 手改出来的 ⌘Q、⌘W、⌘, 这类和重复的键同样去掉（RV-05）
-                keymap.overrides[a] = usable(ks, layout: layout)
+            if let a = ShortcutAction(rawValue: raw), a.isBuilt, let ks = try? decoder.decode([KeyStroke].self, from: row) {
+                // ⌘↓ 在 v0.8 成了固定键（KA-81）：以前录给这个动作的，去掉这一键，不提示；只有这一个键的就成了“未设置”。
+                // 手改出来的 ⌘Q、⌘W、⌘, 这类同样去掉（RV-05）；剩下的只留第一个（KO-14）
+                keymap.overrides[a] = Array(usable(ks, layout: layout).prefix(1))
                 rows[a] = row
             } else {
                 keymap.unknown[raw] = row
             }
         }
-        // KC-193：两行有同一个看得到的键，这几行都当作认不出
+        // KC-193：两行有同一个键（按截短以后的算，KO-14），这几行都当作认不出
         var owners: [KeyStroke: Set<ShortcutAction>] = [:]
         for (a, ks) in keymap.overrides {
             for k in ks { owners[k, default: []].insert(a) }

@@ -277,13 +277,13 @@ struct AppCommands: Commands {
         CommandMenu("前往") {
             // 编辑中不切图（spec ED-08）；欢迎页没有可切的（v0.8 MN-17）
             Group {
-                // 图标视图里上一个 / 下一个是 ←、→；没有选中时置灰（spec MB-06）
-                Button("上一个") { model.goPrevious() }.keyboardShortcut(model.isGrid ? .leftArrow : .upArrow, modifiers: [])
+                // 写这四个动作现在的键，默认 ← → Home End，两个视图一样（v0.8 8.37 KO-15）；图标视图里没有选中时置灰（spec MB-06）
+                Button("上一个") { model.goPrevious() }.keyboardShortcut(key(.goPrevious))
                     .disabled(model.isGrid && model.grid.selection.isEmpty)
-                Button("下一个") { model.goNext() }.keyboardShortcut(model.isGrid ? .rightArrow : .downArrow, modifiers: [])
+                Button("下一个") { model.goNext() }.keyboardShortcut(key(.goNext))
                     .disabled(model.isGrid && model.grid.selection.isEmpty)
-                Button("第一个") { model.goEdge(first: true) }.keyboardShortcut(.home, modifiers: [])
-                Button("最后一个") { model.goEdge(first: false) }.keyboardShortcut(.end, modifiers: [])
+                Button("第一个") { model.goEdge(first: true) }.keyboardShortcut(key(.goFirst))
+                Button("最后一个") { model.goEdge(first: false) }.keyboardShortcut(key(.goLast))
             }
             // 确认框、对话框开着，批量进行中：也灰（v0.8 RV-02，同 MN-33）
             .disabled(model.isEditing || !model.hasOpenedFolder || model.menuViewChangeBlocked)

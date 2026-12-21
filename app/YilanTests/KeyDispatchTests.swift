@@ -45,23 +45,103 @@ struct KeyDispatchTests {
         #expect(m.ratings[next] == nil)
     }
 
-    @Test("KC-49：给“下一个”加了 D 之后，→ 和 D 都能翻到下一张；KC-102：F13 也一样，按住连续")
-    func addedToFixedRow() throws {
-        let m = try model([.goNext: [.char("d", 2), .code(105)]])
-        m.select(0)
-        #expect(m.handleKey(try key(2, "d")))
+    @Test("8.37 KO-18：没改过键时 ← → ↑ ↓ PageUp PageDown Home End（带不带 ⇧）照 0.7 翻张；空格从图标视图进来时回去；⌫ 删除先问；⌘⌫ 不删")
+    func defaultNavigation() throws {
+        let m = try model()
+        m.select(1)
+        let steps: [(UInt16, NSEvent.ModifierFlags, Int)] = [
+            (124, .function, 2), (123, .function, 1), (125, .function, 2), (126, .function, 1),
+            (121, .function, 2), (116, .function, 1), (124, [.function, .shift], 2), (126, [.function, .shift], 1),
+            (119, .function, 3), (115, .function, 0), (119, [.function, .shift], 3), (115, [.function, .shift], 0),
+        ]
+        for (code, mods, index) in steps {
+            #expect(m.handleKey(try key(code, "", mods)), "\(code)")
+            #expect(m.currentIndex == index, "\(code) \(mods.rawValue)")
+        }
+        // 按住连续翻
+        #expect(m.handleKey(try key(124, "", .function, repeat: true)))
         #expect(m.currentIndex == 1)
-        #expect(m.handleKey(try key(124, "", .function)))
-        #expect(m.currentIndex == 2)
-        #expect(m.handleKey(try key(105, "", .function, repeat: true)))
-        #expect(m.currentIndex == 3)
-        // ⇧D 是 D 的派生键（KC-53）
-        #expect(m.handleKey(try key(123, "", .function)))
-        #expect(m.handleKey(try key(2, "D", .shift)))
-        #expect(m.currentIndex == 3)
+        // ⌘⌫ 不删（KO-03），⌫ 删除先问
+        #expect(!m.handleKey(try key(51, "\u{7F}", .command)))
+        #expect(m.pendingDelete == nil)
+        #expect(m.handleKey(try key(51, "\u{7F}")))
+        #expect(m.pendingDelete != nil)
+        m.cancelDelete()
+        // 空格：从图标视图进来看照片时回去（V3-05、KO-06）；没从图标视图进来时交回系统
+        #expect(!m.handleKey(try key(49, " ")))
+        m.setViewMode(.grid)
+        m.openFromGrid(m.items[2].url)
+        #expect(!m.isGrid && m.cameFromGrid)
+        #expect(m.handleKey(try key(49, " ")))
+        #expect(m.isGrid)
     }
 
-    @Test("KC-196、KC-46：⌫ 给了清除星级后按 ⌫ 清除星级、不删除；⌘⌫ 仍移到废纸篓（先问）")
+    @Test("8.37 KO-05、KO-07：“上一个”换成 D 后，大图里 D 回上一张，← ↑ PageUp（带不带 ⇧）都不再回；→ 照旧；图标视图里 ← 仍移动选中")
+    func previousToD() throws {
+        let m = try model([.goPrevious: [.char("d", 2)]])
+        m.select(2)
+        for (code, mods) in [(123, .function), (126, .function), (116, .function), (123, [.function, .shift]), (126, [.function, .shift])]
+            as [(UInt16, NSEvent.ModifierFlags)] {
+            #expect(!m.handleKey(try key(code, "", mods)), "\(code)")
+            #expect(m.currentIndex == 2)
+        }
+        #expect(m.handleKey(try key(2, "d")))
+        #expect(m.currentIndex == 1)
+        #expect(m.handleKey(try key(2, "D", .shift)))          // ⇧D 是 D 的派生键（KC-53）
+        #expect(m.currentIndex == 0)
+        #expect(m.handleKey(try key(124, "", .function)))
+        #expect(m.currentIndex == 1)
+        // 图标视图：方向键照旧移动选中（KO-07），D 也是“上一个”
+        m.setViewMode(.grid)
+        m.gridClick(m.items[2].url, command: false, shift: false)
+        #expect(m.handleKey(try key(123, "", .function)))
+        #expect(m.grid.selection == [m.items[1].url])
+        #expect(m.handleKey(try key(124, "", .function)))
+        #expect(m.grid.selection == [m.items[2].url])
+        #expect(m.handleKey(try key(2, "d")))
+        #expect(m.grid.selection == [m.items[1].url])
+    }
+
+    @Test("8.37 KO-06：“播放 / 暂停”换成 K 后，空格不再从大图回图标视图，K 回去")
+    func playPauseToK() throws {
+        let m = try model([.videoPlayPause: [.char("k", 40)]])
+        m.setViewMode(.grid)
+        m.openFromGrid(m.items[1].url)
+        #expect(!m.handleKey(try key(49, " ")))
+        #expect(!m.isGrid)
+        #expect(m.handleKey(try key(40, "k")))
+        #expect(m.isGrid)
+        // 图标视图里空格照旧看大图（KO-07）
+        m.gridClick(m.items[1].url, command: false, shift: false)
+        #expect(m.handleKey(try key(49, " ")))
+        #expect(!m.isGrid)
+    }
+
+    @Test("KC-102：“下一个”换成 F13 后按住连续翻；→ ↓ PageDown 不再翻")
+    func nextToF13() throws {
+        let m = try model([.goNext: [.code(105)]])
+        m.select(0)
+        #expect(m.handleKey(try key(105, "", .function)))
+        #expect(m.currentIndex == 1)
+        #expect(m.handleKey(try key(105, "", .function, repeat: true)))
+        #expect(m.currentIndex == 2)
+        for code in [UInt16(124), 125, 121] {
+            #expect(!m.handleKey(try key(code, "", .function)), "\(code)")
+        }
+        #expect(m.currentIndex == 2)
+        #expect(m.handleKey(try key(123, "", .function)))
+        #expect(m.currentIndex == 1)
+    }
+
+    @Test("KC-53：“下一个”换成 D 后，⇧D 也翻到下一张")
+    func derivedKeysShift() throws {
+        let m = try model([.goNext: [.char("d", 2)]])
+        m.select(1)
+        #expect(m.handleKey(try key(2, "D", .shift)))
+        #expect(m.currentIndex == 2)
+    }
+
+    @Test("KC-196：⌫ 给了清除星级、移到废纸篓换成 ⌘⌫ 后，按 ⌫ 清除星级、不删除；按 ⌘⌫ 移到废纸篓（先问）")
     func deleteKeyReassigned() throws {
         let m = try model([.rateClear: [.code(KeyCode.delete)], .trash: [.code(KeyCode.delete, .command)]])
         let url = try #require(m.current?.url)
@@ -75,7 +155,7 @@ struct KeyDispatchTests {
         m.cancelDelete()
     }
 
-    @Test("KC-196 另一面：“移到废纸篓”两个键都删掉后，按 ⌫ 交回系统、什么都不做")
+    @Test("KC-196 另一面：“移到废纸篓”的键删掉后，按 ⌫ 交回系统、什么都不做")
     func trashWithoutKeys() throws {
         let m = try model([.trash: []])
         #expect(!m.handleKey(try key(51, "\u{7F}")))

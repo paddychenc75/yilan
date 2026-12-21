@@ -62,7 +62,7 @@ enum ShortcutCatalog {
                     items: [.cap("⌘A", .normal), .cap("⌥⌘A", .normal)]),
             ]),
             Section(id: "浏览", title: text("cheatSheet.group.browsing", "浏览"), rows: [
-                b.multi([.goPrevious, .goNext], id: "上一个 / 下一个", title: text("cheatSheet.row.prevNext", "上一个 / 下一个"), fixedCount: 1),
+                b.multi([.goPrevious, .goNext], id: "上一个 / 下一个", title: text("cheatSheet.row.prevNext", "上一个 / 下一个")),
                 b.multi([.goFirst, .goLast], id: "第一个 / 最后一个", title: text("cheatSheet.row.firstLast", "第一个 / 最后一个")),
                 [b.row(.viewToggleMode, id: "画廊视图 ↔ 图标视图", title: text("cheatSheet.row.viewMode", "画廊视图 ↔ 图标视图"))],
                 b.multi([.typeAll, .typeImages, .typeVideos], id: "全部 / 只看图片 / 只看视频", title: text("cheatSheet.row.types", "全部 / 只看图片 / 只看视频")),
@@ -147,11 +147,9 @@ enum ShortcutCatalog {
             .cap(k.label(in: layout), a.defaults.keys.contains(k) ? .normal : .changed)
         }
 
-        /// 只有一个动作的一行：固定键在前，再是看得到的键；都没有写“未设置”（KC-161）
+        /// 只有一个动作的一行：这个动作的键；没有写“未设置”（KC-161）。没有固定键了（8.37 KO-16）
         func row(_ a: ShortcutAction, id: String, title: String) -> Row {
-            let fixed = keymap.fixedKeys(for: a).map { Item.cap($0.label(in: layout), .normal) }
-            let keys = keymap.keys(for: a).map { cap($0, of: a) }
-            let items = fixed + keys
+            let items = keymap.keys(for: a).map { cap($0, of: a) }
             return Row(id: id, title: title, items: items.isEmpty ? [.cap(ShortcutCatalog.unsetText, .unset)] : items)
         }
 
@@ -160,24 +158,15 @@ enum ShortcutCatalog {
             a.isBuilt ? [row(a, id: id, title: title)] : []
         }
 
-        /// 一行写几个动作（KC-158）：先写每个动作排在前面的那个键，再写每个动作的第二个键。
-        /// fixedCount：固定键只写前几个（“上一个 / 下一个”只写 ← →，不写 ↑ ↓）。
-        /// 其中一个动作一个键都没有时拆开成每个动作一行（KC-159）；没做的尽量做整行不出现
-        func multi(_ actions: [ShortcutAction], id: String, title: String, fixedCount: Int = .max) -> [Row] {
+        /// 一行写几个动作（KC-158、8.37 KO-16）：按顺序写每个动作的键（附带的按法 ↑ ↓ 这些不写）。
+        /// 其中一个动作没有键时拆开成每个动作一行（KC-159）；没做的尽量做整行不出现
+        func multi(_ actions: [ShortcutAction], id: String, title: String) -> [Row] {
             guard actions.allSatisfy(\.isBuilt) else { return [] }
-            let columns = actions.map { a in
-                Array(keymap.fixedKeys(for: a).prefix(fixedCount)).map { Item.cap($0.label(in: layout), .normal) }
-                    + keymap.keys(for: a).map { cap($0, of: a) }
-            }
-            if columns.contains(where: \.isEmpty) {
+            let keys = actions.map { a in keymap.keys(for: a).first.map { cap($0, of: a) } }
+            if keys.contains(nil) {
                 return actions.map { row($0, id: ShortcutDefaults.names[$0] ?? $0.rawValue, title: ShortcutDefaults.name($0)) }
             }
-            let depth = columns.map(\.count).max() ?? 0
-            var items: [Item] = []
-            for i in 0..<depth {
-                for column in columns where column.indices.contains(i) { items.append(column[i]) }
-            }
-            return [Row(id: id, title: title, items: items)]
+            return [Row(id: id, title: title, items: keys.compactMap { $0 })]
         }
 
         /// 评星、标签：都是默认键时合成一行“第一个的键 – 最后一个的键”；有一个改过就拆开成每个动作一行（KC-150、KC-151）

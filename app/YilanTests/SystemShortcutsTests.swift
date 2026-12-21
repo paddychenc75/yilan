@@ -82,13 +82,11 @@ struct SystemShortcutsTests {
         }
     }
 
-    @Test("固定键 KA-70 至 KA-75（带不带 ⇧）不能设；⌘↓ 是固定键（KA-81）；别的 ⌘ / ⌥ / ⌃ 加方向键、Home、End 不是固定键（KA-79）")
+    @Test("固定键 Esc、回车、⇥（带不带 ⇧）不能设；⌘↓ 是固定键（KA-81）；方向键、Home、End、PageUp、PageDown、空格能设（8.37 KO-09）；别的 ⌘ / ⌥ / ⌃ 加方向键、Home、End 不是固定键（KA-79）")
     func fixed() throws {
         let layout = try abc()
         let rows: [(UInt16, String)] = [
-            (KeyCode.escape, "KA-70"), (KeyCode.returnKey, "KA-71"), (KeyCode.keypadEnter, "KA-71"), (KeyCode.space, "KA-72"),
-            (KeyCode.tab, "KA-73"), (KeyCode.left, "KA-74"), (KeyCode.right, "KA-74"), (KeyCode.up, "KA-74"), (KeyCode.down, "KA-74"),
-            (KeyCode.home, "KA-75"), (KeyCode.end, "KA-75"), (KeyCode.pageUp, "KA-75"), (KeyCode.pageDown, "KA-75"),
+            (KeyCode.escape, "KA-70"), (KeyCode.returnKey, "KA-71"), (KeyCode.keypadEnter, "KA-71"), (KeyCode.tab, "KA-73"),
         ]
         for (code, rule) in rows {
             for mods in [M(), [.shift]] {
@@ -100,6 +98,11 @@ struct SystemShortcutsTests {
         let enter = SystemShortcuts.check(.code(KeyCode.down, [.command]), in: layout)
         #expect(enter?.rule == "KA-81" && enter?.kind == .fixed)
         #expect(enter?.message.contains("⌘↓") == true && enter?.message.contains(String(localized: "进入文件夹")) == true)
+        for code in [KeyCode.space, KeyCode.left, KeyCode.right, KeyCode.up, KeyCode.down, KeyCode.home, KeyCode.end, KeyCode.pageUp, KeyCode.pageDown] {
+            for mods in [M(), [.shift]] {
+                #expect(SystemShortcuts.check(.code(code, mods), in: layout) == nil, "\(code) \(mods.rawValue)")
+            }
+        }
         for stroke in [KeyStroke.code(KeyCode.up, [.command]), .code(KeyCode.up, [.option, .command]), .code(KeyCode.down, [.option, .command]),
                        .code(KeyCode.down, [.shift, .command]), .code(KeyCode.down, [.control, .command]),
                        .code(KeyCode.left, [.command]), .code(KeyCode.home, [.command]), .code(KeyCode.end, [.option]),
@@ -133,8 +136,9 @@ struct SystemShortcutsTests {
              "⌃2 may be used by macOS first (“Switch to Desktop 2”). To use it in Yilan, turn that off in System Settings › Keyboard › Keyboard Shortcuts… › Mission Control."),
             (.char("q", 12, [.command]), "⌘Q 是系统用的（退出一览），不能设成快捷键。",
              "%@ 是系统用的（%@），不能设成快捷键。", ["⌘Q", "Quit Yilan"], "⌘Q is a system shortcut (Quit Yilan) and can’t be used."),
-            (.code(KeyCode.right), "→ 是固定的键（下一个），不能设成快捷键。",
-             "%@ 是固定的键（%@），不能设成快捷键。", ["→", "Next"], "→ is a fixed key (Next) and can’t be used."),
+            (.code(KeyCode.tab), "⇥ 是固定的键（进出边栏），不能设成快捷键。",
+             "%@ 是固定的键（%@），不能设成快捷键。", ["⇥", "Move In and Out of the Sidebar"],
+             "⇥ is a fixed key (Move In and Out of the Sidebar) and can’t be used."),
             (.char("`", 50, [.command]), "⌘` 是系统用来在同一个 App 的窗口之间切换的，设成快捷键后在一览里就不能这样切换了。",
              "%@ 是系统用来在同一个 App 的窗口之间切换的，设成快捷键后在一览里就不能这样切换了。", ["⌘`"],
              "⌘` is what macOS uses to switch between an app’s windows. If you set it as a shortcut, it won’t switch between Yilan’s windows anymore."),

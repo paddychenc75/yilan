@@ -108,12 +108,12 @@ struct ShortcutDefaultsTests {
         #expect(ShortcutDefaults.unchangeable[4].name.key == "shortcuts.unchangeable.enterFolder")
     }
 
-    /// KA 表“默认键”一列（键帽文字）；固定键另列
+    /// KA 表“默认键”一列（键帽文字）；每个动作最多一个（8.37 KO-01、KO-03）
     static let defaultLabels: [ShortcutAction: [String]] = [
         .rate1: ["1"], .rate2: ["2"], .rate3: ["3"], .rate4: ["4"], .rate5: ["5"], .rateClear: ["0"],
         .tagRed: ["⌃1"], .tagOrange: ["⌃2"], .tagYellow: ["⌃3"], .tagGreen: ["⌃4"], .tagBlue: ["⌃5"], .tagPurple: ["⌃6"],
         .tagGray: ["⌃7"], .tagClearAll: ["⌃0"],
-        .goPrevious: [], .goNext: [], .goFirst: [], .goLast: [],
+        .goPrevious: ["←"], .goNext: ["→"], .goFirst: ["Home"], .goLast: ["End"],
         .viewToggleMode: ["G"], .typeAll: ["⌘1"], .typeImages: ["⌘2"], .typeVideos: ["⌘3"],
         .filterPanel: ["⌘F"], .filterClear: ["⌥⌘F"], .viewStrip: ["T"], .slideshow: ["⇧⌘F"],
         .sidebarToggle: ["⌃⌘S"], .folderEnclosing: ["⌘↑"], .folderPrevious: ["⌥⌘↑"], .folderNext: ["⌥⌘↓"],
@@ -121,25 +121,23 @@ struct ShortcutDefaultsTests {
         .zoomFit: ["⌘9"], .zoomActual: ["⌘0"], .zoomToggle: ["Z"], .zoomIn: ["⌘+"], .zoomOut: ["⌘−"],
         .fullScreen: ["F"], .fillWindow: ["⇧F"], .info: ["I"], .rotateRight: ["R"], .rotateLeft: ["⇧R"], .cheatSheet: ["?"],
         .edit: ["E"], .exportJPEG: ["⇧⌘E"], .favorite1: ["⌥1"], .favorite2: ["⌥2"], .favorite3: ["⌥3"],
-        .trash: ["⌫", "⌘⌫"], .copyPath: ["⌥⌘C"], .copyFileNames: [],
+        .trash: ["⌫"], .copyPath: ["⌥⌘C"], .copyFileNames: [],
         .videoBack5: ["J"], .videoForward5: ["L"], .videoFrameBack: [","], .videoFrameForward: ["."], .videoMute: ["M"],
-        .videoPlayPause: [],
+        .videoPlayPause: [space],
     ]
 
-    @Test("默认键逐行对 KA 表（KA-01 至 KA-60），固定键对 KA-15 至 KA-18、KA-60")
+    @Test("默认键逐行对 KA 表（KA-01 至 KA-60），每行最多一个；没有固定键了，← → 附带 ↑ ↓、PageUp / PageDown（8.37 KO-01 至 KO-04）")
     @MainActor
     func defaultKeys() throws {
         let layout = try abc()
         #expect(Self.defaultLabels.count == 60)
         for a in ShortcutAction.allCases {
             #expect(a.defaults.keys.map { $0.label(in: layout) } == Self.defaultLabels[a], "\(a.rawValue)")
-            #expect(a.defaults.keys.count <= 2)
+            #expect(a.defaults.keys.count <= 1)
         }
-        let fixed: [ShortcutAction: [String]] = [.goPrevious: ["←", "↑"], .goNext: ["→", "↓"], .goFirst: ["Home"], .goLast: ["End"],
-                                                 .videoPlayPause: [space]]
-        for a in ShortcutAction.allCases {
-            #expect(a.defaults.fixed.map { $0.label(in: layout) } == (fixed[a] ?? []), "\(a.rawValue)")
-        }
+        // ← → 附带的按法（KO-04）：↑ ↓、PageUp / PageDown 和带 ⇧ 的
+        #expect(ShortcutAction.goPrevious.defaults.legacy.map { $0.label(in: layout) } == ["↑", "⇧↑", "PageUp", "⇧PageUp"])
+        #expect(ShortcutAction.goNext.defaults.legacy.map { $0.label(in: layout) } == ["↓", "⇧↓", "PageDown", "⇧PageDown"])
         // 小键盘那一份（KC-39、决定 6）：评星、标签、⌘1–⌘3、⌘9、⌘0、⌥1–⌥3、⌘+、⌘−
         let keypad: Set<ShortcutAction> = [.rate1, .rate2, .rate3, .rate4, .rate5, .rateClear,
                                            .tagRed, .tagOrange, .tagYellow, .tagGreen, .tagBlue, .tagPurple, .tagGray, .tagClearAll,
@@ -149,8 +147,9 @@ struct ShortcutDefaultsTests {
         // ⇧⌘ 那一份（KC-43）：只有 ⌘1、⌘2、⌘3、⌘9、⌘0
         let shiftCommand: Set<ShortcutAction> = [.typeAll, .typeImages, .typeVideos, .zoomFit, .zoomActual]
         #expect(Set(ShortcutAction.allCases.filter { $0.defaults.keys.contains(where: \.hasShiftCommandTwin) }) == shiftCommand)
-        // 0.7 的同义键只给 ⌘+、⌘−、?、逗号、句号
-        #expect(Set(ShortcutAction.allCases.filter { !$0.defaults.legacy.isEmpty }) == [.zoomIn, .zoomOut, .cheatSheet, .videoFrameBack, .videoFrameForward])
+        // 0.7 的同义键只给 ⌘+、⌘−、?、逗号、句号，和上一个 / 下一个（KO-04）
+        #expect(Set(ShortcutAction.allCases.filter { !$0.defaults.legacy.isEmpty })
+                == [.zoomIn, .zoomOut, .cheatSheet, .videoFrameBack, .videoFrameForward, .goPrevious, .goNext])
     }
 
     @Test("按住连续：上一个、下一个、放大、缩小、逐帧、快退、快进连续；评星、标签、送到常用文件夹、清除筛选、幻灯片、铺满窗口只一次（KC-112）")
@@ -288,7 +287,7 @@ struct KeyStrokeFormatTests {
         noTwin.shiftCommandTwin = false
         #expect(try json(noTwin) == #"{"code":18,"mods":["cmd"],"shiftCmd":false}"#)
         #expect(try json(.char("k", 40, [.command, .shift, .option, .control])) == #"{"char":"k","code":40,"mods":["ctrl","opt","shift","cmd"]}"#)
-        let all: [KeyStroke] = ShortcutAction.allCases.flatMap { $0.defaults.keys + $0.defaults.fixed + $0.defaults.legacy } + [noTwin]
+        let all: [KeyStroke] = ShortcutAction.allCases.flatMap { $0.defaults.keys + $0.defaults.legacy } + [noTwin]
         for s in all {
             let back = try JSONDecoder().decode(KeyStroke.self, from: Data(try json(s).utf8))
             #expect(back == s && back.key == s.key && back.keypadTwin == s.keypadTwin && back.shiftCommandTwin == s.shiftCommandTwin)
@@ -349,18 +348,18 @@ struct KeyStrokeFormatTests {
     func menuAndHelp() throws {
         let layout = try abc()
         var keymap = Keymap()
-        keymap.overrides[.rate1] = [.code(83), .digit(6)]       // 只剩小键盘 1 和 6
-        keymap.overrides[.tagGreen] = [.digit(4, .control, keypad: true), .digit(8)]
+        keymap.overrides[.rate1] = [.digit(6)]
+        keymap.overrides[.tagGreen] = [.digit(8, .control, keypad: true)]
         keymap.overrides[.info] = []
-        keymap.overrides[.rate2] = [.code(84)]
+        keymap.overrides[.rate2] = [.code(84)]                   // 只剩小键盘 2：菜单写不出来，不写（8.37 KO-15）
         #expect(keymap.menuKey(for: .rate1) == .digit(6))
-        #expect(keymap.menuKey(for: .tagGreen)?.menuShortcut == MenuShortcut(key: "4", control: true))
+        #expect(keymap.menuKey(for: .tagGreen)?.menuShortcut == MenuShortcut(key: "8", control: true))
         #expect(keymap.menuKey(for: .rate2) == nil)
         #expect(keymap.keyboardShortcut(for: .rate2) == nil)
         #expect(keymap.menuKey(for: .info) == nil)
-        #expect(keymap.primaryKey(for: .rate1) == .code(83))
+        #expect(keymap.primaryKey(for: .rate2) == .code(84))
         #expect(keymap.primaryKey(for: .info) == nil)
-        #expect(Keymap.standard.menuKey(for: .trash)?.menuShortcut == .delete)   // ⌫ ⌘⌫ 只写 ⌫
+        #expect(Keymap.standard.menuKey(for: .trash)?.menuShortcut == .delete)   // 默认只有 ⌫（8.37 KO-03）
         #expect(Keymap.standard.primaryKey(for: .favorite1) == .digit(1, .option))
         // 悬停提示
         #expect(Shortcuts.help("信息", .info, keymap: keymap, layout: layout) == "信息")

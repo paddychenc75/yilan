@@ -18,8 +18,8 @@ private func abc() throws -> KeyLayout {
 private func changed() throws -> Keymap {
     let layout = try abc()
     var k = Keymap.standard
-    k = k.assigning(.char("p", 35), to: .rate5, slot: .replace(0), layout: layout)
-    k = k.assigning(.digit(8), to: .tagGreen, slot: .add, layout: layout)
+    k = k.assigning(.char("p", 35), to: .rate5, layout: layout)
+    k = k.assigning(.digit(8), to: .tagGreen, layout: layout)
     k.setKeys([.code(83)], for: .rate1)
     k.setKeys([], for: .edit)
     return k
@@ -43,7 +43,7 @@ private func capTexts(_ row: ShortcutCatalog.Row) -> [String] {
 @Suite("快捷键：菜单、速查表、悬停提示跟着按键数据变（K4）", .serialized)
 @MainActor
 struct ShortcutDisplayTests {
-    @Test("菜单栏「文件」和右键菜单：评 5 星写 P；两个键只写前面的（绿色 ⌃4）；只剩小键盘的不写；没有键的不写（KC-137、KC-140、KC-142、KC-136）")
+    @Test("菜单栏「文件」和右键菜单：评 5 星写 P；绿色换成 8 写 8；只剩小键盘的不写；没有键的不写（KC-137、KC-142、KC-136）")
     func fileMenus() throws {
         let m = try model(try changed())
         for context in [FileMenuContext.menuBarFile, .single] {
@@ -58,7 +58,7 @@ struct ShortcutDisplayTests {
         }
         let tags = try #require(submenu(m.fileMenu(.menuBarFile), String(localized: "标签")))
         let colors = tags.filter { item in item.action.map { if case .tag(.color) = $0 { true } else { false } } ?? false }
-        #expect(colors[3].shortcut == MenuShortcut(key: "4", control: true))   // 绿色有 ⌃4 和 8，写前面的（KC-140）
+        #expect(colors[3].shortcut == MenuShortcut(key: "8"))   // 绿色的 ⌃4 换成了 8（一个动作一个键，8.37 KO-01）
         // 编辑删光了：菜单项照样在、照样能点，只是不写键（KC-37、KC-136）
         let edit = m.fileMenu(.menuBarFile).first { $0.action == .edit }
         #expect(edit != nil && edit?.shortcut == nil)
@@ -66,16 +66,18 @@ struct ShortcutDisplayTests {
         let k = try changed()
         #expect(k.keyboardShortcut(for: .rate5) == KeyboardShortcut("p", modifiers: []))
         #expect(k.keyboardShortcut(for: .rate1) == nil && k.keyboardShortcut(for: .edit) == nil)
-        #expect(k.keyboardShortcut(for: .tagGreen) == KeyboardShortcut("4", modifiers: .control))
+        #expect(k.keyboardShortcut(for: .tagGreen) == KeyboardShortcut("8", modifiers: []))
     }
 
-    @Test("评 1 星的前面是小键盘、后面有 Q：菜单改写 Q（KC-142）；⌫ 和 ⌘⌫ 只写 ⌫（KC-140）")
+    @Test("评 1 星换成小键盘 1：菜单写不出来，不写键；换成 Q 写 Q（KC-142、8.37 KO-15）；移到废纸篓写 ⌫")
     func keypadSkipped() throws {
         var k = Keymap.standard
-        k.setKeys([.code(83), .char("q", 12)], for: .rate1)
+        k.setKeys([.code(83)], for: .rate1)
+        k.setKeys([.char("q", 12)], for: .rate2)
         let m = try model(k)
         let rating = try #require(submenu(m.fileMenu(.single), String(localized: "评星")))
-        #expect(rating.first { $0.action == .rate(1) }?.shortcut == MenuShortcut(key: "q"))
+        #expect(rating.first { $0.action == .rate(1) }?.shortcut == nil)
+        #expect(rating.first { $0.action == .rate(2) }?.shortcut == MenuShortcut(key: "q"))
         #expect(m.fileMenu(.menuBarFile).first { $0.action == .trash }?.shortcut == .delete)
     }
 
@@ -124,7 +126,7 @@ struct ShortcutDisplayTests {
         #expect(ShortcutCatalog.current.first { $0.id == "评星" }?.rows.count == 2)
     }
 
-    @Test("悬停提示：有键写“名字（键）”，写排在前面的那个；没有键只写名字、不带括号；英文是“Name (Key)”（KC-165）")
+    @Test("悬停提示：有键写“名字（键）”，键换了跟着换；没有键只写名字、不带括号；英文是“Name (Key)”（KC-165、8.37 KO-17）")
     func help() throws {
         let layout = try abc()
         var k = Keymap.standard
@@ -133,9 +135,14 @@ struct ShortcutDisplayTests {
         #expect(Shortcuts.help("信息", .info, keymap: k, layout: layout) == String(localized: "\("信息")（\("⌥I")）"))
         k.setKeys([], for: .info)
         #expect(Shortcuts.help("信息", .info, keymap: k, layout: layout) == "信息")
-        // 绿色标签 ⌃4 和 8：写前面的
-        k = k.assigning(.digit(8), to: .tagGreen, slot: .add, layout: layout)
-        #expect(Shortcuts.help("绿", .tagGreen, keymap: k, layout: layout).contains("⌃4"))
+        // 绿色标签 ⌃4 换成 8：写 8
+        k = k.assigning(.digit(8), to: .tagGreen, layout: layout)
+        let green = Shortcuts.help("绿", .tagGreen, keymap: k, layout: layout)
+        #expect(green.contains("8") && !green.contains("⌃4"))
+        // 上一个换成 D：写 D，不再写 ←
+        k = k.assigning(.char("d", 2), to: .goPrevious, layout: layout)
+        #expect(Shortcuts.help("上一个", .goPrevious, keymap: k, layout: layout) == String(localized: "\("上一个")（\("D")）"))
+        #expect(Shortcuts.help("上一个", .goPrevious, keymap: .standard, layout: layout) == String(localized: "\("上一个")（\("←")）"))
         // 英文的格式
         let en = try #require(Bundle.main.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)))
         #expect(en.localizedString(forKey: "%@（%@）", value: nil, table: nil) == "%1$@ (%2$@)")
@@ -199,19 +206,20 @@ struct ShortcutDisplayTests {
         #expect(r.rows[0].items == [.cap(String(localized: "小键盘 \("1")"), .changed)])
         let t = try #require(split.first { $0.id == "标签" })
         #expect(t.rows.count == 8)
-        #expect(t.rows[3].items == [.cap("⌃4", .normal), .cap("8", .changed)])
+        #expect(t.rows[3].items == [.cap("8", .changed)])
     }
 
-    @Test("速查表：一行几个动作先写各自前面的键、再写第二个键；有一个没键就拆开，没键的写“未设置”；右上角的 ? 跟着变（KC-158、KC-159、KC-161、KC-162）")
+    @Test("速查表：一行几个动作按顺序写各自的键（← → 换成 A D 就写 A D，↑ ↓ 不写）；有一个没键就拆开，没键的写“未设置”；右上角的 ? 跟着变（KC-158、KC-159、KC-161、KC-162、8.37 KO-16）")
     func cheatSheetRows() throws {
         let layout = try abc()
         var k = Keymap.standard
-        k = k.assigning(.char("a", 0), to: .goPrevious, slot: .add, layout: layout)
-        k = k.assigning(.char("d", 2), to: .goNext, slot: .add, layout: layout)
+        k = k.assigning(.char("a", 0), to: .goPrevious, layout: layout)
+        k = k.assigning(.char("d", 2), to: .goNext, layout: layout)
         k.setKeys([], for: .videoForward5)
         let s = ShortcutCatalog.sections(k, layout: layout)
         let browse = try #require(s.first { $0.id == "浏览" })
-        #expect(capTexts(browse.rows[0]) == ["←", "→", "A", "D"])
+        #expect(capTexts(browse.rows[0]) == ["A", "D"])
+        #expect(capTexts(try #require(ShortcutCatalog.sections(.standard, layout: layout).first { $0.id == "浏览" }).rows[0]) == ["←", "→"])
         let video = try #require(s.first { $0.id == "视频" })
         let ids = video.rows.map(\.id)
         #expect(ids.contains("快退 5 秒") && ids.contains("快进 5 秒") && !ids.contains("快退 / 快进 5 秒"))

@@ -9,7 +9,9 @@ import Testing
 // ① 分发：BrowserModel+Keys.swift 的判定表 KeyBindings.all（143 行）、KeyChord(_ event:) 的认键规则、
 //    KeyChord.matches 的“键位或字符”（?、逗号、句号）、视频那一层（J / L / M、空格）、分发的层次（标签 → ? → 共用 → 大图 → 视频；
 //    图标视图：标签 → 图标视图 → ? → 共用）。对 ABC、法文、德文三种布局的每个键码 × 16 种修饰键组合，
-//    默认数据的查找表查到的动作和 0.7 分发的结果逐个比：0.7 认领的认成同一个动作（固定键不进查找表，仍由 KeyBindings 认），
+//    默认数据的查找表查到的动作和 0.7 分发的结果逐个比：0.7 认领的认成同一个动作（0.7 的固定键里，大图的方向键、Home / End、
+//    PageUp / PageDown、空格 2026-12-21 晚起是“上一个”等动作的键和附带的按法，进查找表，8.37 KO-02、KO-04；别的固定键仍由 KeyBindings 认；
+//    ⌘⌫ 默认不再删照片，KO-03），
 //    0.7 不认领的仍不认领——只有这一版的新默认键（KA-27 至 KA-35）、0.7 由菜单执行的 ⌥⌘C / ⇧⌘E（KC-118）、
 //    决定 5 列出的 ⇧G、⇧逗号、⇧句号（KA-19、KA-57、KA-58）、图标视图里吞掉的逐帧（KC-111）例外。
 // ② 菜单：FileActions.swift、YilanApp.swift、BrowserModel+Batch / StageMode / Slideshow / Favorites、ZoomControl.swift 里写死的键，
@@ -24,7 +26,8 @@ private enum OldKey: Hashable { case code(UInt16), char(String) }
 private enum Old: Hashable {
     /// 认成这个动作
     case act(ShortcutAction)
-    /// 固定键（Esc、方向键、Home / End、PageUp / PageDown、空格、回车、⌘A、⌥⌘A、⌘C）：不进查找表，仍由 KeyBindings 认
+    /// 0.7 的固定键（Esc、方向键、Home / End、PageUp / PageDown、空格、回车、⌘A、⌥⌘A、⌘C）。
+    /// 大图的方向键、Home / End、PageUp / PageDown、空格现在在查找表里（`navActions07`），其余仍由 KeyBindings 认
     case fixed
     /// 图标视图里认领但什么都不做
     case swallow
@@ -249,6 +252,13 @@ private enum Dispatch07 {
     }
 }
 
+/// 0.7 大图里固定的方向键、Home / End、PageUp / PageDown、空格，现在是哪个动作的键或附带的按法（带不带 ⇧ 都一样；8.37 KO-02、KO-04、KO-18）。
+/// 图标视图里这些键仍先由 KeyBindings 的 `.grid` 认（KO-07），查找表里查到的动作在图标视图里不会走到
+private let navActions07: [UInt16: ShortcutAction] = [
+    123: .goPrevious, 126: .goPrevious, 116: .goPrevious, 124: .goNext, 125: .goNext, 121: .goNext,
+    115: .goFirst, 119: .goLast, 49: .videoPlayPause,
+]
+
 /// 图标视图里吞掉的动作（KC-111）
 private let gridSwallowed: Set<ShortcutAction> = [.zoomToggle, .zoomFit, .zoomActual, .viewStrip, .rotateRight, .rotateLeft, .edit,
                                                   .videoBack5, .videoForward5, .videoFrameBack, .videoFrameForward, .videoMute]
@@ -278,12 +288,23 @@ struct Legacy07ParityTests {
                 let new = table[KeyChord(.code(code), mods)]
                 for grid in [false, true] {
                     let where_ = "\(id) \(grid ? "图标视图" : "大图") 键码 \(code) \(mods.symbols)"
+                    // ⌘⌫ 默认不再删照片（负责人 2026-12-21 晚定，8.37 KO-03）
+                    if code == 51, mods == [.command] {
+                        #expect(new == nil, "\(where_)：⌘⌫ 默认不该再是任何动作的键")
+                        checked += 1
+                        continue
+                    }
                     switch Dispatch07.outcome(code, mods, layout: layout, grid: grid) {
                     case (.act(let a), let repeats)?:
                         #expect(new?.action == a, "\(where_)：0.7 是 \(a.rawValue)，现在是 \(new?.action.rawValue ?? "nil")")
                         #expect(a.defaults.repeats == repeats, "\(where_)：\(a.rawValue) 按住连续和 0.7 不一样")
-                    case (.fixed, _)?:
-                        #expect(new == nil, "\(where_)：0.7 是固定键，查找表里却有 \(new?.action.rawValue ?? "")")
+                    case (.fixed, let repeats)?:
+                        if let nav = navActions07[code], mods.subtracting(.shift).isEmpty {
+                            #expect(new?.action == nav, "\(where_)：0.7 是固定键 \(nav.rawValue)，现在是 \(new?.action.rawValue ?? "nil")")
+                            #expect(!grid ? nav.defaults.repeats == repeats : true, "\(where_)：按住连续和 0.7 不一样")
+                        } else {
+                            #expect(new == nil, "\(where_)：0.7 是固定键，查找表里却有 \(new?.action.rawValue ?? "")")
+                        }
                     case (.swallow, _)?:
                         #expect(new.map { gridSwallowed.contains($0.action) } == true, "\(where_)：0.7 吞掉，现在是 \(new?.action.rawValue ?? "nil")")
                     case nil:
@@ -388,8 +409,10 @@ struct Legacy07ParityTests {
             let s = Keymap.standard.keyboardShortcut(for: action)
             #expect(s?.key.character == key && s?.modifiers == mods, "\(action.rawValue)")
         }
-        // 0.7 写死的菜单键之外：固定键的几项（前往 › 上一个等）不从数据写（KC-143）；在访达中显示 ⇧⌘R 不能改（KA-76）
-        #expect(Keymap.standard.menuKey(for: .goPrevious) == nil && Keymap.standard.menuKey(for: .goFirst) == nil)
+        // “前往 › 上一个 / 下一个 / 第一个 / 最后一个”也从数据写，默认 ← → Home End（8.37 KO-15；0.7 画廊视图里写 ↑ ↓）
+        #expect(Keymap.standard.menuKey(for: .goPrevious) == .code(KeyCode.left) && Keymap.standard.menuKey(for: .goNext) == .code(KeyCode.right))
+        #expect(Keymap.standard.menuKey(for: .goFirst) == .code(KeyCode.home) && Keymap.standard.menuKey(for: .goLast) == .code(KeyCode.end))
+        #expect(Keymap.standard.keyboardShortcut(for: .goPrevious)?.key == .leftArrow && Keymap.standard.keyboardShortcut(for: .goPrevious)?.modifiers == [])
     }
 
     @Test("② 菜单：现在的“文件”菜单和右键菜单上的键，和默认数据给的一样（K4 接上后逐字不变）")
@@ -446,14 +469,17 @@ struct Legacy07ParityTests {
         .trash: ["⌫"], .videoBack5: ["J"], .videoForward5: ["L"], .videoFrameBack: [","], .videoFrameForward: ["."], .videoMute: ["M"],
     ]
 
-    @Test("③ 显示：默认数据的键帽文字和 0.7 快捷键表一样（0.7 表里“移到废纸篓”只写 ⌫，⌘⌫ 这一版单独显示，KC-46）")
+    @Test("③ 显示：默认数据的键帽文字和 0.7 快捷键表一样（“移到废纸篓”只有 ⌫，8.37 KO-03）；上一个 / 下一个 / 播放 / 暂停是 ← → 空格")
     @MainActor
     func catalogLabels() throws {
         let layout = try layout("ABC")
-        for (action, labels) in Self.catalog07 {
-            let keys = Keymap.standard.keys(for: action) + Keymap.standard.fixedKeys(for: action)
-            let mine = keys.map { $0.label(in: layout) }
-            #expect(Array(mine.prefix(labels.count)) == labels, "\(action.rawValue)：\(mine)")
+        var expected = Self.catalog07
+        expected[.goPrevious] = ["←"]
+        expected[.goNext] = ["→"]
+        expected[.videoPlayPause] = [String(localized: "空格")]
+        for (action, labels) in expected {
+            let mine = Keymap.standard.keys(for: action).map { $0.label(in: layout) }
+            #expect(mine == labels, "\(action.rawValue)：\(mine)")
         }
     }
 }

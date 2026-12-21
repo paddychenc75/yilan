@@ -6,7 +6,8 @@ import Foundation
 /// 名字、路径照 macOS 26、27 系统设置的写法（实验 X3）
 enum SystemShortcuts {
     enum Kind: Equatable, Sendable {
-        /// 固定键（KA-70 至 KA-75）：不能设，红字
+        /// 固定键（Esc、回车、⇥、⌘↓：KA-70、KA-71、KA-73、KA-81）：不能设，红字。
+        /// 方向键、Home、End、PageUp、PageDown、空格 2026-12-21 晚起是普通的键，能录（8.37 KO-09）
         case fixed
         /// 系统标准键（KA-61 至 KA-69、KA-76、KA-77）：不能设，红字
         case standard
@@ -49,7 +50,7 @@ enum SystemShortcuts {
         return mayBeUsed(code, m, label: x, layout: layout)
     }
 
-    // MARK: - 固定键（KA-70 至 KA-75）：不带修饰键或只带 ⇧；另加 ⌘↓（KA-81）
+    // MARK: - 固定键（KA-70、KA-71、KA-73）：不带修饰键或只带 ⇧；另加 ⌘↓（KA-81）
 
     /// ⌘↓ 是固定键（v0.8 KA-81、GF-41）：图标视图里进入焦点所在的文件夹。只认 ⌘ 加 ↓，⌥⌘↓、⇧⌘↓ 照旧能设
     static func isEnterFolder(_ code: UInt16, _ m: KeyChord.Mods) -> Bool {
@@ -62,12 +63,7 @@ enum SystemShortcuts {
         switch code {
         case KeyCode.escape: return String(localized: ShortcutDefaults.escapePurpose)
         case KeyCode.returnKey, KeyCode.keypadEnter: return String(localized: "看大图、确认", comment: "录键：回车是固定的键，括号里写的用途")
-        case KeyCode.space: return String(localized: "播放 / 暂停")
         case KeyCode.tab: return String(localized: "进出边栏", comment: "录键：⇥ 是固定的键，括号里写的用途")
-        case KeyCode.left, KeyCode.up, KeyCode.pageUp: return String(localized: "上一个")
-        case KeyCode.right, KeyCode.down, KeyCode.pageDown: return String(localized: "下一个")
-        case KeyCode.home: return String(localized: "第一个")
-        case KeyCode.end: return String(localized: "最后一个")
         default: return nil
         }
     }
@@ -77,10 +73,7 @@ enum SystemShortcuts {
         return switch code {
         case KeyCode.escape: "KA-70"
         case KeyCode.returnKey, KeyCode.keypadEnter: "KA-71"
-        case KeyCode.space: "KA-72"
-        case KeyCode.tab: "KA-73"
-        case KeyCode.left, KeyCode.right, KeyCode.up, KeyCode.down: "KA-74"
-        default: "KA-75"
+        default: "KA-73"
         }
     }
 

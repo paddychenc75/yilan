@@ -172,7 +172,8 @@ struct VideoControlBar: View {
                 .contentShape(Circle())
         }
         .buttonStyle(VideoBarButtonStyle(diameter: 32, resting: Look.videoPlayFill, hover: Look.videoPlayHover))
-        .help(video.isPlaying ? "暂停（空格）" : "播放（空格）")
+        // 括号里写“播放 / 暂停”现在的键（KC-165、v0.8 8.37 KO-17）
+        .help(Shortcuts.help(video.isPlaying ? String(localized: "暂停") : String(localized: "播放"), .videoPlayPause))
         .accessibilityLabel(video.isPlaying ? "暂停" : "播放")
     }
 

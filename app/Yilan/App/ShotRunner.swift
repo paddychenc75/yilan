@@ -521,16 +521,15 @@ enum ShotRunner {
         let store = KeymapStore.shared, layout = store.layout, recorder = ShortcutRecorder.shared
         var k = Keymap.standard
         if state == "conflict4" {
-            // 画板 504 左：绿色标签之前加过 8（改过 1 个键），录“评 5 星”时按 ⌃4、点“仍然使用”
-            k = k.assigning(.digit(8), to: .tagGreen, slot: .add, layout: layout)
+            // 画板 504 左：录“评 5 星”时按 ⌃4、点“仍然使用”（一个动作一个键以后，绿色标签改成 8 就没有 ⌃4 了，这里不再先改它）
         } else if state != "unset" {
             // 设计稿画板 502：小周改过 7 个键
-            k = k.assigning(.char("p", 35), to: .rate5, slot: .replace(0), layout: layout)
+            k = k.assigning(.char("p", 35), to: .rate5, layout: layout)
             for (a, d) in [(ShortcutAction.tagRed, 6), (.tagYellow, 7), (.tagGreen, 8), (.tagBlue, 9)] {
-                k = k.assigning(.digit(d), to: a, slot: .add, layout: layout)
+                k = k.assigning(.digit(d), to: a, layout: layout)
             }
-            k = k.assigning(.char("a", 0), to: .goPrevious, slot: .add, layout: layout)
-            k = k.assigning(.char("d", 2), to: .goNext, slot: .add, layout: layout)
+            k = k.assigning(.char("a", 0), to: .goPrevious, layout: layout)
+            k = k.assigning(.char("d", 2), to: .goNext, layout: layout)
         } else {
             // 画板 509：快进 5 秒、拷贝路径没有键
             k.setKeys([], for: .videoForward5)
@@ -544,26 +543,26 @@ enum ShotRunner {
             // 等主窗口也出来、焦点定下来再录：设置窗口失去焦点会取消录键（KC-30），600 毫秒时偶尔还没定
             try? await Task.sleep(for: .milliseconds(2000))
             switch state {
-            case "recording": recorder.start(.rate5, slot: .replace(0))
-            case "add": recorder.start(.rate5, slot: .add)
+            case "recording": recorder.start(.rate5)
+            case "add": recorder.start(.rate5)   // 一个动作一个键以后没有“再加一个键”，和 recording 一样（8.37 KO-10）
             case "rejected":
                 recorder.noticeDuration = .seconds(600)
-                recorder.start(.rate5, slot: .replace(0))
+                recorder.start(.rate5)
                 recorder.handle(stroke: .code(KeyCode.escape))
             case "warning":
-                recorder.start(.rate5, slot: .replace(0))
+                recorder.start(.rate5)
                 recorder.handle(stroke: .code(19, [.control]))
             case "conflict":
-                recorder.start(.rate5, slot: .replace(0))
+                recorder.start(.rate5)
                 recorder.handle(stroke: .char("r", 15))
             case "conflict4":
-                recorder.start(.rate5, slot: .replace(0))
+                recorder.start(.rate5)
                 recorder.handle(stroke: .code(21, [.control]))
                 // ⌃4 在系统清单甲里，先出黄字；点“仍然使用”后才弹冲突框（KC-69）
                 recorder.useAnyway()
             case "restore":
                 var more = store.keymap
-                more = more.assigning(.digit(5), to: .info, slot: .replace(0), layout: layout)
+                more = more.assigning(.digit(5), to: .info, layout: layout)
                 store.apply(more)
                 recorder.restore(.rate5)
             case "restoreall": recorder.askRestoreAll()

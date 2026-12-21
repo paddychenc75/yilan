@@ -186,7 +186,8 @@ struct NavArrow: View {
         .opacity(shown ? (enabled ? 1 : Look.pagerDisabledOpacity) : 0)
         .allowsHitTesting(shown && enabled)
         .animation(.easeOut(duration: Look.pagerFadeIn), value: focused)
-        .help(isNext ? String(localized: "下一个（→ ↓）") : String(localized: "上一个（← ↑）"))
+        // 括号里写“上一个 / 下一个”现在的键（KC-165、v0.8 8.37 KO-17），默认 ← →；附带的 ↑ ↓ 不写
+        .help(isNext ? Shortcuts.help(String(localized: "下一个"), .goNext) : Shortcuts.help(String(localized: "上一个"), .goPrevious))
         .accessibilityLabel(isNext ? String(localized: "下一个") : String(localized: "上一个"))
     }
 }

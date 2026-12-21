@@ -200,8 +200,10 @@ struct SidebarKeysTests {
         #expect(m.handleKey(try key(3, "f", .command)))   // ⌘F 筛选面板
         #expect(m.filterPanelOpen)
         #expect(m.sidebarHasKeyboardFocus)
-        // ⌘⌫ 移到废纸篓：不管带不带 ⌘ 都不处理（SB-140）
-        #expect(m.handleKey(try key(KeyCode.delete, "\u{7F}", .command)))
+        // 移到废纸篓的 ⌫：边栏焦点时不处理（SB-140）；⌘⌫ 默认不是谁的键（8.37 KO-03），交回系统，也不删
+        #expect(m.handleKey(try key(KeyCode.delete, "\u{7F}")))
+        #expect(m.pendingDelete == nil)
+        #expect(!m.handleKey(try key(KeyCode.delete, "\u{7F}", .command)))
         #expect(m.pendingDelete == nil)
     }
 

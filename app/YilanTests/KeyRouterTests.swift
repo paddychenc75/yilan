@@ -108,6 +108,22 @@ struct KeyRouterTests {
         }
     }
 
+    @Test("4 设置窗口：方向键、Home、End、PageUp、PageDown、空格（带不带 ⇧）是“上一个”等的键，也交给窗口里的控件，不吞、不走菜单（8.37 KO-08）")
+    func settingsNavigation() {
+        let nav = [KeyCode.left, KeyCode.right, KeyCode.up, KeyCode.down, KeyCode.home, KeyCode.end, KeyCode.pageUp, KeyCode.pageDown, KeyCode.space]
+        for k in nav {
+            for mods in [KeyChord.Mods(), .shift] {
+                #expect(KeyRouter.decide(code(k, mods), context: Ctx(window: .settings, inKeymap: true)) == .window, "\(k) \(mods.rawValue)")
+                #expect(KeyRouter.decide(code(k, mods), context: Ctx(window: .settings, inKeymap: false)) == .pass)
+            }
+            #expect(!KeyRouter.isNavigation(KeyChord(.code(k), .command)))
+        }
+        // 主窗口里照常交给分发
+        #expect(KeyRouter.decide(code(KeyCode.left), context: Ctx(window: .main(hasSheet: false), inKeymap: true)) == .main)
+        // 录键时交给录键
+        #expect(KeyRouter.decide(code(KeyCode.left), context: Ctx(recording: true, window: .settings, inKeymap: true)) == .recorder)
+    }
+
     @Test("5 其他窗口、没有窗口：放行")
     func otherWindows() {
         #expect(KeyRouter.decide(chord("t"), context: Ctx(window: .other, inKeymap: true)) == .pass)

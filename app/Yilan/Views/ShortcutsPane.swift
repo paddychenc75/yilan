@@ -142,7 +142,7 @@ struct ShortcutDialogLayer: View {
 
     private var text: ShortcutTableModel.DialogText? {
         switch recorder.phase {
-        case .pendingConflict(let a, _, let stroke, let info, _):
+        case .pendingConflict(let a, let stroke, let info, _):
             ShortcutTableModel.conflictText(stroke, for: a, info: info, keymap: store.keymap, layout: store.layout)
         case .pendingRestore(let a, let steps, let index) where steps.indices.contains(index):
             ShortcutTableModel.conflictText(steps[index].stroke, for: a, info: steps[index].info, keymap: store.keymap, layout: store.layout)
