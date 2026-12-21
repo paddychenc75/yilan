@@ -182,4 +182,88 @@ struct FolderSwitchRulesTests {
         await open(m, a, via: .other)
         #expect(m.hasOpenedFolder && m.items.count == 4)
     }
+
+    /// RV-01 挡住打开别的文件夹的几种情况（编辑另测）
+    enum Blocker: String, CaseIterable, CustomTestStringConvertible {
+        case deleteConfirm, newFolderDialog, favoriteConfirm, deleting, pairCheck
+        var testDescription: String { rawValue }
+    }
+
+    @Test("RV-01：确认框、新建文件夹对话框、常用文件夹确认框开着，或删除 / 撤销 / 保存进行中：⌘O 那一路（访达、程序坞、拖进窗口、最近使用）不打开，框和撤销记录留在原来的文件夹；“打开…”“打开最近使用”灰",
+          arguments: Blocker.allCases)
+    @MainActor
+    func outsideOpenBlocked(_ blocker: Blocker) async throws {
+        let (a, b) = try folders()
+        let m = try T5.model(a)
+        let item = try #require(m.current)
+        m.undoHistory.push(.rating(RatingChange(item: item, old: 0, new: 3)))
+        #expect(m.canOpenFromOutside && !m.menuViewChangeBlocked)
+        var reply: FavoriteConfirmReply?
+        switch blocker {
+        case .deleteConfirm: m.pendingDelete = item
+        case .newFolderDialog: m.openFolderDialog(.plain, parent: a)
+        case .favoriteConfirm:
+            let r = FavoriteConfirmReply()
+            reply = r
+            m.pendingFavoriteTransfer = FavoriteTransferRequest(mode: .copy, folder: FavoriteFolder(url: b), destination: b, isNew: false,
+                                                                plan: OpPlan(), selectedCount: 1, reply: r)
+        case .deleting: m.trashBusy = true
+        case .pairCheck: m.pairCheckTask = Task { @Sendable in (Set<PairKey>(), Set<PairKey>()) }
+        }
+        #expect(!m.canOpenFromOutside)
+        // 只有确认框、对话框挡“显示”“前往”里换当前项的菜单项（RV-02）；删除进行中那一会儿由按键自己挡
+        if blocker == .deleteConfirm || blocker == .newFolderDialog || blocker == .favoriteConfirm { #expect(m.menuViewChangeBlocked) }
+        m.hideToast()
+        m.open(b)
+        await m.scanTask?.value
+        #expect(same(m.folderURL, a))
+        #expect(m.undoHistory.last != nil, "撤销记录留在原来的文件夹上，没被清掉")
+        #expect(m.toast == nil && m.openError == nil)
+        switch blocker {
+        case .deleteConfirm: #expect(m.pendingDelete == item)
+        case .newFolderDialog: #expect(m.folderDialog != nil && same(m.folderDialog?.parent, a))
+        case .favoriteConfirm: #expect(m.pendingFavoriteTransfer != nil)
+        case .deleting, .pairCheck: break
+        }
+        // 收起之后照常能打开
+        m.pendingDelete = nil
+        m.folderDialog = nil
+        if m.pendingFavoriteTransfer != nil { m.answerFavoriteConfirm(false) }
+        _ = reply
+        m.trashBusy = false
+        m.pairCheckTask = nil
+        #expect(m.canOpenFromOutside && !m.menuViewChangeBlocked)
+        await open(m, b, via: .other)
+        #expect(same(m.folderURL, b))
+    }
+
+    @Test("RV-01：编辑中从访达、程序坞交来的文件夹不打开，出“未保存的编辑”警告条（GO-T12）；编辑留在原来那一张")
+    @MainActor
+    func outsideOpenWhileEditing() async throws {
+        let (a, b) = try folders()
+        let m = try T5.model(a)
+        for _ in 0..<500 where !(m.canEditCurrent && m.displayed != nil) { try await Task.sleep(for: .milliseconds(10)) }
+        m.enterEdit()
+        try #require(m.edit != nil)
+        defer { m.cancelEdit() }
+        let editing = m.edit?.item
+        #expect(!m.canOpenFromOutside)
+        m.open(b)
+        await m.scanTask?.value
+        #expect(same(m.folderURL, a))
+        #expect(m.edit != nil && m.edit?.item == editing)
+        #expect(m.toast?.text == String(localized: "还有没保存的编辑，先完成或取消编辑", comment: "GO-T12：编辑中换文件夹"))
+    }
+
+    @Test("RV-02：批量操作进行中，“显示”“前往”里换当前项、改视图的项也灰（同排序方式，MN-33）")
+    @MainActor
+    func viewMenuBlockedWhileBatch() throws {
+        let (a, _) = try folders()
+        let m = try T5.model(a)
+        #expect(!m.menuViewChangeBlocked)
+        m.batchProgress = BatchProgress(kind: .move, total: 3)
+        #expect(m.menuViewChangeBlocked && !m.canOpenFromOutside)
+        m.batchProgress = nil
+        #expect(!m.menuViewChangeBlocked)
+    }
 }

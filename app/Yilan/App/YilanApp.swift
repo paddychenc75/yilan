@@ -153,8 +153,10 @@ struct AppCommands: Commands {
                 .keyboardShortcut(",", modifiers: .command)
         }
         CommandGroup(replacing: .newItem) {
+            // 确认框、对话框、编辑开着，删除 / 撤销 / 保存进行中：灰（v0.8 RV-01）
             Button("打开…") { model.showOpenPanel() }
                 .keyboardShortcut("o")
+                .disabled(!model.canOpenFromOutside)
             Menu("打开最近使用") {
                 let recents = model.recents.existing()
                 ForEach(recents) { folder in
@@ -164,6 +166,7 @@ struct AppCommands: Commands {
                 Button("清除菜单") { model.clearRecents() }
                     .disabled(recents.isEmpty)
             }
+            .disabled(!model.canOpenFromOutside)
         }
         // 「文件」里针对文件的那一段（评星、在访达中显示 … 移到废纸篓）和右键菜单出自同一份清单（spec MB-01、MB-04、MB-11）
         CommandGroup(after: .newItem) {
@@ -209,12 +212,12 @@ struct AppCommands: Commands {
             // 筛选（spec F-10）
             Button("筛选…") { model.toggleFilterPanel() }
                 .keyboardShortcut(key(.filterPanel))
-                .disabled(!model.hasOpenedFolder || model.allItems.isEmpty || model.isEditing)
+                .disabled(!model.hasOpenedFolder || model.allItems.isEmpty || model.isEditing || model.menuViewChangeBlocked)
             // 连暂时不起作用的一起清，出「已清除筛选 · 恢复」（FL-85、FL-126）。⌥⌘F（MN-13）：主窗口里按键分发先认领，
             // 设置窗口在前时由这里执行
             Button("清除筛选") { model.clearFilterWithToast() }
                 .keyboardShortcut(key(.filterClear))
-                .disabled(!model.canClearFilter)
+                .disabled(!model.canClearFilter || model.menuViewChangeBlocked)
             // 排序方式 ▸（MN-14、ST-14）
             FileMenuCommandItems(items: model.viewMenuSortItems()) { model.perform($0) }
             Divider()
@@ -244,7 +247,7 @@ struct AppCommands: Commands {
                 set: { visible in withAnimation(.easeInOut(duration: 0.25)) { model.stripVisible = visible } }
             ))
             .keyboardShortcut(key(.viewStrip))
-            .disabled(model.isGrid)
+            .disabled(model.isGrid || model.menuViewChangeBlocked)
             Toggle("信息面板", isOn: Binding(
                 get: { model.infoVisible },
                 set: { model.setInfoVisible($0) }
@@ -282,7 +285,8 @@ struct AppCommands: Commands {
                 Button("第一个") { model.goEdge(first: true) }.keyboardShortcut(.home, modifiers: [])
                 Button("最后一个") { model.goEdge(first: false) }.keyboardShortcut(.end, modifiers: [])
             }
-            .disabled(model.isEditing || !model.hasOpenedFolder)
+            // 确认框、对话框开着，批量进行中：也灰（v0.8 RV-02，同 MN-33）
+            .disabled(model.isEditing || !model.hasOpenedFolder || model.menuViewChangeBlocked)
             // 换文件夹（v0.8 GO-01、MN-09、MN-10）：上一级、上一个 / 下一个文件夹；后退 / 前进单独一组（FT17）
             Divider()
             Button(String(localized: "上一级文件夹", comment: "“前往”菜单（GO-T01）")) { model.goEnclosingFolder() }
@@ -322,7 +326,7 @@ struct AppCommands: Commands {
             set: { _ in model.setFilter(filter) }
         ))
         .keyboardShortcut(key(action))
-        .disabled((model.filteredCounts[filter] ?? 0) == 0 || model.isEditing)
+        .disabled((model.filteredCounts[filter] ?? 0) == 0 || model.isEditing || model.menuViewChangeBlocked)
     }
 }
 

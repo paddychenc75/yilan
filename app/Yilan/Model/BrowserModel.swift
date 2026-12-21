@@ -654,6 +654,12 @@ final class BrowserModel {
     func open(_ url: URL, asFolder: Bool = false, via: OpenRoute = .other) {
         // 批量操作进行中不能切换文件夹（spec X3-08）
         guard !batchRunning else { return }
+        // ⌘O、打开最近使用、访达、程序坞、拖进窗口（v0.8 RV-01）：确认框、对话框、编辑开着，或删除 / 撤销 / 保存正在进行时不打开，
+        // 框和编辑都留在原来的文件夹上。编辑中照 GO-T12 提醒，其余什么都不做。别的入口各自已经按 canSwitchFolder 拦过
+        if via == .other, !canOpenFromOutside {
+            if edit != nil { warnUnsavedEditOnFolderSwitch() }
+            return
+        }
         stopSlideshow(.auto)   // 打开别的文件夹：先退出幻灯片（SL-103）
         openRequested = true
         scanTask?.cancel()
@@ -843,7 +849,20 @@ final class BrowserModel {
         ]
     }
 
+    /// “文件 › 打开…”“打开最近使用”、从访达等处交来的文件夹能不能打开（v0.8 RV-01）：没有确认框、对话框、编辑，
+    /// 没有批量操作、单张删除 / 撤销 / 保存在进行。不看主窗口在不在最前（从访达交来时一览可能还没到前面）
+    var canOpenFromOutside: Bool {
+        !batchRunning && !batchModalOpen && pendingDelete == nil && edit == nil && !trashBusy && !pairCheckRunning
+    }
+
+    /// “显示”“前往”菜单里会换当前项或改视图的项（上一个 / 下一个、第一个 / 最后一个、类型切换、筛选…、清除筛选、缩略图栏）
+    /// 要不要灰（v0.8 RV-02）：确认框、对话框开着或批量进行中，和排序方式等已经变灰的项一致（MN-33）。编辑中各项原来就灰
+    var menuViewChangeBlocked: Bool {
+        batchRunning || batchModalOpen || pendingDelete != nil
+    }
+
     func showOpenPanel() {
+        guard canOpenFromOutside else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
