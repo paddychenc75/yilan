@@ -121,13 +121,14 @@ extension BrowserModel {
     }
 
     /// 一览自己在当前文件夹里建了一个文件夹（⇧⌘N、⌃⌘N）：当场出现格子，按名字排进去，不选中（GF-103a）
-    func insertCreatedSubfolder(_ url: URL) {
+    /// 文件编号直接用建好时记下的（st_ino，和 FolderIO 列子文件夹用的 fileIdentifierKey 是同一个数，v0.8 RV-12）：
+    /// 之后在访达里被改名，同步时靠它认出来、选中跟过去（GF-101）。不在主线程碰盘
+    func insertCreatedSubfolder(_ created: CreatedFolder) {
+        let url = created.url
         guard let folder = folderURL, url.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path else { return }
         let standard = url.standardizedFileURL
         guard !subfolders.contains(where: { $0.url.standardizedFileURL == standard }) else { return }
-        let id = (try? standard.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier
-            .flatMap { ($0 as? NSNumber)?.uint64Value }
-        let entry = Subfolder(url: URL(fileURLWithPath: standard.path, isDirectory: true), fileID: id)
+        let entry = Subfolder(url: URL(fileURLWithPath: standard.path, isDirectory: true), fileID: created.fileID)
         subfolders = FolderIO.sortSubfolders(subfolders + [entry])
     }
 

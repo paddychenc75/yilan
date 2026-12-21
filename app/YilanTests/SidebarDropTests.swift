@@ -294,6 +294,36 @@ struct SidebarDropRunTests {
         #expect(m.toast == nil)
     }
 
+    @Test("RV-11：放下时文件在不在在后台查；查回来时开着确认框就什么都不动，收起后再放照常")
+    func dropRechecksAfterLookup() async throws {
+        let (m, source) = try makeModel()
+        let dest = try tempFolder("精修")
+        let before = try T5.snapshot(source)
+        let paths = items(m, ["aurora.jpg"]).map(\.url.path)
+        m.dropPhotos(paths, to: dest, mode: .move)
+        // 后台查的这一会儿弹出了删除确认框
+        m.pendingDelete = m.allItems.first
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(listing(dest).isEmpty && !m.batchRunning)
+        #expect(try T5.snapshot(source) == before)
+        m.pendingDelete = nil
+        m.dropPhotos(paths, to: dest, mode: .move)
+        #expect(await T5.waitFor { m.toast != nil && !m.batchRunning && !m.trashBusy })
+        #expect(listing(dest) == ["aurora.jpg", "aurora.xmp"])
+        await m.undoLast()
+        #expect(try T5.snapshot(source) == before)
+    }
+
+    @Test("RV-11：拖出、放下都不在主线程逐个查文件：SidebarDrop 里查文件在不在只在 existingPaths（在读盘队上调）")
+    func noMainThreadExistenceChecks() throws {
+        let file = try #require(try T5.sources().first { $0.path == "Model/BrowserModel+SidebarDrop.swift" })
+        let hits = file.lines.enumerated().filter { _, line in
+            !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") && (line.contains("fileExists") || line.contains("resourceValues"))
+        }
+        #expect(hits.count == 1 && hits.first?.element.contains("paths.filter") == true, "\(hits.map(\.element))")
+        #expect(file.lines.contains { $0.contains("DiskQueues.shared.run") && $0.contains("Self.existingPaths(") })
+    }
+
     @Test("跨盘移动：每一项先拷到目标、核对，再删原件；撤销后逐字节回到原处，目标里不留副本（DR-28、DR-31）")
     func crossVolumeMoveAndUndo() async throws {
         let (m, source) = try makeModel()

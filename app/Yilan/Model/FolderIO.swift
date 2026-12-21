@@ -299,8 +299,19 @@ enum FolderIO {
 
     // MARK: 探测位置
 
-    /// 新建文件夹对话框打开时探测“建在哪”（NF-07、NF-12、NF-13、NF-18、NF-19）。只看不写，在 DiskQueues 上调
-    static func probeLocation(_ url: URL) -> LocationProbe {
+    /// 路径的最后一级是符号链接时换成它指向的地方（realpath）；不是链接、链接断了时原样返回（v0.8 RV-10）。
+    /// 当前文件夹、要建在的地方用它；目标和里面的项照旧不跟随链接（FV-56 ②）。碰盘，在 DiskQueues 上调
+    static func followingLastLink(_ url: URL) -> URL {
+        var st = stat()
+        guard lstat(url.path, &st) == 0, (st.st_mode & S_IFMT) == S_IFLNK, let real = realpath(url.path, nil) else { return url }
+        defer { free(real) }
+        return URL(fileURLWithPath: String(cString: real), isDirectory: true)
+    }
+
+    /// 新建文件夹对话框打开时探测“建在哪”（NF-07、NF-12、NF-13、NF-18、NF-19）。只看不写，在 DiskQueues 上调。
+    /// followLink：最后一级是符号链接时看它指向的文件夹（当前文件夹就是链接时照样能查重名和权限，v0.8 RV-10）
+    static func probeLocation(_ url: URL, followLink: Bool = false) -> LocationProbe {
+        let url = followLink ? followingLastLink(url) : url
         var probe = LocationProbe()
         var st = stat()
         guard lstat(url.path, &st) == 0 else {

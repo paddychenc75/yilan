@@ -575,7 +575,7 @@ final class BrowserModel {
     /// 建文件夹被系统拒绝时的提示框（NF-26）；nil = 没开着
     internal(set) var folderCreateFailure: FolderCreateFailure?
     /// 对话框打开时看“建在哪”（测试里换成只读、没有权限、慢的假的）
-    @ObservationIgnored var folderProbe: @Sendable (URL) -> LocationProbe = { FolderIO.probeLocation($0) }
+    @ObservationIgnored var folderProbe: @Sendable (URL) -> LocationProbe = { FolderIO.probeLocation($0, followLink: true) }
     /// 真的建文件夹（测试里换成磁盘满、断线等会失败的假的）
     @ObservationIgnored var folderCreator: @Sendable (String, URL) -> Result<CreatedFolder, FolderIOError> = BrowserModel.liveFolderCreator
     /// 对话框的编号：每打开一次加一，后台探测回来时对不上就扔掉

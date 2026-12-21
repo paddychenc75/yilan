@@ -411,4 +411,70 @@ struct FavoriteCheckTests {
         #expect(changed.isSet)
         m.favoriteSending = false
     }
+
+    // MARK: v0.8 RV-10：当前文件夹的最后一级是符号链接
+
+    /// 当前文件夹的路径是链接本身（从访达、最近使用打开链接时就是这样），里面的照片按链接指向的文件夹列
+    private func openThroughLink(_ m: BrowserModel, link: URL, real: URL) throws {
+        let items = try FolderScanner.scan(folder: real)
+        m.apply(FolderScanner.Result(folder: link, items: items, initialIndex: items.isEmpty ? nil : 0,
+                                     sidecars: SidecarIndex.scan(folder: real, media: items)))
+        #expect(FV.same(try #require(m.folderURL), link))
+    }
+
+    @Test("RV-10：当前文件夹是指向文件夹的符号链接：“里的”能找到、能建、送进链接指向的那个文件夹；“旁边的”上一级是链接也照样；目标本身是链接仍算占着（FV-56 ②）")
+    func currentFolderIsSymlink() async throws {
+        let root = try FV.root()
+        defer { FV.cleanup(root) }
+        let real = try FV.folder(root, "真的", [("aurora.jpg", "aurora.jpg")])
+        let link = root.appendingPathComponent("链接", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let inside = FavoriteTarget.resolve(FV.inside("精修"), current: link)!
+        #expect(FavoriteFolders.check(FV.inside("精修"), target: inside, current: link) == .willCreate)
+        // 上一级是链接：“旁边的”要建在链接指向的那个文件夹里
+        let sub = try FV.folder(root, "真的/底片", [("IMG_2034.jpg", "IMG_2034.jpg")])
+        _ = sub
+        let viaLink = link.appendingPathComponent("底片", isDirectory: true)
+        let beside = FavoriteTarget.resolve(FV.beside("精修"), current: viaLink)!
+        #expect(FavoriteFolders.check(FV.beside("精修"), target: beside, current: viaLink) == .willCreate)
+        // 目标本身是指向文件夹的链接：照旧算文件占着
+        try FileManager.default.createSymbolicLink(at: real.appendingPathComponent("精修"), withDestinationURL: sub)
+        #expect(FavoriteFolders.check(FV.inside("精修"), target: inside, current: link) == .occupied(parent: FavoriteFolders.displayName(link.standardizedFileURL)))
+        try FileManager.default.removeItem(at: real.appendingPathComponent("精修"))
+        // 链接断了：找不到当前文件夹
+        let broken = root.appendingPathComponent("断了", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: broken, withDestinationURL: root.appendingPathComponent("没有"))
+        let brokenTarget = FavoriteTarget.resolve(FV.inside("精修"), current: broken)!
+        #expect(FavoriteFolders.check(FV.inside("精修"), target: brokenTarget, current: broken) == .currentMissing)
+        // 整个送一次：当前文件夹记的是链接的路径，按 ⌥1 复制进“真的 / 精修”，原件不动
+        let m = try FV.model(real, [FV.inside("精修", .copy)])
+        try openThroughLink(m, link: link, real: real)
+        let original = try FV.snapshot(real)
+        #expect(m.handleKey(try FV.optionDigit(0)))
+        #expect(await FV.settle(m))
+        #expect(FV.listing(real.appendingPathComponent("精修")) == ["aurora.jpg"])
+        #expect(try FV.snapshot(real) == original)
+    }
+
+    @Test("RV-10：新建文件夹对话框建在符号链接指向的文件夹里：能查重名、能写（不再当成“不是文件夹”跳过检查）")
+    func newFolderProbeFollowsLink() async throws {
+        let root = try FV.root()
+        defer { FV.cleanup(root) }
+        let real = try FV.folder(root, "真的", [("aurora.jpg", "aurora.jpg")])
+        _ = try FV.folder(root, "真的/\(FolderName.baseName)")
+        let link = root.appendingPathComponent("链接", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let probe = FolderIO.probeLocation(link, followLink: true)
+        #expect(probe.exists && probe.isDirectory && probe.writable)
+        #expect(probe.childFolders == [FolderName.baseName] && probe.childFiles == ["aurora.jpg"])
+        // 不跟随时照旧（实验 X21：链接本身不是文件夹）
+        #expect(!FolderIO.probeLocation(link).isDirectory)
+        let m = try FV.model(real, [])
+        try openThroughLink(m, link: link, real: real)
+        m.openFolderDialog(.plain, parent: link)
+        #expect(await T5.waitFor { m.folderDialog?.probe != nil })
+        #expect(m.folderDialog?.probe?.childFolders == [FolderName.baseName])
+        #expect(m.folderDialog?.name != FolderName.baseName)
+        m.cancelFolderDialog()
+    }
 }

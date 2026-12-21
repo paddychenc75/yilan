@@ -281,7 +281,7 @@ extension BrowserModel {
         switch result {
         case .success(let created):
             // 留在当前文件夹，不跳进去；边栏开着时它出现在上一级下面（NF-22、NF-24、NF-41）
-            revealCreatedFolder(created.url)
+            revealCreatedFolder(created)
             switch d.kind {
             case .plain:
                 // 不进撤销记录（NF-27）
@@ -330,10 +330,10 @@ extension BrowserModel {
     }
 
     /// 建好了：建在当前文件夹里的，图标视图里当场出现格子（GF-103a）。边栏只有一层以后不再在边栏里插行（v0.8 第六部分）
-    func revealCreatedFolder(_ url: URL) {
-        insertCreatedSubfolder(url)
+    func revealCreatedFolder(_ created: CreatedFolder) {
+        insertCreatedSubfolder(created)
         // 边栏那一侧（NF-24、NF-41）；乙把边栏改成一层以后这个适配函数是空的
-        sidebarFolderCreated(url)
+        sidebarFolderCreated(created.url)
     }
 
     // MARK: - “建在…”一行（NF-07）

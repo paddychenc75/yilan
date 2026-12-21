@@ -83,11 +83,12 @@ extension BrowserModel {
         !batchRunning && !batchModalOpen && pendingDelete == nil && edit == nil
     }
 
-    /// 把这些文件拖出去（DR-01、DR-03、DR-45；由 0.7 的 beginGridDrag 推广）：开始之前已经被删掉的不拖；拖的那一张排最前，
-    /// 鼠标带着它和另外两张叠在一起、右上角是项数。拖到访达、别的应用是拷贝（0.7 X8-03），应用内只有边栏接
+    /// 把这些文件拖出去（DR-01、DR-03；由 0.7 的 beginGridDrag 推广）：拖的那一张排最前，
+    /// 鼠标带着它和另外两张叠在一起、右上角是项数。拖到访达、别的应用是拷贝（0.7 X8-03），应用内只有边栏接。
+    /// 直接用列表里的项，不在主线程逐个查文件在不在（v0.8 RV-11）：被别处删掉的由文件夹同步从列表里去掉，放下时还会在后台再查（DR-45）
     func beginItemDrag(_ items: [MediaItem], lead: MediaItem, event: NSEvent, from view: NSView) {
         guard canBeginItemDrag, gridDragging.isEmpty else { return }
-        let files = items.filter { FileManager.default.fileExists(atPath: $0.url.path) }
+        let files = items
         guard !files.isEmpty else { return }
         let ordered = files.contains(lead) ? [lead] + files.filter { $0 != lead } : files
         let origin = view.convert(event.locationInWindow, from: nil)
@@ -127,18 +128,29 @@ extension BrowserModel {
         beginItemDrag([item], lead: item, event: event, from: view)
     }
 
-    /// 拖到边栏的文件夹上松手（DR-16、DR-45）：路径换成当前列表里还在的项，不弹确认，交给 0.7 的复制 / 移动
+    /// 拖到边栏的文件夹上松手（DR-16、DR-45）：路径换成当前列表里还在的项，不弹确认，交给 0.7 的复制 / 移动。
+    /// 文件在不在放到照片所在卷的读盘队上查，主线程不逐个碰盘（v0.8 RV-11）；查回来时开了确认框、进了编辑、有批量在做就不送
     func dropPhotos(_ paths: [String], to folder: URL, mode: BatchTransfer.Mode) {
         guard BuildFeature.dragToSidebar.isBuilt else { return }
-        let byPath = Dictionary(allItems.map { ($0.url.path, $0) }, uniquingKeysWith: { a, _ in a })
+        // 先按路径文字换成列表里的项（不碰盘）：不在列表里的不送
+        let listed = Set(allItems.map(\.url.path))
         var seen = Set<String>()
-        let targets = paths.compactMap { path -> MediaItem? in
-            guard seen.insert(path).inserted else { return nil }
+        let candidates = paths.filter { listed.contains($0) && seen.insert($0).inserted }
+        guard let first = candidates.first else { return }
+        Task {
             // 拖的过程中被别处删掉的：只放还在的（DR-45，和开始拖时一样）
-            guard let item = byPath[path], FileManager.default.fileExists(atPath: path) else { return nil }
-            return item
+            let alive = await DiskQueues.shared.run(for: URL(fileURLWithPath: first)) { Self.existingPaths(candidates) }
+            guard canBeginItemDrag else { return }
+            // 查的这一会儿列表可能变了（换了文件夹、被同步去掉）：只送此刻仍在列表里的
+            let byPath = Dictionary(allItems.map { ($0.url.path, $0) }, uniquingKeysWith: { a, _ in a })
+            let targets = alive.compactMap { byPath[$0] }
+            guard !targets.isEmpty else { return }
+            await performTransfer(mode, targets, to: folder, origin: .drag)
         }
-        guard !targets.isEmpty else { return }
-        Task { await performTransfer(mode, targets, to: folder, origin: .drag) }
+    }
+
+    /// 这些路径里现在还在的（碰盘，在 DiskQueues 上调）
+    nonisolated static func existingPaths(_ paths: [String]) -> [String] {
+        paths.filter { FileManager.default.fileExists(atPath: $0) }
     }
 }

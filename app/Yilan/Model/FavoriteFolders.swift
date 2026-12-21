@@ -450,6 +450,8 @@ extension FavoriteFolders {
         var facts: @Sendable (URL) -> FavoritePathFacts = { FavoriteFolders.liveFacts($0) }
         /// 固定文件夹所在卷的标识（同 state(of:volume:)）
         var volume: @Sendable (URL) -> String? = { FavoriteFolders.liveVolume($0) }
+        /// 当前文件夹、要建在的地方：最后一级是符号链接时换成它指向的文件夹（v0.8 RV-10）；目标本身不经过这里
+        var follow: @Sendable (URL) -> URL = { FolderIO.followingLastLink($0) }
 
         static let live = Look()
     }
@@ -464,7 +466,8 @@ extension FavoriteFolders {
             // 固定的：0.7 的查法（在不在、卷标识）。只读的照 0.7 往下走，磁盘那一层每个文件失败（FV-122）
             return state(of: slot, volume: look.volume) == .missing ? .fixedMissing : .ready
         case .relative(let destination, let parent, let place, _):
-            let current = look.facts(here)
+            // 当前文件夹的最后一级是符号链接：按它指向的文件夹看（v0.8 RV-10），不然 lstat 把它当成文件、报“找不到当前文件夹”
+            let current = look.facts(look.follow(here))
             switch current.kind {
             case .directory: break
             case .absent(.unreachable): return .unreachable(volume: volumeLabel(here, facts: current))
@@ -485,7 +488,7 @@ extension FavoriteFolders {
             case .absent: break
             }
             // 没有：看要建在的地方（里的是当前文件夹，旁边的是上一级）
-            let host = place == .inside ? current : look.facts(parent)
+            let host = place == .inside ? current : look.facts(look.follow(parent))
             switch host.kind {
             case .directory: break
             case .absent(.unreachable): return .unreachable(volume: volumeLabel(here, facts: current))

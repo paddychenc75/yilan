@@ -181,15 +181,34 @@ struct GridFolderNavTests {
         defer { GridFolderFixture.cleanup(folder) }
         let m = try GridFolderFixture.model(folder)
         m.deselectAllInGrid()
-        let new = folder.appendingPathComponent("2", isDirectory: true)
-        try FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
-        m.revealCreatedFolder(new)
+        let created = try FolderIO.createFolder(named: "2", in: folder).get()
+        let new = created.url
+        m.revealCreatedFolder(created)
         #expect(m.subfolders.map(\.name) == ["1", "2", "3"])
         #expect(m.grid.selection.isEmpty)
         // 别处的文件夹不插
-        m.revealCreatedFolder(folder.appendingPathComponent("1/里面", isDirectory: true))
+        m.revealCreatedFolder(try FolderIO.createFolder(named: "里面", in: folder.appendingPathComponent("1", isDirectory: true)).get())
         #expect(m.subfolders.count == 3)
         m.removeSubfolderEntry(new)
         #expect(m.subfolders.map(\.name) == ["1", "3"])
+    }
+
+    @Test("RV-12：刚建好的文件夹记下文件编号（和列子文件夹同一个数）；选中它后在访达里改名，同步时选中跟着走（GF-101）")
+    func createdFolderKeepsFileID() throws {
+        let folder = try GridFolderFixture.make(subfolders: ["1", "3"], photos: photos)
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder)
+        let created = try FolderIO.createFolder(named: "2", in: folder).get()
+        m.revealCreatedFolder(created)
+        let entry = try #require(m.subfolders.first { $0.name == "2" })
+        let listed = try #require(FolderScanner.scanForSyncForTests(folder)?.first { $0.name == "2" })
+        #expect(entry.fileID != nil && entry.fileID == listed.fileID)
+        m.gridClick(entry.url, command: false, shift: false)
+        #expect(m.grid.selection == [entry.url])
+        let renamed = folder.appendingPathComponent("2 改名", isDirectory: true)
+        try FileManager.default.moveItem(at: created.url, to: renamed)
+        m.syncSubfolders(try #require(FolderScanner.scanForSyncForTests(folder)))
+        let after = try #require(m.subfolders.first { $0.name == "2 改名" })
+        #expect(m.grid.selection == [after.url])
     }
 }
