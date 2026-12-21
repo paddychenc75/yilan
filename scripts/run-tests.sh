@@ -25,7 +25,15 @@ DERIVED=${YILAN_TEST_DERIVED:-/tmp/yilan-test-build}
 # 结束时从系统的应用登记里去掉测试宿主：跑测试会启动它，系统就把它当成一个应用收进启动台，
 # 每个构建目录一份，启动台里会出现一排一览
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-trap '"$LSREGISTER" -u "$DERIVED/Build/Products/Debug/Yilan.app" 2>/dev/null; rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null || true' EXIT
+# 测试给每个用例建一份独立的偏好设置（套件名都带 test，例如 yilan-v05-test-<UUID>、yilan.sidebar.test.<UUID>），
+# 系统会把它们写成 ~/Library/Preferences 里的 plist，用完不会自己消失（2026-12-21 攒到 32 万个、1.2 GB）。
+# 开始前和结束时各清一次：结束时清这一轮的；开始前清上一轮被强行结束、或者系统晚写回来的。只删名字带 test 的，
+# 真实设置 com.yilan.viewer.plist 和别的文件不碰
+clean_test_prefs() {
+  find "$HOME/Library/Preferences" -maxdepth 1 -type f -name 'yilan*test*.plist' -delete 2>/dev/null || true
+}
+clean_test_prefs
+trap '"$LSREGISTER" -u "$DERIVED/Build/Products/Debug/Yilan.app" 2>/dev/null; clean_test_prefs; rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null || true' EXIT
 rm -rf "$M"; mkdir -p "$M"
 cp -R Fixtures/sample "$M/sample"
 if [ -d Fixtures/raw ]; then mkdir -p "$M/raw"; cp -c Fixtures/raw/* "$M/raw/" 2>/dev/null || true; fi
