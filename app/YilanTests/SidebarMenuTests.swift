@@ -114,6 +114,28 @@ struct SidebarMenuTests {
         #expect(!m.sidebarCanNewFolder(facts(readOnly: true)))
     }
 
+    @Test("SB-252：右键启动盘那一行和别的文件夹一样（在访达中显示、拷贝路径、加入个人收藏……），没有“推出”；可推出的盘照旧有")
+    func bootDiskMenu() throws {
+        let folder = try MetaFixtures.copy(["aurora.jpg"])
+        let m = try T5.model(folder)
+        let card = VolumeInfo(mountPoint: "/Volumes/CARD", name: "CARD", kind: .removable, readOnly: false, ejectable: true)
+        let boot = VolumeInfo(mountPoint: "/", name: FolderDisplayName.bootVolumeName, kind: .boot, readOnly: false, ejectable: false)
+        m.sidebar.adopt(VolumeSnapshot(volumes: [card], boot: boot))
+        let bootRow = NodeID(root: SidebarRootID(kind: .volume, key: "/"), path: "/")
+        #expect(m.sidebar.list.root(bootRow.root) != nil)
+        let entries = m.sidebarMenu(for: bootRow)
+        #expect(titles(entries) == [String(localized: "新建文件夹…"), "—", String(localized: "在访达中显示"), String(localized: "拷贝路径"), "—",
+                                    String(localized: "加入个人收藏"), String(localized: "设为常用文件夹")])
+        #expect(!entries.contains { if case .command(.eject) = $0.kind { true } else { false } })
+        #expect(entries.contains { $0.kind == .command(.copyPath("/")) })
+        // 可推出的盘：做了推出时有“推出”（SB-167）
+        let cardRow = NodeID(root: SidebarRootID(kind: .volume, key: "/Volumes/CARD"), path: "/Volumes/CARD")
+        let cardEject = m.sidebarMenu(for: cardRow).contains { if case .command(.eject) = $0.kind { true } else { false } }
+        #expect(cardEject == BuildFeature.eject.isBuilt)
+        // “/”是盘的根：在访达中显示打开这个盘，“‹”和 ⌘↑ 在它上面是灰的（SB-250、GO-33）
+        #expect(m.isVolumeRoot(URL(fileURLWithPath: "/", isDirectory: true)))
+    }
+
     @Test("SidebarFolderFacts 只用边栏已经知道的：只读的卷、没有权限、找不到的收藏、没接上的盘；打开菜单不碰盘")
     func factsFromList() async {
         let disk = FakeSidebarDisk()

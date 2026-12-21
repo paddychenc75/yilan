@@ -3,7 +3,7 @@ import Foundation
 /// 边栏“位置”组里的一个卷（SB-63 至 SB-68、SB-182、SB-185）
 struct VolumeInfo: Equatable, Sendable, Identifiable {
     enum Kind: Equatable, Sendable {
-        /// 启动盘（只在 SB-72 的情况下作为“本机磁盘”临时出现）
+        /// 启动盘：“位置”第一行一直是它（SB-248），边栏单独放，不在 make 给的列表里
         case boot
         /// 第二块内置硬盘、内置盘上的其他分区：列出来，和访达一样，没有推出按钮（SB-64，第零部分 7.2 第 10 条）
         case internalDisk
@@ -64,26 +64,26 @@ enum VolumeTable {
 
     static func isNetwork(_ m: MountRecord) -> Bool { networkTypes.contains(m.fsType.lowercased()) }
 
-    /// 哪些卷进“位置”（不含启动盘），已按 SB-66 排好
+    /// 启动盘以外哪些卷进“位置”，已按 SB-66 排好（启动盘由 bootVolume 给，边栏排在第一行，SB-248）
     static func make(mounts: [MountRecord], disks: [String: DiskRecord]) -> [VolumeInfo] {
         sorted(mounts.compactMap { classify($0, disk: disks[$0.mountPoint]) }.filter { $0.kind != .boot })
     }
 
-    /// 启动盘（SB-72 临时出现的“本机磁盘”）
+    /// 启动盘（“位置”第一行，SB-248）
     static func bootVolume(mounts: [MountRecord], disks: [String: DiskRecord]) -> VolumeInfo? {
         guard let root = mounts.first(where: { $0.has(MNT_ROOTFS) }) ?? mounts.first(where: { $0.mountPoint == "/" }) else { return nil }
         return VolumeInfo(mountPoint: root.mountPoint, name: disks[root.mountPoint]?.volumeName ?? "Macintosh HD", kind: .boot,
                           readOnly: false, ejectable: false, uuid: disks[root.mountPoint]?.volumeUUID)
     }
 
-    /// 一个挂载点进不进“位置”、是哪种。返回 nil = 不进。启动盘返回 .boot（由调用方决定要不要显示）
+    /// 一个挂载点进不进“位置”、是哪种。返回 nil = 不进。启动盘返回 .boot（make 把它滤掉，边栏另外放在第一行）
     static func classify(_ m: MountRecord, disk: DiskRecord?) -> VolumeInfo? {
         let mp = m.mountPoint
         let fallbackName = mp == "/" ? "Macintosh HD" : (mp as NSString).lastPathComponent
         let name = disk?.volumeName.flatMap { $0.isEmpty ? nil : $0 } ?? fallbackName
         // 1. 系统卷、恢复分区、带 nobrowse 的映像、系统自己挂的映像（DONTBROWSE 必须排在“磁盘映像 → 进”之前）
         if m.has(MNT_DONTBROWSE) { return nil }
-        // 2. 启动卷：平时不进；“/”的只读标志不用
+        // 2. 启动卷：由 bootVolume 单独给；“/”的只读标志不用
         if m.has(MNT_ROOTFS) {
             return VolumeInfo(mountPoint: mp, name: name, kind: .boot, readOnly: false, ejectable: false, uuid: disk?.volumeUUID)
         }

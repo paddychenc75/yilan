@@ -18,14 +18,119 @@ struct SidebarFlatTests {
         let (m, _) = makeSidebar(disk)
         m.adopt(disk.snapshot)
         m.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Pictures/2026 秋/精修"))
-        #expect(sidebarNames(m) == ["#收藏", "t", "桌面", "下载", "图片", "#位置", "EOS"])
+        #expect(sidebarNames(m) == ["#收藏", "t", "桌面", "下载", "图片", "#位置", m.bootVolume.name, "EOS"])
         // 每一行的路径就是那一项自己的路径（没有路径经过的那几层）
         let paths = m.list.rows().compactMap { row -> String? in
             if case .folder(let id) = row.kind { return id.path }
             return nil
         }
-        #expect(paths == ["/Users/t", "/Users/t/Desktop", "/Users/t/Downloads", "/Users/t/Pictures", "/Volumes/EOS"])
+        #expect(paths == ["/Users/t", "/Users/t/Desktop", "/Users/t/Downloads", "/Users/t/Pictures", "/", "/Volumes/EOS"])
         #expect(m.currentFolderHasSubfolders == nil)
+    }
+
+    // MARK: “位置”一直列出本机磁盘（SB-248 至 SB-253）
+
+    /// 启动盘那一行（卷表给的启动盘挂在“/”）
+    private static let bootRow = NodeID(root: SidebarRootID(kind: .volume, key: "/"), path: "/")
+    /// 卷表里的启动盘。名字用系统给“/”的卷名：卷名会写进全局的卷名表（标题栏用），别的测试按系统的卷名比
+    private static let boot = VolumeInfo(mountPoint: "/", name: FolderDisplayName.bootVolumeName, kind: .boot, readOnly: false,
+                                         ejectable: false)
+
+    @Test("SB-248：没插外接盘时“位置”下面只有启动盘一行：卷名、内置磁盘图标、没有推出按钮、不变淡；卷还没列过时也有")
+    func bootDiskAlone() {
+        let disk = FakeSidebarDisk()
+        disk.snapshot = VolumeSnapshot(volumes: [], boot: Self.boot)
+        let (m, _) = makeSidebar(disk)
+        // 卷还没列过：先用系统给“/”的卷名，不是空的
+        #expect(!m.volumesKnown)
+        #expect(sidebarNames(m).suffix(2) == ["#位置", FolderDisplayName.bootVolumeName])
+        m.adopt(disk.snapshot)
+        #expect(sidebarNames(m) == ["#收藏", "t", "桌面", "下载", "图片", "#位置", Self.boot.name])
+        let row = m.list.rows().first { $0.nodeID == Self.bootRow }
+        #expect(row != nil)
+        #expect(row?.symbol == "internaldrive")
+        #expect(row?.ejectable == false && row?.dimmed == false && row?.hint == nil)
+        #expect(FolderDisplayName.bootVolumeName != "/" && !FolderDisplayName.bootVolumeName.isEmpty)
+        // 启动盘不在 volumes 里：推出、“正在读取…”、连不上、只读这些判断都不算它（SB-245、SB-252）
+        #expect(m.volumes.isEmpty)
+        #expect(m.isVolumeRow(Self.bootRow))
+        #expect(m.dropMountPoints == ["/"])
+    }
+
+    @Test("SB-249：有外接盘时启动盘排第一，其余按名字；插拔外接盘时启动盘这一行不动")
+    func bootDiskFirst() {
+        let disk = FakeSidebarDisk()
+        let eos = VolumeInfo(mountPoint: "/Volumes/EOS", name: "EOS", kind: .removable, readOnly: false, ejectable: true)
+        let data2 = VolumeInfo(mountPoint: "/Volumes/Data2", name: "Data2", kind: .internalDisk, readOnly: false, ejectable: false)
+        let aaa = VolumeInfo(mountPoint: "/Volumes/aaa", name: "aaa", kind: .external, readOnly: false, ejectable: true)
+        disk.snapshot = VolumeSnapshot(volumes: VolumeTable.sorted([eos, data2, aaa]), boot: Self.boot)
+        let (m, _) = makeSidebar(disk)
+        m.adopt(disk.snapshot)
+        #expect(sidebarNames(m).drop { $0 != "#位置" } == ["#位置", Self.boot.name, "aaa", "Data2", "EOS"])
+        // 推出按钮只在可推出的盘上（SB-151）
+        let ejectable = m.list.rows().filter { $0.nodeID?.root.kind == .volume }.map(\.ejectable)
+        #expect(ejectable == [false, BuildFeature.eject.isBuilt, false, BuildFeature.eject.isBuilt])
+        // 拔掉 aaa、插上 0 开头的盘：启动盘仍在第一行
+        let zero = VolumeInfo(mountPoint: "/Volumes/0卡", name: "0卡", kind: .removable, readOnly: false, ejectable: true)
+        m.adopt(VolumeSnapshot(volumes: VolumeTable.sorted([eos, data2, zero]), boot: Self.boot))
+        #expect(sidebarNames(m).drop { $0 != "#位置" } == ["#位置", Self.boot.name, "0卡", "Data2", "EOS"])
+        // 推出成功：只拿掉那个盘，启动盘还在（SB-154）
+        m.volumeEjected("/Volumes/EOS")
+        #expect(sidebarNames(m).drop { $0 != "#位置" } == ["#位置", Self.boot.name, "0卡", "Data2"])
+        m.volumeEjected("/")
+        #expect(sidebarNames(m).drop { $0 != "#位置" } == ["#位置", Self.boot.name, "0卡", "Data2"])
+        // 卷表里混进了启动盘（不该有）：也只有一行
+        m.adopt(VolumeSnapshot(volumes: [Self.boot, eos], boot: Self.boot))
+        #expect(sidebarNames(m).filter { $0.hasPrefix(Self.boot.name) }.count == 1)
+    }
+
+    @Test("SB-251、SB-230：当前文件夹在“/Users/Shared/x”时不会多出第二行启动盘，也不高亮；正好是“/”时启动盘那一行高亮")
+    func bootDiskOnceAndHighlight() {
+        let disk = FakeSidebarDisk()
+        let eos = VolumeInfo(mountPoint: "/Volumes/EOS", name: "EOS", kind: .removable, readOnly: false, ejectable: true)
+        disk.snapshot = VolumeSnapshot(volumes: [eos], boot: Self.boot)
+        let (m, _) = makeSidebar(disk)
+        m.adopt(disk.snapshot)
+        let before = sidebarNames(m)
+        m.currentFolderDidChange(URL(fileURLWithPath: "/Users/Shared/x"))
+        #expect(sidebarNames(m) == before)
+        #expect(m.list.rows().filter { $0.nodeID?.path == "/" }.count == 1)
+        #expect(m.list.currentRow == nil)
+        // 在“/Volumes”这种不是盘的根的地方也不高亮
+        m.currentFolderDidChange(URL(fileURLWithPath: "/Volumes"))
+        #expect(m.list.currentRow == nil)
+        m.currentFolderDidChange(URL(fileURLWithPath: "/"))
+        #expect(m.list.currentRow == Self.bootRow)
+        #expect(sidebarNames(m).filter { $0.hasSuffix("[*]") } == [Self.boot.name + "[*]"])
+        // 把“/”也加进了收藏：只高亮收藏那一行（SB-227）
+        _ = m.addFavorites([URL(fileURLWithPath: "/", isDirectory: true)])
+        #expect(m.list.currentRow?.root.kind == .favorite)
+        #expect(m.list.rows().filter(\.isCurrent).count == 1)
+    }
+
+    @Test("SB-250、SB-245：点启动盘那一行打开“/”，等多久都不出“正在读取…”；当前已经是“/”时再点什么都不发生")
+    func clickBootDisk() async {
+        let disk = FakeSidebarDisk()
+        disk.snapshot = VolumeSnapshot(volumes: [VolumeInfo(mountPoint: "/Volumes/T7", name: "T7", kind: .external, readOnly: false,
+                                                            ejectable: true)], boot: Self.boot)
+        let (m, _) = makeSidebar(disk)
+        m.adopt(disk.snapshot)
+        var opened: [String] = []
+        m.openFolder = { [weak m] url in
+            opened.append(url.path)
+            m?.openBegan(url)
+        }
+        m.click(Self.bootRow)
+        #expect(opened == ["/"])
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(m.list.notes.isEmpty)
+        let root = URL(fileURLWithPath: "/", isDirectory: true)
+        m.currentFolderDidChange(root)
+        m.openEnded(root, outcome: .opened(root))
+        #expect(m.list.currentRow == Self.bootRow)
+        m.click(Self.bootRow)
+        #expect(opened == ["/"])
+        #expect(disk.touched.isEmpty)
     }
 
     @Test("SB-227：高亮按路径精确比；结尾的斜杠、. 和 .. 不影响；在某一项下面不高亮")

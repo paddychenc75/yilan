@@ -77,12 +77,12 @@ struct SidebarKeysTests {
         m.moveKeyboardSelection(down: false)
         #expect(selectedPath(m) == "/Users/t")   // 最上面不动
         var walked: [String] = []
-        for _ in 0..<6 {
+        for _ in 0..<7 {
             m.moveKeyboardSelection(down: true)
             walked.append(selectedPath(m) ?? "")
         }
         // “位置”组标题跳过；最下面不动
-        #expect(walked == ["/Users/t/Desktop", "/Users/t/Downloads", "/Users/t/Pictures", "/Volumes/EOS_DIGITAL",
+        #expect(walked == ["/Users/t/Desktop", "/Users/t/Downloads", "/Users/t/Pictures", "/", "/Volumes/EOS_DIGITAL",
                            "/Volumes/EOS_DIGITAL", "/Volumes/EOS_DIGITAL"])
     }
 

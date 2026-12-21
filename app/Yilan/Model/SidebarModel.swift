@@ -101,8 +101,11 @@ final class SidebarModel {
 
     private(set) var list = SidebarList()
     private(set) var favorites: [SidebarFavorite]
+    /// “位置”里启动盘以外的卷（外接盘、存储卡、网络盘、磁盘映像、其他内置盘和分区），按 SB-66 排好。
+    /// 不含启动盘：“推出”、“正在读取…”（SB-245）、连不上、只读这些判断都按它算，启动盘一律不算在内
     private(set) var volumes: [VolumeInfo] = []
-    private(set) var bootVolume: VolumeInfo?
+    /// 启动盘：“位置”第一行一直是它（SB-248）。卷还没列过时先用系统给“/”的卷名，列过后换成卷表里的
+    private(set) var bootVolume: VolumeInfo = SidebarModel.bootPlaceholder
     /// 卷列过一次了（之前不按“卷没挂着”把收藏变淡，免得启动时闪一下）
     private(set) var volumesKnown = false
     /// 收藏里找不到的（收藏 id，SB-62）
@@ -202,12 +205,15 @@ final class SidebarModel {
 
     /// 换上新列出来的卷
     func adopt(_ snapshot: VolumeSnapshot) {
-        volumes = snapshot.volumes
-        bootVolume = snapshot.boot
+        volumes = snapshot.volumes.filter { $0.kind != .boot }
+        if var boot = snapshot.boot {
+            if boot.name.isEmpty { boot.name = Self.bootPlaceholder.name }
+            bootVolume = boot
+        }
         volumesKnown = true
         // 标题栏、提示条里盘的根写卷名（SB-222）
         var names = Dictionary(volumes.map { ($0.mountPoint, $0.name) }, uniquingKeysWith: { a, _ in a })
-        if let boot = snapshot.boot { names[boot.mountPoint] = boot.name }
+        if snapshot.boot != nil { names[bootVolume.mountPoint] = bootVolume.name }
         FolderDisplayName.setVolumeNames(names)
         unreachableVolumes.formIntersection(Set(volumes.map(\.mountPoint)))
         rebuildRoots()
@@ -215,7 +221,12 @@ final class SidebarModel {
 
     // MARK: - 行
 
-    /// 两组的行：先“个人收藏”，后“位置”（SB-50、SB-66）。“位置”里只有外接盘和网络盘，没有临时的本机磁盘（SB-230）
+    /// 卷还没列过时的启动盘（名字问系统“/”的卷名，启动盘不受保护，不会弹框）
+    private static let bootPlaceholder = VolumeInfo(mountPoint: "/", name: FolderDisplayName.bootVolumeName, kind: .boot,
+                                                    readOnly: false, ejectable: false)
+
+    /// 两组的行：先“个人收藏”，后“位置”（SB-50、SB-66）。“位置”第一行一直是启动盘，没有推出按钮，不会变淡（SB-248、SB-249）；
+    /// 其余的卷按名字排在后面。不再有临时出现的本机磁盘（SB-230），所以启动盘只有这一行
     private func rebuildRoots() {
         var roots: [SidebarRoot] = favorites.map { fav in
             let path = fav.resolvedPath(home: home)
@@ -224,6 +235,8 @@ final class SidebarModel {
                                symbol: isUnmountedNetworkFavorite(fav, path: path) ? "cloud" : fav.symbol,
                                dimmed: favoriteDimmed(fav, path: path), hint: connectHint(fav, path: path))
         }
+        roots.append(SidebarRoot(id: SidebarRootID(kind: .volume, key: bootVolume.mountPoint),
+                                 path: VolumeTable.normalized(bootVolume.mountPoint), name: bootVolume.name, symbol: bootVolume.symbol))
         roots += volumes.map { v in
             SidebarRoot(id: SidebarRootID(kind: .volume, key: v.mountPoint), path: VolumeTable.normalized(v.mountPoint), name: v.name,
                         symbol: v.symbol, dimmed: unreachableVolumes.contains(v.mountPoint),
@@ -668,7 +681,8 @@ final class SidebarModel {
                                   unreachable: volume.map { unreachableVolumes.contains($0.mountPoint) } ?? false, denied: false, missing: false)
     }
 
-    /// 这一行是不是“位置”里一个盘（右键菜单的“推出”，SB-167）
+    /// 这一行是不是“位置”里一个盘（右键菜单的“推出”，SB-167）。启动盘那一行也算，但它不在 volumes 里、不可推出，
+    /// 所以没有“推出”（SB-252）
     func isVolumeRow(_ id: NodeID) -> Bool { id.root.kind == .volume && list.root(id.root)?.path == id.path }
 
     // MARK: - 拖到边栏（做法 A14，FT19、FT20，SB-241）
@@ -691,7 +705,7 @@ final class SidebarModel {
     }
 
     /// 判断“同一个盘”用的挂载点：“位置”里的盘加上启动盘（个人文件夹在启动盘上）。纯字符串，不碰盘（DR-07）
-    var dropMountPoints: [String] { volumes.map(\.mountPoint) + [bootVolume?.mountPoint ?? "/"] }
+    var dropMountPoints: [String] { volumes.map(\.mountPoint) + [bootVolume.mountPoint] }
 
     /// 松手后把照片交给看图区（BrowserModel 接上：dropPhotos(paths, to:, mode:)）
     @ObservationIgnored var dropPhotos: ((_ paths: [String], _ folder: URL, _ mode: BatchTransfer.Mode) -> Void)?

@@ -82,7 +82,8 @@ enum FolderDisplayName {
         return normalizedPath == "/" ? bootVolumeName : nil
     }
 
-    private static let bootVolumeName: String = {
+    /// 启动盘的卷名（问系统“/”，只问一次）。边栏卷还没列过时“位置”第一行用它（SB-248）
+    static let bootVolumeName: String = {
         let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeLocalizedNameKey, .volumeNameKey])
         return [v?.volumeLocalizedName, v?.volumeName].compactMap { $0 }.first { !$0.isEmpty } ?? "Macintosh HD"
     }()

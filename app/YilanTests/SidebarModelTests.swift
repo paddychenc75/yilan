@@ -117,7 +117,8 @@ struct SidebarModelTests {
         let (m, _) = makeSidebar(FakeSidebarDisk())
         #expect(m.favorites.map(\.id) == ["home", "desktop", "downloads", "pictures"])
         #expect(names(m).prefix(5) == ["#收藏", "t", "桌面", "下载", "图片"])
-        #expect(names(m).last == "#位置")   // 一个卷都没有时只显示组标题（SB-67）
+        // 没插外接盘：“位置”下面只有启动盘一行，用卷名，没有推出按钮（SB-248）
+        #expect(names(m).suffix(2) == ["#位置", FolderDisplayName.bootVolumeName])
     }
 
     @Test("从边栏点开外接盘上的收藏：0.2 秒前打开完不出说明行，之后才出“正在读取…”，打开完撤掉（SB-107、SB-232、SB-246）")
@@ -134,7 +135,7 @@ struct SidebarModelTests {
         try? await Task.sleep(for: .milliseconds(80))
         #expect(!names(m).contains { $0.contains("loading") })
         try? await Task.sleep(for: .milliseconds(250))
-        #expect(names(m) == ["#收藏", "t", "桌面", "下载", "图片", "拍摄[*]", "交付", " (loading)", "#位置", "EOS"])
+        #expect(names(m) == ["#收藏", "t", "桌面", "下载", "图片", "拍摄[*]", "交付", " (loading)", "#位置", m.bootVolume.name, "EOS"])
         finishOpen(m, deliverID.path)
         #expect(!names(m).contains { $0.contains("loading") })
         #expect(names(m).contains("交付[*]"))
@@ -298,7 +299,7 @@ struct SidebarModelTests {
         _ = wireOpens(m)
         m.refreshVolumes()
         await settle(m)
-        #expect(names(m).suffix(3) == ["#位置", "EOS", "nas"])
+        #expect(names(m).suffix(4) == ["#位置", m.bootVolume.name, "EOS", "nas"])
         let nasID = NodeID(root: SidebarRootID(kind: .volume, key: "/Volumes/nas"), path: "/Volumes/nas")
         m.click(nasID)
         m.openEnded(URL(fileURLWithPath: "/Volumes/nas"), outcome: .unreachable)
@@ -345,7 +346,7 @@ struct SidebarModelTests {
         let (m, defaults) = makeSidebar(FakeSidebarDisk())
         for p in ["/Users/t", "/Users/t/Desktop", "/Users/t/Downloads", "/Users/t/Pictures"] { m.removeFavorite(path: p) }
         #expect(m.favorites.isEmpty)
-        #expect(names(m) == ["#收藏", "#位置"])
+        #expect(names(m) == ["#收藏", "#位置", m.bootVolume.name])
         let again = SidebarModel(store: SidebarStore(defaults: defaults), io: FakeSidebarDisk().io, home: "/Users/t")
         #expect(again.favorites.isEmpty)
     }
@@ -408,7 +409,7 @@ struct SidebarModelTests {
         m.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Pictures/2026 秋"))
         #expect(m.list.current == "/Users/t/Pictures/2026 秋")
         #expect(!m.list.rows().contains { $0.isCurrent })
-        #expect(m.list.rows().count == 6)
+        #expect(m.list.rows().count == 7)   // 两个组标题、默认四项、启动盘
         #expect(m.revealRevision == reveal)   // 没有高亮的行：边栏不滚
         m.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Pictures/"))
         #expect(names(m).contains("图片[*]"))

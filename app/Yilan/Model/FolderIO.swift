@@ -485,7 +485,7 @@ enum FolderIO {
         return VolumeTable.make(mounts: m, disks: diskRecords(for: m))
     }
 
-    /// “位置”组的卷和启动盘（边栏用：启动盘的名字给 SB-72 临时出现的本机磁盘）。在 DiskQueues 的系统队上调
+    /// “位置”组的卷和启动盘（边栏用：启动盘是“位置”第一行，SB-248）。在 DiskQueues 的系统队上调
     static func volumeSnapshot() -> VolumeSnapshot {
         let m = mounts()
         let disks = diskRecords(for: m)

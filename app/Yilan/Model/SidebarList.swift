@@ -159,7 +159,7 @@ struct SidebarList: Equatable, Sendable {
 
     // MARK: 拍平
 
-    /// 组标题、每项一行、说明行（挂在它说明的那一行下面）。“位置”一个都没有时只有组标题（SB-67）
+    /// 组标题、每项一行、说明行（挂在它说明的那一行下面）。边栏里“位置”至少有启动盘一行（SB-248）；这里不管，一个都没有时只有组标题
     func rows() -> [SidebarRow] {
         let highlighted = currentRow
         var out: [SidebarRow] = [SidebarRow(kind: .header(.favorites))]

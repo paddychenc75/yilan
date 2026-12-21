@@ -46,7 +46,7 @@ struct SidebarLaunchTests {
         #expect(Set(disk.touched) == ["/Users/t/Work"])
         // 当前文件夹在“下载”里面更深的地方：没有高亮的行，也不多出行（SB-227）
         #expect(!m.list.rows().contains { $0.isCurrent })
-        #expect(m.list.rows().filter { $0.nodeID != nil }.count == 10)
+        #expect(m.list.rows().filter { $0.nodeID != nil }.count == 11)   // 八个收藏、启动盘、T7、nas
     }
 
     @Test("打开受保护位置读成功了才记下这一类的授权（SB-93、DR-05）")
