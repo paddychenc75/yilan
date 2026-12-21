@@ -446,11 +446,11 @@ final class EventMonitors {
             }
             return event
         } as Any)
-        // 鼠标“后退”侧键（v0.8 FT33，spec GO-105、GO-106、GO-108）：图标视图里在主窗口任何地方按一下回到上一级，就是 ⌘↑；
-        // 画廊视图、不能回的时候不管，事件照常往下传
+        // 鼠标“后退”侧键（v0.8 FT33，spec GO-105、GO-108、8.34 GO-112）：在主窗口任何地方按一下，和点“‹”一样：
+        // 图标视图里回到上一级（就是 ⌘↑），画廊视图里切到图标视图；不能做的时候不管，事件照常往下传
         tokens.append(NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown) { event in
             guard EnclosingGesture.isBackButton(event.buttonNumber), let w = window(), event.window === w,
-                  w.attachedSheet == nil, model.goEnclosingByGesture() else { return event }
+                  w.attachedSheet == nil, model.pressBackMouseButton() else { return event }
             return nil
         } as Any)
         // 速查表开着时在菜单栏里选了一项：先关表再执行（KH-40）。「显示」菜单里直接调模型的那些项也经过这里

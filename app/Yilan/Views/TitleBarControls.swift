@@ -523,13 +523,16 @@ struct SortMarkButton<Pill: View>: View {
     }
 }
 
-// MARK: - 返回上一级的“‹”（v0.8 FT33，画板 564，spec GO-93 至 GO-101）
+// MARK: - 返回上一级的“‹”（v0.8 FT33，画板 564，spec GO-93 至 GO-101；2026-12-21 改，spec 8.34 GO-107 至 GO-110）
 
-/// 标题栏文件夹名按钮左边的“‹”：和边栏按钮、视图切换同一种（ToolButton），宽 30。点了就是 ⌘↑（goEnclosingFolder）。
-/// 盘的根等不能回上一级时用 unavailable 变灰（不用 disabled，悬停提示照常出现，GO-96）
+/// 标题栏文件夹名按钮左边的“‹”：和边栏按钮、视图切换同一种（ToolButton），宽 30。
+/// 图标视图里点了就是 ⌘↑（goEnclosingFolder），画廊视图里点了切到图标视图（BrowserModel.pressEnclosingButton）。
+/// 不能点时用 unavailable 变灰（不用 disabled，悬停提示照常出现，GO-96）
 struct EnclosingFolderButton: View {
-    /// 能不能回上一级（BrowserModel.canGoEnclosing，和“前往 › 上一级文件夹”同一个判断）
+    /// 能不能点（BrowserModel.enclosingButtonEnabled）
     let enabled: Bool
+    /// 画廊视图里：点了切到图标视图，悬停提示和读屏都是“图标视图”（spec 8.34 GO-110）
+    var iconView = false
     let action: () -> Void
 
     /// 按钮宽（比工具按钮的 34 窄 4：“‹”图形窄，34 宽时离文件夹图标太远）
@@ -540,19 +543,29 @@ struct EnclosingFolderButton: View {
     static let slot: CGFloat = width + spacing
 
     var body: some View {
-        ToolButton(symbol: "chevron.left", help: Self.help(), unavailable: !enabled, width: Self.width, action: action)
-            .accessibilityLabel(Text(verbatim: Self.title))
+        ToolButton(symbol: "chevron.left", help: Self.help(iconView: iconView), unavailable: !enabled, width: Self.width, action: action)
+            .accessibilityLabel(Text(verbatim: Self.title(iconView: iconView)))
     }
 
     /// 名字（KA-28，和“前往”菜单那一项同一个字符串）
     static var title: String { String(localized: "上一级文件夹", comment: "“前往”菜单（GO-T01）") }
 
-    /// 悬停提示：“上一级文件夹（⌘↑）”，键跟着“设置 › 快捷键”变，删掉键时只写名字（GO-97、KC-165）
-    static func help() -> String { Shortcuts.help(title, .folderEnclosing) }
+    /// 画廊视图里的名字：复用视图切换那一段的“图标视图”（spec 8.34 GO-110，不加新字符串）
+    static var iconViewTitle: String { String(localized: "图标视图") }
+
+    /// 读屏读的名字
+    static func title(iconView: Bool) -> String { iconView ? iconViewTitle : title }
+
+    /// 悬停提示：图标视图里“上一级文件夹（⌘↑）”（GO-97）；画廊视图里和视图切换的图标视图那一段一样，
+    /// “图标视图（G）”（spec 8.34 GO-110）。键跟着“设置 › 快捷键”变，删掉键时只写名字（KC-165）
+    static func help(iconView: Bool = false) -> String {
+        iconView ? Shortcuts.help(iconViewTitle, .viewToggleMode) : Shortcuts.help(title, .folderEnclosing)
+    }
 
     /// 同上，给定按键数据和布局（测试用）
-    static func help(keymap: Keymap, layout: KeyLayout) -> String {
-        Shortcuts.help(title, .folderEnclosing, keymap: keymap, layout: layout)
+    static func help(iconView: Bool = false, keymap: Keymap, layout: KeyLayout) -> String {
+        iconView ? Shortcuts.help(iconViewTitle, .viewToggleMode, keymap: keymap, layout: layout)
+            : Shortcuts.help(title, .folderEnclosing, keymap: keymap, layout: layout)
     }
 }
 

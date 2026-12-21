@@ -4,6 +4,7 @@ import Testing
 @testable import Yilan
 
 // v0.8 FT33 返回上一级的“‹”、两指右滑、鼠标后退侧键（spec GO-93 至 GO-110，画板 564）
+// 2026-12-21 改（spec 8.34 GO-107 至 GO-113）：画廊视图里“‹”和后退侧键先回图标视图，图标视图里才回上一级
 
 private func name(_ url: URL?) -> String? { url?.standardizedFileURL.lastPathComponent }
 
@@ -29,6 +30,38 @@ struct EnclosingGestureTests {
         s = ok
         s.updateSheetOpen = true
         #expect(!EnclosingGesture.accepts(s))
+    }
+
+    @Test("后退侧键做的事：图标视图里回上一级，画廊视图里切到图标视图；筛选面板、速查表、更新说明开着，幻灯片、不能切时不做事（GO-105、GO-108、8.34 GO-112、GO-113）")
+    func backButtonAction() {
+        #expect(EnclosingGesture.backButtonAction(ok) == .enclosingFolder)
+        var s = ok
+        s.canGoEnclosing = false
+        #expect(EnclosingGesture.backButtonAction(s) == nil, "图标视图里盘的根、批量操作")
+        s.canSwitchToGrid = true
+        #expect(EnclosingGesture.backButtonAction(s) == nil, "图标视图里不看能不能切视图")
+        // 画廊视图：看能不能切到图标视图，不看能不能回上一级（盘的根上也能切）
+        let gallery = EnclosingGesture.State(isGrid: false, canGoEnclosing: false, canSwitchToGrid: true)
+        #expect(EnclosingGesture.backButtonAction(gallery) == .iconView)
+        s = gallery
+        s.canSwitchToGrid = false
+        s.canGoEnclosing = true
+        #expect(EnclosingGesture.backButtonAction(s) == nil, "批量操作、确认框、编辑中")
+        s = gallery
+        s.slideshow = true
+        #expect(EnclosingGesture.backButtonAction(s) == nil, "幻灯片")
+        for open in [\EnclosingGesture.State.filterPanelOpen, \.cheatSheetOpen, \.updateSheetOpen] {
+            for base in [ok, gallery] {
+                var t = base
+                t[keyPath: open] = true
+                #expect(EnclosingGesture.backButtonAction(t) == nil)
+            }
+        }
+        // 两指右滑不变：画廊视图里照旧不回上一级（翻照片）
+        #expect(!EnclosingGesture.accepts(gallery))
+        var both = gallery
+        both.canGoEnclosing = true
+        #expect(!EnclosingGesture.accepts(both))
     }
 
     @Test("后退侧键是按键编号 3；左键、右键、中键、前进侧键都不是（GO-105）")
@@ -187,22 +220,29 @@ struct EnclosingButtonModelTests {
         let folder = try GridFolderFixture.make(subfolders: ["1"], photos: photos)
         defer { GridFolderFixture.cleanup(folder) }
         let m = try GridFolderFixture.model(folder)
-        #expect(m.isGrid && m.showsEnclosingButton && m.canGoEnclosing)
+        #expect(m.isGrid && m.showsEnclosingButton && m.canGoEnclosing && m.enclosingButtonEnabled)
         m.setViewMode(.gallery, remember: false)
-        #expect(!m.isGrid && m.showsEnclosingButton && m.canGoEnclosing)
-        // 批量操作进行中、主窗口不在最前：灰（和“前往 › 上一级文件夹”一样）
-        m.batchProgress = BatchProgress(kind: .move, total: 3)
-        #expect(m.showsEnclosingButton && !m.canGoEnclosing)
-        m.batchProgress = nil
-        m.mainWindowIsKey = false
-        #expect(!m.canGoEnclosing)
-        m.mainWindowIsKey = true
+        #expect(!m.isGrid && m.showsEnclosingButton && m.canGoEnclosing && m.enclosingButtonEnabled)
+        // 批量操作进行中、主窗口不在最前：灰（和“前往 › 上一级文件夹”、“切换视图”一样，GO-96、8.34 GO-109）
+        for grid in [true, false] {
+            m.setViewMode(grid ? .grid : .gallery, remember: false)
+            m.batchProgress = BatchProgress(kind: .move, total: 3)
+            #expect(m.showsEnclosingButton && !m.canGoEnclosing && !m.enclosingButtonEnabled)
+            m.batchProgress = nil
+            m.mainWindowIsKey = false
+            #expect(!m.canGoEnclosing && !m.enclosingButtonEnabled)
+            m.mainWindowIsKey = true
+            #expect(m.enclosingButtonEnabled)
+        }
         // 盘的根：有“‹”，灰
         let root = BrowserModel(settings: T5.settings(), recents: RecentFolders(defaults: T5.suite().defaults))
         root.apply(FolderScanner.Result(folder: URL(fileURLWithPath: "/Volumes/T7 Shield", isDirectory: true), items: [],
                                         initialIndex: nil, sidecars: .empty, writable: false))
         #expect(root.showsEnclosingButton && !root.canGoEnclosing)
         #expect(!root.goEnclosingByGesture())
+        root.setViewMode(.grid, remember: false)
+        #expect(root.isGrid && !root.enclosingButtonEnabled, "图标视图里盘的根上灰（GO-96）")
+        #expect(!root.pressBackMouseButton())
     }
 
     @Test("编辑时没有“‹”（GO-93）")
@@ -215,6 +255,34 @@ struct EnclosingButtonModelTests {
         try #require(m.edit != nil)
         defer { m.cancelEdit() }
         #expect(!m.showsEnclosingButton)
+    }
+
+    @Test("画廊视图里悬停提示、读屏是“图标视图”，和视图切换那一段同一个写法；改了键跟着变，删掉键只写名字（8.34 GO-110、KC-165）")
+    func helpInGallery() throws {
+        let layout = try #require(KeyLayout.load(id: "com.apple.keylayout.ABC"))
+        let standard = EnclosingFolderButton.help(iconView: true, keymap: .standard, layout: layout)
+        #expect(standard == Shortcuts.help(String(localized: "图标视图"), .viewToggleMode, keymap: .standard, layout: layout))
+        #expect(standard.hasPrefix(EnclosingFolderButton.iconViewTitle) && standard.contains("G") && !standard.contains("⌘↑"))
+        #expect(EnclosingFolderButton.title(iconView: true) == String(localized: "图标视图"))
+        #expect(EnclosingFolderButton.title(iconView: false) == EnclosingFolderButton.title)
+        // 图标视图里照旧“上一级文件夹（⌘↑）”（GO-97）
+        #expect(EnclosingFolderButton.help(iconView: false, keymap: .standard, layout: layout)
+            == EnclosingFolderButton.help(keymap: .standard, layout: layout))
+        var changed = Keymap()
+        changed.overrides[.viewToggleMode] = [.char("i", 34)]   // I
+        let custom = EnclosingFolderButton.help(iconView: true, keymap: changed, layout: layout)
+        #expect(custom == Shortcuts.help(EnclosingFolderButton.iconViewTitle, .viewToggleMode, keymap: changed, layout: layout))
+        #expect(custom.contains("I") && custom != standard)
+        var none = Keymap()
+        none.overrides[.viewToggleMode] = []
+        #expect(EnclosingFolderButton.help(iconView: true, keymap: none, layout: layout) == EnclosingFolderButton.iconViewTitle)
+        // 模型给按钮的：画廊视图里是“图标视图”那一套，图标视图里是“上一级文件夹”那一套
+        let folder = try GridFolderFixture.make(subfolders: [], photos: photos)
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder)
+        #expect(!m.enclosingButtonShowsIconView)
+        m.setViewMode(.gallery, remember: false)
+        #expect(m.enclosingButtonShowsIconView)
     }
 
     @Test("悬停提示：上一级文件夹（⌘↑）；改了键跟着变，删掉键只写名字（GO-97、KC-165）")
@@ -246,8 +314,8 @@ struct EnclosingButtonModelTests {
             if useKey {
                 #expect(m.handleKey(try GridFolderFixture.key(KeyCode.up, .command)))
             } else {
-                // 标题栏“‹”的动作
-                m.goEnclosingFolder()
+                // 标题栏“‹”的动作（图标视图里）
+                m.pressEnclosingButton()
             }
             await m.scanTask?.value
             #expect(m.isGrid)
@@ -258,17 +326,17 @@ struct EnclosingButtonModelTests {
         #expect(results[0][0] == "婚礼")
     }
 
-    @Test("两指右滑、后退侧键（goEnclosingByGesture）：图标视图里回到上一级并选中格子；画廊视图、筛选面板开着、速查表开着时不做事（GO-102、GO-105、GO-106、GO-108）")
+    @Test("两指右滑（goEnclosingByGesture）：图标视图里回到上一级并选中格子；画廊视图、筛选面板开着、速查表开着时不做事（GO-102、GO-106、GO-108、8.34 GO-112）")
     func gesture() async throws {
         let folder = try GridFolderFixture.make(subfolders: ["01 准备", "02 仪式"], photos: photos, name: "婚礼")
         defer { GridFolderFixture.cleanup(folder) }
         let m = try GridFolderFixture.model(folder)
         m.enterFolder(m.subfolders[1])
         await m.scanTask?.value
-        // 画廊视图：不管
+        // 画廊视图：两指右滑不管（照旧翻照片，8.34 GO-112）
         m.setViewMode(.gallery, remember: false)
         #expect(!m.goEnclosingByGesture())
-        #expect(name(m.folderURL) == "02 仪式")
+        #expect(name(m.folderURL) == "02 仪式" && !m.isGrid)
         m.setViewMode(.grid, remember: false)
         // 筛选面板开着、速查表开着：不做事
         m.filterPanelOpen = true
@@ -288,5 +356,175 @@ struct EnclosingButtonModelTests {
         await m.scanTask?.value
         #expect(name(m.folderURL) == "婚礼" && m.isGrid)
         #expect(m.grid.selection == [m.subfolders[1].url])
+    }
+}
+
+@Suite("画廊视图里“‹”、后退侧键先回图标视图（spec 8.34 GO-107 至 GO-113）", .serialized)
+@MainActor
+struct EnclosingButtonGalleryTests {
+    private let photos = ["aurora.jpg", "IMG_2034.jpg"]
+
+    @Test("画廊视图里点“‹”：同一个文件夹的图标视图，刚才那一张被选中、是焦点、滚到看得见；不进后退记录（GO-107）")
+    func galleryToIconView() async throws {
+        let folder = try GridFolderFixture.make(subfolders: ["01 准备"], photos: photos, name: "桌面")
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder)
+        let second = m.items[1].url
+        m.openFromGrid(second)
+        #expect(!m.isGrid && m.current?.url == second)
+        let history = m.folderHistory
+        let before = m.folderURL
+        #expect(m.enclosingButtonEnabled)
+        m.pressEnclosingButton()
+        await m.scanTask?.value
+        #expect(m.isGrid)
+        #expect(m.folderURL == before && name(m.folderURL) == "桌面")
+        #expect(m.grid.selection == [second] && m.grid.focus == second)
+        #expect(m.gridScrollRequest?.url == second)
+        #expect(m.folderHistory == history)
+    }
+
+    @Test("“‹”和按“切换视图”的键结果一样（GO-107）")
+    func sameAsViewToggle() async throws {
+        let folder = try GridFolderFixture.make(subfolders: ["01 准备"], photos: photos, name: "桌面")
+        defer { GridFolderFixture.cleanup(folder) }
+        var results: [[String?]] = []
+        for useKey in [false, true] {
+            let settings = T5.settings()
+            let m = try GridFolderFixture.model(folder, settings: settings, grid: false)
+            if m.isGrid { m.setViewMode(.gallery, remember: false) }
+            try #require(!m.isGrid)
+            m.next()
+            let shown = m.current?.url
+            if useKey { m.toggleViewMode() } else { m.pressEnclosingButton() }
+            await m.scanTask?.value
+            #expect(m.isGrid && m.grid.selection == Set([shown].compactMap { $0 }))
+            results.append([name(m.folderURL), "\(m.viewMode)", name(m.grid.focus), "\(settings.lastViewMode)"])
+        }
+        #expect(results[0] == results[1])
+    }
+
+    @Test("空文件夹的画廊视图里点“‹”也是切到图标视图，不换文件夹（GO-107）")
+    func emptyFolder() async throws {
+        let folder = try GridFolderFixture.make(subfolders: [], photos: [], name: "空")
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder, grid: false)
+        if m.isGrid { m.setViewMode(.gallery, remember: false) }
+        try #require(!m.isGrid)
+        #expect(m.showsEnclosingButton && m.enclosingButtonEnabled)
+        m.pressEnclosingButton()
+        await m.scanTask?.value
+        #expect(m.isGrid && name(m.folderURL) == "空")
+    }
+
+    @Test("婚礼 › 02 仪式 › 点一张进画廊：“‹”一次回 02 仪式的图标视图，再一次回婚礼，02 仪式格子被选中（GO-108）")
+    func twoSteps() async throws {
+        let folder = try GridFolderFixture.make(subfolders: ["01 准备", "02 仪式"], photos: photos, name: "婚礼")
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder)
+        let ceremony = m.subfolders[1].url
+        m.enterFolder(m.subfolders[1])
+        await m.scanTask?.value
+        let photo = try #require(m.items.first?.url)
+        m.openFromGrid(photo)
+        #expect(!m.isGrid && name(m.folderURL) == "02 仪式")
+        m.pressEnclosingButton()
+        await m.scanTask?.value
+        #expect(m.isGrid && name(m.folderURL) == "02 仪式" && m.grid.selection == [photo])
+        m.pressEnclosingButton()
+        await m.scanTask?.value
+        #expect(m.isGrid && name(m.folderURL) == "婚礼")
+        #expect(m.grid.selection == [ceremony] && m.grid.focus == ceremony)
+    }
+
+    @Test("盘的根上看照片：“‹”能点，点了回图标视图；图标视图里照旧灰（GO-109）")
+    func volumeRoot() throws {
+        let folder = try GridFolderFixture.make(subfolders: [], photos: photos)
+        defer { GridFolderFixture.cleanup(folder) }
+        let scanned = try FolderScanner.open(folder)
+        let m = BrowserModel(settings: T5.settings(), recents: RecentFolders(defaults: T5.suite().defaults))
+        m.apply(FolderScanner.Result(folder: URL(fileURLWithPath: "/Volumes/T7 Shield", isDirectory: true), items: scanned.items,
+                                     initialIndex: 0, sidecars: .empty, writable: false))
+        if m.isGrid { m.setViewMode(.gallery, remember: false) }
+        try #require(!m.isGrid)
+        #expect(!m.canGoEnclosing && m.enclosingButtonEnabled)
+        m.pressEnclosingButton()
+        #expect(m.isGrid && name(m.folderURL) == "T7 Shield")
+        #expect(!m.enclosingButtonEnabled)
+        // 图标视图里点了没反应
+        m.pressEnclosingButton()
+        #expect(m.isGrid && name(m.folderURL) == "T7 Shield" && m.toast == nil)
+    }
+
+    @Test("画廊视图里不能切视图的时候“‹”灰、点了没反应：批量操作、确认框、主窗口不在最前、编辑中（GO-109、GO-113）")
+    func disabledInGallery() async throws {
+        let folder = try GridFolderFixture.make(subfolders: [], photos: photos)
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder, grid: false)
+        if m.isGrid { m.setViewMode(.gallery, remember: false) }
+        try #require(!m.isGrid)
+        m.batchProgress = BatchProgress(kind: .move, total: 2)
+        #expect(!m.enclosingButtonEnabled)
+        m.pressEnclosingButton()
+        #expect(!m.pressBackMouseButton())
+        #expect(!m.isGrid && m.toast == nil)
+        m.batchProgress = nil
+        m.mainWindowIsKey = false
+        #expect(!m.enclosingButtonEnabled)
+        m.pressEnclosingButton()
+        #expect(!m.isGrid)
+        m.mainWindowIsKey = true
+        // 编辑中：没有“‹”，后退侧键不做事
+        for _ in 0..<500 where !(m.canEditCurrent && m.displayed != nil) { try await Task.sleep(for: .milliseconds(10)) }
+        m.enterEdit()
+        try #require(m.edit != nil)
+        #expect(!m.showsEnclosingButton && !m.pressBackMouseButton() && !m.isGrid)
+        m.cancelEdit()
+        #expect(m.enclosingButtonEnabled)
+    }
+
+    @Test("后退侧键跟“‹”一样：画廊视图里切到图标视图，图标视图里回上一级；筛选面板、速查表开着不做事（GO-112、GO-105、GO-108）")
+    func backMouseButton() async throws {
+        let folder = try GridFolderFixture.make(subfolders: ["01 准备", "02 仪式"], photos: photos, name: "婚礼")
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder)
+        let ceremony = m.subfolders[1].url
+        m.enterFolder(m.subfolders[1])
+        await m.scanTask?.value
+        let photo = try #require(m.items.first?.url)
+        m.openFromGrid(photo)
+        // 筛选面板、速查表开着：不做事
+        m.filterPanelOpen = true
+        #expect(!m.pressBackMouseButton())
+        m.filterPanelOpen = false
+        m.cheatSheetOpen = true
+        #expect(!m.pressBackMouseButton())
+        m.cheatSheetOpen = false
+        #expect(!m.isGrid)
+        let history = m.folderHistory
+        // 画廊视图：切到同一个文件夹的图标视图
+        #expect(m.pressBackMouseButton())
+        await m.scanTask?.value
+        #expect(m.isGrid && name(m.folderURL) == "02 仪式" && m.grid.selection == [photo])
+        #expect(m.folderHistory == history)
+        // 图标视图：回上一级
+        #expect(m.pressBackMouseButton())
+        await m.scanTask?.value
+        #expect(m.isGrid && name(m.folderURL) == "婚礼" && m.grid.selection == [ceremony])
+    }
+
+    @Test("⌘↑ 不变：画廊视图里按 ⌘↑ 仍是回上一级（GO-111）")
+    func commandUpUnchanged() async throws {
+        let folder = try GridFolderFixture.make(subfolders: ["01 准备", "02 仪式"], photos: photos, name: "婚礼")
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder)
+        m.enterFolder(m.subfolders[1])
+        await m.scanTask?.value
+        let photo = try #require(m.items.first?.url)
+        m.openFromGrid(photo)
+        #expect(!m.isGrid && name(m.folderURL) == "02 仪式")
+        #expect(m.handleKey(try GridFolderFixture.key(KeyCode.up, .command)))
+        await m.scanTask?.value
+        #expect(name(m.folderURL) == "婚礼")
     }
 }

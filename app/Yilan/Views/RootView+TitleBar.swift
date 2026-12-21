@@ -66,9 +66,11 @@ extension RootView {
             // “‹”和文件夹名按钮放在同一层：停靠边栏时跟着标题挪到边栏右边，全屏、铺满时跟着顶部栏出现（GO-99）
             HStack(spacing: 0) {
                 if model.showsEnclosingButton {
-                    EnclosingFolderButton(enabled: model.canGoEnclosing) { model.goEnclosingFolder() }
-                        .padding(.trailing, EnclosingFolderButton.spacing)
-                        .onHover { model.setHovering("enclosing", $0) }
+                    EnclosingFolderButton(enabled: model.enclosingButtonEnabled, iconView: model.enclosingButtonShowsIconView) {
+                        model.pressEnclosingButton()
+                    }
+                    .padding(.trailing, EnclosingFolderButton.spacing)
+                    .onHover { model.setHovering("enclosing", $0) }
                 }
                 if let content = model.pathMenuContent {
                     FolderTitleButton(content: content, windowWidth: window,
