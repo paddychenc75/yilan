@@ -23,11 +23,10 @@ extension RootView {
 
     /// 大图画在哪块里：平时放大着（不在编辑、不是视频）是照片区；其余是整个这一层
     func stageClip(_ layout: StageLayout) -> CGRect {
-        let full = CGRect(origin: .zero, size: layout.size)
-        guard layout.mode == .normal, model.edit == nil, !isVideo, !(model.zoomState?.isFit ?? true) else { return full }
-        let insets = galleryInsets(layout)
-        return CGRect(x: insets.left, y: insets.top, width: max(0, layout.size.width - insets.left - insets.right),
-                      height: max(0, layout.size.height - insets.top - insets.bottom))
+        guard layout.mode == .normal, model.edit == nil, !isVideo, !(model.zoomState?.isFit ?? true) else {
+            return CGRect(origin: .zero, size: layout.size)
+        }
+        return layout.zoomedClip(stripVisible: model.stripVisible, hasCurrent: model.current != nil)
     }
 
     private func imageStage(_ layout: StageLayout) -> ImageStage {
@@ -48,8 +47,8 @@ extension RootView {
             zoomCommand: model.zoomCommand,
             rotation: model.edit?.turns ?? model.stageRotation,
             videoLayer: showsVideoLayer ? model.video.layer : nil,
-            // 换图保持放大（D，ZM）；临时查看 RAW 的 JPEG ↔ RAW 按切换那一下的比例和位置（C17，PR-233）
-            carry: model.slideshow != nil ? nil : model.peekToggled ? model.peekCarry : model.zoomCarry,
+            // 换图一律适应窗口（v0.8 ZM-40）；只有临时查看 RAW 的 JPEG ↔ RAW 按切换那一下的比例和位置（C17，PR-233）
+            carry: model.stageCarry,
             onNavigate: { model.step($0) },
             onWheel: { model.routeWheel($0) },
             onZoomChanged: { model.zoomState = $0 },
@@ -208,11 +207,9 @@ extension RootView {
                          identity: ObjectIdentifier(d), keepsZoom: item.kind == .image && d.frames.count <= 1)
         }
         if let p = model.placeholder {
-            // 放大着换图时占位图按原图尺寸摆，才能套用保持放大的比例（ZM-08）
-            let original = model.placeholderPixelSize
-            return .init(url: item.url, image: p, pixelSize: original ?? CGSize(width: p.width, height: p.height),
-                         frames: [], frameDurations: [], allowsUpscale: original == nil || item.format == .svg,
-                         identity: ObjectIdentifier(p), keepsZoom: original != nil)
+            // 换图一律适应窗口（v0.8 ZM-40）：占位图按缩略图自己的尺寸摆，放大到照片区那么大
+            return .init(url: item.url, image: p, pixelSize: CGSize(width: p.width, height: p.height),
+                         frames: [], frameDurations: [], allowsUpscale: true, identity: ObjectIdentifier(p))
         }
         return nil
     }
@@ -409,7 +406,7 @@ extension RootView {
     }
 
     /// 左右翻页键（第三轮细节第 48–53 条，取代 UI-57 的“平时没有底”；规格 UI-100 至 UI-109）：圆形液态玻璃，直径 44，离窗口边 / 边栏边 / 面板边 16；
-    /// 窗口 ≥ 900 时照片区左右留 68，键常驻在留白里不压画面；不够 68 的一侧靠近 80 点内或键盘聚焦才出现，照片视频一样（UI-138、UI-140）；
+    /// 窗口 ≥ 900 时照片区左右留 68，键常驻在留白里不压画面，照片放大着也一样（UI-143）；不够 68 的一侧靠近 80 点内或键盘聚焦才出现，照片视频一样（UI-138、UI-140）；
     /// 信息面板开着时右键跟着面板滑到面板左边，看照片一直显示、看视频跟着控制条（UI-141）；到头时 40% 透明、不能点
     func arrows(_ layout: StageLayout) -> some View {
         // 箭头高度在画面区的中线上（照片和视频的画面区相同，切换时箭头不跳）
@@ -774,6 +771,14 @@ struct StageLayout {
         }
     }
 
+    /// 平时的布局里照片放大着时画面只画在这块里（画板 555）：就是照片区（stageInsets 的四边）。
+    /// 窗口 ≥ 900 时左右各让出 68，放大的画面不伸进翻页键所在的留白，键常驻也不压画面（UI-138、UI-143）
+    func zoomedClip(stripVisible: Bool, hasCurrent: Bool) -> CGRect {
+        let insets = stageInsets(stripVisible: stripVisible, hasCurrent: hasCurrent)
+        return CGRect(x: insets.left, y: insets.top, width: max(0, size.width - insets.left - insets.right),
+                      height: max(0, size.height - insets.top - insets.bottom))
+    }
+
     /// 照片适应窗口时在照片区里的位置（这一层的坐标）：按比例放到最大，不放大超过 100%（allowsUpscale 除外），居中。
     /// 环境光和翻页键的常驻 / 靠近才出现都按它算，不依赖大图区回报的位置（放大、拖动时不跟着跑）
     nonisolated static func fittedRect(pixelSize: CGSize, in area: CGRect, allowsUpscale: Bool) -> CGRect {
@@ -785,9 +790,9 @@ struct StageLayout {
     }
 
     /// 翻页键是常驻还是靠近才出现（参数表 pagerRestRule）：照片外留白 ≥ 16 + 44 + 8 = 68 时常驻。
-    /// photo 为 nil（打不开、还没出画面）时常驻；zoomed 时两边都靠近才出现（第三轮细节第 51 条，画板 555）
+    /// photo 为 nil（打不开、还没出画面）时常驻；zoomed 时窗口 ≥ 900 两边常驻（UI-143），< 900 两边都靠近才出现（UI-144）
     func pagerRests(photo: CGRect?, zoomed: Bool) -> (left: Bool, right: Bool) {
-        if zoomed { return (false, false) }
+        if zoomed { return (zoomedPagersRest, zoomedPagersRest) }
         guard let photo, photo.width > 0 else { return (true, true) }
         let need = Look.pagerRestGutter - 0.5
         return (photo.minX >= need, pagerRightEdge - photo.maxX >= need)
@@ -800,11 +805,17 @@ struct StageLayout {
         margin >= Look.pagerRestGutter - 0.5 ? .always : .peek
     }
 
+    /// 照片放大着时两个键常驻（UI-143）：平时的布局、窗口 ≥ 900。这时照片区左右各留 68，放大的画面只画在照片区里
+    /// （RootView.stageClip 按 stageInsets 裁），键在留白里不压画面。窗口 < 900、铺满、全屏照旧靠近才出现（UI-144、UI-142）。
+    /// 开着信息面板时右键不画（showsRightPager），左键照这一条
+    var zoomedPagersRest: Bool { wideGutters }
+
     /// 两侧各用哪种显示方式。photo 是画面适应窗口时的位置（视频是视频画面），nil（打不开、还没出画面）时两边常驻；
-    /// 照片放大着两边都靠近才出现（第三轮细节第 51 条，画板 555）；视频不放大。
+    /// 照片放大着：窗口 ≥ 900 两边常驻（UI-143），否则两边都靠近才出现（UI-144，画板 555）；视频不放大。
+    /// 窗口宽度跨过 900 时 SwiftUI 重新算这里，键跟着换规则，不用再动鼠标（UI-145）。
     /// 信息面板开着时（平时的布局）右键靠在面板左边、压在画面上：看照片一直显示，看视频跟着控制条一起出现、淡出（UI-141）
     func pagerModes(photo: CGRect?, zoomed: Bool, video: Bool) -> (left: PagerMode, right: PagerMode) {
-        if zoomed && !video { return (.peek, .peek) }
+        if zoomed && !video { return zoomedPagersRest ? (.always, .always) : (.peek, .peek) }
         guard let photo, photo.width > 0 else { return (.always, .always) }
         let left = pagerMode(margin: photo.minX)
         var right = pagerMode(margin: pagerRightEdge - photo.maxX)

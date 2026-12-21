@@ -298,10 +298,7 @@ struct SettingsView: View {
             SettingsRow("双击图片") {
                 SettingsMenu(selection: .constant(0), options: [(0, "在适应窗口和 100% 之间切换")])
             }
-            // v0.7 ZM-21：切换照片时保持放大（文案 TZ-01、TZ-02）
-            SettingsRow("切换图片时保持放大", isNew: true, note: "放大着切到另一张时，沿用同样的比例和位置，方便比较连拍的几张。按 Z 回到适应窗口。") {
-                SettingsSwitch(isOn: $settings.keepZoom)
-            }
+            // v0.8 ZM-43：0.7 的“切换图片时保持放大”去掉了，切到另一张一律适应窗口（ZM-40）
         }
         pairGroup
         SettingsGroup {

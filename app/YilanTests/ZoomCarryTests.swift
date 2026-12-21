@@ -3,7 +3,9 @@ import Foundation
 import Testing
 @testable import Yilan
 
-// v0.7 D2-2：换图保持放大（ZM；技术方案第五部分 3.4、第 7 节）
+// v0.7 D2-2 做的“换图保持放大”（ZM）在 v0.8 ZM3 去掉了：切到另一张一律适应窗口（spec 8.31 ZM-40 至 ZM-45）。
+// 大图区带比例和位置过去的那一套还在，只给临时查看 RAW 的 JPEG ↔ RAW 用（PR-233），下面前两组测它；
+// 第三组测切换图片回到适应窗口
 
 /// 纯色图（代码现场生成，不需要素材）
 private func solid(_ w: Int, _ h: Int) -> CGImage {
@@ -37,7 +39,7 @@ private func carry(_ s: ImageStageView.ZoomSnapshot) -> ZoomCarry? {
     return nil
 }
 
-@Suite("保持放大：位置换算（D2-2）")
+@Suite("带过去的比例和位置：位置换算")
 struct ZoomGeometryTests {
     private let area = CGRect(x: 32, y: 64, width: 936, height: 604)
 
@@ -59,10 +61,10 @@ struct ZoomGeometryTests {
     }
 }
 
-@Suite("保持放大：大图区（D2-2）", .serialized)
+@Suite("带过去的比例和位置：大图区（临时查看 RAW 用，PR-233）", .serialized)
 @MainActor
 struct ZoomCarryStageTests {
-    @Test("ZM1 第一条：100% 拖到左上角，连换 10 张都保持比例和位置，换图期间从不出现适应窗口；⌘9 之后是适应窗口")
+    @Test("带着比例和位置连换 10 次都不变，换的时候从不出现适应窗口；⌘9 之后是适应窗口")
     func carriesTenTimes() throws {
         let view = stage()
         view.setContent(content("0.jpg", 6000, 4000))
@@ -174,7 +176,7 @@ struct ZoomCarryStageTests {
     }
 }
 
-/// 打开一个含 n 张小 JPEG 和一个视频的文件夹，大图区换成一个不上屏的 ImageStageView
+/// 打开一个含 5 张小 JPEG 和一个视频的文件夹，大图区换成一个不上屏的 ImageStageView
 @MainActor
 private func zoomModel(_ settings: AppSettings = T5.settings()) throws -> (BrowserModel, ImageStageView, URL) {
     let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("yilan-zm-\(UUID().uuidString)")
@@ -191,123 +193,183 @@ private func zoomModel(_ settings: AppSettings = T5.settings()) throws -> (Brows
     return (m, view, dir)
 }
 
-@Suite("保持放大：模型（D2-2）", .serialized)
+/// 大图区最近一次报上来的缩放状态（顶部的百分比、缩放菜单的勾按它显示）
 @MainActor
-struct ZoomCarryModelTests {
-    @Test("ZM-22：默认打开；select 之前记下放大的比例和位置，适应窗口时清掉（ZM-05）")
-    func selectCaptures() throws {
-        let (m, view, dir) = try zoomModel()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        #expect(m.settings.keepZoom)
-        view.setContent(content("p1.jpg", 6000, 4000))
+private final class ZoomReport {
+    var state: ZoomState?
+}
+
+/// 像 RootView 那样换上 current 这一张：照片当 6000 × 4000，视频不放大；带的是 m.stageCarry
+@MainActor
+private func show(_ m: BrowserModel, _ view: ImageStageView) throws {
+    let item = try #require(m.current)
+    let video = item.kind == .video
+    view.setContent(content(item.name, 6000, 4000, keepsZoom: !video), carry: m.stageCarry)
+}
+
+/// 1000 × 800 的大图区里 6000 × 4000 适应窗口的比例：min(936 / 6000, 604 / 4000) ≈ 15%
+private let fitPercent = 15
+
+@Suite("切换图片回到适应窗口（v0.8 ZM3）", .serialized)
+@MainActor
+struct ZoomResetOnSwitchTests {
+    /// 放大到 200%，拖一下，再换一张：新的一张是适应窗口，缩放菜单“适应窗口”打勾、百分比是适应窗口的比例
+    private func zoomThenSwitch(_ m: BrowserModel, _ view: ImageStageView, _ report: ZoomReport,
+                                _ label: String, _ switching: () throws -> Void) throws {
+        let before = m.current
         view.apply(.percent200)
-        m.select(1)
-        let c = try #require(m.zoomCarry)
-        #expect(c.scale == 2)
-        view.setContent(content("p2.jpg", 6000, 4000), carry: m.zoomCarry)
-        view.apply(.fit)   // ⌘9
-        m.select(2)
-        #expect(m.zoomCarry == nil)
+        view.pan(dx: 300, dy: -200)
+        #expect(report.state?.isFit == false && report.state?.percent == 200, "\(label)：没放大上")
+        try switching()
+        #expect(m.current != before, "\(label)：没换图")
+        #expect(m.stageCarry == nil, "\(label)")
+        try show(m, view)
+        #expect(view.zoomSnapshot == .fit, "\(label)")
+        #expect(report.state?.isFit == true && report.state?.percent == fitPercent, "\(label)：\(String(describing: report.state))")
     }
 
-    @Test("ZM-10、ZM-11：视频、出错卡片不改记着的，隔着视频回到照片恢复")
-    func videoKeeps() throws {
+    @Test("ZM-40：← →、滚轮、点缩略图、点翻页键、Home、End、“前往”菜单换图，新的一张都是适应窗口")
+    func everyWay() throws {
         let (m, view, dir) = try zoomModel()
         defer { try? FileManager.default.removeItem(at: dir) }
-        view.setContent(content("p4.jpg", 6000, 4000))
+        let report = ZoomReport()
+        view.onZoomChanged = { report.state = $0 }
+        try show(m, view)
+        #expect(report.state?.isFit == true && report.state?.percent == fitPercent)
+        // →、翻页键右键、“前往 › 下一个”都是 next()；←、左键是 previous()；滚轮是 step(±1)（ImageStage.onNavigate）
+        try zoomThenSwitch(m, view, report, "→") { m.next() }
+        try zoomThenSwitch(m, view, report, "←") { m.previous() }
+        try zoomThenSwitch(m, view, report, "滚轮") { m.step(1) }
+        try zoomThenSwitch(m, view, report, "点缩略图") { m.select(3) }
+        try zoomThenSwitch(m, view, report, "End") { m.last() }
+        try zoomThenSwitch(m, view, report, "Home") { m.first() }
+        let right = try T5.key(124, "\u{F703}", .function)
+        try zoomThenSwitch(m, view, report, "按键 →") { #expect(m.handleKey(right)) }
+    }
+
+    @Test("ZM-41：切回刚才放大过的那一张也是适应窗口；切到视频、打不开的文件再切回照片：适应窗口")
+    func backAndThroughVideo() throws {
+        let (m, view, dir) = try zoomModel()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try show(m, view)
         view.apply(.actualSize)
-        m.select(4)   // p5.mov
-        let c = try #require(m.zoomCarry)
-        view.setContent(content("p5.mov", 1920, 1080, keepsZoom: false), carry: m.zoomCarry)
+        m.next()
+        try show(m, view)
+        m.previous()
+        try show(m, view)
+        #expect(view.zoomSnapshot == .fit)
+        // p4 放大着 → p5.mov（视频不放大）→ 打不开（没有画面）→ p6
+        m.select(3)
+        try show(m, view)
+        view.apply(.percent200)
+        m.select(4)
+        try show(m, view)
+        #expect(view.zoomSnapshot == .notApplicable && m.stageCarry == nil)
+        view.setContent(nil, carry: m.stageCarry)
         m.select(5)
-        #expect(m.zoomCarry == c)
-        view.setContent(nil)
-        m.select(0)
-        #expect(m.zoomCarry == c)
+        try show(m, view)
+        #expect(view.zoomSnapshot == .fit)
+        // 动图同样不带过去
+        view.apply(.percent200)
+        view.setContent(content("anim.gif", 6000, 4000, keepsZoom: false, frames: 3), carry: m.stageCarry)
+        view.setContent(content("after.jpg", 6000, 4000), carry: m.stageCarry)
+        #expect(view.zoomSnapshot == .fit)
     }
 
-    @Test("ZM-23：关掉开关后立即作废、换图是适应窗口；再打开也不会把关之前的捡回来")
-    func switchOff() throws {
+    @Test("ZM-40：评星后自动跳到下一张（KC-176）、按住 ⇧ 评星跳下一张，新的一张都是适应窗口")
+    func ratingAdvance() async throws {
+        let settings = T5.settings()
+        settings.autoAdvanceAfterRating = true
+        let (m, view, dir) = try zoomModel(settings)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        m.keymapStore = KeymapStore(keymap: .standard, layout: try #require(KeyLayout.load(id: "com.apple.keylayout.ABC")))
+        _ = await T5.waitFor { m.ratingsLoaded }
+        let report = ZoomReport()
+        view.onZoomChanged = { report.state = $0 }
+        try show(m, view)
+        try zoomThenSwitch(m, view, report, "评星自动跳") { m.rateCurrent(3, fromKeyboard: true) }
+        // 自动跳开着时 ⇧3 只评星不跳；关掉自动跳，⇧3 评星并跳（KC10）
+        settings.autoAdvanceAfterRating = false
+        let shift3 = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: 0,
+                                                   context: nil, characters: "#", charactersIgnoringModifiers: "#", isARepeat: false,
+                                                   keyCode: T5.digitKeyCodes[3]!))
+        try zoomThenSwitch(m, view, report, "⇧ 评星跳") { #expect(m.handleKey(shift3)) }
+        await m.ratingWriter.waitUntilIdle()
+        _ = await T5.waitFor { m.pendingRatingWrites == 0 }
+    }
+
+    @Test("ZM-40：放大着删除当前这一张，自动显示的下一张是适应窗口")
+    func afterDelete() async throws {
         let (m, view, dir) = try zoomModel()
         defer { try? FileManager.default.removeItem(at: dir) }
-        view.setContent(content("p1.jpg", 6000, 4000))
-        view.apply(.actualSize)
-        m.select(1)
-        #expect(m.zoomCarry != nil)
-        m.settings.keepZoom = false
-        #expect(m.zoomCarry == nil)
-        m.select(2)
-        #expect(m.zoomCarry == nil)
-        m.settings.keepZoom = true
-        #expect(m.zoomCarry == nil)
+        let report = ZoomReport()
+        view.onZoomChanged = { report.state = $0 }
+        try show(m, view)
+        let victim = try #require(m.current)
+        view.apply(.percent200)
+        m.requestDelete()
+        if m.pendingDelete != nil { m.confirmDelete() }
+        #expect(await T5.waitFor { m.current != nil && m.current != victim && !m.trashBusy })
+        #expect(m.stageCarry == nil)
+        try show(m, view)
+        #expect(view.zoomSnapshot == .fit && report.state?.isFit == true && report.state?.percent == fitPercent)
     }
 
-    @Test("ZM-15、ZM-16：换文件夹、进图标视图之后清掉")
-    func clearedOnFolderAndGrid() throws {
+    @Test("ZM-42：不切图时放大照旧；同一个文件换成更清晰的版本、开关信息面板，比例和位置不变")
+    func sameImageKeeps() throws {
         let (m, view, dir) = try zoomModel()
         defer { try? FileManager.default.removeItem(at: dir) }
-        view.setContent(content("p1.jpg", 6000, 4000))
-        view.apply(.actualSize)
-        m.select(1)
-        #expect(m.zoomCarry != nil)
-        m.setViewMode(.grid)
-        #expect(m.zoomCarry == nil)
-        m.setViewMode(.gallery)
-        view.setContent(content("p2.jpg", 6000, 4000))
-        view.apply(.actualSize)
-        m.select(2)
-        #expect(m.zoomCarry != nil)
-        let other = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("yilan-zm-other-\(UUID().uuidString)")
-        let item = MediaItem(url: other.appendingPathComponent("x.jpg"), format: .standard, fileSize: 1, modificationDate: .distantPast)
-        m.apply(FolderScanner.Result(folder: other, items: [item], initialIndex: 0))
-        #expect(m.zoomCarry == nil)
+        try show(m, view)
+        view.apply(.percent200)
+        view.pan(dx: 120, dy: 80)
+        let zoomed = try #require(carry(view.zoomSnapshot))
+        #expect(zoomed.scale == 2)
+        // 同一个文件、新的 identity（屏幕尺寸 → 原始分辨率）
+        let name = try #require(m.current?.name)
+        view.setContent(content(name, 6000, 4000), carry: m.stageCarry)
+        #expect(view.zoomSnapshot == .zoomed(zoomed))
+        // 开关信息面板：照片区不变（UI-52、UI-138），模型不发缩放命令
+        let command = m.zoomCommand
+        m.setInfoVisible(true)
+        m.setInfoVisible(false)
+        #expect(m.zoomCommand == command)
+        #expect(view.zoomSnapshot == .zoomed(zoomed))
     }
 
-    @Test("ZM-17：进编辑清掉，取消编辑后发出回到适应窗口")
-    func clearedOnEdit() async throws {
-        let (m, view, dir) = try zoomModel()
+    @Test("ZM-44、ZM-45：偏好里存过的 keepZoom（开）不再读、不删；放大着切图仍是适应窗口；不写文件、不改修改时间")
+    func oldPreferenceIgnored() throws {
+        #expect(AppSettings.retiredKeys.contains("keepZoom"))
+        let suite = T5.suite()
+        suite.defaults.set(true, forKey: "keepZoom")
+        let settings = AppSettings(defaults: suite.defaults)
+        let (m, view, dir) = try zoomModel(settings)
         defer { try? FileManager.default.removeItem(at: dir) }
-        #expect(await T5.waitFor { m.displayed != nil })
-        m.zoomCarryState = ZoomCarryState(carry: ZoomCarry(scale: 2, anchor: CGPoint(x: 0.5, y: 0.5)), epoch: m.settings.keepZoomOffCount)
-        #expect(m.zoomCarry != nil)
-        m.enterEdit()
-        #expect(m.edit != nil)
-        #expect(m.zoomCarry == nil)
-        _ = view
-        m.cancelEdit()
-        #expect(m.zoomCommand?.action == .fit)
-    }
-
-    @Test("ZM-18：幻灯片进行中不保持（carry 恒为 nil、不记）；编辑中也不记")
-    func notInEditOrSlideshow() throws {
-        let (m, view, dir) = try zoomModel()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        view.setContent(content("p1.jpg", 6000, 4000))
+        let before = try T5.snapshot(dir)
+        try show(m, view)
         view.apply(.actualSize)
-        m.edit = EditSession(item: m.current!, imageSize: PixelSize(CGSize(width: 64, height: 48)), turns: 0)
-        m.captureZoomCarry()
-        #expect(m.zoomCarry == nil)
-        m.edit = nil
-        m.captureZoomCarry()
-        #expect(m.zoomCarry != nil)
+        m.next()
+        try show(m, view)
+        #expect(view.zoomSnapshot == .fit)
+        view.apply(.percent200)
+        m.next()
+        try show(m, view)
+        #expect(view.zoomSnapshot == .fit)
+        #expect(suite.defaults.object(forKey: "keepZoom") as? Bool == true)
+        #expect(try T5.snapshot(dir) == before)
     }
 
-    @Test("ZM-08 ②：放大着换到还没解码的照片，占位图要原图尺寸（先看拍摄信息索引，没有就读文件头）；视频、动图不要")
-    func placeholderSize() async throws {
-        let (m, _, dir) = try zoomModel()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let photo = try #require(m.items.first { $0.name == "p2.jpg" })
-        let video = try #require(m.items.first { $0.name == "p5.mov" })
-        #expect(await m.carriedPixelSize(for: photo) == nil)   // 没放大：不读
-        m.zoomCarryState = ZoomCarryState(carry: ZoomCarry(scale: 1, anchor: CGPoint(x: 0.5, y: 0.5)), epoch: m.settings.keepZoomOffCount)
-        m.captureRecords[photo.url] = nil
-        #expect(await m.carriedPixelSize(for: photo) == CGSize(width: 64, height: 48))
-        var record = CaptureRecord()
-        record.displayWidth = 6000
-        record.displayHeight = 4000
-        m.captureRecords[photo.url] = record
-        #expect(await m.carriedPixelSize(for: photo) == CGSize(width: 6000, height: 4000))
-        #expect(await m.carriedPixelSize(for: video) == nil)
-        #expect(!m.carriesZoom(to: video))
+    @Test("ZM-43：设置里没有“切换图片时保持放大”这一行，两条字符串从字符串表里删掉了")
+    func settingsRowGone() throws {
+        let settingsView = try #require(try T5.sources().first { $0.path == "Views/SettingsView.swift" })
+        #expect(!settingsView.lines.contains { $0.contains("SettingsRow(\"切换图片时保持放大\"") || $0.contains("keepZoom") })
+        let all = try T5.sources()
+        #expect(!all.contains { file in file.lines.contains { $0.contains("settings.keepZoom") } })
+        let dir = ProcessInfo.processInfo.environment["YILAN_RESOURCES_DIR"].map(URL.init(fileURLWithPath:))
+            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Yilan/Resources")
+        let text = try String(contentsOf: dir.appendingPathComponent("Localizable.xcstrings"), encoding: .utf8)
+        #expect(!text.contains("切换图片时保持放大"))
+        #expect(!text.contains("Keep Zoom When Switching Images"))
+        #expect(!text.contains("放大着切到另一张时"))
     }
 }

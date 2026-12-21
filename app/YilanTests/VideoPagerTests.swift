@@ -33,7 +33,7 @@ struct VideoPagerTests {
         }
     }
 
-    @Test("两侧各算各的；不够 68 时视频也靠近才出现；放大的照片两边靠近才出现；没画面时常驻（UI-140）")
+    @Test("两侧各算各的；不够 68 时视频也靠近才出现；放大的照片在 ≥ 900 的窗口里两边常驻；没画面时常驻（UI-140、UI-143）")
     func modesPerSide() {
         let l = StageLayout(size: window, mode: .normal, panelOpen: false)
         let video = CGRect(x: 103, y: 64, width: 1073, height: 604)
@@ -45,7 +45,8 @@ struct VideoPagerTests {
         // 一边够一边不够
         let lopsided = CGRect(x: 100, y: 64, width: 1150, height: 604)
         #expect(l.pagerModes(photo: lopsided, zoomed: false, video: true) == (.always, .peek))
-        #expect(l.pagerModes(photo: video, zoomed: true, video: false) == (.peek, .peek))
+        // 1280 宽放大着：两边常驻（UI-143，窄窗见 PagerGutterTests.zoomed）
+        #expect(l.pagerModes(photo: video, zoomed: true, video: false) == (.always, .always))
         // 视频不放大，zoomed 不影响
         #expect(l.pagerModes(photo: wide, zoomed: true, video: true) == (.peek, .peek))
         #expect(l.pagerModes(photo: nil, zoomed: false, video: true) == (.always, .always))

@@ -254,7 +254,7 @@ struct StageLayoutRound2Tests {
         #expect(StageLayout.fittedRect(pixelSize: .zero, in: area, allowsUpscale: false) == .zero)
     }
 
-    @Test("翻页键：照片外留白 ≥ 68 时常驻，不够时靠近才出现；放大时两边都靠近才出现；面板开着且放大时没有右键（第 48–54 条）")
+    @Test("翻页键：照片外留白 ≥ 68 时常驻，不够时靠近才出现；放大时 ≥ 900 两边常驻、< 900 两边都靠近才出现；面板开着且放大时没有右键（第 48–54 条、UI-143、UI-144）")
     func pagerRests() {
         let l = StageLayout(size: window, mode: .normal, panelOpen: false)
         // 3:2 照片在 1216 × 604 里 906 宽：两边各留 187，常驻
@@ -270,7 +270,8 @@ struct StageLayoutRound2Tests {
         let widePano = StageLayout.fittedRect(pixelSize: CGSize(width: 12000, height: 2000), in: l.mediaRect(stripVisible: true),
                                               allowsUpscale: false)
         #expect(l.pagerRests(photo: widePano, zoomed: false) == (true, true))
-        #expect(l.pagerRests(photo: photo, zoomed: true) == (false, false))
+        #expect(l.pagerRests(photo: photo, zoomed: true) == (true, true))
+        #expect(narrow.pagerRests(photo: pano, zoomed: true) == (false, false))
         // 打不开、还没出画面：常驻
         #expect(l.pagerRests(photo: nil, zoomed: false) == (true, true))
         // 信息面板开着：右边按面板左边算
@@ -593,5 +594,72 @@ struct PagerGutterTests {
                                            allowsUpscale: false)
         #expect(free984.pagerModes(photo: photo, zoomed: false, video: false) == (.always, .always))
         #expect(free984.rightArrowX - 22 == CGFloat(608))   // 984 − 316 − 16 − 44
+    }
+
+    @Test("放大着：窗口 ≥ 900 两个键常驻、在 68 的留白里，放大的画面只画在照片区里不压键；< 900、铺满、全屏照旧靠近才出现（UI-143、UI-144）")
+    func zoomed() {
+        let photo = CGSize(width: 900, height: 600)
+        // 1280 × 800 不停靠，200% 看 900 × 600 的照片：左键 16–60、右键 1220–1264 一直显示（UI-143 的例子）
+        let l = layout(CGSize(width: 1280, height: 800), docked: false)
+        let fitted = StageLayout.fittedRect(pixelSize: photo, in: l.mediaRect(stripVisible: true), allowsUpscale: false)
+        #expect(l.pagerModes(photo: fitted, zoomed: true, video: false) == (.always, .always))
+        #expect(l.leftArrowX - 22 == 16 && l.leftArrowX + 22 == 60 && l.rightArrowX - 22 == 1220 && l.rightArrowX + 22 == 1264)
+        #expect(l.showsRightPager(zoomed: true))
+        // 放大的画面裁在照片区里：左右各 68，键离画面 8，压不到
+        for strip in [true, false] {
+            let clip = l.zoomedClip(stripVisible: strip, hasCurrent: true)
+            #expect(clip == l.mediaRect(stripVisible: strip))
+            #expect(clip.minX == 68 && clip.maxX == 1280 - 68)
+            #expect(clip.minX - (l.leftArrowX + 22) == 8 && (l.rightArrowX - 22) - clip.maxX == 8)
+        }
+        // 停靠、984 停靠、正好 900：一样常驻，裁切框从边栏右边算 68
+        for (width, docked) in [(1280.0, true), (984, true), (900, false)] {
+            let d = layout(CGSize(width: width, height: 800), docked: docked)
+            let rect = StageLayout.fittedRect(pixelSize: photo, in: d.mediaRect(stripVisible: true), allowsUpscale: false)
+            #expect(d.pagerModes(photo: rect, zoomed: true, video: false) == (.always, .always), "\(width) docked=\(docked)")
+            #expect(d.zoomedClip(stripVisible: true, hasCurrent: true).minX == 68)
+            #expect(d.zoomedClip(stripVisible: true, hasCurrent: true).minX - (d.leftArrowX + 22) == 8)
+        }
+        // 窗口 < 900：两边都靠近才出现（停靠时窗口宽按整个窗口算）
+        for (width, docked) in [(899.0, false), (720, false), (640, false), (899, true)] {
+            let n = layout(CGSize(width: width, height: 800), docked: docked)
+            let rect = StageLayout.fittedRect(pixelSize: photo, in: n.mediaRect(stripVisible: true), allowsUpscale: false)
+            #expect(n.pagerModes(photo: rect, zoomed: true, video: false) == (.peek, .peek), "\(width) docked=\(docked)")
+            // 适应窗口时照旧按留白算（竖图左右够 68 就常驻），只有放大着变成靠近才出现
+            let tall = StageLayout.fittedRect(pixelSize: CGSize(width: 400, height: 600), in: n.mediaRect(stripVisible: true), allowsUpscale: false)
+            #expect(n.pagerModes(photo: tall, zoomed: false, video: false) == (.always, .always))
+        }
+        // 铺满、全屏：照旧靠近才出现（UI-142）
+        for mode in [StageMode.fill, .fullScreen] {
+            let e = StageLayout(size: CGSize(width: 1280, height: 800), mode: mode, panelOpen: false, windowWidth: 1280)
+            #expect(e.pagerModes(photo: fitted, zoomed: true, video: false) == (.peek, .peek))
+        }
+        // 放大着开着信息面板：不画右键，左键照 UI-143 / UI-144
+        let open = layout(CGSize(width: 1280, height: 800), docked: false, panelOpen: true)
+        #expect(!open.showsRightPager(zoomed: true))
+        #expect(open.pagerModes(photo: fitted, zoomed: true, video: false).left == .always)
+        let openNarrow = layout(CGSize(width: 720, height: 800), docked: false, panelOpen: true)
+        #expect(!openNarrow.showsRightPager(zoomed: true))
+        #expect(openNarrow.pagerModes(photo: fitted, zoomed: true, video: false).left == .peek)
+    }
+
+    @Test("放大着拉窗口跨过 900：键的显示方式跟着窗口宽度换，鼠标不动、离开键时显不显示只看新的方式（UI-145）")
+    func zoomedAcross900() {
+        let photo = CGSize(width: 900, height: 600)
+        var modes: [PagerMode] = []
+        for width in [1280.0, 900, 899, 720, 899, 900, 1280] {
+            let l = layout(CGSize(width: width, height: 800), docked: false)
+            let rect = StageLayout.fittedRect(pixelSize: photo, in: l.mediaRect(stripVisible: true), allowsUpscale: false)
+            let m = l.pagerModes(photo: rect, zoomed: true, video: false)
+            #expect(m.left == m.right)
+            modes.append(m.left)
+        }
+        #expect(modes == [.always, .always, .peek, .peek, .peek, .always, .always])
+        // 鼠标没靠近：常驻时跟着平时的控件显示，换成靠近才出现就藏起来；鼠标在键旁边时一直显示，换的那一下不闪
+        typealias A = NavArrow
+        #expect(A.isShown(mode: .always, near: false, barVisible: true, focused: false, chromeVisible: true))
+        #expect(!A.isShown(mode: .peek, near: false, barVisible: true, focused: false, chromeVisible: true))
+        #expect(A.isShown(mode: .always, near: true, barVisible: true, focused: false, chromeVisible: true))
+        #expect(A.isShown(mode: .peek, near: true, barVisible: true, focused: false, chromeVisible: true))
     }
 }

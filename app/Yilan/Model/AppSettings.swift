@@ -49,8 +49,6 @@ final class AppSettings {
         /// 第一次遇到合成的一项的提示已经出现过（v0.7 PR-265）：RAW + JPEG、实况照片各一个
         static let didShowPairHintRaw = "didShowPairHintRaw"
         static let didShowPairHintLive = "didShowPairHintLive"
-        /// 「切换照片时保持放大」（v0.7 ZM-21、ZM-22）
-        static let keepZoom = "keepZoom"
         /// 默认排序方式（v0.7 ST-29）：ItemSortOrder 的 JSON 字符串
         static let defaultSort = "defaultSort"
         /// 幻灯片每张停多久（v0.7 SL-39、SL-40）：2、3、5、10 秒
@@ -79,8 +77,9 @@ final class AppSettings {
 
     /// 已经不用的键名（v0.7 去掉简洁模式，spec SM-20）。老用户的偏好里还有这些键，不能拿来存别的东西；
     /// 代码不读、不写、不删。第一个是 0.5、0.6 的简洁模式开关；中间三个是 0.5 开发期间试用版存过的；
-    /// sidebarExpanded 是 0.8 开发版边栏树“展开过的层”（第六部分边栏只有一层后不再用，SB-243）
-    static let retiredKeys = ["simpleMode", "featureRating", "featureFilter", "featureEdit", "sidebarExpanded"]
+    /// sidebarExpanded 是 0.8 开发版边栏树“展开过的层”（第六部分边栏只有一层后不再用，SB-243）；
+    /// keepZoom 是 0.7 的“切换图片时保持放大”（v0.8 ZM3 去掉，ZM-44：不读、不迁移、不删）
+    static let retiredKeys = ["simpleMode", "featureRating", "featureFilter", "featureEdit", "sidebarExpanded", "keepZoom"]
 
     /// 设置里“默认显示”的选项：沿用上次，或者固定一种
     enum StartFilter: String, CaseIterable, Identifiable {
@@ -153,14 +152,6 @@ final class AppSettings {
     /// 第一次遇到 RAW + JPEG / 实况照片的提示已经出现过（PR-265：显示的那一刻记下，之后永远不再出；新装和升级的都提示）
     var didShowPairHintRaw: Bool { didSet { defaults.set(didShowPairHintRaw, forKey: Key.didShowPairHintRaw) } }
     var didShowPairHintLive: Bool { didSet { defaults.set(didShowPairHintLive, forKey: Key.didShowPairHintLive) } }
-    /// 切换照片时保持放大（v0.7 ZM-21，默认开：新装和从 0.6 升级的都是开，ZM-22）。
-    /// 关掉时模型里记着的比例和位置立即作废（ZM-23，见 keepZoomOffCount）
-    var keepZoom: Bool {
-        didSet {
-            defaults.set(keepZoom, forKey: Key.keepZoom)
-            if oldValue, !keepZoom { keepZoomOffCount += 1 }
-        }
-    }
     /// 默认排序方式（v0.7 ST-29，出厂名称升序）。没有单独改过排序的文件夹用它；
     /// 改了以后由改的地方调 BrowserModel.defaultSortChanged()（设置页的两个弹出菜单）
     var defaultSort: ItemSortOrder {
@@ -202,9 +193,6 @@ final class AppSettings {
         guard let text, let value = try? JSONDecoder().decode(ItemSortOrder.self, from: Data(text.utf8)) else { return .nameAscending }
         return value
     }
-
-    /// 「保持放大」被关掉过几次（只在内存）：BrowserModel.zoomCarry 只认关掉之后记的
-    @ObservationIgnored private(set) var keepZoomOffCount = 0
 
     /// 三个开关合在一起（列表分组读它）
     var pairing: PairingSettings {
@@ -257,7 +245,6 @@ final class AppSettings {
             Key.moveCompanions: Self.pairingDefaultOn,
             Key.didShowPairHintRaw: false,
             Key.didShowPairHintLive: false,
-            Key.keepZoom: true,
         ])
         loopVideo = defaults.bool(forKey: Key.loopVideo)
         autoplayVideo = defaults.bool(forKey: Key.autoplayVideo)
@@ -291,7 +278,6 @@ final class AppSettings {
         moveCompanions = defaults.bool(forKey: Key.moveCompanions)
         didShowPairHintRaw = defaults.bool(forKey: Key.didShowPairHintRaw)
         didShowPairHintLive = defaults.bool(forKey: Key.didShowPairHintLive)
-        keepZoom = defaults.bool(forKey: Key.keepZoom)
         defaultSort = Self.decodeSort(defaults.string(forKey: Key.defaultSort))
         slideshowInterval = Self.validInterval(defaults.integer(forKey: Key.slideshowInterval))
         slideshowLoop = defaults.bool(forKey: Key.slideshowLoop)

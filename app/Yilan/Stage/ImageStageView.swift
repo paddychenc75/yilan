@@ -15,8 +15,8 @@ final class ImageStageView: NSView {
         let allowsUpscale: Bool
         /// 同一个文件换了更清晰的版本（RAW 预览 → 完整解码、屏幕尺寸 → 原始分辨率）
         let identity: ObjectIdentifier
-        /// 换图时可以套用保持放大的比例和位置（v0.7 ZM）：静态照片是；视频、动图、
-        /// 还不知道原图尺寸的占位缩略图不是（ZM-10、ZM-11、ZM-27）
+        /// 换画面时可以套用带过来的比例和位置（临时查看 RAW 的 JPEG ↔ RAW，PR-233）：静态照片是；视频、动图、
+        /// 占位缩略图不是（0.7 ZM-10、ZM-11、ZM-27）
         var keepsZoom = false
     }
 
@@ -135,7 +135,7 @@ final class ImageStageView: NSView {
     /// 放大时图片中心在视图里的位置
     private var zoomCenter: CGPoint = .zero
     private var reportedZoom: ZoomState?
-    /// 换上这一张时带进来的保持放大（ZM-32）：小图在这个比例下只能适应窗口时，不算用户回到了适应窗口
+    /// 换上这一张时带进来的比例和位置（0.7 ZM-32）：小图在这个比例下只能适应窗口时，不算用户回到了适应窗口
     private var carriedIn: ZoomCarry?
     /// 这一张上用户动过缩放（放大、缩小、⌘9、⌘0、Z、双击、捏合、缩放菜单、按 R）
     private var userTouchedZoom = false
@@ -237,7 +237,7 @@ final class ImageStageView: NSView {
     // MARK: - 内容
 
     /// fade 为 false 时直接换上，不交叉淡入（换图的同时方向也变了：淡出的旧图会按新方向画出来，看上去转了一下）
-    /// carry：换了文件时按它定比例和位置（保持放大，ZM-02、ZM-04、ZM-12 至 ZM-14）；nil 时回到适应窗口
+    /// carry：换了文件时按它定比例和位置（临时查看 RAW 的 JPEG ↔ RAW，PR-233）；nil 时回到适应窗口（换图一律这样，v0.8 ZM-40）
     /// fadeDuration：换了文件时淡入淡出多久；nil 照平时 0.18 秒（幻灯片自动换张给 0.3，SL-24）
     func setContent(_ new: Content?, fade allowsFade: Bool = true, carry: ZoomCarry? = nil, fadeDuration: CFTimeInterval? = nil) {
         let old = content
@@ -254,7 +254,7 @@ final class ImageStageView: NSView {
             carriedIn = nil
             if let new, new.keepsZoom, let carry { applyCarry(carry) }
         } else if old?.keepsZoom == true, new?.keepsZoom == false, !userTouchedZoom {
-            // 占位图按保持放大摆着、换上来的原来是动图：不放大（ZM-10）
+            // 按带过来的比例摆着、换上来的原来是动图：不放大（0.7 ZM-10）
             scale = nil
         }
 
@@ -775,7 +775,7 @@ struct ImageStage: NSViewRepresentable {
     let zoomCommand: ZoomCommand?
     var rotation = 0
     var videoLayer: CALayer?
-    /// 换图时带过去的比例和位置（保持放大，v0.7 ZM）；nil = 换图回到适应窗口
+    /// 换画面时带过去的比例和位置（只有临时查看 RAW 的 JPEG ↔ RAW，PR-233）；nil = 回到适应窗口（换图一律 nil，v0.8 ZM-40）
     var carry: ZoomCarry? = nil
     let onNavigate: (Int) -> Void
     var onWheel: ((NSEvent) -> Bool)? = nil

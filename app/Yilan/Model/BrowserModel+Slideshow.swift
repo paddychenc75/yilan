@@ -69,9 +69,8 @@ extension BrowserModel {
         }
         guard let first = current else { return }
         endPeekShowingJPEG()   // 临时看着 RAW：先回到 JPEG（PR-232）
-        // 一律适应窗口，记着的放大比例也清掉（SL-27；ZM 的保持放大在幻灯片里不生效）
+        // 一律适应窗口（SL-27）
         zoom(.fit)
-        clearZoomCarry()
         closeSpeedMenu()
         dismissFillHint()
         // 正在播的实况停下，回到照片；放映中不画「实况」标记（SL-57、SL-58，showsLiveBadge 已看 slideshow）
