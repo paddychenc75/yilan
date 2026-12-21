@@ -247,6 +247,8 @@ struct CounterPill: View {
         }
         .help(sortMark != nil ? "" : short ? "\(Formatting.count(index + 1)) / \(Formatting.count(total))" : "")
         .modifier(CounterText(sorted: sortMark != nil))
+        // 合成一个元素再给名字：不然里面的几段字各带一遍，读屏连读三遍
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("第 \(index + 1) 个，共 \(total) 个")
     }
 }
@@ -315,6 +317,8 @@ struct ToolGroup: View {
                     // 灰的时候不用 disabled，好让悬停提示照常出现（UI-114）
                     ToolButton(symbol: "arrow.counterclockwise", help: Shortcuts.help(String(localized: "向左旋转"), .rotateLeft), selected: rotateSelected,
                                unavailable: !rotateEnabled, action: onRotate)
+                    // 读屏读名字，不读图形名（macOS 15 上读成“arrow.counterclockwise”）
+                    .accessibilityLabel(Text("向左旋转"))
                 }
                 // 编辑（spec ED-01、ED-02）：不支持时不用 disabled，好让悬停提示照常出现
                 if showsEdit {
@@ -323,6 +327,7 @@ struct ToolGroup: View {
             }
             ToolButton(symbol: "info.circle", help: Shortcuts.help(String(localized: "信息", comment: "顶部栏 ⓘ 的悬停提示（KC-166）"), .info), selected: infoSelected,
                        unavailable: !infoEnabled, action: onInfo)
+                .accessibilityLabel(Text("信息", comment: "顶部栏 ⓘ 的悬停提示（KC-166）"))
             Menu {
                 if let updateVersion {
                     Button(String(localized: "有新版本 v\(updateVersion)…", comment: "菜单：有新版本；%@ 是版本号"), action: onUpdate)

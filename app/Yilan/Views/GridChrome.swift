@@ -145,6 +145,7 @@ struct GridSizeSlider: View {
             }
             .buttonStyle(.plain)
             .help(Text(verbatim: Shortcuts.help(String(localized: "缩小缩略图"), .zoomOut)))
+            .accessibilityLabel(Text("缩小缩略图"))
             ZStack(alignment: .leading) {
                 Capsule().fill(Look.gridSliderTrack).frame(height: 3)
                 Capsule().fill(Look.gridSliderFill).frame(width: max(3, Self.track * size.fraction), height: 3)
@@ -170,6 +171,7 @@ struct GridSizeSlider: View {
             }
             .buttonStyle(.plain)
             .help(Text(verbatim: Shortcuts.help(String(localized: "放大缩略图"), .zoomIn)))
+            .accessibilityLabel(Text("放大缩略图"))
         }
         .foregroundStyle(Look.gridBarIcon)
         .animation(.easeOut(duration: 0.12), value: size)
