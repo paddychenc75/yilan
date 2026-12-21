@@ -414,8 +414,9 @@ extension Keymap {
     }
 
     /// 读存下的数据（4.3）：读不出来全部默认（KC-132）；认不出的行原样留着不生效；两个动作存了同一个键，这几行用默认（KC-193）；
-    /// 以后的新默认键撞了用户的键让给用户（KC-131，在 `keys(for:)` 里算）
-    static func decoded(from data: Data?) -> Keymap {
+    /// 以后的新默认键撞了用户的键让给用户（KC-131，在 `keys(for:)` 里算）。
+    /// 一行里录键时不能设的键（固定键、系统标准键、一定被系统拿走的键，按 `layout` 认）和同一个键的第二份读出来时去掉（v0.8 RV-05）
+    static func decoded(from data: Data?, layout: KeyLayout) -> Keymap {
         guard let data, let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let actions = root["actions"] as? [String: Any] else { return Keymap() }
         let decoder = JSONDecoder()
@@ -424,8 +425,9 @@ extension Keymap {
         for (raw, value) in actions {
             guard let row = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]) else { continue }
             if let a = ShortcutAction(rawValue: raw), a.isBuilt, let ks = try? decoder.decode([KeyStroke].self, from: row), ks.count <= 2 {
-                // ⌘↓ 在 v0.8 成了固定键（KA-81）：以前录给这个动作的，去掉这一键，其他键不变，不提示；只有这一个键的就成了“未设置”
-                keymap.overrides[a] = ks.filter { !isEnterFolderKey($0) }
+                // ⌘↓ 在 v0.8 成了固定键（KA-81）：以前录给这个动作的，去掉这一键，其他键不变，不提示；只有这一个键的就成了“未设置”。
+                // 手改出来的 ⌘Q、⌘W、⌘, 这类和重复的键同样去掉（RV-05）
+                keymap.overrides[a] = usable(ks, layout: layout)
                 rows[a] = row
             } else {
                 keymap.unknown[raw] = row
@@ -450,10 +452,17 @@ extension Keymap {
         return keymap
     }
 
-    /// 存下的键是不是 ⌘↓（固定键，KA-81）。方向键按位置认，只会是 `.code`
-    private static func isEnterFolderKey(_ k: KeyStroke) -> Bool {
-        guard case .code(let c) = k.key else { return false }
-        return SystemShortcuts.isEnterFolder(c, k.mods)
+    /// 存下的一行里能用的键：去掉录键时不能设的（⌘↓ KA-81，固定键、系统标准键、清单乙，RV-05）和同一个键的第二份（落在同一个物理按键上，RV-05）。
+    /// 清单甲的键（可能被系统先用掉）照留，点过“仍然使用”才录得进来
+    private static func usable(_ ks: [KeyStroke], layout: KeyLayout) -> [KeyStroke] {
+        var out: [KeyStroke] = []
+        var chords: Set<KeyChord> = []
+        for k in ks where !(SystemShortcuts.check(k, in: layout)?.kind.isRejected ?? false) {
+            // 同一个键：落在同一个物理按键上（字符相同、或按位置存的和按字符存的是同一个键）
+            guard chords.insert(chord(for: k, in: layout)).inserted else { continue }
+            out.append(k)
+        }
+        return out
     }
 }
 

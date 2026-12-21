@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import Yilan
 
@@ -190,6 +191,74 @@ struct KeymapStorageTests {
         #expect(store.revision == rev + 1 && store.layout == french)
         let z = try #require(french.locate("z"))
         #expect(store.match(z.code, z.mods)?.action == .zoomToggle)
+    }
+
+    @Test("RV-05：存下的键不是正好一个字（空的、两个字、一串）：这一行当作认不出、用默认，不进菜单、不崩；原样写回")
+    func multiCharacterKey() throws {
+        let d = suite()
+        let layout = try abc()
+        let json = #"{"actions":{"info":[{"char":"ab","code":34}],"rate.5":[{"char":"","code":35}],"edit":[{"char":"e\u0301x","code":14,"mods":["cmd"]}],"rotate.right":[{"char":"x","code":7}]},"version":1}"#
+        d.set(Data(json.utf8), forKey: key)
+        let store = KeymapStore(defaults: d, layout: layout)
+        let k = store.keymap
+        #expect(k.keys(for: .info) == ShortcutAction.info.defaults.keys)
+        #expect(k.keys(for: .rate5) == ShortcutAction.rate5.defaults.keys)
+        #expect(k.keys(for: .edit) == ShortcutAction.edit.defaults.keys)
+        #expect(k.keys(for: .rotateRight) == [.char("x", 7)])
+        #expect(Set(k.unknown.keys) == ["info", "rate.5", "edit"])
+        // 每个动作的菜单键都写得出来（KeyEquivalent 只收一个字）
+        for a in ShortcutAction.allCases {
+            if let m = k.menuKey(for: a)?.menuShortcut { #expect(m.key.count == 1, "\(a)"); _ = m.keyboardShortcut }
+        }
+        store.apply(store.keymap)
+        #expect(stored(d)?.contains(#""info":[{"char":"ab","code":34}]"#) == true)
+    }
+
+    @Test("RV-05：不是一个字的键（比如在内存里拼出来的）不写到菜单上，菜单写这个动作的下一个键")
+    func multiCharacterMenu() {
+        #expect(KeyStroke(.char("ab", recordedCode: 0), [.command]).menuShortcut == nil)
+        #expect(KeyStroke(.char("", recordedCode: 0), [.command]).menuShortcut == nil)
+        #expect(KeyStroke.char("p", 35, [.command]).menuShortcut?.key == "p")
+        let k = Keymap(overrides: [.info: [KeyStroke(.char("ab", recordedCode: 0)), .char("k", 40)]])
+        #expect(k.menuKey(for: .info) == .char("k", 40))
+    }
+
+    @Test("RV-05：存下的一行里有固定键（⌘Q、⌘W、⌘,、⌘↓、回车、空格、⌘Tab）或同一个键存了两份：读出来时去掉，其他键不变；清单甲的键照留")
+    func fixedAndDuplicateKeysDropped() throws {
+        let d = suite()
+        let layout = try abc()
+        let json = #"{"actions":{"info":[{"char":"q","code":12,"mods":["cmd"]},{"char":"k","code":40}],"#
+            + #""rate.5":[{"char":"w","code":13,"mods":["cmd"]},{"char":",","code":43,"mods":["cmd"]}],"#
+            + #""edit":[{"code":36},{"code":49}],"#
+            + #""rotate.right":[{"char":"x","code":7},{"char":"x","code":9}],"#
+            + #""rotate.left":[{"char":"y","code":16},{"code":16}],"#
+            + #""cheatSheet":[{"code":48,"mods":["cmd"]},{"code":96}]},"version":1}"#
+        d.set(Data(json.utf8), forKey: key)
+        let store = KeymapStore(defaults: d, layout: layout)
+        let k = store.keymap
+        #expect(k.unknown.isEmpty)
+        #expect(k.keys(for: .info) == [.char("k", 40)])
+        #expect(k.keys(for: .rate5).isEmpty && k.overrides[.rate5] == [])
+        #expect(k.keys(for: .edit).isEmpty)
+        #expect(k.keys(for: .rotateRight) == [.char("x", 7)])
+        #expect(k.keys(for: .rotateLeft) == [.char("y", 16)])
+        #expect(k.keys(for: .cheatSheet) == [.code(96)])          // F5 是清单甲，照留
+        #expect(store.match(12, [.command]) == nil && store.match(13, [.command]) == nil && store.match(36, []) == nil)
+        // 按布局认：法文键盘上录的 ⌃⌘A（落在美式 Q 的位置）不是 ⌃⌘Q（锁定屏幕），不去掉
+        if let french = KeyLayout.load(id: "com.apple.keylayout.French") {
+            let fr = #"{"actions":{"info":[{"char":"a","code":12,"mods":["ctrl","cmd"]}]},"version":1}"#
+            d.set(Data(fr.utf8), forKey: key)
+            #expect(KeymapStore(defaults: d, layout: french).keymap.keys(for: .info) == [.char("a", 12, [.control, .command])])
+        }
+        // 默认键都不会被去掉
+        let defaults = ShortcutAction.allCases.filter(\.isBuilt).filter { !$0.defaults.keys.isEmpty }
+        for a in defaults {
+            // 默认只有一个键的再加一个，免得和默认一样被当成没改；默认两个键的照存（少了哪个就不会和默认一样）
+            let extra: [KeyStroke] = a.defaults.keys.count < 2 ? [.char("x", 7, [.control, .option])] : []
+            let row = String(decoding: try JSONEncoder().encode(a.defaults.keys + extra), as: UTF8.self)
+            d.set(Data((#"{"actions":{""# + a.rawValue + #"":"# + row + #"},"version":1}"#).utf8), forKey: key)
+            #expect(KeymapStore(defaults: d, layout: layout).keymap.keys(for: a) == a.defaults.keys + extra, "\(a)")
+        }
     }
 
     @Test("只在内存里的一份不写存储；测试里的 KeymapStore.shared 是默认数据、美式布局，不读本机设置")

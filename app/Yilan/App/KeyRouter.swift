@@ -93,10 +93,12 @@ final class KeyRouter {
     nonisolated static func decide(_ chord: KeyChord, context: Context) -> Decision {
         // 1 录键：按键发生在设置窗口
         if context.recording, context.window == .settings { return .recorder }
-        // 2 输入框有焦点，且这个键在查找表里（会被菜单抢的那些）：不带 ⌘ 的、文字编辑用的 ⌘ 键直接给输入框。
+        // 2 输入框有焦点：⌘X ⌘C ⌘V ⌘A ⌘Z ⇧⌘Z 一律改发给输入框，不管在不在查找表里（v0.8 RV-04）——
+        // “编辑”菜单换掉了剪切、粘贴，不改发的话 ⌘V 什么都不做，⌘C ⌘Z 会落到主窗口变成拷贝文件、撤销删除。
+        // 别的键只在查找表里（会被菜单抢的那些）时才绕道：不带 ⌘ 的、文字编辑用的 ⌘ 键直接给输入框。
         // 回车、Esc 不在查找表里，照常走窗口的默认按钮
+        if context.textFieldFocused, let action = textAction(chord) { return .textField(.action(action)) }
         if context.textFieldFocused, context.inKeymap {
-            if let action = textAction(chord) { return .textField(.action(action)) }
             if !chord.mods.contains(.command) || KeyBindings.textEditingChords.contains(chord) { return .textField(.sendEvent) }
         }
         switch context.window {

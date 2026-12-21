@@ -13,7 +13,7 @@ import Foundation
 struct KeyLayout: Sendable, Equatable {
     /// 输入源 ID，例如 com.apple.keylayout.ABC
     let id: String
-    /// chars[修饰键组合][键码]：组合按 `Shift` 的顺序（不按、⇧、⌥、⌥⇧）；打不出字（死键、功能键）是空字符串
+    /// chars[修饰键组合][键码]：组合按 `Shift` 的顺序（不按、⇧、⌥、⌥⇧）；打不出字（死键、功能键、一个键打出好几个字）是空字符串
     private let chars: [[String]]
 
     /// 修饰键组合（UCKeyTranslate 只关心 ⇧ 和 ⌥）
@@ -42,7 +42,8 @@ struct KeyLayout: Sendable, Equatable {
     init(id: String, chars: [[String]]) {
         precondition(chars.count == Shift.allCases.count && chars.allSatisfy { $0.count == 128 })
         self.id = id
-        self.chars = chars
+        // 打出两个字以上的键（少见的布局一个键打出一串，v0.8 RV-05）当作打不出字：录不成字符键，也不会写到菜单上
+        self.chars = chars.map { row in row.map { $0.count == 1 ? $0 : "" } }
     }
 
     /// 一个键码在某个修饰键组合下打出的字符；打不出返回空字符串

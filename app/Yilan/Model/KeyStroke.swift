@@ -133,7 +133,8 @@ extension KeyStroke: Codable {
         let code = try c.decode(UInt16.self, forKey: .code)
         guard code < 128 else { throw DecodingError.dataCorruptedError(forKey: .code, in: c, debugDescription: "键码超出范围") }
         if let ch = try c.decodeIfPresent(String.self, forKey: .char) {
-            guard !ch.isEmpty else { throw DecodingError.dataCorruptedError(forKey: .char, in: c, debugDescription: "空字符") }
+            // 一个键必须正好是一个字（v0.8 RV-05）：空的、两个字以上的（手改偏好）当作认不出的键，这一行不生效（KC-132）
+            guard ch.count == 1 else { throw DecodingError.dataCorruptedError(forKey: .char, in: c, debugDescription: "不是一个字") }
             key = .char(ch.lowercased(), recordedCode: code)
         } else {
             key = .code(code)
@@ -259,6 +260,8 @@ extension KeyStroke {
                 }
             }
         case .char(let s, _):
+            // 菜单只能写一个字的键（`KeyEquivalent(Character(_:))` 遇到两个字会崩，v0.8 RV-05）；不是一个字的不写到菜单上
+            guard s.count == 1 else { return nil }
             key = s
         }
         return MenuShortcut(key: key, command: mods.contains(.command), shift: mods.contains(.shift),

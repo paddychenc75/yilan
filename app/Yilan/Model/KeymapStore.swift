@@ -40,7 +40,7 @@ final class KeymapStore {
     /// 从 `defaults` 读存下的改动（读不出来全部默认，不弹框，KC-132）；改动写回同一处
     init(defaults: UserDefaults, layout: KeyLayout? = nil, followsLayout: Bool = false) {
         let layout = layout ?? KeyLayout.current()
-        let keymap = Keymap.decoded(from: defaults.data(forKey: AppSettings.Key.shortcutOverrides))
+        let keymap = Keymap.decoded(from: defaults.data(forKey: AppSettings.Key.shortcutOverrides), layout: layout)
         self.keymap = keymap
         self.layout = layout
         resolved = keymap.resolved(in: layout)

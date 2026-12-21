@@ -156,4 +156,22 @@ struct KeyLayoutTests {
         #expect(fr.char(19) == "é" && fr.char(20) == "\"" && fr.char(29) == "à" && fr.char(25) == "ç")
         #expect(abc.char(3, .option) == "ƒ" && abc.char(0, .option) == "å")
     }
+
+    @Test("RV-05：一个键打出两个字以上（少见的布局）当作打不出字：录成按位置的键，键帽、菜单都不崩")
+    @MainActor
+    func multiCharacterOutput() {
+        var plain = Array(repeating: "", count: 128)
+        plain[0] = "ab"          // 两个字
+        plain[1] = "e\u{301}"    // 一个字（e 加组合重音）
+        plain[2] = "s"
+        let empty = Array(repeating: "", count: 128)
+        let layout = KeyLayout(id: "test.multi", chars: [plain, empty, empty, empty])
+        #expect(layout.char(0) == "" && layout.baseChar(0) == "")
+        #expect(layout.char(1) == "e\u{301}" && layout.char(2) == "s")
+        #expect(layout.locate("ab") == nil)
+        // 录键：打不出字的键按位置录（ShortcutRecorder 用 baseChar 判断）
+        let k = KeyStroke.code(0, [.command])
+        #expect(k.menuShortcut == nil)          // 键码 0 不是按位置认的键，菜单不写
+        #expect(k.label(in: layout) == "⌘?")
+    }
 }

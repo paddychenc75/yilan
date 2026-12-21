@@ -55,6 +55,28 @@ struct KeyRouterTests {
         #expect(KeyRouter.TextAction.redo.selector == NSSelectorFromString("redo:"))
     }
 
+    @Test("RV-04：输入框里 ⌘X ⌘C ⌘V ⌘A ⌘Z ⇧⌘Z 不在查找表里也改发给输入框（主窗口、设置窗口、其他窗口、主窗口带 sheet 都一样）")
+    func textFieldActionsNotInKeymap() {
+        let rows: [(KeyChord, KeyRouter.TextAction)] = [
+            (chord("x", .command), .cut), (chord("c", .command), .copy), (chord("v", .command), .paste),
+            (chord("a", .command), .selectAll), (chord("z", .command), .undo), (chord("z", [.command, .shift]), .redo),
+        ]
+        for window in [KeyRouter.WindowKind.main(hasSheet: false), .main(hasSheet: true), .settings, .other] {
+            for inKeymap in [false, true] {
+                let ctx = Ctx(window: window, textFieldFocused: true, inKeymap: inKeymap)
+                for (c, action) in rows {
+                    #expect(KeyRouter.decide(c, context: ctx) == .textField(.action(action)), "\(window) \(inKeymap) \(c)")
+                }
+            }
+        }
+        // 焦点不在输入框里：照旧（主窗口的 ⌘C 是拷贝文件、⌘Z 是撤销，交给分发）
+        #expect(KeyRouter.decide(chord("c", .command), context: Ctx(window: .main(hasSheet: false))) == .main)
+        #expect(KeyRouter.decide(chord("z", .command), context: Ctx(window: .main(hasSheet: false))) == .main)
+        #expect(KeyRouter.decide(chord("v", .command), context: Ctx(window: .settings)) == .pass)
+        // 录键时照旧先给录键框
+        #expect(KeyRouter.decide(chord("v", .command), context: Ctx(recording: true, window: .settings, textFieldFocused: true)) == .recorder)
+    }
+
     @Test("2 输入框：别的 ⌘ 键（⌘R、⇧⌘N、⌥⌘C）、不在查找表里的键（回车、Esc、⌘Q）不绕道，照常走窗口")
     func textFieldOtherKeys() {
         let inMain = Ctx(window: .main(hasSheet: false), textFieldFocused: true, inKeymap: true)
