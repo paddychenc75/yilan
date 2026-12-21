@@ -642,6 +642,31 @@ extension FolderIO {
         return .ejected
     }
 
+    /// 推出这个卷时会一起卸下的已挂载卷（v0.8 RV-03）：和它在同一块整盘上（APFS 的卷按同一个容器，也就是 DADiskCopyWholeDisk
+    /// 相同；不是 APFS 的按同一块物理盘），`eject` 卸的就是这一组（kDADiskUnmountOptionWhole）。总含它自己。
+    /// 网络盘、不是挂载点、查不到时只有它自己。只问 DiskArbitration 和内核挂载表，不读盘上的文件；在 DiskQueues 的系统队上调
+    static func ejectGroup(mountPoint: String, isNetwork: Bool) -> [String] {
+        guard !isNetwork, let session = DASessionCreate(kCFAllocatorDefault) else { return [mountPoint] }
+        let target = VolumeTable.normalized(mountPoint)
+        let all = mounts()
+        // 只认真正的挂载点：DADiskCreateFromVolumePath 给一个普通文件夹也会回它所在的盘
+        guard let own = all.first(where: { VolumeTable.normalized($0.mountPoint) == target }), own.mountedFrom.hasPrefix("/dev/"),
+              let wholeName = wholeDiskName(bsd: String(own.mountedFrom.dropFirst(5)), session: session)
+        else { return [mountPoint] }
+        var group = [mountPoint]
+        for m in all where m.mountedFrom.hasPrefix("/dev/") && VolumeTable.normalized(m.mountPoint) != target {
+            if wholeDiskName(bsd: String(m.mountedFrom.dropFirst(5)), session: session) == wholeName { group.append(m.mountPoint) }
+        }
+        return group
+    }
+
+    /// 这个 BSD 设备所在整块盘的名字（disk4s1 → disk4；APFS 的卷 → 合成的容器盘）
+    private static func wholeDiskName(bsd: String, session: DASession) -> String? {
+        guard let disk = DADiskCreateFromBSDName(kCFAllocatorDefault, session, bsd) else { return nil }
+        let whole = DADiskCopyWholeDisk(disk) ?? disk
+        return DADiskGetBSDName(whole).map { String(cString: $0) }
+    }
+
     /// APFS 合成盘底下的物理盘：顺着 IOKit 的服务树往上找第一个“整块盘”的 IOMedia（合成盘 → 容器 → 分区 → 物理盘）。
     /// 不是 APFS 合成盘（上面没有别的整块盘）时返回 nil，照旧推 `whole`
     static func physicalStore(of whole: DADisk, session: DASession) -> DADisk? {

@@ -15,10 +15,17 @@ private final class FakeEjector: @unchecked Sendable {
     var probe: (@MainActor () -> Bool)?
     private(set) var stageStoppedAtCall: [Bool] = []
 
-    init(_ outcomes: [EjectOutcome]) { self.outcomes = outcomes }
+    /// 推这个卷会一起卸下的卷（v0.8 RV-03）；nil = 只有它自己
+    var group: [String]?
+
+    init(_ outcomes: [EjectOutcome], group: [String]? = nil) {
+        self.outcomes = outcomes
+        self.group = group
+    }
 
     var ejector: VolumeEjector {
-        VolumeEjector(eject: { mountPoint, _ in
+        let group = self.group
+        return VolumeEjector(eject: { mountPoint, _ in
             var stopped = false
             if let probe = self.probe { stopped = DispatchQueue.main.sync { MainActor.assumeIsolated { probe() } } }
             return self.lock.withLock {
@@ -26,7 +33,7 @@ private final class FakeEjector: @unchecked Sendable {
                 self.stageStoppedAtCall.append(stopped)
                 return self.outcomes.count > 1 ? self.outcomes.removeFirst() : (self.outcomes.first ?? .ejected)
             }
-        })
+        }, group: { mountPoint, _ in group ?? [mountPoint] })
     }
 
     var count: Int { lock.withLock { calls.count } }
@@ -231,6 +238,124 @@ struct EjectTests {
         if case .failed = FolderIO.classify(workspaceError: NSError(domain: NSOSStatusErrorDomain, code: -36)) {} else {
             Issue.record("-36 应该算别的原因")
         }
+    }
+
+    /// 同一块盘上的两个卷（v0.8 RV-03）：点的是 card 那个，另一个是 sibling；当前文件夹在 sibling 上时 here = true
+    private func twoVolumeDisk(currentOnSibling: Bool) throws -> (BrowserModel, VolumeInfo, VolumeInfo) {
+        let (m, card, _) = try self.card()
+        let sibMount = FileManager.default.temporaryDirectory.appendingPathComponent("yilan-sib-\(UUID().uuidString)")
+        let sibDCIM = sibMount.appendingPathComponent("DCIM", isDirectory: true)
+        try FileManager.default.createDirectory(at: sibDCIM, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: MetaFixtures.sample.appendingPathComponent("aurora.jpg"), to: sibDCIM.appendingPathComponent("aurora.jpg"))
+        let sibling = VolumeInfo(mountPoint: sibMount.path, name: "EOS_DATA", kind: .removable, readOnly: false, ejectable: true)
+        m.sidebar.adopt(VolumeSnapshot(volumes: [card, sibling]))
+        if currentOnSibling { m.apply(try FolderScanner.open(sibDCIM)) }
+        return (m, card, sibling)
+    }
+
+    @Test("RV-03：同一块盘的另一个卷上正在拷贝：不推，出 SB-T19，推出一次都不调；拷完再推照常")
+    func groupRefusedWhileSiblingCopying() async throws {
+        let (m, card, sibling) = try twoVolumeDisk(currentOnSibling: false)
+        let fake = FakeEjector([.ejected], group: [card.mountPoint, sibling.mountPoint])
+        m.volumeEjector = fake.ejector
+        m.beginTransferVolumes([VolumeTable.normalized(sibling.mountPoint)])
+        m.ejectVolume(card.mountPoint)
+        await settle(m)
+        #expect(fake.count == 0)
+        #expect(m.toast?.text == BrowserModel.ejectCopyingText("EOS_DIGITAL"))
+        #expect(m.sidebar.volumes.count == 2)
+        #expect(m.hasOpenedFolder)
+        m.endTransferVolumes([VolumeTable.normalized(sibling.mountPoint)])
+        m.hideToast()
+        m.ejectVolume(card.mountPoint)
+        await settle(m)
+        #expect(fake.count == 1)
+    }
+
+    @Test("RV-03：当前文件夹在同一块盘的另一个卷上：推之前停大图，推出后回欢迎页；组里两个卷都从“位置”消失")
+    func groupClosesSiblingFolder() async throws {
+        let (m, card, sibling) = try twoVolumeDisk(currentOnSibling: true)
+        _ = await T5.waitFor { m.displayedItem != nil }
+        let fake = FakeEjector([.ejected], group: [card.mountPoint, sibling.mountPoint])
+        fake.probe = { [weak m] in m?.displayedItem == nil }
+        m.volumeEjector = fake.ejector
+        m.hideToast()
+        m.ejectVolume(card.mountPoint)
+        await settle(m)
+        #expect(fake.calls == [card.mountPoint])
+        #expect(fake.stageStoppedAtCall == [true])
+        #expect(!m.hasOpenedFolder && m.folderURL == nil)
+        #expect(m.sidebar.volumes.isEmpty)
+        #expect(m.toast == nil && m.openError == nil)
+    }
+
+    @Test("RV-03：组里的卷推不出去：当前文件夹在另一个卷上时恢复显示，两个卷都还在")
+    func groupBusyRestoresSibling() async throws {
+        let (m, card, sibling) = try twoVolumeDisk(currentOnSibling: true)
+        _ = await T5.waitFor { m.displayedItem != nil }
+        let shown = m.current
+        let fake = FakeEjector([.busy, .busy], group: [card.mountPoint, sibling.mountPoint])
+        m.volumeEjector = fake.ejector
+        m.ejectVolume(card.mountPoint)
+        await settle(m)
+        #expect(fake.count == 2)   // 停了大图，等一下重试一次
+        #expect(m.hasOpenedFolder && m.current == shown)
+        #expect(await T5.waitFor { m.displayedItem == shown })
+        #expect(m.sidebar.volumes.count == 2)
+    }
+
+    @Test("RV-03：真的 APFS 映像里同一个容器的两个卷，ejectGroup 互相找得到；普通文件夹、网络盘只有它自己")
+    func ejectGroupFindsContainerSiblings() throws {
+        let plain = FileManager.default.temporaryDirectory.path
+        #expect(FolderIO.ejectGroup(mountPoint: plain, isNetwork: false) == [plain])
+        #expect(FolderIO.ejectGroup(mountPoint: "/Volumes/share", isNetwork: true) == ["/Volumes/share"])
+        let root = URL(fileURLWithPath: "/private/tmp/yilan-group-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let mountA = root.appendingPathComponent("a"), mountB = root.appendingPathComponent("b")
+        try FileManager.default.createDirectory(at: mountA, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: mountB, withIntermediateDirectories: true)
+        func run(_ tool: String, _ args: [String]) -> (Int32, String) {
+            let p = Process(), pipe = Pipe()
+            p.executableURL = URL(fileURLWithPath: tool)
+            p.arguments = args
+            p.standardOutput = pipe
+            p.standardError = FileHandle.nullDevice
+            do { try p.run() } catch { return (-1, "") }
+            let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            p.waitUntilExit()
+            return (p.terminationStatus, out)
+        }
+        // 一个容器里要放两个卷，容器得够大（每 512 MB 才能多一个卷）；稀疏映像不真的占这么多
+        let image = root.appendingPathComponent("two")
+        guard run("/usr/bin/hdiutil", ["create", "-size", "1100m", "-type", "SPARSE", "-fs", "APFS", "-volname", "YILAN_A", image.path]).0 == 0 else {
+            Issue.record("hdiutil create 不能用，跳过"); return
+        }
+        let attached = run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-mountpoint", mountA.path, image.path + ".sparseimage"])
+        guard attached.0 == 0 else { Issue.record("hdiutil attach 不能用，跳过"); return }
+        let lines = attached.1.split(separator: "\n").map { $0.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init) }
+        let device = lines.first?.first
+        defer { if let device { _ = run("/usr/bin/hdiutil", ["detach", device, "-force"]) } }
+        // 合成的容器盘：挂着 mountA 的那一行是 /dev/diskNs1，容器是 diskN
+        guard let volumeDev = lines.first(where: { $0.last == mountA.path })?.first, volumeDev.hasPrefix("/dev/disk") else {
+            Issue.record("找不到 APFS 容器，跳过"); return
+        }
+        let containerName = "disk" + volumeDev.dropFirst("/dev/disk".count).prefix(while: \.isNumber)
+        let added = run("/usr/sbin/diskutil", ["apfs", "addVolume", containerName, "APFS", "YILAN_B", "-nomount"])
+        guard added.0 == 0, let bDev = added.1.split(separator: "\n").first(where: { $0.contains("Disk from APFS operation") })?
+            .split(separator: " ").last.map(String.init)
+        else { Issue.record("diskutil apfs addVolume 不能用，跳过"); return }
+        guard run("/usr/sbin/diskutil", ["mount", "-mountOptions", "nobrowse", "-mountPoint", mountB.path, bDev]).0 == 0 else {
+            Issue.record("diskutil mount 不能用，跳过"); return
+        }
+        let groupA = Set(FolderIO.ejectGroup(mountPoint: mountA.path, isNetwork: false))
+        let groupB = Set(FolderIO.ejectGroup(mountPoint: mountB.path, isNetwork: false))
+        #expect(groupA == [mountA.path, mountB.path])
+        #expect(groupB == [mountA.path, mountB.path])
+        // 真推一次：两个卷都卸下
+        #expect(FolderIO.eject(mountPoint: mountA.path, isNetwork: false) == .ejected)
+        let mounted = Set(FolderIO.mountPoints())
+        #expect(!mounted.contains(mountA.path) && !mounted.contains(mountB.path))
     }
 
     @Test("真的推出 APFS 映像：推的是合成容器盘底下的物理盘，推完 hdiutil 里不再挂着（验收发现：原来只推合成盘，物理盘还在）")
