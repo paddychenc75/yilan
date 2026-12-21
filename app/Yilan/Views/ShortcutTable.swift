@@ -236,8 +236,8 @@ enum ShortcutTableModel {
     /// 键帽的悬停提示（KC-45）：按顺序把适用的几句连起来；一句都不适用返回 nil
     static func capHelp(_ k: KeyStroke, of a: ShortcutAction, table: [KeyChord: Keymap.Match], keymap: Keymap, layout: KeyLayout) -> String? {
         var out: [String] = []
-        // ① 小键盘那一份
-        if let twin = k.keypadTwinCode {
+        // ① 小键盘那一份：只在它确实还归这个动作时写（RV-06：被别的动作占走了就不写）
+        if let twin = k.keypadTwinCode, table[KeyChord(.code(twin), k.mods)]?.action == a {
             let name = k.mods.symbols + (KeyCode.keypadDigits.firstIndex(of: twin).map(String.init) ?? KeyCode.keypadOthers[twin] ?? "")
             out.append(String(localized: "也认小键盘的 \(name)。", comment: "键帽悬停提示（KC-T24 第一句）；%@ 是小键盘的键"))
         }
@@ -261,8 +261,8 @@ enum ShortcutTableModel {
                 }
             }
         }
-        // ④ 法文等键盘的 ⇧⌘ 那一份
-        if k.hasShiftCommandTwin {
+        // ④ 法文等键盘的 ⇧⌘ 那一份：同样只在它还归这个动作时写
+        if k.hasShiftCommandTwin, table[KeyChord(.code(k.code), [.command, .shift])]?.action == a {
             var twin = k
             twin.mods = [.command, .shift]
             let label = twin.label(in: layout)
@@ -520,6 +520,11 @@ struct RowMenuCatcher: NSViewRepresentable {
 
         /// 按住 ⌃ 点按：SwiftUI 的宿主视图自己接左键，到不了这里的 mouseDown，所以在窗口的事件里先截下来
         private var ctrlClickMonitor: Any?
+        /// 设置窗口关掉时视图还留在窗口里（`isReleasedWhenClosed = false`），监听要跟着窗口关、开卸掉和装回（v0.8 RV-13）
+        private var windowObservers: [any NSObjectProtocol] = []
+
+        /// 现在装着按住 ⌃ 点按的监听（测试读它）
+        var hasCtrlClickMonitor: Bool { ctrlClickMonitor != nil }
 
         override func hitTest(_ point: NSPoint) -> NSView? {
             NSApp.currentEvent?.type == .rightMouseDown ? super.hitTest(point) : nil
@@ -534,8 +539,29 @@ struct RowMenuCatcher: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            removeCtrlClickMonitor()
+            windowObservers.forEach(NotificationCenter.default.removeObserver)
+            windowObservers.removeAll()
+            guard let window else { return }
+            // 关窗卸掉（RV-13）；再打开时窗口成为 key，装回来
+            let center = NotificationCenter.default
+            windowObservers = [
+                center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.removeCtrlClickMonitor() }
+                },
+                center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.installCtrlClickMonitor() }
+                },
+            ]
+            if window.isVisible { installCtrlClickMonitor() }
+        }
+
+        private func removeCtrlClickMonitor() {
             if let m = ctrlClickMonitor { NSEvent.removeMonitor(m); ctrlClickMonitor = nil }
-            guard window != nil else { return }
+        }
+
+        private func installCtrlClickMonitor() {
+            guard ctrlClickMonitor == nil, window != nil else { return }
             ctrlClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
                 guard let self, event.modifierFlags.contains(.control), event.window === self.window,
                       let recorder = self.recorder, !recorder.dialogShown else { return event }

@@ -20,13 +20,19 @@ struct Keymap: Sendable {
     static let standard = Keymap()
 
     /// 这个动作看得到的键（设置表里的键帽，不含固定键），按显示顺序；没做的尽量做返回空。
-    /// 没有改动行的动作用默认键，但默认键撞了用户设给别的动作的键（含附带的按法）时让给用户，不生效（KC-131；算出来的，不存）
+    /// 没有改动行的动作用默认键，但默认键撞了用户设给别的动作的键（含附带的按法）时让给用户，不生效（KC-131；算出来的，不存）；
+    /// 只是默认键的小键盘那一份、⇧⌘ 那一份被用户设给了别的动作时，键照留，不再带那一份（RV-06：这一行算改过）
     func keys(for a: ShortcutAction) -> [KeyStroke] {
         guard a.isBuilt else { return [] }
         if let own = overrides[a] { return own }
         guard !overrides.isEmpty else { return a.defaults.keys }
         let taken = userOccupied
-        return a.defaults.keys.filter { !taken.contains($0) }
+        return a.defaults.keys.filter { !taken.contains($0) }.map { k in
+            var k = k
+            if let twin = k.keypadTwinCode, taken.contains(.code(twin, k.mods)) { k.keypadTwin = false }
+            if k.hasShiftCommandTwin, taken.contains(.code(k.code, [.command, .shift])) { k.shiftCommandTwin = false }
+            return k
+        }
     }
 
     /// 有改动行的动作占着的键：看得到的键、小键盘那一份、⇧⌘ 那一份（KC-131）。
@@ -355,16 +361,26 @@ extension Keymap {
         return next
     }
 
-    /// 单行恢复前要逐个问的冲突（KC-120）：默认的键里正被别的动作用着的，按默认键的顺序
-    func restoreConflicts(for a: ShortcutAction, layout: KeyLayout) -> [ConflictInfo] {
-        a.defaults.keys.compactMap { conflict($0, for: a, layout: layout) }
+    /// 单行恢复要拿回来的物理按键：每个默认键，和它附带的小键盘那一份、⇧⌘ 那一份（RV-06、KC-44），按默认键的顺序
+    func restoreStrokes(for a: ShortcutAction) -> [KeyStroke] {
+        a.defaults.keys.flatMap { k -> [KeyStroke] in
+            var out = [k]
+            if let twin = k.keypadTwinCode { out.append(.code(twin, k.mods)) }
+            if k.hasShiftCommandTwin { out.append(.code(k.code, [.command, .shift])) }
+            return out
+        }
+    }
+
+    /// 单行恢复前要逐个问的冲突（KC-120）：默认的键（含附带的那一份，RV-06）里正被别的动作用着的，按默认键的顺序
+    func restoreConflicts(for a: ShortcutAction, layout: KeyLayout) -> [(stroke: KeyStroke, info: ConflictInfo)] {
+        restoreStrokes(for: a).compactMap { k in conflict(k, for: a, layout: layout).map { (k, $0) } }
     }
 
     /// 单行恢复（KC-119 至 KC-121）：这一行回到默认键（包括附带的按法）；被别的动作用着的默认键从那个动作上拿回来
     /// （`restoreConflicts` 逐个确认过之后才调）。不查系统清单（KC-124）
     func restoring(_ a: ShortcutAction, layout: KeyLayout) -> Keymap {
         var next = self
-        for k in a.defaults.keys {
+        for k in restoreStrokes(for: a) {
             let chord = Self.chord(for: k, in: layout)
             if let match = next.resolved(in: layout)[chord], match.action != a { next.strip(chord, match, layout: layout) }
         }
@@ -375,21 +391,23 @@ extension Keymap {
     /// 全部恢复（KC-123）：存下的改动、“仍然使用”过的系统键全部清掉
     var restoredAll: Keymap { Keymap() }
 
-    /// 这一行改过没有（KC-08）：看得到的键当作集合和默认比
+    /// 这一行改过没有（KC-08）：看得到的键当作集合和默认比，附带的按法也算——小键盘那一份、⇧⌘ 那一份被别的动作拿走了也算改过
+    /// （RV-06，这样才有小箭头、能单行恢复把那一份带回来）。只改了顺序不算
     func isChanged(_ a: ShortcutAction) -> Bool {
-        a.isBuilt && Set(keys(for: a)) != Set(a.defaults.keys)
+        a.isBuilt && !Self.sameKeys(keys(for: a), a.defaults.keys)
     }
 
-    /// “改过 N 个键”（KC-14）：每个改过的动作取“新加的键数”和“去掉的默认键数”里大的那个，再加起来
+    /// “改过 N 个键”（KC-14）：每个改过的动作取“新加的键数”和“去掉的默认键数”里大的那个，再加起来；
+    /// 看得到的键没变、只少了附带的那一份的动作算 1 个（RV-07：改过的行至少算 1，不会出现“改过的 0 个键”）
     var changedCount: Int {
         ShortcutAction.allCases.filter(isChanged).reduce(0) { sum, a in
             let now = keys(for: a), d = a.defaults.keys
-            return sum + max(now.filter { !d.contains($0) }.count, d.filter { !now.contains($0) }.count)
+            return sum + max(1, now.filter { !d.contains($0) }.count, d.filter { !now.contains($0) }.count)
         }
     }
 
-    /// “全部恢复默认…”能不能点（KC-15）：有任何存下的改动
-    var hasChanges: Bool { !overrides.isEmpty || !systemOK.isEmpty }
+    /// “全部恢复默认…”能不能点（KC-15、RV-07）：有改过的键。只剩“仍然使用”过的系统键、没有改过的键时是灰的
+    var hasChanges: Bool { changedCount > 0 }
 }
 
 // MARK: - 存储（技术方案第一部分 4.2、4.3）

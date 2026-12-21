@@ -207,7 +207,8 @@ final class ShortcutRecorder: KeyRecording {
     func restore(_ a: ShortcutAction) {
         cancel()
         let keymap = store.keymap, layout = store.layout
-        let steps = a.defaults.keys.compactMap { k in keymap.conflict(k, for: a, layout: layout).map { RestoreStep(stroke: k, info: $0) } }
+        // 默认键和它附带的小键盘那一份、⇧⌘ 那一份都算（RV-06）
+        let steps = keymap.restoreConflicts(for: a, layout: layout).map { RestoreStep(stroke: $0.stroke, info: $0.info) }
         if steps.isEmpty {
             store.apply(keymap.restoring(a, layout: layout))
         } else {

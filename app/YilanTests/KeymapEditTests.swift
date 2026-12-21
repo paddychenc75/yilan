@@ -134,7 +134,7 @@ struct KeymapEditTests {
         #expect(k.changedCount == 2)
     }
 
-    @Test("KC-42、KC-62：小键盘的 1 单独给别的动作：问（评星的小键盘那一份），确认后评 1 星的 1 不再带小键盘；这一行看得到的键没变")
+    @Test("KC-42、KC-62：小键盘的 1 单独给别的动作：问（评星的小键盘那一份），确认后评 1 星的 1 不再带小键盘；看得到的键没变，但这一行算改过（RV-06）")
     func keypadTwinTaken() throws {
         let layout = try abc()
         let kp1 = KeyStroke.code(83)
@@ -145,8 +145,9 @@ struct KeymapEditTests {
         let k = Keymap.standard.assigning(kp1, to: .favorite1, slot: .add, layout: layout)
         #expect(k.keys(for: .rate1) == [.digit(1)] && k.keys(for: .rate1).first?.keypadTwin == false)
         #expect(owner(k, 83, [], layout) == .favorite1 && owner(k, 18, [], layout) == .rate1)
-        #expect(!k.isChanged(.rate1))     // 看得到的键没变，不算改过
-        #expect(k.hasChanges)             // 但要存下（KC-127）
+        // 看得到的键没变，但小键盘那一份没了：算改过（RV-06），“改过 N 个键”里算 1 个（RV-07）
+        #expect(k.isChanged(.rate1) && k.hasChanges)
+        #expect(k.changedCount == 2)      // 评 1 星少了小键盘那一份 1，送到第 1 个加了小键盘 1
         // 标签的小键盘那一份：KC-63（附带的按法）
         guard case .conflict(let tag) = Keymap.standard.proposal(.code(84, [.control]), for: .rate5, slot: .add, layout: layout) else {
             Issue.record("没有冲突"); return
@@ -263,7 +264,7 @@ struct KeymapEditTests {
         k = k.assigning(.digit(5), to: .tagGreen, slot: .add, layout: layout)
         k = k.assigning(.char("x", 7), to: .rotateRight, slot: .add, layout: layout)
         let conflicts = k.restoreConflicts(for: .rate5, layout: layout)
-        #expect(conflicts.map(\.owner) == [.tagGreen])
+        #expect(conflicts.map(\.info.owner) == [.tagGreen])
         let restored = k.restoring(.rate5, layout: layout)
         #expect(restored.keys(for: .rate5) == [.digit(5)] && restored.keys(for: .rate5).first?.keypadTwin == true)
         #expect(restored.keys(for: .tagGreen) == ShortcutAction.tagGreen.defaults.keys)
@@ -294,5 +295,64 @@ struct KeymapEditTests {
         let taken = k.assigning(.code(88), to: .favorite1, slot: .add, layout: layout)
         #expect(owner(taken, 88, [], layout) == .favorite1 && owner(taken, 83, [], layout) == .rate1)
         #expect(taken.keys(for: .rate1)[1].keypadTwin == false && taken.keys(for: .rate1)[0].keypadTwin)
+    }
+
+    @Test("RV-06：评 5 星的小键盘 5 被别的动作占走：这一行算改过，有小箭头、右键“改回默认”能点；键帽提示不再写“也认小键盘的 5”；单行恢复先问、再把小键盘 5 带回来")
+    func keypadTwinStolenIsChanged() throws {
+        let layout = try abc()
+        let kp5 = KeyStroke.code(87)
+        let k = Keymap.standard.assigning(kp5, to: .favorite1, slot: .add, layout: layout)
+        #expect(k.keys(for: .rate5) == [.digit(5)] && k.keys(for: .rate5).first?.keypadTwin == false)
+        #expect(owner(k, 87, [], layout) == .favorite1)
+        #expect(k.isChanged(.rate5))
+        let row = ShortcutTableModel.row(for: .rate5, keymap: k, layout: layout)
+        #expect(row.showsRestore)
+        #expect(ShortcutTableModel.menu(for: .rate5, keymap: k, layout: layout).last?.first?.enabled == true)
+        #expect(row.actions.contains { $0.command == .restore })
+        let table = k.resolved(in: layout)
+        let help = ShortcutTableModel.capHelp(k.keys(for: .rate5)[0], of: .rate5, table: table, keymap: k, layout: layout) ?? ""
+        #expect(!help.contains(String(localized: "也认小键盘的 \("5")。")))
+        // 单行恢复：小键盘 5 正被“送到第 1 个”用着，先问这一个
+        let steps = k.restoreConflicts(for: .rate5, layout: layout)
+        #expect(steps.map(\.stroke) == [kp5] && steps.map(\.info.owner) == [.favorite1])
+        let restored = k.restoring(.rate5, layout: layout)
+        #expect(restored == .standard)
+        #expect(owner(restored, 87, [], layout) == .rate5 && !restored.isChanged(.rate5))
+    }
+
+    @Test("RV-06：存下的数据里别的动作用了小键盘 5、评 5 星没有改动行（KC-131 那种）：评 5 星的 5 照留、不再带小键盘那一份，算改过；提示不写小键盘")
+    func keypadTwinYieldedIsChanged() throws {
+        let layout = try abc()
+        let k = Keymap(overrides: [.favorite1: [.code(87)]])
+        #expect(k.keys(for: .rate5) == [.digit(5)] && k.keys(for: .rate5).first?.keypadTwin == false)
+        #expect(k.isChanged(.rate5) && ShortcutTableModel.row(for: .rate5, keymap: k, layout: layout).showsRestore)
+        let help = ShortcutTableModel.capHelp(k.keys(for: .rate5)[0], of: .rate5, table: k.resolved(in: layout), keymap: k, layout: layout) ?? ""
+        #expect(!help.contains(String(localized: "也认小键盘的 \("5")。")))
+        // 没被占走的评 4 星照旧写
+        let help4 = ShortcutTableModel.capHelp(k.keys(for: .rate4)[0], of: .rate4, table: k.resolved(in: layout), keymap: k, layout: layout) ?? ""
+        #expect(help4.contains(String(localized: "也认小键盘的 \("4")。")))
+        let restored = k.restoring(.rate5, layout: layout)
+        #expect(owner(restored, 87, [], layout) == .rate5 && restored.keys(for: .rate5).first?.keypadTwin == true)
+        // ⇧⌘ 那一份同样：⇧⌘1 设给了别的动作，“显示全部”的 ⌘1 不再带它，算改过
+        let shift1 = Keymap(overrides: [.info: [.code(18, [.command, .shift])]])
+        #expect(shift1.keys(for: .typeAll).first?.shiftCommandTwin == false && shift1.isChanged(.typeAll))
+    }
+
+    @Test("RV-07：“改过 N 个键”和“全部恢复默认”一致：只少了小键盘那一份的行算 1 个；只有“仍然使用”过的系统键、没有改过的键时按钮灰、N 不出现")
+    func changedCountMatchesRestoreAll() throws {
+        let layout = try abc()
+        let k = Keymap.standard.assigning(.code(87), to: .favorite1, slot: .add, layout: layout)
+        #expect(k.changedCount == 2 && k.hasChanges)
+        #expect(ShortcutTableModel.restoreAllText(k).body == String(localized: "你改过的 \(2) 个键都会改回默认。"))
+        // “仍然使用”过 F5，后来把这一行改回默认：没有改过的键了
+        let f5 = KeyStroke.code(96)
+        let withF5 = Keymap.standard.assigning(f5, to: .info, slot: .add, layout: layout, systemConfirmed: true)
+        #expect(withF5.hasChanges && withF5.changedCount == 1)
+        let back = withF5.restoring(.info, layout: layout)
+        #expect(back.systemOK == [f5] && back.changedCount == 0 && !back.hasChanges)
+        // 每种改法：能点时 N 一定大于 0
+        for km in [k, withF5, back, Keymap(overrides: [.favorite1: [.code(87)]]), Keymap.standard.removingKey(at: 0, from: .trash)] {
+            #expect(km.hasChanges == (km.changedCount > 0))
+        }
     }
 }

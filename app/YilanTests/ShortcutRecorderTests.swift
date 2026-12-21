@@ -221,6 +221,18 @@ struct ShortcutRecorderTests {
         #expect(r2.store.keymap.keys(for: .info).isEmpty)
     }
 
+    @Test("RV-06：小键盘 5 被“送到第 1 个”占走后点评 5 星的小箭头：先问小键盘 5 这一个，确认后小键盘 5 回到评 5 星")
+    func restoreKeypadTwin() throws {
+        let layout = try abc()
+        let kp5 = KeyStroke.code(87)
+        let r = try recorder(Keymap.standard.assigning(kp5, to: .favorite1, slot: .add, layout: layout))
+        r.restore(.rate5)
+        guard case .pendingRestore(.rate5, let steps, 0) = r.phase else { Issue.record("\(r.phase)"); return }
+        #expect(steps.map(\.stroke) == [kp5] && steps.map(\.info.owner) == [.favorite1])
+        r.confirm()
+        #expect(r.store.keymap == .standard && r.store.match(87, [])?.action == .rate5)
+    }
+
     @Test("全部恢复默认：先确认，确认后全部回到默认、“仍然使用”过的也清掉（KC-122、KC-123）；没改过时点不动（KC-15）")
     func restoreAll() throws {
         let r = try recorder()
@@ -544,5 +556,32 @@ struct ShortcutTableModelTests {
         // 确认框里的键帽记号画成小键帽
         #expect(KeycapText.segments(t.title, open: ShortcutTableModel.capOpen, close: ShortcutTableModel.capClose).first == .key("⌃4"))
     }
-}
 
+    @Test("RV-13：设置窗口关掉时每行的 ⌃ 点按监听卸掉，再打开（窗口成为 key）时装回；行离开窗口也卸掉")
+    func rowMonitorFollowsWindow() {
+        // 只建窗口、不放到屏幕上；开关窗口用发通知模拟
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled, .closable],
+                         backing: .buffered, defer: true)
+        w.isReleasedWhenClosed = false
+        let v = RowMenuCatcher.CatcherView(frame: NSRect(x: 0, y: 0, width: 300, height: 32))
+        w.contentView?.addSubview(v)
+        #expect(!v.hasCtrlClickMonitor)       // 窗口还没打开
+        let center = NotificationCenter.default
+        center.post(name: NSWindow.didBecomeKeyNotification, object: w)
+        #expect(v.hasCtrlClickMonitor)
+        center.post(name: NSWindow.didBecomeKeyNotification, object: w)
+        #expect(v.hasCtrlClickMonitor)        // 重复成为 key 不重复装
+        center.post(name: NSWindow.willCloseNotification, object: w)
+        #expect(!v.hasCtrlClickMonitor)
+        center.post(name: NSWindow.didBecomeKeyNotification, object: w)
+        #expect(v.hasCtrlClickMonitor)
+        // 别的窗口的通知不管
+        let other = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        center.post(name: NSWindow.willCloseNotification, object: other)
+        #expect(v.hasCtrlClickMonitor)
+        v.removeFromSuperview()
+        #expect(!v.hasCtrlClickMonitor)
+        center.post(name: NSWindow.didBecomeKeyNotification, object: w)
+        #expect(!v.hasCtrlClickMonitor)
+    }
+}
