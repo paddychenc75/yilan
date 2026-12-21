@@ -324,6 +324,12 @@ struct CheatSheetMenuTests {
             return out
         }
         let model = BrowserModel.shared
+        // 读的是测试宿主真实的菜单栏：宿主窗口在屏幕上，这 0.6 秒里焦点可能被切走（主窗口不在最前时
+        // 边栏、刷新、信息面板等会变灰），和表开没开无关。先钉住“主窗口在最前”，比完再放回去
+        let wasKey = model.mainWindowIsKey
+        model.mainWindowIsKey = true
+        defer { model.mainWindowIsKey = wasKey }
+        try? await Task.sleep(for: .milliseconds(300))
         let closed = states()
         #expect(!closed.isEmpty)
         model.cheatSheetOpen = true
@@ -331,6 +337,6 @@ struct CheatSheetMenuTests {
         let open = states()
         model.cheatSheetOpen = false
         try? await Task.sleep(for: .milliseconds(300))
-        #expect(open == closed)
+        #expect(open == closed, "不一样的：\(Set(open).symmetricDifference(closed).sorted())")
     }
 }
