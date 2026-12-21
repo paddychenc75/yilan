@@ -305,4 +305,110 @@ struct FavoriteCheckTests {
             #expect(try FV.tree(root) == before)
         }
     }
+
+    // MARK: v0.8 RV-08：检查回来时再判断一次
+
+    /// 检查要慢一点：期间测试改状态
+    private func slowLook(_ here: URL, seconds: Double = 0.6) -> FavoriteFolders.Look {
+        FavoriteFolders.Look(facts: { url in
+            if FV.same(url, here) { Thread.sleep(forTimeInterval: seconds) }
+            return FavoriteFolders.liveFacts(url)
+        })
+    }
+
+    enum Opened: String, CaseIterable, CustomTestStringConvertible {
+        case deleteConfirm, newFolderDialog, edit
+        var testDescription: String { rawValue }
+    }
+
+    @Test("RV-08：检查期间开了删除确认框、新建文件夹对话框、进了编辑：检查回来这一次不送，什么都不动、不提示（同 FV-127）",
+          arguments: Opened.allCases)
+    func openedDuringCheck(_ opened: Opened) async throws {
+        let root = try FV.root()
+        defer { FV.cleanup(root) }
+        let here = try FV.folder(root, "张三", [("aurora.jpg", "aurora.jpg"), ("IMG_2034.jpg", "IMG_2034.jpg")])
+        let m = try FV.model(here, [FV.inside("精修")])
+        if opened == .edit {
+            for _ in 0..<500 where !(m.canEditCurrent && m.displayed != nil) { try await Task.sleep(for: .milliseconds(10)) }
+        }
+        m.favoriteLook = slowLook(here)
+        let before = try FV.tree(root)
+        #expect(m.handleKey(try FV.optionDigit(0)))
+        #expect(m.favoriteSending)
+        switch opened {
+        case .deleteConfirm: m.pendingDelete = m.current
+        case .newFolderDialog: m.openFolderDialog(.plain, parent: here)
+        case .edit:
+            m.enterEdit()
+            try #require(m.edit != nil)
+        }
+        #expect(await T5.waitFor { !m.favoriteSending })
+        await FV.idle()
+        #expect(m.toast == nil && !m.trashBusy && !m.batchRunning && m.pendingFavoriteTransfer == nil)
+        #expect(try FV.tree(root) == before)
+        switch opened {
+        case .deleteConfirm: #expect(m.pendingDelete != nil)
+        case .newFolderDialog: #expect(m.folderDialog != nil)
+        case .edit: #expect(m.edit != nil); m.cancelEdit()
+        }
+    }
+
+    @Test("RV-08：检查回来时正好有删除在进行：等它做完再送，不悄悄作废；等的期间常用文件夹项一直是灰的、再按没有反应；送的是按键那一刻那一张，原件逐字节进去")
+    func waitsForDelete() async throws {
+        let root = try FV.root()
+        defer { FV.cleanup(root) }
+        let here = try FV.folder(root, "张三", [("aurora.jpg", "aurora.jpg"), ("IMG_2034.jpg", "IMG_2034.jpg")])
+        let original = try FV.snapshot(here)
+        let m = try FV.model(here, [FV.inside("精修")])
+        m.favoriteLook = slowLook(here, seconds: 0.3)
+        let sent = try #require(m.current)
+        #expect(m.handleKey(try FV.optionDigit(0)))
+        // 删除（或撤销、保存）在检查回来之前开始、回来之后还没完
+        m.trashBusy = true
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(m.favoriteSending, "等删除做完期间一直占着")
+        #expect(!m.favoriteMenuItems(.menuBarFile).contains { $0.enabled })
+        #expect(FV.listing(here.appendingPathComponent("精修")).isEmpty && !FV.exists(here.appendingPathComponent("精修")))
+        m.trashBusy = false
+        #expect(await FV.settle(m))
+        let jx = here.appendingPathComponent("精修")
+        #expect(FV.listing(jx) == [sent.name])
+        #expect(try FV.snapshot(jx)[sent.name] == original[sent.name])
+        // 撤销照常：回到原处、空了的“精修”删掉
+        await m.undoLast()
+        #expect(try FV.snapshot(here) == original && !FV.exists(jx))
+    }
+
+    @Test("RV-08：等删除的期间那一张被删掉了：不送它，什么都不建")
+    func deletedWhileWaiting() async throws {
+        let root = try FV.root()
+        defer { FV.cleanup(root) }
+        let here = try FV.folder(root, "张三", [("aurora.jpg", "aurora.jpg"), ("IMG_2034.jpg", "IMG_2034.jpg")])
+        let m = try FV.model(here, [FV.inside("精修")])
+        m.favoriteLook = slowLook(here, seconds: 0.3)
+        let sent = try #require(m.current)
+        #expect(m.handleKey(try FV.optionDigit(0)))
+        m.trashBusy = true
+        try await Task.sleep(for: .milliseconds(500))
+        // 模拟删除做完：列表里没有它了
+        m.replaceFiles(m.allItems.filter { $0.url != sent.url }, showing: nil)
+        m.trashBusy = false
+        #expect(await T5.waitFor { !m.favoriteSending })
+        await FV.idle()
+        #expect(!FV.exists(here.appendingPathComponent("精修")))
+        #expect(FV.exists(sent.url))
+    }
+
+    @Test("RV-08：favoriteSending 是被观察的（菜单项跟着变灰、变亮，FV-85）")
+    func sendingIsObserved() throws {
+        let root = try FV.root()
+        defer { FV.cleanup(root) }
+        let here = try FV.folder(root, "张三", [("aurora.jpg", "aurora.jpg")])
+        let m = try FV.model(here, [FV.inside("精修")])
+        let changed = FVFlag()
+        withObservationTracking { _ = m.favoriteSending } onChange: { changed.set() }
+        m.favoriteSending = true
+        #expect(changed.isSet)
+        m.favoriteSending = false
+    }
 }

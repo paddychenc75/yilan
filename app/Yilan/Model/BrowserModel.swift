@@ -343,6 +343,8 @@ final class BrowserModel {
     @ObservationIgnored var trashBusy = false
     /// 正在导出为 JPEG 的 RAW（spec C6-08）：一次只导出一张，期间「导出为 JPEG」置灰
     var exportingURL: URL?
+    /// 删掉这一步自己建、现在已经空了的文件夹（测试里换成能看一眼当时状态的，v0.8 RV-09）。在读盘队上调
+    @ObservationIgnored var emptyFolderRemover: @Sendable (CreatedFolder) -> RemoveEmptyOutcome = { FolderIO.removeIfEmpty($0) }
     /// 选择目标文件夹面板的替身（测试用）：nil 时弹系统面板
     @ObservationIgnored var transferFolderChooser: ((BatchTransfer.Mode, Int) -> URL?)?
     /// 正在设为桌面壁纸的文件（spec WP2-02）：期间「设为桌面壁纸」置灰
@@ -548,7 +550,8 @@ final class BrowserModel {
     /// 一次送到常用文件夹超过 20 项时的确认框（TF-53 至 TF-65）；nil = 没开着。只经 askFavoriteConfirm / answerFavoriteConfirm 改
     internal(set) var pendingFavoriteTransfer: FavoriteTransferRequest?
     /// 常用文件夹动手之前的检查还没回来（v0.8 FV-57、FV-124）：期间常用文件夹的键、菜单项没有反应，别的操作照常（不再占 trashBusy）
-    @ObservationIgnored var favoriteSending = false
+    /// 要观察（v0.8 RV-08）：菜单里的常用文件夹项跟着它变灰、变亮（FV-85）
+    var favoriteSending = false
     /// 最近一次摆出边栏“设为常用文件夹 ›”时那一行的状态（v0.8 FV-96）：选了一行后按它知道的“能不能写”决定要不要在后台查
     @ObservationIgnored var favoriteSlotFacts: SidebarFolderFacts?
     /// 设为常用文件夹时怎么探磁盘（取卷标识、能不能写、是不是同一个文件夹；测试里换成假的）

@@ -110,6 +110,42 @@ struct FavoriteCreateTests {
         #expect(after == expected)
     }
 
+    @Test("RV-09：撤销带自动新建文件夹的移动：文件放回、列表更新、提示条出来之后才删那个空文件夹；删的时候撤销还占着（不能再撤销），删完才放开")
+    func undoRemovesFolderLast() async throws {
+        let root = try FV.root()
+        defer { FV.cleanup(root) }
+        let here = try FV.folder(root, "张三", [("aurora.jpg", "aurora.jpg"), ("IMG_2034.jpg", "IMG_2034.jpg")])
+        let before = try FV.snapshot(here)
+        let m = try FV.model(here, [FV.inside("精修")])
+        #expect(m.handleKey(try FV.optionDigit(0)))
+        #expect(await FV.settle(m))
+        let jx = here.appendingPathComponent("精修")
+        #expect(FV.listing(jx) == ["aurora.jpg"])
+        // 删空文件夹那一刻回主线程看一眼
+        struct Seen: Sendable { var busy = false, listed = false, toast: String?, fileBack = false, undoable = true }
+        let seen = FVBox<Seen?>(nil)
+        m.emptyFolderRemover = { created in
+            let now = DispatchQueue.main.sync {
+                MainActor.assumeIsolated {
+                    Seen(busy: m.trashBusy, listed: m.allItems.contains { $0.name == "aurora.jpg" }, toast: m.toast?.text,
+                         fileBack: FV.exists(here.appendingPathComponent("aurora.jpg")), undoable: m.canUndo)
+                }
+            }
+            seen.value = now
+            return FolderIO.removeIfEmpty(created)
+        }
+        await m.undoLast()
+        let at = try #require(seen.value)
+        #expect(at.busy, "删空文件夹时撤销还没结束")
+        #expect(at.fileBack && at.listed, "文件已经放回、列表已经更新")
+        #expect(at.toast == String(localized: "已放回 \(1) 项", comment: "撤销批量删除后的提示条；%lld 是数量"))
+        #expect(!at.undoable)
+        // 删完才放开；文件夹删掉了，原件逐字节回到原样
+        #expect(!m.trashBusy && !FV.exists(jx))
+        #expect(try FV.snapshot(here) == before)
+        #expect(m.activeTransferVolumes.isEmpty)
+    }
+
     @Test("文件夹里只有一张、送进自动新建的：列表变空，⌘Z 它回来、新建的被删掉（FV-110）")
     func onlyOne() async throws {
         let root = try FV.root()

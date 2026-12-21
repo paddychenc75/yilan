@@ -113,7 +113,8 @@ extension BrowserModel {
 
     /// 删掉这一步自己建、现在已经空了的文件夹（第四部分第 1 条决定）。在那个卷的读盘队上做，主线程不碰盘
     func removeCreatedFolderIfEmpty(_ created: CreatedFolder) async {
-        let outcome = await DiskQueues.shared.run(for: created.url) { FolderIO.removeIfEmpty(created) }
+        let remover = emptyFolderRemover
+        let outcome = await DiskQueues.shared.run(for: created.url) { remover(created) }
         switch outcome {
         case .removed:
             // 删的是当前文件夹里的：它的文件夹格子当场消失（GF-103a 的反面）
@@ -472,12 +473,15 @@ extension BrowserModel {
             let r = BatchTransfer.moveBack(placed, disk: disk)
             return (r, r.restored.flatMap(\.files).compactMap { FolderScanner.item(at: $0.item.url) })
         }.value
-        endTransferVolumes(busyVolumes)
-        trashBusy = false
-        localChangeSerial += 1
+        // 自己建的空文件夹要等文件放回、列表更新、提示条出来之后才删，删完这次撤销才算结束（v0.8 RV-09）：
+        // 期间一直占着（不能再撤销、推不出这两个盘），文件夹同步也照旧丢掉这段时间的扫描（不出“新增 N 个文件”）
+        defer {
+            endTransferVolumes(busyVolumes)
+            trashBusy = false
+            localChangeSerial += 1
+        }
         undoHistory.pop()
         hideToast()
-        if let created = info.createdFolder { await removeCreatedFolderIfEmpty(created) }
         let (restore, found) = result
         for entry in restore.restored.flatMap(\.files) {
             if let side = entry.sidecar, FileManager.default.fileExists(atPath: side.source.path) { sidecars.noteWritten(side.source) }
@@ -520,5 +524,6 @@ extension BrowserModel {
                                     action: .reveal(placed.flatMap(\.files).filter { failedURLs.contains($0.item.url) }.map(\.destination)))
             }
         }
+        if let created = info.createdFolder { await removeCreatedFolderIfEmpty(created) }
     }
 }
