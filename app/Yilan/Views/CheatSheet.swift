@@ -9,12 +9,16 @@ enum CheatSheetLayout {
     static let horizontalPadding: CGFloat = 52
     /// 表四周离窗口边至少这么多（KH-09）
     static let windowMargin: CGFloat = 16
+    /// 表放不下、下面还有内容时，中间那一块底边渐隐多高
+    static let fadeHeight: CGFloat = 28
 
-    /// 每一栏放哪几组（组的 id 是组名的中文，和 `ShortcutCatalog.Section.id` 相同；v0.8 KC-149，画板 508）
+    /// 每一栏放哪几组（组的 id 是组名的中文，和 `ShortcutCatalog.Section.id` 相同；v0.8 KC-149，画板 508）。
+    /// 2026-12-21 晚负责人嫌滚动条难看：原来中间一栏比两边高出约 150 点，1280 × 760 左右的窗口就要滚。
+    /// “视频”挪到第一栏，三栏高度拉平（约 430 / 540 / 540）；两栏时前一栏到“文件夹”，后一栏“查看 文件 视频”
     static func columns(width: CGFloat) -> [[String]] {
         width >= threeColumnWidth
-            ? [["评星", "标签", "选择"], ["浏览", "文件夹", "视频"], ["查看", "文件"]]
-            : [["评星", "标签", "选择", "浏览"], ["文件夹", "视频", "查看", "文件"]]
+            ? [["评星", "标签", "选择", "视频"], ["浏览", "文件夹"], ["查看", "文件"]]
+            : [["评星", "标签", "选择", "浏览", "文件夹"], ["查看", "文件", "视频"]]
     }
 
     static func columnWidth(width: CGFloat) -> CGFloat {
@@ -77,6 +81,8 @@ struct CheatSheetLayer: View {
     @State private var footerHeight: CGFloat = 25
     /// 卡片的实际高度（算让开红绿灯要往下挪多少）
     @State private var cardHeight: CGFloat?
+    /// 中间那一块下面还有没滚出来的内容：底边渐隐，代替系统滚动条（2026-12-21 晚负责人说滚动条要优化）
+    @State private var moreBelow = false
 
     var body: some View {
         ZStack {
@@ -111,12 +117,23 @@ struct CheatSheetLayer: View {
                         .frame(width: columnWidth, alignment: .topLeading)
                     }
                 }
-                .padding(.trailing, 10)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
             }
+            // 不出系统滚动条：鼠标用户（滚动条“始终显示”）看到的是一条贴着第三栏的粗槽，很占眼。
+            // 放不下时底边 28 点渐隐，提示还能往下滚；滚到底渐隐消失
+            .scrollIndicators(.never)
             .scrollBounceBehavior(.basedOnSize)
+            .onScrollGeometryChange(for: Bool.self) { g in
+                g.contentSize.height - g.contentOffset.y - g.containerSize.height > 1
+            } action: { _, more in moreBelow = more }
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .black.opacity(moreBelow ? 0 : 1)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: CheatSheetLayout.fadeHeight)
+                }
+            }
             .frame(height: min(bodyHeight ?? maxBody, maxBody))
-            .padding(.trailing, -10)
             footer
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
         }
