@@ -276,6 +276,31 @@ struct ZoomResetOnSwitchTests {
         #expect(view.zoomSnapshot == .fit)
     }
 
+    @Test("RV-14：看视频时用菜单或快捷键放大了，标题栏的缩放照 UI-112 仍是灰的，但写实际的比例（200%），不是适应窗口的比例")
+    func videoZoomedTitleShowsActualPercent() throws {
+        let (m, view, dir) = try zoomModel()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // 像 RootView 那样：大图区报上来的缩放状态写进 model.zoomState，标题栏按它算
+        view.onZoomChanged = { m.zoomState = $0 }
+        func title() -> TitleZoom? {
+            TitleZoom.make(grid: m.isGrid, hasCurrent: m.current != nil, failed: m.failure != nil,
+                           video: m.current?.kind == .video, showsActive: true, state: m.zoomState)
+        }
+        m.select(4)
+        #expect(m.current?.kind == .video)
+        try show(m, view)
+        #expect(title() == .disabled(percent: fitPercent))
+        // “显示 › 放大”、⌘+ 走 model.zoom → zoomCommand → 大图区（ImageStage 把命令交给 apply）
+        view.apply(.percent200)
+        #expect(m.zoomState?.isFit == false)
+        #expect(title() == .disabled(percent: 200))
+        #expect(title()?.isEnabled == false)
+        view.apply(.actualSize)
+        #expect(title() == .disabled(percent: 100))
+        view.apply(.fit)
+        #expect(title() == .disabled(percent: fitPercent))
+    }
+
     @Test("ZM-40：评星后自动跳到下一张（KC-176）、按住 ⇧ 评星跳下一张，新的一张都是适应窗口")
     func ratingAdvance() async throws {
         let settings = T5.settings()

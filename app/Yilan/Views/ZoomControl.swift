@@ -98,7 +98,8 @@ struct TitleZoomLabel: View {
     }
 }
 
-/// 标题栏里灰掉的缩放（UI-110、UI-112、UI-114，参数表 toolDisabled）：看视频时写适应窗口的比例，打不开时只有放大镜和箭头；
+/// 标题栏里灰掉的缩放（UI-110、UI-112、UI-114，参数表 toolDisabled）：看视频时写视频现在的比例（适应窗口时是适应的比例，
+/// 用菜单或快捷键放大了就是放大后的比例，v0.8 RV-14），打不开时只有放大镜和箭头；
 /// 整个透明 32%，点不开菜单，没有悬停的底，悬停提示照样出
 struct DisabledTitleZoom: View {
     let percent: Int?
@@ -119,7 +120,7 @@ struct DisabledTitleZoom: View {
 enum TitleZoom: Equatable {
     /// 能用：照片
     case active(ZoomState)
-    /// 灰的：视频（写比例）、打不开（percent 为 nil）
+    /// 灰的：视频（写实际的比例，放大了也照写，RV-14）、打不开（percent 为 nil）
     case disabled(percent: Int?)
 
     var state: ZoomState? {
@@ -129,7 +130,8 @@ enum TitleZoom: Equatable {
 
     var isEnabled: Bool { state != nil }
 
-    /// 按当前项算（纯函数，测试用）：图标视图、没有当前项时没有；打不开时灰、不写比例；视频灰、写比例；
+    /// 按当前项算（纯函数，测试用）：图标视图、没有当前项时没有；打不开时灰、不写比例；视频灰、写大图区报上来的实际比例
+    /// （`state` 就是 `model.zoomState`，菜单、快捷键放大视频后跟着变，RV-14）；
     /// 照片有缩放状态时能用（临时查看 RAW 换画面那一下 showsActive 为假，不显示，照 v0.7 PR12）
     static func make(grid: Bool, hasCurrent: Bool, failed: Bool, video: Bool, showsActive: Bool, state: ZoomState?) -> TitleZoom? {
         guard !grid, hasCurrent else { return nil }
