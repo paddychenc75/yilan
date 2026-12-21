@@ -276,7 +276,9 @@ final class SidebarModel {
     // MARK: - 打开文件夹的开始和结束（v0.8 第六部分接口 A，技术方案 3.9、10.6）
 
     /// BrowserModel.open 开始读一个文件夹时调（经 BrowserModel.sidebarOpenBegan）。
-    /// 上一次的“正在读取…”撤掉（被这一次顶掉了，SB-237）；是从边栏某一行点开的，0.2 秒还没完就在那一行下面出“正在读取…”（FT8）
+    /// 上一次的“正在读取…”撤掉（被这一次顶掉了，SB-237）；是从边栏某一行点开的、文件夹在“位置”列出的卷上，
+    /// 0.2 秒还没完就在那一行下面出“正在读取…”（FT8、SB-246）。启动盘上的不出：那里 0.2 秒还没读完基本只会是系统在问权限，
+    /// 说明行多余（SB-245）；卷列表还没读到时也按启动盘处理（SB-247）
     func openBegan(_ url: URL) {
         let path = VolumeTable.normalized(url.standardizedFileURL.path)
         openToken += 1
@@ -286,7 +288,7 @@ final class SidebarModel {
         rowOpening = nil
         activeOpen = (path, row, token)
         opensInFlight[path, default: 0] += 1
-        guard let row else { return }
+        guard let row, isOnListedVolume(path) else { return }
         let delay = noteDelay
         Task { [weak self] in
             try? await Task.sleep(for: delay)
@@ -354,6 +356,11 @@ final class SidebarModel {
         guard let v = volumes.first(where: { SidebarList.isInside(path, VolumeTable.normalized($0.mountPoint)) }), v.isNetwork,
               unreachableVolumes.insert(v.mountPoint).inserted else { return }
         rebuildRoots()
+    }
+
+    /// 这个路径在“位置”列出的卷上（外接盘、存储卡、网络盘、磁盘映像；不含启动盘，SB-245、SB-246）
+    private func isOnListedVolume(_ path: String) -> Bool {
+        volumes.contains { SidebarList.isInside(path, VolumeTable.normalized($0.mountPoint)) }
     }
 
     private func clearLoadingNotes() {

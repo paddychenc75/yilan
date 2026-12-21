@@ -88,6 +88,27 @@ private func names(_ m: SidebarModel) -> [String] { sidebarNames(m) }
 private let picturesID = NodeID(root: SidebarRootID(kind: .favorite, key: "pictures"), path: "/Users/t/Pictures")
 private let downloadsID = NodeID(root: SidebarRootID(kind: .favorite, key: "downloads"), path: "/Users/t/Downloads")
 
+// 外接盘上的两个收藏：“正在读取…”只在“位置”列出的卷上出（SB-245、SB-246）
+private let eosVolume = VolumeInfo(mountPoint: "/Volumes/EOS", name: "EOS", kind: .removable, readOnly: false, ejectable: true,
+                                   server: nil, uuid: "U1")
+private let shootID = NodeID(root: SidebarRootID(kind: .favorite, key: "shoot"), path: "/Volumes/EOS/拍摄")
+private let deliverID = NodeID(root: SidebarRootID(kind: .favorite, key: "deliver"), path: "/Volumes/EOS/交付")
+
+/// 默认四项加上外接盘 EOS 上的“拍摄”“交付”，卷已经列过
+@MainActor
+private func cardSidebar() -> SidebarModel {
+    let disk = FakeSidebarDisk()
+    disk.snapshot = VolumeSnapshot(volumes: [eosVolume])
+    let (m, _) = makeSidebar(disk) { d in
+        d.set(SidebarStore.encode(SidebarFavorite.defaults + [
+            SidebarFavorite(id: "shoot", kind: .folder, path: shootID.path, name: "拍摄"),
+            SidebarFavorite(id: "deliver", kind: .folder, path: deliverID.path, name: "交付"),
+        ]), forKey: AppSettings.Key.sidebarFavorites)
+    }
+    m.adopt(disk.snapshot)
+    return m
+}
+
 @Suite("边栏：模型", .serialized)
 @MainActor
 struct SidebarModelTests {
@@ -99,45 +120,81 @@ struct SidebarModelTests {
         #expect(names(m).last == "#位置")   // 一个卷都没有时只显示组标题（SB-67）
     }
 
-    @Test("从边栏点开：0.2 秒前打开完不出说明行，之后才出“正在读取…”，打开完撤掉（SB-107、SB-232）")
+    @Test("从边栏点开外接盘上的收藏：0.2 秒前打开完不出说明行，之后才出“正在读取…”，打开完撤掉（SB-107、SB-232、SB-246）")
     func loadingNote() async {
-        let (m, _) = makeSidebar(FakeSidebarDisk())
+        let m = cardSidebar()
         _ = wireOpens(m)
-        m.click(picturesID)
+        m.click(shootID)
         try? await Task.sleep(for: .milliseconds(60))
-        finishOpen(m, "/Users/t/Pictures")
+        finishOpen(m, shootID.path)
         try? await Task.sleep(for: .milliseconds(250))
         #expect(!names(m).contains { $0.contains("loading") })
 
-        m.click(downloadsID)
+        m.click(deliverID)
         try? await Task.sleep(for: .milliseconds(80))
         #expect(!names(m).contains { $0.contains("loading") })
         try? await Task.sleep(for: .milliseconds(250))
-        #expect(names(m) == ["#收藏", "t", "桌面", "下载", " (loading)", "图片[*]", "#位置"])
-        finishOpen(m, "/Users/t/Downloads")
+        #expect(names(m) == ["#收藏", "t", "桌面", "下载", "图片", "拍摄[*]", "交付", " (loading)", "#位置", "EOS"])
+        finishOpen(m, deliverID.path)
         #expect(!names(m).contains { $0.contains("loading") })
-        #expect(names(m).contains("下载[*]"))
+        #expect(names(m).contains("交付[*]"))
     }
 
     @Test("被新的打开顶掉：上一行的“正在读取…”撤掉，晚到的“取消”不撤新一次的（SB-237）")
     func superseded() async {
-        let (m, _) = makeSidebar(FakeSidebarDisk())
+        let m = cardSidebar()
         _ = wireOpens(m)
-        m.click(picturesID)
+        m.click(shootID)
         try? await Task.sleep(for: .milliseconds(250))
-        #expect(m.list.note(picturesID) == .loading)
-        m.click(downloadsID)
-        #expect(m.list.note(picturesID) == nil)
+        #expect(m.list.note(shootID) == .loading)
+        m.click(deliverID)
+        #expect(m.list.note(shootID) == nil)
         try? await Task.sleep(for: .milliseconds(250))
-        m.openEnded(URL(fileURLWithPath: "/Users/t/Pictures"), outcome: .cancelled)
-        #expect(m.list.note(downloadsID) == .loading)
+        m.openEnded(URL(fileURLWithPath: shootID.path), outcome: .cancelled)
+        #expect(m.list.note(deliverID) == .loading)
         // 同一行连点两次：旧的那次晚到的取消不算数
-        m.click(downloadsID)
+        m.click(deliverID)
         try? await Task.sleep(for: .milliseconds(250))
-        m.openEnded(URL(fileURLWithPath: "/Users/t/Downloads"), outcome: .cancelled)
-        #expect(m.list.note(downloadsID) == .loading)
-        m.openEnded(URL(fileURLWithPath: "/Users/t/Downloads"), outcome: .denied)
+        m.openEnded(URL(fileURLWithPath: deliverID.path), outcome: .cancelled)
+        #expect(m.list.note(deliverID) == .loading)
+        m.openEnded(URL(fileURLWithPath: deliverID.path), outcome: .denied)
+        #expect(m.list.note(deliverID) == .denied)
+    }
+
+    @Test("启动盘上的收藏（下载）：等多久都不出“正在读取…”，点“不允许”后照样出“没有权限”（SB-245、SB-97）")
+    func noLoadingOnBootDisk() async {
+        let m = cardSidebar()
+        _ = wireOpens(m)
+        m.click(downloadsID)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(m.list.note(downloadsID) == nil)
+        #expect(!names(m).contains { $0.contains("loading") })
+        m.openEnded(URL(fileURLWithPath: downloadsID.path), outcome: .denied)
         #expect(m.list.note(downloadsID) == .denied)
+        // 被顶掉的那次在启动盘上：新点的外接盘收藏照旧出说明
+        m.click(picturesID)
+        m.click(shootID)
+        try? await Task.sleep(for: .milliseconds(250))
+        #expect(m.list.note(picturesID) == nil)
+        #expect(m.list.note(shootID) == .loading)
+    }
+
+    @Test("卷列表还没读到：按启动盘处理，外接盘上的收藏也不出“正在读取…”（SB-247）")
+    func noLoadingBeforeVolumesKnown() async {
+        let disk = FakeSidebarDisk()
+        disk.snapshot = VolumeSnapshot(volumes: [eosVolume])
+        let (m, _) = makeSidebar(disk) { d in
+            d.set(SidebarStore.encode(SidebarFavorite.defaults + [SidebarFavorite(id: "shoot", kind: .folder, path: shootID.path,
+                                                                                  name: "拍摄")]),
+                  forKey: AppSettings.Key.sidebarFavorites)
+        }
+        _ = wireOpens(m)
+        #expect(!m.volumesKnown)
+        m.click(shootID)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(m.list.note(shootID) == nil)
+        m.openEnded(URL(fileURLWithPath: shootID.path), outcome: .denied)
+        #expect(m.list.note(shootID) == .denied)
     }
 
     @Test("没有权限、连不上、找不到：这一行下面说明，不当成空文件夹；再点一次重试（SB-97、SB-110、SB-62、SB-99、SB-238）")

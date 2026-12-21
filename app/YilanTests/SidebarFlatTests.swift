@@ -82,20 +82,57 @@ struct SidebarFlatTests {
         #expect(m.list.currentRow == picturesID)
     }
 
-    @Test("SB-237：点了一行 0.2 秒还没打开才出“正在读取…”，挂在那一行下面；打开后消失")
+    @Test("SB-237、SB-246：外接盘上的收藏点了 0.2 秒还没打开才出“正在读取…”，挂在那一行下面；打开后消失")
     func loadingUnderRow() async {
-        let (m, _) = makeSidebar(FakeSidebarDisk())
+        let disk = FakeSidebarDisk()
+        disk.snapshot = VolumeSnapshot(volumes: [VolumeInfo(mountPoint: "/Volumes/T7", name: "T7", kind: .external, readOnly: false,
+                                                            ejectable: true)])
+        let (m, _) = makeSidebar(disk)
+        m.adopt(disk.snapshot)
+        _ = m.addFavorites([URL(fileURLWithPath: "/Volumes/T7/拍摄", isDirectory: true)])
+        let shoot = NodeID(root: SidebarRootID(kind: .favorite, key: m.favorites.last!.id), path: "/Volumes/T7/拍摄")
         m.openFolder = { [weak m] url in m?.openBegan(url) }
-        m.click(picturesID)
+        m.click(shoot)
         #expect(m.list.notes.isEmpty)
         try? await Task.sleep(for: .milliseconds(260))
         let rows = m.list.rows()
-        let i = rows.firstIndex { $0.kind == .folder(picturesID) }!
-        #expect(rows[i + 1].kind == .note(picturesID, .loading))
-        let url = URL(fileURLWithPath: "/Users/t/Pictures", isDirectory: true)
+        let i = rows.firstIndex { $0.kind == .folder(shoot) }!
+        #expect(rows[i + 1].kind == .note(shoot, .loading))
+        let url = URL(fileURLWithPath: "/Volumes/T7/拍摄", isDirectory: true)
         m.currentFolderDidChange(url)
         m.openEnded(url, outcome: .opened(url))
         #expect(m.list.notes.isEmpty)
+    }
+
+    @Test("SB-245：启动盘上的收藏（图片）点了等 0.3 秒也不出“正在读取…”（系统问权限时那一行下面没有说明）；不允许照样出“没有权限”")
+    func noLoadingOnBootDisk() async {
+        let disk = FakeSidebarDisk()
+        disk.snapshot = VolumeSnapshot(volumes: [VolumeInfo(mountPoint: "/Volumes/T7", name: "T7", kind: .external, readOnly: false,
+                                                            ejectable: true)])
+        let (m, _) = makeSidebar(disk)
+        m.adopt(disk.snapshot)
+        m.openFolder = { [weak m] url in m?.openBegan(url) }
+        m.click(picturesID)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(m.list.notes.isEmpty)
+        #expect(!m.list.rows().contains { $0.kind == .note(picturesID, .loading) })
+        m.openEnded(URL(fileURLWithPath: "/Users/t/Pictures", isDirectory: true), outcome: .denied)
+        #expect(m.list.note(picturesID) == .denied)
+    }
+
+    @Test("SB-247：卷列表为空（还没读到）时点了收藏也不出“正在读取…”")
+    func noLoadingWithoutVolumes() async {
+        let (m, _) = makeSidebar(FakeSidebarDisk())
+        _ = m.addFavorites([URL(fileURLWithPath: "/Volumes/T7/拍摄", isDirectory: true)])
+        let shoot = NodeID(root: SidebarRootID(kind: .favorite, key: m.favorites.last!.id), path: "/Volumes/T7/拍摄")
+        m.openFolder = { [weak m] url in m?.openBegan(url) }
+        #expect(m.volumes.isEmpty)
+        for id in [picturesID, shoot] {
+            m.click(id)
+            try? await Task.sleep(for: .milliseconds(300))
+            #expect(m.list.notes.isEmpty, "\(id.path)")
+            m.openEnded(URL(fileURLWithPath: id.path, isDirectory: true), outcome: .cancelled)
+        }
     }
 
     @Test("SB-232、SB-238、SB-62：openEnded 的三种说明；找不到只有收藏本身才变淡")
