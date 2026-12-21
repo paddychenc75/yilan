@@ -52,6 +52,16 @@ final class ImageStageView: NSView {
         }
     }
 
+    /// 放大着时画面只画在哪块里（距视图四边，RootView.zoomClipInsets）：平时的布局里是照片区（画板 555、UI-138），
+    /// 铺满、全屏、编辑、视频是 0（整个视图）。放大时能拖到哪也按它算：照片的每一条边最远拖到这块的对应边上，
+    /// 不会有一圈拖不进看得见的地方（ZoomPan.clamp）
+    var zoomClipInsets = NSEdgeInsets() {
+        didSet {
+            guard !NSEdgeInsetsEqual(oldValue, zoomClipInsets), scale != nil else { return }
+            layoutImage(animated: false)
+        }
+    }
+
     /// 铺满、全屏时画面四边贴着窗口：不要圆角和阴影（设计稿 .photo.flat）。只记下来，跟着下一次布局一起变
     var flat = false
     /// 适应窗口时可以放大超过 100%，宽或高至少一边贴到画面区的边（铺满时的照片和视频、全屏时的视频，VX-22、VX-23、VX-94）。
@@ -371,6 +381,13 @@ final class ImageStageView: NSView {
                height: max(1, bounds.height - fitInsets.top - fitInsets.bottom))
     }
 
+    /// 放大着时看得见的那块（zoomClipInsets 去掉四边）
+    private var zoomClip: CGRect {
+        CGRect(x: zoomClipInsets.left, y: zoomClipInsets.top,
+               width: max(1, bounds.width - zoomClipInsets.left - zoomClipInsets.right),
+               height: max(1, bounds.height - zoomClipInsets.top - zoomClipInsets.bottom))
+    }
+
     /// 转 90° / 270° 时宽高互换
     private var isQuarterTurned: Bool { rotation % 2 != 0 }
 
@@ -448,17 +465,8 @@ final class ImageStageView: NSView {
         } else {
             // 放大时 container.frame 已经是旋转后的外框，zoomCenter 用它的中心
             frame = CGRect(x: zoomCenter.x - size.width / 2, y: zoomCenter.y - size.height / 2, width: size.width, height: size.height)
-            // 比窗口大：边缘不能拉进窗口里；比窗口小：居中在图片区
-            if size.width > bounds.width {
-                frame.origin.x = min(0, max(bounds.width - size.width, frame.origin.x))
-            } else {
-                frame.origin.x = area.midX - size.width / 2
-            }
-            if size.height > bounds.height {
-                frame.origin.y = min(0, max(bounds.height - size.height, frame.origin.y))
-            } else {
-                frame.origin.y = area.midY - size.height / 2
-            }
+            // 拖动、滚动、缩放、换上带过来的位置、改四边、拉窗口都走这里：按看得见的那块限制位置
+            frame = ZoomPan.clamp(frame, clip: zoomClip, centerIn: area)
             zoomCenter = CGPoint(x: frame.midX, y: frame.midY)
         }
         frame = frame.integral
@@ -768,10 +776,36 @@ enum StageClick {
     }
 }
 
+/// 放大时画面放在哪（纯函数，方便单独测试）。v0.8 第二轮起平时的布局里放大的画面只画在照片区里（画板 555），
+/// 拖动的范围也要按这块算，不能按整个视图：不然照片最外圈左右各 68、上 64、下 132 拖不进看得见的地方
+enum ZoomPan {
+    /// frame：按放大中心摆出来的画面外框（按显示方向）；clip：放大着时画面画在的那块（平时是照片区，铺满、全屏是整个视图）；
+    /// area：适应窗口时的画面区。每个方向分开算：
+    /// - 画面比 clip 大：边缘不能拉进 clip 里，每一条边最远拖到 clip 的对应边上，不露空白（0.7 ZM-13）；
+    /// - 不比 clip 大：在 area 里居中（0.7 ZM-14）。平时的布局里 area 和 clip 是同一块（都是 stageInsets），就是在照片区里居中；
+    ///   铺满且让开信息面板、编辑时 clip 是整个视图，居中照旧按 area
+    static func clamp(_ frame: CGRect, clip: CGRect, centerIn area: CGRect) -> CGRect {
+        var f = frame
+        if f.width > clip.width {
+            f.origin.x = min(clip.minX, max(clip.maxX - f.width, f.origin.x))
+        } else {
+            f.origin.x = area.midX - f.width / 2
+        }
+        if f.height > clip.height {
+            f.origin.y = min(clip.minY, max(clip.maxY - f.height, f.origin.y))
+        } else {
+            f.origin.y = area.midY - f.height / 2
+        }
+        return f
+    }
+}
+
 /// SwiftUI 包装
 struct ImageStage: NSViewRepresentable {
     let content: ImageStageView.Content?
     let insets: NSEdgeInsets
+    /// 放大着时画面画在哪块里、能拖到哪（距四边，RootView.zoomClipInsets）；编辑、铺满、全屏、视频是 0
+    var zoomClip = NSEdgeInsets()
     let zoomCommand: ZoomCommand?
     var rotation = 0
     var videoLayer: CALayer?
@@ -847,6 +881,8 @@ struct ImageStage: NSViewRepresentable {
         view.clickContext = clickContext
         // 要在换图、改四边留白之前设好：那两处的布局直接按新的规则算（进出铺满的 0.25 秒过渡也是）
         view.upscalesToEdge = upscalesToEdge
+        // 也要在换图之前：带过来的位置（临时看 RAW，PR-233）按看得见的那块限制
+        view.zoomClipInsets = zoomClip
         view.setContent(content, fade: !swapsWithTurn && !swapsInstantly, carry: carry, fadeDuration: fadeDuration)
         view.setVideoLayer(videoLayer)
         view.cropOverlay.onCropChanged = onCropChanged

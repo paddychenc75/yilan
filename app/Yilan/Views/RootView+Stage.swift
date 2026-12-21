@@ -13,7 +13,7 @@ extension RootView {
             ambientGlow(layout)
             imageStage(layout)
                 // 放大着时照片只画在照片区里（画板 555）：不伸到标题栏和缩略图栏下面，信息行的字不压在照片上。
-                // 只裁画出来的样子，拖动、滚轮照旧整块都能用
+                // 只裁画出来的样子，整块照旧接拖动、滚轮；能拖到哪按同一块算（zoomClipInsets → ImageStageView）
                 .mask(alignment: .topLeading) {
                     Rectangle().frame(width: clip.width, height: clip.height).offset(x: clip.minX, y: clip.minY)
                 }
@@ -23,10 +23,15 @@ extension RootView {
 
     /// 大图画在哪块里：平时放大着（不在编辑、不是视频）是照片区；其余是整个这一层
     func stageClip(_ layout: StageLayout) -> CGRect {
-        guard layout.mode == .normal, model.edit == nil, !isVideo, !(model.zoomState?.isFit ?? true) else {
-            return CGRect(origin: .zero, size: layout.size)
-        }
-        return layout.zoomedClip(stripVisible: model.stripVisible, hasCurrent: model.current != nil)
+        guard !(model.zoomState?.isFit ?? true) else { return CGRect(origin: .zero, size: layout.size) }
+        return StageLayout.rect(size: layout.size, insets: zoomClipInsets(layout))
+    }
+
+    /// 放大着时画面画在的那块离这一层四边：平时的布局（不在编辑、不是视频）是照片区，其余是 0（整个这一层）。
+    /// 不看现在是不是放大着（zoomState 晚一轮才回来），交给大图区限制拖动范围：照片的边最远拖到这块的边上
+    func zoomClipInsets(_ layout: StageLayout) -> NSEdgeInsets {
+        guard model.edit == nil, !isVideo else { return NSEdgeInsets() }
+        return layout.zoomedClipInsets(stripVisible: model.stripVisible, hasCurrent: model.current != nil)
     }
 
     private func imageStage(_ layout: StageLayout) -> ImageStage {
@@ -44,6 +49,7 @@ extension RootView {
         return ImageStage(
             content: stageContent,
             insets: galleryInsets(layout),
+            zoomClip: zoomClipInsets(layout),
             zoomCommand: model.zoomCommand,
             rotation: model.edit?.turns ?? model.stageRotation,
             videoLayer: showsVideoLayer ? model.video.layer : nil,
@@ -772,11 +778,21 @@ struct StageLayout {
     }
 
     /// 平时的布局里照片放大着时画面只画在这块里（画板 555）：就是照片区（stageInsets 的四边）。
-    /// 窗口 ≥ 900 时左右各让出 68，放大的画面不伸进翻页键所在的留白，键常驻也不压画面（UI-138、UI-143）
+    /// 窗口 ≥ 900 时左右各让出 68，放大的画面不伸进翻页键所在的留白，键常驻也不压画面（UI-138、UI-143）。
+    /// 铺满、全屏是整个这一层（四边 0）。放大时能拖到哪也按这块算（ZoomPan.clamp）
+    func zoomedClipInsets(stripVisible: Bool, hasCurrent: Bool) -> NSEdgeInsets {
+        guard mode == .normal else { return NSEdgeInsets() }
+        return stageInsets(stripVisible: stripVisible, hasCurrent: hasCurrent)
+    }
+
     func zoomedClip(stripVisible: Bool, hasCurrent: Bool) -> CGRect {
-        let insets = stageInsets(stripVisible: stripVisible, hasCurrent: hasCurrent)
-        return CGRect(x: insets.left, y: insets.top, width: max(0, size.width - insets.left - insets.right),
-                      height: max(0, size.height - insets.top - insets.bottom))
+        Self.rect(size: size, insets: zoomedClipInsets(stripVisible: stripVisible, hasCurrent: hasCurrent))
+    }
+
+    /// 这一层去掉四边后的那块（这一层的坐标）
+    nonisolated static func rect(size: CGSize, insets: NSEdgeInsets) -> CGRect {
+        CGRect(x: insets.left, y: insets.top, width: max(0, size.width - insets.left - insets.right),
+               height: max(0, size.height - insets.top - insets.bottom))
     }
 
     /// 照片适应窗口时在照片区里的位置（这一层的坐标）：按比例放到最大，不放大超过 100%（allowsUpscale 除外），居中。
