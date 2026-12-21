@@ -343,6 +343,12 @@ enum AppDefaults {
         guard let arg = CommandLine.arguments.first(where: { $0.hasPrefix("--defaults-suite=") }),
               let name = arg.split(separator: "=", maxSplits: 1).last.map(String.init), !name.isEmpty,
               let suite = UserDefaults(suiteName: name) else { return .standard }
+        // 跑单元测试时一览是测试宿主（测试方案里给的是 yilan-test-host）：每次启动先清空这个套件，从新装的样子开始。
+        // 不清的话，上一轮测试、或者别人用同一个套件启动的一览留下的边栏开关、最近打开、常用文件夹会带进来，
+        // 读真实菜单栏的测试（MenuSnapshotTests.menuBar）就时过时不过。只清启动参数指定的套件，不碰真实设置
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            suite.removePersistentDomain(forName: name)
+        }
         return suite
     }()
 

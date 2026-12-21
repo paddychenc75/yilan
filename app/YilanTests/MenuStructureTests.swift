@@ -448,7 +448,19 @@ struct MenuSnapshotTests {
             menu.delegate?.menuDidClose?(menu)
             return menu
         }
+        // 读的是测试宿主（一览本身）真实的菜单栏，按的是 BrowserModel.shared。宿主的窗口在屏幕上，跑测试的这几分钟里
+        // 可能被人或别的程序点到：打开了文件夹、收起了边栏、焦点切到了别的应用（2026-12-21 两次失败就是这样）。
+        // 这里先把宿主放回这条测试说的样子：没有打开文件夹、主窗口在最前、边栏是新装时的收起（UI-01）。
+        // 上一轮测试或别处留下的设置，宿主启动时已经清掉（AppDefaults.store）
+        let shared = BrowserModel.shared
+        shared.closeFolder()
+        shared.sidebar.overlayOpen = false
+        shared.sidebar.userWantsVisible = false
+        let wasKey = shared.mainWindowIsKey
+        shared.mainWindowIsKey = true
+        defer { shared.mainWindowIsKey = wasKey }
         try? await Task.sleep(for: .milliseconds(600))
+        #expect(shared.folderURL == nil && !shared.hasOpenedFolder && !shared.sidebarShown)
         let lines = ["## 文件"] + snapshotLines(try top(String(localized: "文件")))
             + ["", "## 显示"] + snapshotLines(try top(String(localized: "显示")))
             + ["", "## 前往"] + snapshotLines(try top(String(localized: "前往")))
