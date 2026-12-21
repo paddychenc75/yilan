@@ -24,6 +24,8 @@ struct FolderTitleButton: View {
 
     /// 尺寸（UI-23）
     static let iconSize: CGFloat = 22
+    /// 文件夹图形的宽（高按 66 × 47 等比，约 14），在 22 的方块里居中
+    static let folderArtWidth: CGFloat = 20
     static let chevronSize: CGFloat = 13
     static let iconGap: CGFloat = 7
     static let chevronGap: CGFloat = 5
@@ -76,9 +78,11 @@ struct FolderTitleButton: View {
 
     private var label: some View {
         HStack(spacing: Self.iconGap) {
-            Image(systemName: "folder.fill")
-                .font(.system(size: 17, weight: .regular))
-                .foregroundStyle(Look.accentTint)
+            // 和图标视图的文件夹格子同一个青绿文件夹（VP-05、GF-10）：品牌色，不跟强调色（2026-12-21 负责人定，原来是强调色的系统图标）
+            EmptyFolderArt(padded: false)
+                .scaleEffect(Self.folderArtWidth / FolderTileArt.artSize.width)
+                .frame(width: Self.folderArtWidth,
+                       height: FolderTileArt.artSize.height * Self.folderArtWidth / FolderTileArt.artSize.width)
                 .frame(width: Self.iconSize, height: Self.iconSize)
             HStack(spacing: Self.chevronGap) {
                 if showsName {

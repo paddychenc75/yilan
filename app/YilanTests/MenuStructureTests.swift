@@ -456,6 +456,8 @@ struct MenuSnapshotTests {
         shared.closeFolder()
         shared.sidebar.overlayOpen = false
         shared.sidebar.userWantsVisible = false
+        // 视图模式不随关文件夹复原：前面的测试切到过图标视图，“显示”菜单的勾和 G 就落在另一项上（2026-12-21 晚又失败一次）
+        shared.viewMode = .gallery
         let wasKey = shared.mainWindowIsKey
         shared.mainWindowIsKey = true
         defer { shared.mainWindowIsKey = wasKey }

@@ -17393,6 +17393,17 @@
         }
       }
     },
+    "无法播放这个视频" : {
+      "comment" : "打不开的视频，卡片标题（UI-T24a）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to play video"
+          }
+        }
+      }
+    },
     "文件可能已损坏或格式不受支持。" : {
       "comment" : "打不开的图片，没有具体原因时的说明（UI-T25）",
       "localizations" : {

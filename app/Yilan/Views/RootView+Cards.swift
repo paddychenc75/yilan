@@ -163,7 +163,7 @@ extension RootView {
         let cardTop = short ? Self.shortCardTop : Self.dockedCardTop
         let cardBottom = short ? Self.shortCardBottom : Self.dockedCardBottom
         if let failure = model.failure, let item = model.current {
-            ErrorCard(name: item.name, failure: failure, hasNext: model.canGoNext,
+            ErrorCard(name: item.name, failure: failure, isVideo: item.kind == .video, hasNext: model.canGoNext,
                       onReveal: model.revealCurrentInFinder, onNext: model.next)
                 .offset(y: -34)
                 .onHover { model.setHovering("card", $0) }

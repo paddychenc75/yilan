@@ -7,6 +7,8 @@ import SwiftUI
 struct ErrorCard: View {
     let name: String
     let failure: DecodeFailure
+    /// 打不开的是视频：标题写“无法播放这个视频”（UI-T24a），不写“图片”
+    var isVideo = false
     let hasNext: Bool
     let onReveal: () -> Void
     let onNext: () -> Void
@@ -19,6 +21,13 @@ struct ErrorCard: View {
             : reason
     }
 
+    /// 标题：图片 UI-T24，视频 UI-T24a
+    static func title(isVideo: Bool) -> String {
+        isVideo
+            ? String(localized: "无法播放这个视频", comment: "打不开的视频，卡片标题（UI-T24a）")
+            : String(localized: "无法打开这张图片", comment: "打不开的图片，卡片标题（UI-T24）")
+    }
+
     var body: some View {
         StateCardStack {
             Image(systemName: "exclamationmark.triangle")
@@ -26,7 +35,7 @@ struct ErrorCard: View {
                 .foregroundStyle(Look.cardIcon)
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
-            StateCardTitle(text: String(localized: "无法打开这张图片", comment: "打不开的图片，卡片标题（UI-T24）"))
+            StateCardTitle(text: Self.title(isVideo: isVideo))
                 .help(name)
             StateCardMessage(text: message)
         } buttons: {
