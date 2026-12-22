@@ -96,7 +96,7 @@
 
 ## 下载安装
 
-1. 到 [GitHub Releases](https://github.com/paddychenc75/yilan/releases) 下载最新的 `Yilan-<版本>.zip`，解压后把 `Yilan.app` 拖进“应用程序”文件夹。
+1. 到 [GitHub Releases](https://github.com/paddychenc75/yilan/releases) 下载最新的 `Yilan-<版本>.dmg`（或 `.zip`），打开后把 `Yilan.app` 拖进“应用程序”文件夹。
 2. 这个 App 只做了 ad-hoc 签名，没有 Apple 开发者账号签名，也没有公证，所以第一次打开时 macOS 会提示“无法验证开发者”。有两种解决办法，任选一种：
    - **图形界面：** 先双击打开一次（会被拦下），然后到“系统设置 › 隐私与安全性”，往下找到关于 Yilan 的提示，点“仍要打开”。
    - **命令行：** 在终端执行
@@ -105,7 +105,7 @@
      ```
 3. 之后就可以正常打开了。
 
-可以用 `shasum -a 256 Yilan-<版本>.zip` 对照 Release 页面上的校验和。
+可以用 `shasum -a 256 Yilan-<版本>.dmg` 对照 Release 页面上的校验和（或使用 `SHA256SUMS.txt`）。
 
 ## 从源码构建
 
@@ -125,7 +125,7 @@ cd ..
 scripts/run-tests.sh
 ```
 
-打发布包（Release 构建、ad-hoc 签名、打成 zip、输出 SHA-256，结果在 `dist/`）：
+打发布包（Release 构建、ad-hoc 签名、打成 dmg 和 zip、输出 SHA-256，结果在 `dist/`）：
 
 ```sh
 scripts/release.sh
