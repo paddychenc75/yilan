@@ -40,7 +40,7 @@ struct PathMenuContent: Equatable {
     /// - volumes：卷表（挂载点、卷名、图标）；“/”的名字也从 names 里取
     /// - names：挂载点 → 卷名（nil 用 FolderDisplayName 记着的那一份）
     /// - sidebarShown：边栏此刻显示着（停靠或浮出）
-    /// - canSwitch：现在能换文件夹（批量中、编辑中为 false）
+    /// - canSwitch：现在能换文件夹（批量中为 false）
     /// - canToggleSidebar：边栏开关此刻能用（铺满、全屏时为 false）
     static func make(folder: URL, volumes: [VolumeInfo], names: [String: String]? = nil, home: String = NSHomeDirectory(),
                      keymap: Keymap, sidebarShown: Bool, canSwitch: Bool, canToggleSidebar: Bool) -> PathMenuContent {
@@ -114,15 +114,10 @@ extension BrowserModel {
                                     canToggleSidebar: canToggleSidebar)
     }
 
-    /// 点了文件夹名按钮（GO-77、GO-88 ②、GO-90）：编辑中不打开菜单，出警告条；能打开时先关掉别的弹出层。返回 false = 不弹
+    /// 点了文件夹名按钮（GO-77、GO-88 ②、GO-90）：能打开时先关掉别的弹出层。返回 false = 不弹
     func pathMenuWillOpen() -> Bool {
-        if edit != nil {
-            warnUnsavedEditOnFolderSwitch()
-            return false
-        }
         guard pathMenuContent != nil else { return false }
         if filterPanelOpen { closeFilterPanel() }
-        rotationMenuOpen = false
         return true
     }
 

@@ -122,8 +122,6 @@ private let legacy07Rows: [(OldScope, OldKey, M, Old, Bool)] = [
         (.gallery, .char("z"), [.shift], .act(.zoomToggle), true),
         (.gallery, .char("t"), [], .act(.viewStrip), true),
         (.gallery, .char("t"), [.shift], .act(.viewStrip), true),
-        (.gallery, .char("e"), [], .act(.edit), true),
-        (.gallery, .char("e"), [.shift], .act(.edit), true),
         (.gallery, .char("r"), [], .act(.rotateRight), true),
         (.gallery, .char("r"), [.shift], .act(.rotateLeft), true),
         (.gallery, .code(49), [], .fixed, true),
@@ -260,7 +258,7 @@ private let navActions07: [UInt16: ShortcutAction] = [
 ]
 
 /// 图标视图里吞掉的动作（KC-111）
-private let gridSwallowed: Set<ShortcutAction> = [.zoomToggle, .zoomFit, .zoomActual, .viewStrip, .rotateRight, .rotateLeft, .edit,
+private let gridSwallowed: Set<ShortcutAction> = [.zoomToggle, .zoomFit, .zoomActual, .viewStrip, .rotateRight, .rotateLeft,
                                                   .videoBack5, .videoForward5, .videoFrameBack, .videoFrameForward, .videoMute]
 
 /// 这一版新增的默认键（KA-27 至 KA-35）
@@ -291,6 +289,12 @@ struct Legacy07ParityTests {
                     // ⌘⌫ 默认不再删照片（负责人 2026-12-21 晚定，8.37 KO-03）
                     if code == 51, mods == [.command] {
                         #expect(new == nil, "\(where_)：⌘⌫ 默认不该再是任何动作的键")
+                        checked += 1
+                        continue
+                    }
+                    // 编辑功能 0.8.1 去掉了（RE1）：E、⇧E 不再是任何动作的键
+                    if layout.baseChar(code) == "e", mods.subtracting(.shift).isEmpty {
+                        #expect(new == nil, "\(where_)：E 不该再是任何动作的键")
                         checked += 1
                         continue
                     }
@@ -349,7 +353,7 @@ struct Legacy07ParityTests {
             #expect(a(t, 18, []) == .rate1 && a(t, 29, []) == .rateClear)
         }
         // 带 ⇧ 的单键和不带一样（KC-53）：⇧I、⇧T、⇧Z、⇧E、⇧J、⇧L、⇧M；⇧F、⇧R 另有其主（KC-54）
-        let shiftSame: [(UInt16, ShortcutAction)] = [(34, .info), (17, .viewStrip), (6, .zoomToggle), (14, .edit), (38, .videoBack5),
+        let shiftSame: [(UInt16, ShortcutAction)] = [(34, .info), (17, .viewStrip), (6, .zoomToggle), (38, .videoBack5),
                                                      (37, .videoForward5), (46, .videoMute), (5, .viewToggleMode)]
         for (code, action) in shiftSame { #expect(a(abc, code, .shift) == action, "⇧ \(code)") }
         #expect(a(abc, 3, .shift) == .fillWindow && a(abc, 15, .shift) == .rotateLeft)
@@ -381,7 +385,7 @@ struct Legacy07ParityTests {
         (.tagBlue, MenuShortcut(key: "5", control: true)), (.tagPurple, MenuShortcut(key: "6", control: true)),
         (.tagGray, MenuShortcut(key: "7", control: true)), (.tagClearAll, MenuShortcut(key: "0", control: true)),
         (.rotateLeft, MenuShortcut(key: "r", shift: true)), (.rotateRight, MenuShortcut(key: "r")),
-        (.info, MenuShortcut(key: "i")), (.edit, MenuShortcut(key: "e")),
+        (.info, MenuShortcut(key: "i")),
         (.exportJPEG, MenuShortcut(key: "e", command: true, shift: true)), (.copyPath, MenuShortcut(key: "c", command: true, option: true)),
         (.trash, .delete), (.fillWindow, MenuShortcut(key: "f", shift: true)), (.slideshow, MenuShortcut(key: "f", command: true, shift: true)),
         (.viewToggleMode, MenuShortcut(key: "g")), (.zoomIn, MenuShortcut(key: "+", command: true)), (.zoomOut, MenuShortcut(key: "-", command: true)),
@@ -433,7 +437,6 @@ struct Legacy07ParityTests {
                 case .rotateLeft: mapped = .rotateLeft
                 case .rotateRight: mapped = .rotateRight
                 case .toggleInfo: mapped = .info
-                case .edit: mapped = .edit
                 case .exportJPEG: mapped = .exportJPEG
                 case .copyPath: mapped = .copyPath
                 case .toggleFill: mapped = .fillWindow
@@ -448,7 +451,7 @@ struct Legacy07ParityTests {
         walk(m.fileMenu(.menuBarFile))
         walk(m.fileMenu(.single))
         walk(m.viewMenuStageItems())
-        #expect(seen.isSuperset(of: [.rate1, .rate5, .rateClear, .tagRed, .tagGray, .tagClearAll, .rotateLeft, .rotateRight, .edit, .exportJPEG]))
+        #expect(seen.isSuperset(of: [.rate1, .rate5, .rateClear, .tagRed, .tagGray, .tagClearAll, .rotateLeft, .rotateRight, .exportJPEG]))
         // ⌫ 只写在“移到废纸篓”上
         let trash = m.fileMenu(.menuBarFile).first { $0.action == .trash }
         #expect(trash?.shortcut == MenuShortcut.for(.trash))
@@ -465,7 +468,7 @@ struct Legacy07ParityTests {
         .filterPanel: ["⌘F"], .filterClear: ["⌥⌘F"], .viewStrip: ["T"], .slideshow: ["⇧⌘F"],
         .zoomFit: ["⌘9"], .zoomActual: ["⌘0"], .zoomToggle: ["Z"], .zoomIn: ["⌘+"], .zoomOut: ["⌘−"], .fullScreen: ["F"],
         .fillWindow: ["⇧F"], .info: ["I"], .rotateRight: ["R"], .rotateLeft: ["⇧R"], .cheatSheet: ["?"],
-        .copyPath: ["⌥⌘C"], .edit: ["E"], .exportJPEG: ["⇧⌘E"], .favorite1: ["⌥1"], .favorite2: ["⌥2"], .favorite3: ["⌥3"],
+        .copyPath: ["⌥⌘C"], .exportJPEG: ["⇧⌘E"], .favorite1: ["⌥1"], .favorite2: ["⌥2"], .favorite3: ["⌥3"],
         .trash: ["⌫"], .videoBack5: ["J"], .videoForward5: ["L"], .videoFrameBack: [","], .videoFrameForward: ["."], .videoMute: ["M"],
     ]
 

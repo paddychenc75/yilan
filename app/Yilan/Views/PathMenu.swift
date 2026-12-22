@@ -13,7 +13,7 @@ struct FolderTitleButton: View {
     let windowWidth: CGFloat
     /// 文件名一行（缩略图栏隐藏时，UI-26）；nil 不显示
     var fileLine: TitleFileLine? = nil
-    /// 点了按钮：能不能弹（编辑中不弹，出警告条，GO-88 ②）
+    /// 点了按钮：能不能弹（GO-88 ②）
     let willOpen: () -> Bool
     let onChoose: @MainActor (PathMenuChoice) -> Void
 

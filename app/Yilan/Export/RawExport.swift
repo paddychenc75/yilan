@@ -14,7 +14,7 @@ enum ExportNaming {
     static func exportURL(for raw: URL, exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> URL {
         let dir = raw.deletingLastPathComponent()
         let base = raw.deletingPathExtension().lastPathComponent
-        let ext = EditTarget.rawExport.pathExtension
+        let ext = JPEGExporter.pathExtension
         var n = 1
         while true {
             let url = dir.appendingPathComponent(baseName(base, attempt: n) + ".\(ext)")
@@ -39,9 +39,9 @@ enum RawExport {
         let raw = item.url
         let dir = raw.deletingLastPathComponent()
         do {
-            guard FileManager.default.fileExists(atPath: raw.path) else { throw EditSaveError.vanished }
-            guard SafeReplace.isWritable(folder: dir) else { throw EditSaveError.notWritable(folder: FolderDisplayName.name(of: dir)) }
-            let temp = SafeReplace.tempURL(for: dir.appendingPathComponent("x." + EditTarget.rawExport.pathExtension))
+            guard FileManager.default.fileExists(atPath: raw.path) else { throw ExportError.vanished }
+            guard SafeReplace.isWritable(folder: dir) else { throw ExportError.notWritable(folder: FolderDisplayName.name(of: dir)) }
+            let temp = SafeReplace.tempURL(for: dir.appendingPathComponent("x." + JPEGExporter.pathExtension))
             // 成功时临时文件已经改名，这里删不到东西；失败时删掉写了一半的（spec C6-11）
             defer { try? FileManager.default.removeItem(at: temp) }
             var usedPreview = knownPreview
@@ -62,21 +62,20 @@ enum RawExport {
                     continue
                 }
             }
-            throw EditSaveError.other(String(localized: "找不到可用的文件名。"))
+            throw ExportError.other(String(localized: "找不到可用的文件名。"))
         } catch {
-            throw EditSaveError.from(error, folder: dir)
+            throw ExportError.from(error, folder: dir)
         }
     }
 
     /// 完整解码的全尺寸画面，按文件记录的方向转正（spec C6-04）。系统解不了时返回 false（什么都没写）
     static func writeFull(_ raw: URL, to temp: URL) throws -> Bool {
-        guard let size = EditWriter.orientedSize(raw), size.width > 0, size.height > 0 else { return false }
-        // 不带浏览时临时转的角度：不旋转、不裁切、不缩小
-        let plan = EditPlan(source: raw, imageSize: size, quarterTurns: 0, crop: PixelRect(size: size), output: size)
-        guard let image = try? EditWriter.render(plan) else { return false }
-        try EditWriter.encode(image, from: raw, isRaw: true, hasAlpha: false, target: EditTarget.rawExport, to: temp)
-        guard EditWriter.orientedSize(temp) == size else {
-            throw EditSaveError.other(String(localized: "写出的文件检查没有通过。"))
+        guard let size = JPEGExporter.orientedSize(raw), size.width > 0, size.height > 0 else { return false }
+        // 不带浏览时临时转的角度
+        guard let image = try? JPEGExporter.render(raw, size: size) else { return false }
+        try JPEGExporter.encode(image, from: raw, to: temp)
+        guard JPEGExporter.orientedSize(temp) == size else {
+            throw ExportError.other(String(localized: "写出的文件检查没有通过。"))
         }
         return true
     }
@@ -88,15 +87,14 @@ enum RawExport {
             shown = try ImageDecoder.decodeCameraPreview(item, maxPixel: nil)
         } catch let failure as DecodeFailure {
             switch failure.kind {
-            case .missing: throw EditSaveError.vanished
-            default: throw EditSaveError.other(failure.reason)
+            case .missing: throw ExportError.vanished
+            default: throw ExportError.other(failure.reason)
             }
         }
         let image = shown.image
-        try EditWriter.encode(image, properties: properties(item.url), isRaw: true, hasAlpha: false,
-                              target: EditTarget.rawExport, to: temp)
-        guard EditWriter.orientedSize(temp) == PixelSize(width: image.width, height: image.height) else {
-            throw EditSaveError.other(String(localized: "写出的文件检查没有通过。"))
+        try JPEGExporter.encode(image, properties: properties(item.url), to: temp)
+        guard JPEGExporter.orientedSize(temp) == PixelSize(width: image.width, height: image.height) else {
+            throw ExportError.other(String(localized: "写出的文件检查没有通过。"))
         }
     }
 

@@ -3,11 +3,11 @@ import AppKit
 /// 设为桌面壁纸（v0.6 spec WP1–WP7）
 extension BrowserModel {
     /// 能不能设（spec WP1-02、WP1-03、MB-05、MB-09）：作用对象恰好是一张图片；不是多选、视频、出错卡片；
-    /// 不在编辑、不在设这一张；没有确认框、批量操作
+    /// 不在设这一张；没有确认框、批量操作
     var canSetWallpaper: Bool {
         guard let item = current, item.kind == .image, !isMultiSelection else { return false }
         guard isGrid || failure == nil else { return false }
-        return edit == nil && settingWallpaperURL == nil && pendingDelete == nil && !batchRunning && !batchModalOpen
+        return settingWallpaperURL == nil && pendingDelete == nil && !batchRunning && !batchModalOpen
     }
 
     /// 窗口所在的显示器（窗口跨两台时系统给的是占面积大的那台，全屏时是全屏所在的那台，spec WP3-01）

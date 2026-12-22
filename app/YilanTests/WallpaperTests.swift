@@ -321,9 +321,6 @@ struct WallpaperModelTests {
         #expect(m.canSetWallpaper && menuEnabled() == true)
         #expect(m.fileMenu(.menuBarFile).contains { $0.action == .setWallpaper })
         _ = await T5.waitFor { m.displayed != nil }
-        m.enterEdit()
-        #expect(m.edit != nil && !m.canSetWallpaper)
-        m.cancelEdit()
         m.setViewMode(.grid)
         m.selectAllInGrid()
         #expect(!m.canSetWallpaper)

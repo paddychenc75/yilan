@@ -199,15 +199,15 @@ struct KeymapStorageTests {
     func multiCharacterKey() throws {
         let d = suite()
         let layout = try abc()
-        let json = #"{"actions":{"info":[{"char":"ab","code":34}],"rate.5":[{"char":"","code":35}],"edit":[{"char":"e\u0301x","code":14,"mods":["cmd"]}],"rotate.right":[{"char":"x","code":7}]},"version":1}"#
+        let json = #"{"actions":{"info":[{"char":"ab","code":34}],"rate.5":[{"char":"","code":35}],"fillWindow":[{"char":"e\u0301x","code":14,"mods":["cmd"]}],"rotate.right":[{"char":"x","code":7}]},"version":1}"#
         d.set(Data(json.utf8), forKey: key)
         let store = KeymapStore(defaults: d, layout: layout)
         let k = store.keymap
         #expect(k.keys(for: .info) == ShortcutAction.info.defaults.keys)
         #expect(k.keys(for: .rate5) == ShortcutAction.rate5.defaults.keys)
-        #expect(k.keys(for: .edit) == ShortcutAction.edit.defaults.keys)
+        #expect(k.keys(for: .fillWindow) == ShortcutAction.fillWindow.defaults.keys)
         #expect(k.keys(for: .rotateRight) == [.char("x", 7)])
-        #expect(Set(k.unknown.keys) == ["info", "rate.5", "edit"])
+        #expect(Set(k.unknown.keys) == ["info", "rate.5", "fillWindow"])
         // 每个动作的菜单键都写得出来（KeyEquivalent 只收一个字）
         for a in ShortcutAction.allCases {
             if let m = k.menuKey(for: a)?.menuShortcut { #expect(m.key.count == 1, "\(a)"); _ = m.keyboardShortcut }
@@ -231,7 +231,7 @@ struct KeymapStorageTests {
         let layout = try abc()
         let json = #"{"actions":{"info":[{"char":"q","code":12,"mods":["cmd"]},{"char":"k","code":40}],"#
             + #""rate.5":[{"char":"w","code":13,"mods":["cmd"]},{"char":",","code":43,"mods":["cmd"]}],"#
-            + #""edit":[{"code":36},{"code":48}],"#
+            + #""fillWindow":[{"code":36},{"code":48}],"#
             + #""rotate.right":[{"char":"x","code":7},{"char":"x","code":9}],"#
             + #""rotate.left":[{"char":"y","code":16},{"code":16}],"#
             + #""cheatSheet":[{"code":48,"mods":["cmd"]},{"code":96}]},"version":1}"#
@@ -241,7 +241,7 @@ struct KeymapStorageTests {
         #expect(k.unknown.isEmpty)
         #expect(k.keys(for: .info) == [.char("k", 40)])
         #expect(k.keys(for: .rate5).isEmpty && k.overrides[.rate5] == [])
-        #expect(k.keys(for: .edit).isEmpty)
+        #expect(k.keys(for: .fillWindow).isEmpty)
         #expect(k.keys(for: .rotateRight) == [.char("x", 7)])
         #expect(k.keys(for: .rotateLeft) == [.char("y", 16)])
         #expect(k.keys(for: .cheatSheet) == [.code(96)])          // F5 是清单甲，照留
@@ -252,14 +252,29 @@ struct KeymapStorageTests {
             d.set(Data(fr.utf8), forKey: key)
             #expect(KeymapStore(defaults: d, layout: french).keymap.keys(for: .info) == [.char("a", 12, [.control, .command])])
         }
-        // 默认键都不会被去掉：每个默认键存成“编辑”（编辑自己的存成“信息”）的键，读出来照留
+        // 默认键都不会被去掉：每个默认键存成“铺满窗口”（它自己的存成“信息”）的键，读出来照留
         for a in ShortcutAction.allCases.filter(\.isBuilt) {
             guard let k = a.defaults.keys.first else { continue }
-            let target: ShortcutAction = a == .edit ? .info : .edit
+            let target: ShortcutAction = a == .fillWindow ? .info : .fillWindow
             let row = String(decoding: try JSONEncoder().encode([k]), as: UTF8.self)
             d.set(Data((#"{"actions":{""# + target.rawValue + #"":"# + row + #"},"version":1}"#).utf8), forKey: key)
             #expect(KeymapStore(defaults: d, layout: layout).keymap.keys(for: target) == [k], "\(a)")
         }
+    }
+
+    @Test("v0.8.1 RE5：以前给“编辑”改过键：那一行当作认不出、留着不删，别的设置照旧生效；E 空出来，能给别的动作用")
+    func removedEditAction() throws {
+        let d = suite()
+        let layout = try abc()
+        let json = #"{"actions":{"edit":[{"char":"k","code":40}],"info":[{"char":"y","code":16}]},"version":1}"#
+        d.set(Data(json.utf8), forKey: key)
+        let store = KeymapStore(defaults: d, layout: layout)
+        #expect(store.keymap.keys(for: .info) == [.char("y", 16)])
+        #expect(Array(store.keymap.unknown.keys) == ["edit"])
+        #expect(store.match(40, []) == nil && store.match(14, []) == nil)
+        store.apply(store.keymap.assigning(.char("e", 14), to: .fillWindow, layout: layout))
+        #expect(store.match(14, [])?.action == .fillWindow)
+        #expect(KeymapStore(defaults: d, layout: layout).keymap.keys(for: .fillWindow) == [.char("e", 14)])
     }
 
     @Test("8.37 KO-14：0.8 开发中存了两个键的行读出来只留第一个；存的数据里没有固定键：“下一个 [D]”就是 D，→ 不再翻；别的设置不受影响，不崩")

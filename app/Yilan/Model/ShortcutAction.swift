@@ -34,7 +34,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
     case fullScreen = "fullScreen", fillWindow = "fillWindow", info = "info"
     case rotateRight = "rotate.right", rotateLeft = "rotate.left", cheatSheet = "cheatSheet"
     // 文件
-    case edit = "edit", exportJPEG = "exportJPEG"
+    case exportJPEG = "exportJPEG"
     case favorite1 = "favorite.1", favorite2 = "favorite.2", favorite3 = "favorite.3"
     case trash = "trash", copyPath = "copyPath", copyFileNames = "copyFileNames"
     // 视频（“播放 / 暂停”排第一行，照画板 507 和速查表 KC-155）
@@ -136,7 +136,7 @@ enum ShortcutDefaults {
 
     static func row(_ a: ShortcutAction) -> ShortcutDefault { table[a]! }
 
-    /// 全部 60 行，按 `ShortcutAction.allCases` 的顺序
+    /// 全部 59 行，按 `ShortcutAction.allCases` 的顺序
     static var all: [ShortcutDefault] { ShortcutAction.allCases.map(row) }
 
     private static let table: [ShortcutAction: ShortcutDefault] = Dictionary(uniqueKeysWithValues: rows.map { ($0.action, $0) })
@@ -204,7 +204,6 @@ enum ShortcutDefaults {
             r(.cheatSheet, .viewing, [.char("?", 44)], repeats: false, nil,
               legacy: [.code(44, .shift), .char("?", 44), .char("?", 44, .shift)]),
             // 文件（KA-47 至 KA-54）
-            r(.edit, .files, [.char("e", 14)], .edit),
             r(.exportJPEG, .files, [.char("e", 14, [.shift, .command])], repeats: false, .exportJPEG),
             r(.favorite1, .files, [.digit(1, .option, keypad: true)], repeats: false, .favorite(0)),
             r(.favorite2, .files, [.digit(2, .option, keypad: true)], repeats: false, .favorite(1)),
@@ -261,7 +260,7 @@ enum ShortcutDefaults {
         .zoomFit: "适应窗口", .zoomActual: "实际大小", .zoomToggle: "适应窗口 ↔ 实际大小", .zoomIn: "放大", .zoomOut: "缩小",
         .fullScreen: "进入 / 退出全屏", .fillWindow: "铺满窗口", .info: "显示或隐藏信息面板",
         .rotateRight: "向右旋转", .rotateLeft: "向左旋转", .cheatSheet: "快捷键速查",
-        .edit: "编辑", .exportJPEG: "把 RAW 导出为 JPEG",
+        .exportJPEG: "把 RAW 导出为 JPEG",
         .favorite1: "送到第 1 个常用文件夹", .favorite2: "送到第 2 个常用文件夹", .favorite3: "送到第 3 个常用文件夹",
         .trash: "移到废纸篓", .copyPath: "拷贝文件路径", .copyFileNames: "拷贝文件名",
         .videoBack5: "快退 5 秒", .videoForward5: "快进 5 秒", .videoFrameBack: "后退一帧", .videoFrameForward: "前进一帧",
@@ -281,7 +280,7 @@ enum ShortcutDefaults {
         .zoomFit: "Zoom to Fit", .zoomActual: "Actual Size", .zoomToggle: "Toggle Zoom to Fit ↔ Actual Size", .zoomIn: "Zoom In", .zoomOut: "Zoom Out",
         .fullScreen: "Enter / Exit Full Screen", .fillWindow: "Fill Window", .info: "Show or Hide Info Panel",
         .rotateRight: "Rotate Right", .rotateLeft: "Rotate Left", .cheatSheet: "Keyboard Shortcuts",
-        .edit: "Edit", .exportJPEG: "Export RAW as JPEG",
+        .exportJPEG: "Export RAW as JPEG",
         .favorite1: "Send to Quick Folder 1", .favorite2: "Send to Quick Folder 2", .favorite3: "Send to Quick Folder 3",
         .trash: "Move to Trash", .copyPath: "Copy File Path", .copyFileNames: "Copy File Names",
         .videoBack5: "Back 5 Seconds", .videoForward5: "Forward 5 Seconds", .videoFrameBack: "Back One Frame", .videoFrameForward: "Forward One Frame",

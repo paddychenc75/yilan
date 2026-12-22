@@ -6,7 +6,7 @@ extension BrowserModel {
     /// 菜单栏“信息面板”能不能点：图标视图打开了文件夹、或者有当前项时能点；只选了文件夹格子时灰（GF-29），
     /// 打不开的图片上灰（UI-110，和标题栏信息按钮一致）；面板已经开着时都能点它关掉
     var canToggleInfoFromMenu: Bool {
-        guard mainWindowIsKey, !isEditing else { return false }
+        guard mainWindowIsKey else { return false }
         if infoVisible { return true }
         if isGrid { return hasOpenedFolder && !gridSelectsOnlyFolders }
         return current != nil && failure == nil

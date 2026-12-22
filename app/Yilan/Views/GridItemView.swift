@@ -46,6 +46,8 @@ final class GridCellView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
+        NotificationCenter.default.addObserver(self, selector: #selector(retryFailedThumbnail),
+                                               name: ThumbnailStore.retryNotification, object: nil)
         wantsLayer = true
         layer?.masksToBounds = false
         boxLayer.cornerRadius = 12
@@ -169,6 +171,11 @@ final class GridCellView: NSView {
 
     /// 用哪个缩略图缓存：最大两档用大的（spec V5-04）
     private var store: ThumbnailStore { metrics.size.usesLargeThumbnails ? .large : .shared }
+
+    /// 上次没读出来的再取一次（v0.8.1 BF15）
+    @objc private func retryFailedThumbnail() {
+        if thumbnail?.failed == true { loadThumbnail() }
+    }
 
     private func loadThumbnail() {
         loadTask?.cancel()

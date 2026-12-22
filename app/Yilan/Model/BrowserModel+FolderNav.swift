@@ -20,15 +20,22 @@ enum OpenRoute: Sendable, Equatable {
 /// 换文件夹（v0.8 第二部分 FT5、FT15 至 FT17）
 extension BrowserModel {
     /// 换了文件夹就立即收起的提示条（GO-45、GO-59）：“已清除筛选 · 恢复”和带“⌘Z 撤销”的
-    static let folderBoundToastActions: [ToastAction] = [.restoreFilter, .undo, .undoDelete, .undoEdit]
+    static let folderBoundToastActions: [ToastAction] = [.restoreFilter, .undo, .undoDelete, .undoExport]
 }
 
 // MARK: - 刷新（第二部分 FT9，SB-116 至 SB-123）
 
 extension BrowserModel {
-    /// “显示 › 刷新”、⌘R 能不能用（SB-122、SB-191）：批量操作、确认框或对话框、编辑中、主窗口不在最前时灰
+    /// “显示 › 刷新”、⌘R 能不能用（SB-122、SB-191）：批量操作、确认框或对话框、主窗口不在最前时灰
     var canRefresh: Bool {
-        !batchRunning && !batchModalOpen && pendingDelete == nil && edit == nil && mainWindowIsKey
+        !batchRunning && !batchModalOpen && pendingDelete == nil && mainWindowIsKey
+    }
+
+    /// 重新打开文件夹、刷新时：上次没读出来的拍摄信息、缩略图再读一次（v0.8.1 BF13、BF15）
+    func retryFailedReads() {
+        retryUnreadCapture()
+        ThumbnailStore.shared.retryFailed()
+        ThumbnailStore.large.retryFailed()
     }
 
     /// 刷新（SB-117 至 SB-121）：边栏重读读过、展开着的层，重新查盘和收藏；当前文件夹按 0.7 的同步把变化合进来
@@ -37,6 +44,7 @@ extension BrowserModel {
         guard canRefresh else { return }
         sidebar.refresh()
         mediaProbeCache.removeAll()
+        retryFailedReads()
         if hasOpenedFolder, folderURL != nil, !folderUnreadable { folderDidChange() }
     }
 }
@@ -87,24 +95,18 @@ extension BrowserModel {
     /// “前往 › 上一个 / 下一个文件夹”、⌥⌘↑ ⌥⌘↓（GO-05、GO-24、GO-63、GO-65）
     var canGoSibling: Bool { canGoEnclosing }
 
-    /// 编辑中按换文件夹的键（GO-06、GO-64）：不换，顶部深色警告条 GO-T12，4 秒
-    func warnUnsavedEditOnFolderSwitch() {
-        showToast(symbol: "exclamationmark.triangle",
-                  text: String(localized: "还有没保存的编辑，先完成或取消编辑", comment: "GO-T12：编辑中换文件夹"),
-                  tone: .warning, solid: true, duration: 4)
-    }
-
     /// 上一级文件夹（GO-29 至 GO-35）：边栏里上一级变成当前文件夹、展开，刚才的子文件夹列在下面（GO-30）；
     /// 没有图片也照样打开（GO-31）；读不了照 0.7（GO-35）
     func goEnclosingFolder() {
-        guard canGoEnclosing, let folder = folderURL else { return }
+        // 连按时从还没打开完的那个接着往上（v0.8.1 BF12）
+        guard canGoEnclosing, let folder = openingFolder ?? folderURL, !isVolumeRoot(folder) else { return }
         let parent = folder.standardizedFileURL.deletingLastPathComponent()
         open(parent, asFolder: true, via: .enclosing)
     }
 
     /// 上一个 / 下一个文件夹（GO-11 至 GO-28）。正在找时再按：同一轮多找一个；换了方向：从找到的那个（没有就是当前文件夹）重新找
     func goSiblingFolder(forward: Bool) {
-        guard canGoSibling, let folder = folderURL else { return }
+        guard canGoSibling, let folder = openingFolder ?? folderURL, !isVolumeRoot(folder) else { return }
         let now = ContinuousClock.now
         if var search = folderSearch {
             if search.forward == forward {

@@ -51,7 +51,7 @@ struct MenuStructureTests {
             "reveal", "copy/⌥copyPath", "—",
             "setWallpaper", "share", openWith, "—",
             // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：「显示信息」下面插入铺满窗口、幻灯片播放
-            "rotateLeft", "rotateRight", "edit", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
+            "rotateLeft", "rotateRight", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
             "copyTo", "moveTo", "—",
             rateMenu, "色点", "tagsPanel", "—",
             "trash",
@@ -64,7 +64,7 @@ struct MenuStructureTests {
         #expect(items.first { $0.title == String(localized: "打开方式") }?.shortcut == nil)
     }
 
-    @Test("画廊 · RAW（CM-03）：「编辑」的位置换成「导出为 JPEG ⇧⌘E」，不再有灰掉的「编辑」")
+    @Test("画廊 · RAW（CM-03）：旋转后面是「导出为 JPEG ⇧⌘E」")
     @MainActor
     func galleryRaw() async throws {
         let m = try await galleryModel("DSC_0001.x3f")
@@ -80,11 +80,9 @@ struct MenuStructureTests {
             "trash",
         ])
         #expect(items.first { $0.action == .exportJPEG }?.shortcut == MenuShortcut(key: "e", command: true, shift: true))
-        // 现在用户看到的菜单同样没有「编辑」
-        #expect(!m.fileMenu(.single).contains { $0.action == .edit })
     }
 
-    @Test("画廊 · 视频（CM-04）：条目同图片；设为桌面壁纸、编辑置灰")
+    @Test("画廊 · 视频（CM-04）：条目同图片；设为桌面壁纸置灰")
     @MainActor
     func galleryVideo() async throws {
         let m = try await galleryModel("river.mp4")
@@ -93,14 +91,13 @@ struct MenuStructureTests {
         #expect(tokens(items) == [
             "reveal", "copy/⌥copyPath", "—",
             "setWallpaper", "share", openWith, "—",
-            "rotateLeft", "rotateRight", "edit", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
+            "rotateLeft", "rotateRight", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
             "saveFrame", "copyFrame", "—",
             "copyTo", "moveTo", "—",
             rateMenu, "色点", "tagsPanel", "—",
             "trash",
         ])
         #expect(items.first { $0.action == .setWallpaper }?.enabled == false)
-        #expect(items.first { $0.action == .edit }?.enabled == false)
         #expect(items.first { $0.action == .share }?.enabled == true)
         #expect(items.first { $0.action == .rotateLeft }?.enabled == true)
     }
@@ -140,17 +137,17 @@ struct MenuStructureTests {
         #expect(!multi.contains { $0.title.hasPrefix(String(localized: "保护")) })
     }
 
-    @Test("「⋯」菜单这一版不变（CM-17）：「拷贝文件路径」仍单独一行，没有新项目")
+    @Test("「⋯」菜单（CM-17）：「拷贝文件路径」仍单独一行；v0.8.1 只在最下面加「快捷键」（KE2）")
     @MainActor
     func more() async throws {
         let m = try await galleryModel("aurora.jpg")
-        #expect(tokens(designed(m, .more)) == ["reveal", "copy", "copyPath", "—", "trash", "—", "open"])
+        #expect(tokens(designed(m, .more)) == ["reveal", "copy", "copyPath", "—", "trash", "—", "open", "cheatSheet"])
         let raw = try await galleryModel("DSC_0001.x3f")
         _ = await T5.waitFor { raw.showingCameraPreview }
-        #expect(tokens(designed(raw, .more)) == ["reveal", "copy", "copyPath", "—", "exportJPEG", "trash", "—", "open"])
+        #expect(tokens(designed(raw, .more)) == ["reveal", "copy", "copyPath", "—", "exportJPEG", "trash", "—", "open", "cheatSheet"])
     }
 
-    @Test("菜单栏「文件」（MB-01、MB-04）：评星、标签一组（没有「保护」，MN-11）；拷贝文件路径仍单独一行 ⌥⌘C；编辑和导出为 JPEG 都列出")
+    @Test("菜单栏「文件」（MB-01、MB-04）：评星、标签一组（没有「保护」，MN-11）；拷贝文件路径仍单独一行 ⌥⌘C；导出为 JPEG 列出，没有编辑（v0.8.1）")
     @MainActor
     func menuBarFile() async throws {
         let m = try await galleryModel("aurora.jpg")
@@ -162,7 +159,7 @@ struct MenuStructureTests {
             "▸" + String(localized: "评星"), "▸" + String(localized: "标签"), "—",
             "reveal", "copyPath", "copyFileNames", "—",
             "setWallpaper", "share", openWith, "—",
-            "rotateRight", "rotateLeft", "edit", "exportJPEG", "—",
+            "rotateRight", "rotateLeft", "exportJPEG", "—",
             "copyTo", "moveTo", "—",
             "trash",
         ])
@@ -250,7 +247,7 @@ struct MenuStructureTests {
         #expect(tokens(m.fileMenu(.single)) == [
             "reveal", "copy/⌥copyPath", "—", "setWallpaper", "share", openWith, "—",
             // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：「显示信息」下面插入铺满窗口、幻灯片播放
-            "rotateLeft", "rotateRight", "edit", "toggleInfo", "toggleFill", "toggleSlideshow", "—", "copyTo", "moveTo", "—", rateMenu, "色点", "tagsPanel", "—", "trash",
+            "rotateLeft", "rotateRight", "toggleInfo", "toggleFill", "toggleSlideshow", "—", "copyTo", "moveTo", "—", rateMenu, "色点", "tagsPanel", "—", "trash",
         ])
         for context in [FileMenuContext.single, .more, .gridItem, .menuBarFile] {
             let t = tokens(m.fileMenu(context))
@@ -450,7 +447,7 @@ struct MenuSnapshotTests {
         }
         // 读的是测试宿主（一览本身）真实的菜单栏，按的是 BrowserModel.shared。宿主的窗口在屏幕上，跑测试的这几分钟里
         // 可能被人或别的程序点到：打开了文件夹、收起了边栏、焦点切到了别的应用（2026-12-21 两次失败就是这样）。
-        // 这里先把宿主放回这条测试说的样子：没有打开文件夹、主窗口在最前、边栏是新装时的收起（UI-01）。
+        // 这里先把宿主放回这条测试说的样子：没有打开文件夹、主窗口在最前、边栏收起（快照按收起时拍的；v0.8.1 起新装时默认打开）。
         // 上一轮测试或别处留下的设置，宿主启动时已经清掉（AppDefaults.store）
         let shared = BrowserModel.shared
         shared.closeFolder()

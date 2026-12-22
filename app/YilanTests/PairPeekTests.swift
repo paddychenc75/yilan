@@ -91,13 +91,6 @@ struct PairPeekTests {
         #expect(!m.peekingOther && m.peekMenuItem(.gridItem) == nil && m.peekMenuItem(.menuBarView)?.enabled == false)
         m.setViewMode(.gallery)
         #expect(await T5.waitFor { m.displayedItem == jpeg && m.displayed != nil })
-        // 进编辑：当场回到 JPEG，编辑的是 JPEG 的画面
-        m.togglePeekOther()
-        #expect(await T5.waitFor { m.displayedItem?.name == "A.ARW" })
-        m.enterEdit()
-        #expect(!m.peekingOther && m.edit?.item == jpeg)
-        #expect(m.edit?.imageSize == PixelSize(CGSize(width: 2400, height: 1800)))
-        m.cancelEdit()
     }
 
     @Test("ZM-42、PR-233：放大着临时看 RAW，RAW 照同样的比例；切到下一张恢复 JPEG，是适应窗口")

@@ -361,6 +361,17 @@ final class ThumbnailStore {
         keys.subtract(urls)
     }
 
+    /// 有缩略图上次没读出来、可以再试了（v0.8.1 BF15）：还停在“读不出来”的格子收到后重新取
+    static let retryNotification = Notification.Name("yilan.thumbnail.retry")
+
+    /// 忘掉读不出来的那几张，让格子再取一次
+    func retryFailed() {
+        let failed = keys.filter { memory.object(forKey: $0 as NSURL)?.thumb.failed == true }
+        guard !failed.isEmpty else { return }
+        forget(failed)
+        NotificationCenter.default.post(name: Self.retryNotification, object: self)
+    }
+
     /// 内存紧张：清空内存缓存（磁盘缓存还在，需要时很快能读回来）
     func trimMemory() {
         memory.removeAllObjects()

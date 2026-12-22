@@ -29,7 +29,7 @@ extension RootView {
                              rating: model.currentRating)
     }
 
-    // MARK: - 顶部：标题栏、类型切换
+    // MARK: - 顶部：标题栏
 
     @ViewBuilder
     func topBar(_ layout: StageLayout) -> some View {
@@ -39,14 +39,12 @@ extension RootView {
         let zoom = titleZoom
         let widths = effectiveBarWidths(size)
         let tier = TopBarTier.choose(width: size.width, widths: widths, hasZoom: zoom != nil)
-        let center = tier.centerWidth(widths)
         // 标题的左边（“‹”的左边，FT33）：停靠时 max(视图切换右边 + 12, 边栏宽 + 8)，不停靠时视图切换右边 + 12（UI-24；最窄那一档 + 6）。
         // 文件夹名按钮跟在“‹”后面 2（GO-100）
         let titleLeft = TopBarTier.titleLeft(widths)
-        let centerLeft = tier.leftAligned ? TopBarTier.leftEdge(widths) : TopBarTier.centerX(width: size.width, widths: widths) - center / 2
-        // 文件夹名按钮最多多宽：标题最多到中间一组左边再留 14，有“‹”时再少 32（GO-101）
+        // 文件夹名按钮最多多宽：到右边一组前面 14，有“‹”时再少 32（GO-101）
         let titleMax = TopBarTier.folderButtonMax(width: size.width, widths: widths, tier: tier, hasEnclosing: model.showsEnclosingButton,
-                                                  emptyFolder: titleBarEmptyFolder, onlySubfolders: model.showsOnlySubfolders)
+                                                  hasZoom: zoom != nil, emptyFolder: titleBarEmptyFolder)
         let _ = ShotHooks.logTopBar(width: size.width, widths: widths, tier: tier)
         ZStack(alignment: .top) {
             // 标题栏底带（VP-01）：这一层停靠时从边栏右边开始，所以底带只铺在看图区上方（UI-20）。
@@ -56,12 +54,6 @@ extension RootView {
                     .frame(height: Look.titleBarBandHeight)
                     .allowsHitTesting(false)
             }
-          if let session = model.edit {
-            EditTopBar(session: session, zoom: model.zoomState, narrow: editNarrow(size),
-                       titleMax: max(0, size.width - 560),
-                       onZoom: { model.zoom($0) }, onCancel: { model.cancelEdit() },
-                       onSave: { model.saveEdit() }, onReplace: { model.requestReplace() })
-          } else {
             // 标题栏（高 56）：红绿灯、边栏按钮、视图切换在左上角那一层（titleBarLeadingGroup），这里放“‹”、文件夹名按钮和右边一组。
             // “‹”和文件夹名按钮放在同一层：停靠边栏时跟着标题挪到边栏右边，全屏、铺满时跟着顶部栏出现（GO-99）
             HStack(spacing: 0) {
@@ -88,31 +80,6 @@ extension RootView {
             .padding(.trailing, TopBarTier.trailing)
             .frame(height: Theme.titleBarHeight)
 
-            if model.hasOpenedFolder && !model.allItems.isEmpty {
-                centerGroup(tier: tier, micro: window < TopBarTier.microBelow)
-                    // 悬停要写在撑大尺寸的 padding / frame / position 之前：macOS 15 上，写在后面会让撑出来的整片空白都吃掉点击
-                    .onHover { model.setHovering("filter", $0) }
-                    .frame(height: Theme.titleBarHeight)
-                    .position(x: centerLeft + center / 2, y: Theme.titleBarHeight / 2)
-                    .frame(width: size.width, height: Theme.titleBarHeight, alignment: .topLeading)
-            }
-            // 浏览时转过：工具组下方 4pt 的「保存旋转」胶囊（spec ED-41）
-            if model.showsSaveRotation, !model.isGrid, let item = model.current {
-                SaveRotationChip(lossless: model.currentSupportsLosslessRotation, protected: model.currentIsProtectedForWrite,
-                                 menuOpen: model.rotationMenuOpen,
-                                 copyName: EditNaming.baseName(item.url.deletingPathExtension().lastPathComponent, attempt: 1)
-                                    + "." + item.url.pathExtension,
-                                 onSave: { model.saveRotation() },
-                                 onToggleMenu: { model.rotationMenuOpen.toggle() },
-                                 onRotateOriginal: { model.saveRotation(toOriginal: true) },
-                                 onSaveCopy: { model.saveRotation(toOriginal: false) })
-                    .onHover { model.setHovering("rotationChip", $0) }
-                    .padding(.top, Theme.titleBarHeight + 4)
-                    .padding(.trailing, 16)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .transition(.opacity)
-            }
-          }
             topBarMeasurer(window: window, layout: layout)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
@@ -122,7 +89,7 @@ extension RootView {
         .allowsHitTesting(visible)
     }
 
-    /// 右边一组（UI-32 至 UI-35）：缩放、计数、竖线、旋转、编辑、信息、⋯，之间隔 4；空文件夹只写“0 项”
+    /// 右边一组（UI-32 至 UI-35）：缩放、计数、竖线、筛选、旋转、信息、键盘、⋯，之间隔 4（v0.8.1 FB1、KE1）；空文件夹只写“0 项”
     @ViewBuilder
     func rightGroup(_ layout: StageLayout, tier: TopBarTier, zoom: TitleZoom?) -> some View {
         if titleBarEmptyFolder {
@@ -147,9 +114,15 @@ extension RootView {
                                 tag: (!model.stripVisible || layout.edgeless) && model.showingCameraPreview ? Self.previewTagText : nil,
                                 short: tier.counterShort,
                                 sortMark: model.sortMark) { model.resetSortToDefault() }
+                        .fixedSize()   // 窄窗口里不能被压窄、切掉数字（v0.8.1）
                 }
                 // 欢迎界面不显示工具组（设计稿“首次启动 · 欢迎”）
                 if model.hasOpenedFolder {
+                    // 左边有计数才画竖线，左右各 9，再加组里的间隔 4（UI-32）
+                    if model.isGrid ? gridCounter != nil : model.currentIndex != nil {
+                        ToolbarDivider().padding(.horizontal, 9)
+                    }
+                    if showsFilterButton { filterButton(tier.filter) }
                     toolGroup(zoomInMenu: zoom != nil && (tier.zoom == .menu || tier.compactTools), compact: tier.compactTools)
                 }
             }
@@ -157,30 +130,27 @@ extension RootView {
     }
 
     /// 标题栏左上角一组（SB-195、UI-11、UI-21、UI-22）：红绿灯占位 52（系统画）、边栏按钮（左边 86）、视图切换（左边 132），
-    /// 高 56 里竖着居中，开关边栏、自动收起、临时浮出都不动。和顶部栏一起显示、隐藏，全屏时一起往下让；编辑时不显示
+    /// 高 56 里竖着居中，开关边栏、自动收起、临时浮出都不动。和顶部栏一起显示、隐藏，全屏时一起往下让
     @ViewBuilder
     func titleBarLeadingGroup(_ layout: StageLayout, window full: CGSize) -> some View {
-        if model.edit == nil {
-            let visible = topVisible
-            HStack(spacing: 0) {
-                Color.clear.frame(width: 52, height: 12)   // 红绿灯占位
-                    .padding(.trailing, TopBarTier.sidebarButtonX - TopBarTier.barLeading - 52)
-                SidebarToggleButton(shown: model.sidebarShown, enabled: model.canToggleSidebar,
-                                    showsTitle: !model.hasOpenedFolder && full.width > 800) { model.toggleSidebar() }
-                    .onHover { model.setHovering("sidebarToggle", $0) }
-                if model.hasOpenedFolder {
-                    ViewSwitch(mode: model.viewMode, single: switchIsSingle(layout.size), galleryDisabled: model.galleryUnavailable) { model.setViewMode($0) }
-                        .padding(.leading, TopBarTier.viewSwitchX - TopBarTier.sidebarButtonX - TopBarTier.sidebarButtonWidth)
-                        .onHover { model.setHovering("viewSwitch", $0) }
-                }
+        let visible = topVisible
+        HStack(spacing: 0) {
+            Color.clear.frame(width: 52, height: 12)   // 红绿灯占位
+                .padding(.trailing, TopBarTier.sidebarButtonX - TopBarTier.barLeading - 52)
+            SidebarToggleButton(shown: model.sidebarShown, enabled: model.canToggleSidebar) { model.toggleSidebar() }
+                .onHover { model.setHovering("sidebarToggle", $0) }
+            if model.hasOpenedFolder {
+                ViewSwitch(mode: model.viewMode, single: switchIsSingle(layout.size), galleryDisabled: model.galleryUnavailable) { model.setViewMode($0) }
+                    .padding(.leading, TopBarTier.viewSwitchX - TopBarTier.sidebarButtonX - TopBarTier.sidebarButtonWidth)
+                    .onHover { model.setHovering("viewSwitch", $0) }
             }
-            .padding(.leading, TopBarTier.barLeading)
-            .frame(height: Theme.titleBarHeight)
-            .frame(width: full.width, height: full.height, alignment: .topLeading)
-            .offset(y: layout.fullScreen ? (visible ? menuBarHeight : -Theme.titleBarHeight) : 0)
-            .opacity(visible ? 1 : 0)
-            .allowsHitTesting(visible && updater.sheetRelease == nil)
         }
+        .padding(.leading, TopBarTier.barLeading)
+        .frame(height: Theme.titleBarHeight)
+        .frame(width: full.width, height: full.height, alignment: .topLeading)
+        .offset(y: layout.fullScreen ? (visible ? menuBarHeight : -Theme.titleBarHeight) : 0)
+        .opacity(visible ? 1 : 0)
+        .allowsHitTesting(visible && updater.sheetRelease == nil)
     }
 
     /// 测量视图一直在量；没有序号、没有工具组时按 0 算
@@ -206,17 +176,17 @@ extension RootView {
                 widths.identity = max(barWidths.identity, min(barFileLineWidth + 12, FolderTitleButton.maxWidth))
             }
         }
-        // 返回上一级的“‹”算标题的一部分（FT33、GO-101）：选档、中间一组靠左时的左缘都把它算进去
+        // 返回上一级的“‹”算标题的一部分（FT33、GO-101）：选档时把它算进去
         if widths.identity > 0, model.showsEnclosingButton { widths.identity += TopBarTier.enclosingSlot }
         if model.isGrid {
             // 图标视图：计数和工具组是另一副样子（spec V1-14、V4a-01）
             widths.counter = gridCounter == nil ? 0 : gridCounterWidth
             widths.counterShort = gridCounter == nil ? 0 : gridCounterShortWidth
             widths.tools = gridToolsWidth
-            widths.toolsCompact = gridToolsWidth
         } else if model.currentIndex == nil { widths.counter = 0; widths.counterShort = 0 }
         if !model.hasOpenedFolder { widths.tools = 0; widths.toolsCompact = 0 }
-        // 窄窗：中间一组靠左时后面还空着的地方让给文件名一行（画板 546 文件名整个写得下）
+        if !showsFilterButton { widths.filterFull = 0; widths.filterCount = 0; widths.filterIcon = 0 }
+        // 窄窗：标题后面还空着的地方让给文件名一行（画板 546 文件名整个写得下）
         widths.identity = TopBarTier.identityWithRoom(width: size.width, widths: widths, hasZoom: titleZoom != nil,
                                                       fileLineShortfall: fileLineShortfall)
         return widths
@@ -251,12 +221,7 @@ extension RootView {
                               : (model.current != nil && (model.failure == nil || model.infoVisible)),
             infoSelected: showsInfoPanel,
             rotateSelected: model.rotation != 0,
-            editUnsupported: model.editUnsupported,
-            editBlockedByPreview: model.showingCameraPreview,
-            editBlockedByRaw: model.editBlockedByRaw,
-            showsEdit: !grid,
             showsRotate: !grid,
-            onEdit: { model.enterEdit() },
             onRotate: { model.rotate(-1) },
             onInfo: model.toggleInfo,
             moreItems: model.fileMenu(.more),
@@ -268,21 +233,19 @@ extension RootView {
             updateVersion: updater.dotVisible ? updater.available?.version : nil,
             onUpdate: { updater.showNotes() },
             compact: compact,
-            // 左边有计数才画竖线（图标视图没有选中、空列表时也有“N 项”）
-            divider: grid ? gridCounter != nil : model.currentIndex != nil
+            onShortcuts: { model.perform(.cheatSheet) }
         )
     }
 
-    /// 中间一组：类型分段（或合成的菜单）+ 筛选按钮（spec R5-01，UI-28 至 UI-31）
-    func centerGroup(tier: TopBarTier, micro: Bool = false) -> some View {
-        HStack(spacing: TopBarTier.groupSpacing) {
-            FilterControl(selection: model.filter, counts: model.filteredCounts, compact: tier.segSlim, micro: micro) { model.setFilter($0) }
-            FilterButton(summary: model.filterSummary, mode: tier.filter, open: model.filterPanelOpen,
-                         action: { model.toggleFilterPanel() }, onClear: { model.clearFilterWithToast() },
-                         onHoverBody: { hoveringFilterButton = $0 })
-                .disabled(model.allItems.isEmpty)
-                .opacity(model.allItems.isEmpty ? 0.35 : 1)
-        }
+    /// 有照片或视频才有筛选按钮；只有子文件夹、空文件夹、欢迎页没有（GF-67、UI-35）
+    var showsFilterButton: Bool { model.hasOpenedFolder && !model.allItems.isEmpty }
+
+    /// 筛选按钮（v0.8.1 FB1）：右边一组的第一个，在计数后面
+    func filterButton(_ mode: FilterButtonMode) -> some View {
+        FilterButton(summary: model.filterSummary, mode: mode, open: model.filterPanelOpen, canClear: model.canClearFilter,
+                     action: { model.toggleFilterPanel() }, onClear: { model.clearFilterWithToast() },
+                     onHoverBody: { hoveringFilterButton = $0 })
+            .onHover { model.setHovering("filter", $0) }
     }
 
     /// 格式分区第三行的「实况」「RAW + JPEG」（v0.7 PR-98）：没有要出的就不给，分区照 0.6 只有两行
@@ -293,42 +256,34 @@ extension RootView {
                                        selected: model.browseFilter.format.pairKinds, onToggle: { model.togglePairKind($0) }))
     }
 
-    /// 筛选按钮左缘的 x（从顶部栏这一层的左边量）
-    func filterButtonLeft(size: CGSize, tier: TopBarTier, widths: TopBarWidths) -> CGFloat {
-        let center = tier.centerWidth(widths)
-        let groupLeft = tier.leftAligned ? TopBarTier.leftEdge(widths) : TopBarTier.centerX(width: size.width, widths: widths) - center / 2
-        return groupLeft + (tier.segSlim ? widths.segSlim : widths.segFull) + TopBarTier.groupSpacing
-    }
-
-    /// 条件列表（FL-74 至 FL-78）：摘要写全了（逐段完整显示、按钮没缩）时不出；面板开着时不出。左缘对齐按钮，不出窗口
+    /// 条件列表（FL-74 至 FL-78）：鼠标停在有条件的筛选按钮上时出现，面板开着时不出。右边对齐按钮，不出窗口
     @ViewBuilder
     func conditionList(size: CGSize) -> some View {
         let widths = effectiveBarWidths(size)
         let tier = TopBarTier.choose(width: size.width, widths: widths, hasZoom: titleZoom != nil)
         let summary = model.filterSummary
-        if summary.isActive, !(summary.writtenInFull && tier.filter == .full) {
-            let left = filterButtonLeft(size: size, tier: tier, widths: widths)
-            FilterConditionList(lines: summary.lines, matching: model.filterFacets.resultCount, total: model.filterFacets.baseCount)
+        if summary.isActive {
+            let right = min(tier.filterButtonRight(width: size.width, widths: widths), size.width - TopBarTier.popoverMargin)
+            FilterConditionList(lines: summary.lines, matching: model.filterFacets.resultCount, total: model.filterFacets.total)
                 .padding(.top, Self.filterPopoverTop)
-                .padding(.leading, max(8, min(left, size.width - 330 - 8)))
-                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .padding(.trailing, size.width - right)
+                .frame(width: size.width, height: size.height, alignment: .topTrailing)
                 .allowsHitTesting(false)
                 .transition(.opacity)
         }
     }
 
-    /// 筛选面板：从按钮下方展开，在按钮下面居中（画板 548）；碰到窗口左右边时往里挪，离边至少 16，不出窗口（spec R5-06、E1-13）
+    /// 筛选面板：从按钮下方展开，右边对齐按钮右边（v0.8.1 FB8，画板 602）；碰到窗口左右边时往里挪，不出窗口（spec R5-06、E1-13）。
+    /// 按钮右边的工具宽度不变，所以按钮上的字变长变短时面板不动
     @ViewBuilder
     /// topOffset：面板整体往下挪了多少（全屏时让开菜单栏）
     func filterPanel(size: CGSize, tier: TopBarTier, widths: TopBarWidths, topOffset: CGFloat = 0) -> some View {
-        let computed = TopBarTier.popoverLeft(buttonLeft: filterButtonLeft(size: size, tier: tier, widths: widths),
-                                              buttonWidth: tier.filterButtonWidth(widths), panelWidth: FilterPanel.width,
-                                              layerWidth: size.width)
-        // 打开期间位置不动：按钮上的摘要变长变短会让按钮挪动，面板仍留在打开时的位置（窗口变窄时仍不出界）
-        let margin = TopBarTier.popoverMargin
-        let left = min(panelAnchor ?? computed, max(margin, size.width - FilterPanel.width - margin))
+        let left = TopBarTier.popoverLeft(buttonRight: tier.filterButtonRight(width: size.width, widths: widths),
+                                          panelWidth: FilterPanel.width, layerWidth: size.width)
         FilterPanel(filter: model.browseFilter, type: model.filter, facets: model.filterFacets,
                     loadingRatings: !model.ratingsLoaded && model.browseFilter.rating.isActive,
+                    typeCounts: model.filteredCounts,
+                    onType: { model.setFilter($0) },
                     onRating: { model.setRatingCriterion($0) },
                     onComparison: { model.setRatingComparison($0) },
                     onToggleFormat: { model.toggleFormat($0) },
@@ -357,10 +312,6 @@ extension RootView {
             // 单独垫在下面的透明点击层会被这一层挡住，收不到点击
             .contentShape(Rectangle())
             .onTapGesture { model.closeFilterPanel() }
-            // 面板出现后先等布局稳定；之后按钮因摘要变化而挪动时，面板留在原处
-            .task { try? await Task.sleep(for: .milliseconds(400)); panelSettled = true }
-            .onChange(of: computed) { old, _ in if panelSettled, panelAnchor == nil { panelAnchor = old } }
-            .onDisappear { panelAnchor = nil; panelSettled = false }
             .transition(.opacity.combined(with: .offset(y: -6)))
     }
 
@@ -374,10 +325,6 @@ extension RootView {
         let sample = model.zoomState ?? ZoomState(percent: 100, isFit: true, canZoomIn: true, canZoomOut: false)
         let total = max(model.items.count, 1)
         return ZStack {
-            FilterControl(selection: model.filter, counts: model.filteredCounts, compact: false) { _ in }
-                .fixedSize().measure { barWidths.segFull = $0 }
-            FilterControl(selection: model.filter, counts: model.filteredCounts, compact: true, micro: window < TopBarTier.microBelow) { _ in }
-                .fixedSize().measure { barWidths.segSlim = $0 }
             if let content = model.pathMenuContent {
                 FolderTitleButton(content: content, windowWidth: window, willOpen: { false }, onChoose: { _ in })
                     .fixedSize().measure { barWidths.identity = $0 }
@@ -385,14 +332,14 @@ extension RootView {
             if let line = titleFileLine(layout, inline: window < FolderTitleButton.compactBelow) {
                 line.fixedSize().measure { barWidths.fileLine = $0 }
             }
-            FilterButton(summary: model.filterSummary, mode: .full, open: false) {}
+            FilterButton(summary: model.filterSummary, mode: .full, open: false, canClear: model.canClearFilter) {}
                 .measure { barWidths.filterFull = $0 }
-            FilterButton(summary: model.filterSummary, mode: .count, open: false) {}
+            FilterButton(summary: model.filterSummary, mode: .count, open: false, canClear: model.canClearFilter) {}
                 .measure { barWidths.filterCount = $0 }
-            FilterButton(summary: model.filterSummary, mode: .icon, open: false) {}
+            FilterButton(summary: model.filterSummary, mode: .icon, open: false, canClear: model.canClearFilter) {}
                 .measure { barWidths.filterIcon = $0 }
             ZoomControl(state: sample, percentOnly: true, titleBar: true) { _ in }
-                .fixedSize().measure { barWidths.zoomFull = $0; barWidths.zoomPercent = $0 }
+                .fixedSize().measure { barWidths.zoom = $0 }
             CounterPill(index: total - 1, total: total, sortMark: model.sortMark)
                 .fixedSize().measure { barWidths.counter = $0 }
             CounterPill(index: total - 1, total: total, short: true, sortMark: model.sortMark)

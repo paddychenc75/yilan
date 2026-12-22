@@ -44,8 +44,8 @@ enum CheatSheetLayout {
     // 让开红绿灯（负责人 2026-12-15 定）：窗口窄时卡片左边伸到红绿灯下面；窗口再矮，居中的卡片顶边就压在三个按钮上。
     // 这时卡片整体往下挪，顶边不高于标题栏下沿（56，红绿灯在标题栏里垂直居中）；宽窗口卡片左边在红绿灯右边，位置不变（画板 508）
 
-    /// 卡片左边比这里靠左就算伸到红绿灯下面：红绿灯右边再留 12（= 顶部栏 trafficLightsEdge 84）
-    static let trafficLightsEdge: CGFloat = TopBarTier.trafficLightsEdge
+    /// 卡片左边比这里靠左就算伸到红绿灯下面：红绿灯右边再留 12（左 20 + 红绿灯 52 + 12）
+    static let trafficLightsEdge: CGFloat = 84
     /// 卡片顶边让开红绿灯时至少在这里（标题栏高度）
     static let trafficLightsBottom: CGFloat = Theme.titleBarHeight
 

@@ -14,7 +14,7 @@ extension BrowserModel {
 // MARK: - 边栏的键盘（第二部分做法 A11，SB-130 至 SB-144）
 
 extension BrowserModel {
-    /// 键盘焦点在不在边栏里（KC-114）。边栏看不见时（收起、铺满、全屏、编辑）一律不在
+    /// 键盘焦点在不在边栏里（KC-114）。边栏看不见时（收起、铺满、全屏）一律不在
     var sidebarHasKeyboardFocus: Bool { sidebar.keyboardFocus && sidebarPresentation.visible }
 
     /// ⇥ / ⇧⇥ 进入边栏（SB-130、SB-132）：边栏看得见才进；看不见时返回 false，什么都不发生（SB-133，和 0.7 一样）

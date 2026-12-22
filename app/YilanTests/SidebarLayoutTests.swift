@@ -102,11 +102,10 @@ struct SidebarLayoutTests {
         #expect(TopBarTier.sidebarButtonX + TopBarTier.sidebarButtonWidth + TopBarTier.switchGap == TopBarTier.viewSwitchX)
         #expect(SidebarToggleButton.size == 34)
         // 没有视图切换时左缘 86 + 34 + 12 = 132；有视图切换时跟在它后面 12
-        #expect(TopBarTier.leftEdge == 132)
         var w = TopBarWidths()
-        #expect(TopBarTier.leftEdge(w) == 132)
+        #expect(TopBarTier.titleLeft(w) == 132)
         w.viewSwitch = 72
-        #expect(TopBarTier.leftEdge(w) == 132 + 72 + TopBarTier.switchGap)
+        #expect(TopBarTier.titleLeft(w) == 132 + 72 + TopBarTier.switchGap)
     }
 
     @Test("边栏：停靠时贴窗口左边、通顶通底；浮出时左 12、上 54、下 12，最宽 310，圆角 17，后面压暗约 27%（UI-40、UI-41、VP-24）")

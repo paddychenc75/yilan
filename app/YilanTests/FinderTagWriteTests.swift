@@ -169,33 +169,9 @@ struct FinderTagWriterTests {
         #expect(throws: TagWriteError.vanished) { try FinderTagWriter.apply(.clear, to: url) }
     }
 
-    @Test("「替换原图」：新文件带着原图的标签属性（字节相同，TG10-05、实验 T4）")
-    func replaceOriginalKeepsTags() throws {
-        let dir = try MetaFixtures.copy(["IMG_2034.jpg"])
-        let url = dir.appendingPathComponent("IMG_2034.jpg")
-        try writeTagAttribute(url, entries: ["外来Q9\n4", "红色\n6", "代码"])
-        let bytes = FinderTags.attribute(url)
-        let item = try MetaFixtures.item(url)
-        let size = try #require(EditWriter.orientedSize(url))
-        let crop = PixelRect(x: 0, y: 0, width: 1200, height: 900)
-        let plan = EditPlan(source: url, imageSize: size, quarterTurns: 0, crop: crop, output: crop.size)
-        let info = EditWriter.sourceInfo(url)
-        let target = EditTarget.decide(for: item, sourceType: info.typeIdentifier, hasAlpha: info.hasAlpha)
-        let (entry, kept) = try EditWriter.replaceOriginal(plan, target: target, item: item)
-        #expect(kept)
-        #expect(FinderTags.attribute(url) == bytes)
-        #expect(EditWriter.orientedSize(url) == PixelSize(width: 1200, height: 900))
-        try? FileManager.default.removeItem(at: entry.trashedURL)
-    }
-
-    @Test("保存旋转（改方向标记）、写进文件内部的评星：换文件后标签不变（TG10-06、实验 T4 的回归）")
+    @Test("写进文件内部的评星：换文件后标签不变（TG10-06、实验 T4 的回归）")
     func inPlaceRewritesKeepTags() throws {
-        let dir = try MetaFixtures.copy(["IMG_2034.jpg", "aurora.jpg"])
-        let a = dir.appendingPathComponent("IMG_2034.jpg")
-        try writeTagAttribute(a, entries: ["外来Q9\n4", "红色\n6"])
-        let bytes = FinderTags.attribute(a)
-        try EditWriter.setOrientation(a, to: 6)
-        #expect(FinderTags.attribute(a) == bytes)
+        let dir = try MetaFixtures.copy(["aurora.jpg"])
         let b = dir.appendingPathComponent("aurora.jpg")
         try writeTagAttribute(b, entries: ["代码", "蓝色\n4"])
         let bBytes = FinderTags.attribute(b)
@@ -204,7 +180,7 @@ struct FinderTagWriterTests {
         #expect(FinderTags.attribute(b) == bBytes)
     }
 
-    @Test("复制、移动到文件夹：标签跟着走；另存副本、导出为 JPEG 不带标签（TG10-01、TG10-02、TG10-04）")
+    @Test("复制、移动到文件夹：标签跟着走（TG10-01、TG10-02）")
     func transferAndCopies() throws {
         let dir = try MetaFixtures.copy(["IMG_2034.jpg", "aurora.jpg"])
         let dest = try MetaFixtures.copy([])
@@ -221,14 +197,6 @@ struct FinderTagWriterTests {
         try writeTagAttribute(b, entries: ["红色\n6"])
         try BatchTransfer.place(b, at: dest.appendingPathComponent("same.jpg"), mode: .move)
         #expect(entries(dest.appendingPathComponent("same.jpg")) == ["红色\n6"])
-        // 另存副本
-        let c = dest.appendingPathComponent("copy.jpg")
-        let size = try #require(EditWriter.orientedSize(c))
-        let plan = EditPlan(source: c, imageSize: size, quarterTurns: 1, crop: PixelRect(size: size.swapped), output: size.swapped)
-        let item = try MetaFixtures.item(c)
-        let info = EditWriter.sourceInfo(c)
-        let saved = try EditWriter.saveCopy(plan, target: EditTarget.decide(for: item, sourceType: info.typeIdentifier, hasAlpha: info.hasAlpha))
-        #expect(FinderTags.attribute(saved) == nil)
     }
 }
 

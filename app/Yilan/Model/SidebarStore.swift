@@ -85,9 +85,9 @@ struct SidebarStore {
 
     // MARK: 开关、宽度
 
-    /// 用户的选择：没有这个键（新装、从 0.7 升级）当作收起（v0.8 第二轮 UI-01，改 SB-27；存过的照用）
+    /// 用户的选择：没有这个键（新装、从 0.7 升级）当作打开（v0.8.1 SD1，改 v0.8 UI-01；存过的照用）
     var visible: Bool {
-        get { defaults.object(forKey: AppSettings.Key.sidebarVisible) as? Bool ?? false }
+        get { defaults.object(forKey: AppSettings.Key.sidebarVisible) as? Bool ?? true }
         nonmutating set { defaults.set(newValue, forKey: AppSettings.Key.sidebarVisible) }
     }
 

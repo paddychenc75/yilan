@@ -155,7 +155,7 @@ extension BrowserModel {
     /// 整理对话框或它的失败提示框开着（第一部分分发“对话框开着时按键给输入框”那一层用；`batchModalOpen` 也算它）
     var folderDialogOpen: Bool { folderDialog != nil || folderCreateFailure != nil }
 
-    /// “新建文件夹…”能不能用（NF-05）：打开了文件夹；没有批量操作、确认框、对话框、编辑、幻灯片；主窗口在最前。铺满、全屏能用
+    /// “新建文件夹…”能不能用（NF-05）：打开了文件夹；没有批量操作、确认框、对话框、幻灯片；主窗口在最前。铺满、全屏能用
     var canNewFolder: Bool { folderURL != nil && canOpenFolderDialog }
 
     /// 不看有没有打开文件夹的那部分：边栏右键菜单传了文件夹，欢迎页也能用（NF-03）

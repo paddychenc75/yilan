@@ -161,7 +161,7 @@ enum WallpaperRenderer {
         let data = NSMutableData()
         let type = (jpeg ? UTType.jpeg : UTType.png).identifier as CFString
         guard let dest = CGImageDestinationCreateWithData(data, type, 1, nil) else { throw WallpaperError.unreadable }
-        let props: [CFString: Any] = jpeg ? [kCGImageDestinationLossyCompressionQuality: EditWriter.quality] : [:]
+        let props: [CFString: Any] = jpeg ? [kCGImageDestinationLossyCompressionQuality: JPEGExporter.quality] : [:]
         CGImageDestinationAddImage(dest, image, props as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { throw WallpaperError.unreadable }
         return data as Data

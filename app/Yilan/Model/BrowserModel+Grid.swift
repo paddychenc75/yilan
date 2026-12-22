@@ -30,9 +30,9 @@ extension BrowserModel {
     /// 多选：选中的照片有 2 张及以上（界面上选了几格看 grid.isMultiple）
     var isMultiSelection: Bool { isGrid && selectedItems.count > 1 }
 
-    /// 能不能切换视图：打开了文件夹，没有在编辑，没有确认框和批量操作
+    /// 能不能切换视图：打开了文件夹，没有确认框和批量操作
     var canSwitchView: Bool {
-        hasOpenedFolder && edit == nil && pendingDelete == nil && !batchRunning && !batchModalOpen && UpdateChecker.shared.sheetRelease == nil
+        hasOpenedFolder && pendingDelete == nil && !batchRunning && !batchModalOpen && UpdateChecker.shared.sheetRelease == nil
     }
 
     // MARK: - 切换视图
@@ -323,7 +323,7 @@ extension BrowserModel {
         case .goNext: goNext()
         case .goFirst: goEdge(first: true)
         case .goLast: goEdge(first: false)
-        default: break   // ⌘0、⌘9，旋转、编辑、缩放切换、缩略图栏、视频的几个键（spec K-12、K-14、K-15、K-17）
+        default: break   // ⌘0、⌘9，旋转、缩放切换、缩略图栏、视频的几个键（spec K-12、K-14、K-15、K-17）
         }
         return true
     }

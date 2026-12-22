@@ -6,7 +6,7 @@ enum FileAction: Hashable, Sendable {
     case reveal, copy, copyPath
     /// 拷贝文件名（v0.8 SP1）：只在菜单栏「文件」里「拷贝文件路径」下面（SP-18、MN-21），没做时不出现（SP-27）
     case copyFileNames
-    case rotateLeft, rotateRight, edit, toggleInfo
+    case rotateLeft, rotateRight, toggleInfo
     /// RAW 导出为 JPEG（spec C6-03）
     case exportJPEG
     /// 复制到文件夹… / 移动到文件夹…（spec R9）
@@ -209,14 +209,13 @@ extension BrowserModel {
         // 能改的动作写现在的键（KC-137、KC-139）；⇧⌘R、⌘C 不能改，照写
         let pathKey = menuShortcut(.copyPath)
         let infoTitle = infoVisible ? String(localized: "隐藏信息") : String(localized: "显示信息")
-        // 当前是 RAW（完整解码的和相机预览图状态的都算）：「编辑」的位置换成「导出为 JPEG」（spec CM-03）
+        // 当前是 RAW（完整解码的和相机预览图状态的都算）：有「导出为 JPEG」（spec CM-03）
         let rawTarget = !multi && current?.format == .raw
         let exportItem = item(.exportJPEG, String(localized: "导出为 JPEG"), menuShortcut(.exportJPEG), canExportCurrent)
-        let editItem = item(.edit, String(localized: "编辑"), menuShortcut(.edit), canEditCurrent)
 
         // ② 拿去用：设为桌面壁纸、共享…、打开方式（spec CM-01、WP1、SH1、OW1）
         let useGroup: [FileMenuItem] = [
-            // 置灰：多选、没有选中、视频、出错卡片、正在编辑、正在设这一张（spec WP1-03）
+            // 置灰：多选、没有选中、视频、出错卡片、正在设这一张（spec WP1-03）
             item(.setWallpaper, String(localized: "设为桌面壁纸"), nil, canSetWallpaper),
             // 置灰：没有文件、图标视图没有选中、文件已经不在原处（spec SH1-04、OW1-08）
             item(.share, String(localized: "共享…"), nil, canShareOrOpen),
@@ -246,19 +245,19 @@ extension BrowserModel {
             // ① 拷贝组：按住 ⌥ 时「拷贝」变「拷贝文件路径」（spec CM-02）
             var copy = item(.copy, copyTitle, copyKey, hasFile)
             copy.alternate = .init(action: .copyPath, title: pathTitle, shortcut: pathKey)
-            // 出错卡片上不能旋转和编辑（spec CM-06）；视频、GIF 可以旋转，不能编辑（spec CM-04、CM-05）
+            // 出错卡片上不能旋转（spec CM-06）；视频、GIF 可以旋转（spec CM-04、CM-05）
             let canRotate = hasFile && failure == nil
             return [item(.reveal, String(localized: "在访达中显示"), revealKey, hasFile), copy, .separator]
                 + useGroup
                 + [
                     item(.rotateLeft, String(localized: "向左旋转"), menuShortcut(.rotateLeft), canRotate),
                     item(.rotateRight, String(localized: "向右旋转"), menuShortcut(.rotateRight), canRotate),
-                    rawTarget ? exportItem : editItem,
                 ]
+                + (rawTarget ? [exportItem] : [])
                 // v0.7 C17：RAW + JPEG 的一项在「显示信息」上面多「临时查看 RAW / 回到 JPEG」（MN-23、PR-225）；别的项没有（MN-39）
                 + (peekMenuItem(.single).map { [$0] } ?? [])
                 + [item(.toggleInfo, infoTitle, menuShortcut(.info), hasFile)]
-                // v0.7 MN-20、VX-47、SL-05：「显示信息」下面是「铺满窗口 ⇧F」「幻灯片播放 ⇧⌘F」，和旋转、编辑同一组
+                // v0.7 MN-20、VX-47、SL-05：「显示信息」下面是「铺满窗口 ⇧F」「幻灯片播放 ⇧⌘F」，和旋转同一组
                 + fillMenuItems(.single) + [slideshowMenuItem(), .separator]
                 // v0.7 VT-31、MN-22：视频时「把当前画面存为图片」「拷贝当前画面」单独一组（缩略图栏里别的视频上没有，VT-33）
                 + frameMenuItems(.single) + [.separator]
@@ -273,7 +272,7 @@ extension BrowserModel {
             var copy = item(.copy, copyTitle, copyKey, hasFile)
             copy.alternate = .init(action: .copyPath, title: pathTitle, shortcut: pathKey)
             var items = [item(.reveal, String(localized: "在访达中显示"), revealKey, canReveal), copy, .separator] + useGroup
-            // 没有旋转和编辑（spec V4a）；多选菜单也没有「显示信息」。RAW 时「导出为 JPEG」在「显示信息」之前（spec CM-08、CM-09）
+            // 没有旋转（spec V4a）；多选菜单也没有「显示信息」。RAW 时「导出为 JPEG」在「显示信息」之前（spec CM-08、CM-09）
             // v0.7 MN-26、SL-06：单张时「显示信息」下面是「幻灯片播放 ⇧⌘F」（没有铺满窗口）；多选没有（SL-07、MN-27）
             if !multi {
                 if rawTarget { items.append(exportItem) }
@@ -299,6 +298,8 @@ extension BrowserModel {
                 item(.trash, trashTitle, nil, canTrash),
                 .separator,
                 item(.open, String(localized: "打开…"), nil, true),
+                // v0.8.1 KE2：一直都有；窗口窄、标题栏放不下键盘按钮时从这里打开
+                item(.cheatSheet, String(localized: "快捷键"), nil, true),
             ]
         case .menuBarView:
             // 「显示」菜单是 YilanApp 里手写的；从各家函数出的项分两处插进去，见 viewMenuSortItems()、viewMenuStageItems()
@@ -332,7 +333,7 @@ extension BrowserModel {
             kind: .submenu(colorRows
                 + [.separator, item(.clearTags, String(localized: "清除全部标签"), menuShortcut(.tagClearAll), canTag),
                    .separator, item(.tagsPanel, String(localized: "标签…"), nil, canTag)]),
-            title: String(localized: "标签"), enabled: hasFile && !isEditing)
+            title: String(localized: "标签"), enabled: hasFile)
         let gallery = current != nil && !isGrid
         // 「打开最近使用」后面的分隔线由菜单栏自己加。v0.8 MN-01、MN-02：最前面单独一组「新建文件夹…」「用所选项新建文件夹…」
         return newFolderMenuItems() + [.separator] + [
@@ -351,8 +352,7 @@ extension BrowserModel {
             + [.separator] + useGroup + [
             item(.rotateRight, String(localized: "向右旋转"), menuShortcut(.rotateRight), gallery),
             item(.rotateLeft, String(localized: "向左旋转"), menuShortcut(.rotateLeft), gallery),
-            // 编辑、导出为 JPEG 一直列出，不能用时置灰（spec ED-03、C6-03）
-            item(.edit, String(localized: "编辑"), menuShortcut(.edit), canEditCurrent && !isEditing && mainWindowIsKey && !isGrid),
+            // 导出为 JPEG 一直列出，不能用时置灰（spec C6-03）
             item(.exportJPEG, String(localized: "导出为 JPEG"), menuShortcut(.exportJPEG), canExportCurrent && mainWindowIsKey),
             .separator,
         ] + transferGroup
@@ -366,7 +366,7 @@ extension BrowserModel {
 
     /// 「文件」菜单最前面的「新建文件夹… ⇧⌘N」「用所选项新建文件夹… ⌃⌘N」（v0.8 MN-01 至 MN-03、MN-16、MN-17、MN-28）。
     /// 键读按键数据（MN-14）。对话框由第二部分做（FT21、FT23）：接上时 enabled 换成 `canNewFolder`、`canNewFolderWithSelection`
-    /// （它们自己带上批量、确认框、编辑中、欢迎页、主窗口不在前的判断），perform 里转调 `requestNewFolder()`、
+    /// （它们自己带上批量、确认框、欢迎页、主窗口不在前的判断），perform 里转调 `requestNewFolder()`、
     /// `requestNewFolderWithSelection()`。现在先挂上、置灰
     func newFolderMenuItems() -> [FileMenuItem] {
         // 用所选项新建全是受保护的时灰着，悬停写原因（NF-31，同「移动到文件夹…」）
@@ -383,7 +383,7 @@ extension BrowserModel {
     // MARK: - 「显示」菜单里从各家函数出的项（v0.7 MN-12 至 MN-18，技术方案第五部分 3.8）
 
     /// 「清除筛选」下面的「排序方式 ▸」（MN-14、ST-14）：子菜单和筛选面板底部、空白处右键是同一份（ST-17）。
-    /// 没打开文件夹、编辑中是灰的（ST-18）；确认框、提示框开着或批量进行中也是灰的（MN-33）
+    /// 没打开文件夹是灰的（ST-18）；确认框、提示框开着或批量进行中也是灰的（MN-33）
     func viewMenuSortItems() -> [FileMenuItem] {
         [FileMenuItem(kind: .submenu(sortMenuItems()), title: Self.sortMenuTitle,
                       enabled: canChangeSort && pendingDelete == nil && !batchModalOpen && !batchRunning)]
@@ -413,7 +413,7 @@ extension BrowserModel {
     /// 图标视图多选：作用于选中的全部，至少一项能评星、没有批量进行中和确认框；否则作用于当前这一张。
     /// 出错卡片、位置不可写时按数字键会出提示，所以这里是亮的，点了出同样的提示
     var canRateTargets: Bool {
-        guard pendingDelete == nil, edit == nil, !batchRunning else { return false }
+        guard pendingDelete == nil, !batchRunning else { return false }
         if isMultiSelection {
             return !batchModalOpen && !pairCheckRunning && selectedItems.contains(where: RatingFileIO.isRatable)
         }
@@ -491,7 +491,7 @@ extension BrowserModel {
             case .moveTo: requestTransfer(.move)
             case .open: showOpenPanel()
             case .toggleInfo: toggleInfo()
-            case .rotateLeft, .rotateRight, .edit, .exportJPEG: break   // 一次只导出一张（spec C6-12）
+            case .rotateLeft, .rotateRight, .exportJPEG: break   // 一次只导出一张（spec C6-12）
             case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
                  .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet,
                  .moveToFavorite, .copyToFavorite, .copyFileNames, .setFavoriteSlot, .newFolder, .newFolderWithSelection: break
@@ -504,7 +504,6 @@ extension BrowserModel {
         case .copyPath: copyCurrentPath()
         case .rotateLeft: rotate(-1)
         case .rotateRight: rotate(1)
-        case .edit: enterEdit()
         case .exportJPEG: exportCurrentAsJPEG()
         case .toggleInfo: toggleInfo()
         case .trash: requestDelete()
@@ -549,12 +548,12 @@ extension BrowserModel {
         }
     }
 
-    /// 键盘焦点在文字输入框里（编辑的尺寸输入框、设置里的搜索框）：这时 ⌘C、⌘A 是文字的拷贝和全选（spec K-21）
+    /// 键盘焦点在文字输入框里（设置里的搜索框）：这时 ⌘C、⌘A 是文字的拷贝和全选（spec K-21）
     var textFieldHasFocus: Bool { NSApp.keyWindow?.firstResponder is NSText }
 
     /// 菜单栏「编辑 › 拷贝」（spec MB-02）：主窗口在前且焦点不在文字上时拷贝文件，否则交给文字
     func copyFromMenu() {
-        if mainWindowIsKey, !textFieldHasFocus, edit == nil {
+        if mainWindowIsKey, !textFieldHasFocus {
             if isGrid { copySelection() } else { copyCurrentFile() }
         } else {
             NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
@@ -570,7 +569,7 @@ extension BrowserModel {
     }
 
     /// 「拷贝」菜单项现在作用于文件（否则是文字的拷贝，交给系统判断）
-    var copyActsOnFiles: Bool { mainWindowIsKey && !textFieldHasFocus && edit == nil }
+    var copyActsOnFiles: Bool { mainWindowIsKey && !textFieldHasFocus }
 
     /// 多选时「拷贝 N 个文件路径」：每行一个完整路径，按列表顺序（spec X4-04）
     func copySelectedPaths(pasteboard: NSPasteboard = .general) {
@@ -583,9 +582,9 @@ extension BrowserModel {
     // MARK: - 拷贝文件名（v0.8 SP1，技术方案第三部分 2.12）
 
     /// 「拷贝文件名」能不能用（SP-20、MN-17）：有作用对象（打开了文件夹、列表不空，图标视图里选中了），
-    /// 没有在编辑，没有确认框、提示框，没有批量操作，主窗口在最前。按键能不能用读的也是它（第零部分 1.1 `isShortcutEnabled`）
+    /// 没有确认框、提示框，没有批量操作，主窗口在最前。按键能不能用读的也是它（第零部分 1.1 `isShortcutEnabled`）
     var canCopyFileNames: Bool {
-        BuildFeature.copyFileNames.isBuilt && !transferTargets.isEmpty && edit == nil && pendingDelete == nil
+        BuildFeature.copyFileNames.isBuilt && !transferTargets.isEmpty && pendingDelete == nil
             && !batchModalOpen && !batchRunning && mainWindowIsKey
     }
 
@@ -621,13 +620,13 @@ extension BrowserModel {
 
     /// 图标视图里能不能弹右键菜单
     var canShowGridMenu: Bool {
-        isGrid && edit == nil && pendingDelete == nil && !batchRunning && !batchModalOpen && UpdateChecker.shared.sheetRelease == nil
+        isGrid && pendingDelete == nil && !batchRunning && !batchModalOpen && UpdateChecker.shared.sheetRelease == nil
             && !cheatSheetOpen   // 速查表开着时点表外只关表（KH-16）
     }
 
-    /// 能不能弹右键菜单（spec M1-05、M1-08）：有当前文件，没有在编辑，没有确认框和更新说明
+    /// 能不能弹右键菜单（spec M1-05、M1-08）：有当前文件，没有确认框和更新说明
     var canShowContextMenu: Bool {
-        !isGrid && current != nil && edit == nil && pendingDelete == nil && UpdateChecker.shared.sheetRelease == nil
+        !isGrid && current != nil && pendingDelete == nil && UpdateChecker.shared.sheetRelease == nil
             && !cheatSheetOpen   // 速查表开着时点表外只关表（KH-16）
     }
 }

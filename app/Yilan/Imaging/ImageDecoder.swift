@@ -19,6 +19,8 @@ enum ImageDecoder {
     /// 一次解码的长边上限：再大的图（例如几万像素的全景、扫描件）也只解到这么大，避免占满内存。
     /// 超出部分要靠分块显示，以后再做
     static let maxDecodePixel = 16384
+    /// SVG 放大时最多栅格化到这么大
+    static let maxSVGPixel = 8192
     /// 一张动图所有帧加起来最多占用的内存
     static let animationMemoryBudget = 256 * 1024 * 1024
     static let maxAnimationFrames = 600
@@ -260,7 +262,8 @@ enum ImageDecoder {
         let w = max(1, Int((s.width * scale).rounded()))
         let h = max(1, Int((s.height * scale).rounded()))
         guard let cg = render(image, width: w, height: h) else { throw corrupt(item, detail: String(localized: "SVG 渲染失败")) }
-        return DecodedImage(image: cg, pixelSize: s)
+        // 还能栅格化得更清楚：放大时会再要一张大的（v0.8.1 BF23）
+        return DecodedImage(image: cg, pixelSize: s, isDownsampled: max(w, h) < maxSVGPixel)
     }
 
     static func render(_ image: NSImage, width: Int, height: Int) -> CGImage? {

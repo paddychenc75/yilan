@@ -4,13 +4,13 @@ import SwiftUI
 /// 移到废纸篓和撤销（设计稿 08 · 删除到废纸篓）
 extension BrowserModel {
     /// 菜单项和 ⌫ 是否可用：主窗口在前、有当前文件、没有在等确认
-    var canDelete: Bool { current != nil && pendingDelete == nil && mainWindowIsKey && edit == nil && !pairCheckRunning }
+    var canDelete: Bool { current != nil && pendingDelete == nil && mainWindowIsKey && !pairCheckRunning && !updateSheetOpen }
     var canUndoDelete: Bool { canUndo }
 
     /// ⌫ / ⌘⌫ / 菜单：按设置先弹确认框，或者直接删。
     /// 先经 planUnits 定这一次要动的文件（v0.7）：已验明的当场就有；还没验明的一对先当场验（单项通常几毫秒）
     func requestDelete() {
-        guard let item = current, pendingDelete == nil, !trashBusy, edit == nil, !pairCheckRunning else { return }
+        guard let item = current, pendingDelete == nil, !trashBusy, !pairCheckRunning else { return }
         // 受保护的不删（系统不让，一览这一版也不解锁），说明原因（PRD 第 6 节「保护标记缩小范围」）
         if isProtected(item) {
             showToast(symbol: "lock", text: protectedNotDeletedText(item),
@@ -177,6 +177,7 @@ extension BrowserModel {
     func undoDelete() async {
         guard case .trash(let unit)? = undoHistory.last, !trashBusy, pendingDelete == nil else { return }
         trashBusy = true
+        undoHistory.pop()   // 开始前就拿掉这条记录（v0.8.1 BF2）
         localChangeSerial += 1
         defer {
             trashBusy = false
@@ -186,7 +187,6 @@ extension BrowserModel {
             let r = BatchTrash.restore([unit])
             return (r, r.restored.flatMap(\.files).compactMap { FolderScanner.item(at: $0.item.url) })
         }.value
-        undoHistory.pop()
         for entry in unit.files {
             if let side = entry.sidecar, FileManager.default.fileExists(atPath: side.original.path) { sidecars.noteWritten(side.original) }
         }
@@ -215,7 +215,7 @@ extension BrowserModel {
         }
     }
 
-    /// 幻灯片进行中撤销（删除、移动、评星、标签、编辑）时留在眼前的那一张：当前放的这一张（SL-77）。不跳到放回来的那张，
+    /// 幻灯片进行中撤销（删除、移动、评星、标签）时留在眼前的那一张：当前放的这一张（SL-77）。不跳到放回来的那张，
     /// 随机顺序时放回来的也就不算放过，由 slideshowItemsDidChange 排进还没放的部分（SL-116）。平时是 nil，照 0.6 显示放回来的
     var slideshowUndoTarget: MediaItem? {
         slideshow != nil ? current : nil

@@ -42,7 +42,7 @@ struct PairProtectionTests {
         #expect(!m.isFileLocked(a.url))
         #expect(m.lockedFiles(of: a).map(\.name) == ["A.ARW"])
         #expect(m.displayProtected.contains(a.url))
-        #expect(m.current == a && m.currentIsProtected && m.currentIsProtectedForWrite)
+        #expect(m.current == a && m.currentIsProtected)
         #expect(m.currentProtectionText == String(localized: "已保护（\("A.ARW") 已锁定）", comment: "信息面板「保护」一行、小锁悬停提示：合成的一项里锁定的那个文件；%@ 是文件名"))
         // 关掉合成：各管各的，JPEG 不再算受保护（0.6）
         m.settings.pairRawJPEG = false
@@ -131,7 +131,7 @@ struct PairProtectionTests {
         defer { cleanup(dir) }
         lock(dir.appendingPathComponent("A.ARW"))
         let m = try await protectedModel(dir, locked: 1)
-        #expect(m.currentIsProtectedForWrite)
+        #expect(m.currentIsProtected)
         // 编辑中锁定状态变了也按项算（LK4-07）
         let a = try #require(m.current)
         let raw = m.allFiles.filter { $0.name == "A.ARW" }.map(\.url)

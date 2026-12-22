@@ -19,7 +19,7 @@ struct FileMenuTests {
         await T5.waitFor { model.displayed != nil }
         let menu = model.fileMenu(.single)
         // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：「显示信息」后面插入铺满窗口、幻灯片播放
-        #expect(menu.compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .rotateLeft, .rotateRight, .edit, .toggleInfo, .toggleFill, .toggleSlideshow, .copyTo, .moveTo, .tagsPanel, .trash])
+        #expect(menu.compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .rotateLeft, .rotateRight, .toggleInfo, .toggleFill, .toggleSlideshow, .copyTo, .moveTo, .tagsPanel, .trash])
         #expect(menu.first { $0.action == .copy }?.alternate
                 == FileMenuItem.Alternate(action: .copyPath, title: String(localized: "拷贝文件路径"), shortcut: MenuShortcut(key: "c", command: true, option: true)))
         #expect(menu.filter(\.isSeparator).count == 5)
@@ -31,12 +31,12 @@ struct FileMenuTests {
         #expect(menu.first { $0.action == .trash }?.shortcut == .delete)
     }
 
-    @Test("「⋯」菜单：只多一项拷贝，不显示快捷键（spec M4-01）")
+    @Test("「⋯」菜单：不显示快捷键（spec M4-01），最下面是「快捷键」（v0.8.1 KE2）")
     @MainActor
     func more() throws {
         let model = try T5.model(try MetaFixtures.copy(["aurora.jpg"]))
         let menu = model.fileMenu(.more)
-        #expect(menu.compactMap(\.action) == [.reveal, .copy, .copyPath, .trash, .open])
+        #expect(menu.compactMap(\.action) == [.reveal, .copy, .copyPath, .trash, .open, .cheatSheet])
         #expect(menu.allSatisfy { $0.shortcut == nil })
     }
 
@@ -51,14 +51,14 @@ struct FileMenuTests {
         }
     }
 
-    @Test("视频：编辑置灰，旋转可用（spec M4-04）")
+    @Test("视频：没有“编辑”（v0.8.1 RE1），旋转可用（spec M4-04）")
     @MainActor
     func videoAndSwitch() async throws {
         let settings = T5.settings()
         let model = try T5.model(try MetaFixtures.copy(["river.mp4", "aurora.jpg"]), initial: 1, settings: settings)
         #expect(model.current?.kind == .video)
         let menu = model.fileMenu(.single)
-        #expect(menu.first { $0.action == .edit }?.enabled == false)
+        #expect(!menu.contains { $0.title == "编辑" || $0.title == "Edit" })
         #expect(menu.first { $0.action == .rotateLeft }?.enabled == true)
     }
 
@@ -72,7 +72,7 @@ struct FileMenuTests {
         #expect(shown != nil && hidden != nil && shown != hidden)
     }
 
-    @Test("没有文件、正在编辑、有确认框时不弹右键菜单（spec M1-05、M1-08）")
+    @Test("没有文件、有确认框时不弹右键菜单（spec M1-05、M1-08）")
     @MainActor
     func canShow() async throws {
         let model = try T5.model(try MetaFixtures.copy(["aurora.jpg", "IMG_2034.jpg"]))
@@ -80,9 +80,6 @@ struct FileMenuTests {
         model.requestDelete()
         #expect(!model.canShowContextMenu)
         model.cancelDelete()
-        await T5.waitFor { model.displayed != nil }
-        model.enterEdit()
-        #expect(!model.canShowContextMenu)
         let empty = try T5.model(try MetaFixtures.copy([]))
         #expect(!empty.canShowContextMenu)
     }

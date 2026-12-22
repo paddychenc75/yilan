@@ -101,8 +101,8 @@ enum EnclosingGesture {
 }
 
 extension BrowserModel {
-    /// 标题栏有没有“‹”（GO-93）：打开了文件夹才有（和文件夹名按钮一样）；编辑时标题栏换成编辑那一套，没有
-    var showsEnclosingButton: Bool { hasOpenedFolder && folderURL != nil && edit == nil }
+    /// 标题栏有没有“‹”（GO-93）：打开了文件夹才有（和文件夹名按钮一样）
+    var showsEnclosingButton: Bool { hasOpenedFolder && folderURL != nil }
 
     /// “‹”在画廊视图里是“切到图标视图”（spec 8.34 GO-107），图标视图里是“上一级文件夹”（GO-95、GO-108）
     var enclosingButtonShowsIconView: Bool { !isGrid }
@@ -127,7 +127,7 @@ extension BrowserModel {
     var enclosingGestureState: EnclosingGesture.State {
         EnclosingGesture.State(isGrid: isGrid, canGoEnclosing: canGoEnclosing, canSwitchToGrid: canSwitchToGridFromGallery,
                                slideshow: slideshow != nil, filterPanelOpen: filterPanelOpen,
-                               cheatSheetOpen: cheatSheetOpen, updateSheetOpen: UpdateChecker.shared.sheetRelease != nil)
+                               cheatSheetOpen: cheatSheetOpen, updateSheetOpen: updateSheetOpen)
     }
 
     /// 两指右滑能不能回上一级
@@ -142,7 +142,7 @@ extension BrowserModel {
     }
 
     /// 后退侧键：和点“‹”一样，图标视图里回上一级（GO-105），画廊视图里切到图标视图（spec 8.34 GO-112）；
-    /// 筛选面板、速查表、更新说明开着，幻灯片、编辑中不做事（GO-108、GO-113）。返回 true = 做了
+    /// 筛选面板、速查表、更新说明开着，幻灯片不做事（GO-108、GO-113）。返回 true = 做了
     @discardableResult
     func pressBackMouseButton() -> Bool {
         switch EnclosingGesture.backButtonAction(enclosingGestureState) {

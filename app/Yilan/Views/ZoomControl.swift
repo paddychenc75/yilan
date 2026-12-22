@@ -8,7 +8,7 @@ struct ZoomControl: View {
     /// 菜单最上面一行不可点的小字（相机预览图状态下写「相机预览图 · 宽 × 高」，spec C1-10）
     var note: String? = nil
     /// v0.8 标题栏的样子（UI-32，material.css `.zoom-value`）：放大镜 15、百分比、向下箭头，13 号，不带胶囊；
-    /// 放大、缩小在它的菜单里。编辑的顶部栏照旧用玻璃胶囊
+    /// 放大、缩小在它的菜单里
     var titleBar = false
     let onZoom: (ZoomCommand.Action) -> Void
 

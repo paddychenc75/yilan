@@ -17,7 +17,7 @@ enum MediaFormat: Sendable, Hashable {
 
 /// PRD 第 9 节列出的全部支持格式
 enum SupportedFormats {
-    /// v0.5 新增（spec C3-01）：srw 起的各项。它们和原来的 8 种一样是 .raw：星级只写旁边的小文件，编辑只能另存
+    /// v0.5 新增（spec C3-01）：srw 起的各项。它们和原来的 8 种一样是 .raw：星级只写旁边的小文件
     static let raw: Set<String> = ["cr2", "cr3", "nef", "arw", "raf", "rw2", "orf", "dng",
                                    "srw", "pef", "3fr", "fff", "iiq", "x3f", "erf", "mrw", "srf", "sr2",
                                    "crw", "nrw", "rwl", "dcr", "kdc", "mef", "mos", "gpr"]

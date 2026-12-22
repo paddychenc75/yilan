@@ -6,13 +6,8 @@ import SwiftUI
 extension RootView {
     /// 空结果卡片里的条件：类型（不是全部时）+ 摘要，例如“视频 · ≥5 星”
     var filterConditionText: String {
-        var parts: [String] = []
-        switch model.filter {
-        case .images: parts.append(String(localized: "图片"))
-        case .videos: parts.append(String(localized: "视频"))
-        case .all: break
-        }
-        return (parts + model.filterSummary.parts).joined(separator: " · ")
+        // 类型已经算在条件里，排最前（v0.8.1 FB3）
+        model.filterSummary.parts.joined(separator: " · ")
     }
 
     // MARK: - 图标视图（设计稿 11）

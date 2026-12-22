@@ -15,6 +15,8 @@ struct KeyLayout: Sendable, Equatable {
     let id: String
     /// chars[修饰键组合][键码]：组合按 `Shift` 的顺序（不按、⇧、⌥、⌥⇧）；打不出字（死键、功能键、一个键打出好几个字）是空字符串
     private let chars: [[String]]
+    /// 死键（法文的 ^ 等）键帽上印的字，只用来显示（v0.8.1 BF6）；认键照旧按位置
+    private let deadLabels: [UInt16: String]
 
     /// 修饰键组合（UCKeyTranslate 只关心 ⇧ 和 ⌥）
     enum Shift: Int, CaseIterable, Sendable {
@@ -39,9 +41,10 @@ struct KeyLayout: Sendable, Equatable {
         }
     }
 
-    init(id: String, chars: [[String]]) {
+    init(id: String, chars: [[String]], deadLabels: [UInt16: String] = [:]) {
         precondition(chars.count == Shift.allCases.count && chars.allSatisfy { $0.count == 128 })
         self.id = id
+        self.deadLabels = deadLabels
         // 打出两个字以上的键（少见的布局一个键打出一串，v0.8 RV-05）当作打不出字：录不成字符键，也不会写到菜单上
         self.chars = chars.map { row in row.map { $0.count == 1 ? $0 : "" } }
     }
@@ -53,6 +56,12 @@ struct KeyLayout: Sendable, Equatable {
 
     /// 不按修饰键打出的字符，小写（运行时认字符键、键帽写字）
     func baseChar(_ code: UInt16) -> String { char(code).lowercased() }
+
+    /// 键帽上写的字：不按修饰键打出的字符；死键写它印的字
+    func keyCap(_ code: UInt16) -> String {
+        let c = baseChar(code)
+        return c.isEmpty ? deadLabels[code] ?? "" : c
+    }
 
     /// 要按 ⇧ 才打得出数字的布局（法文 AZERTY 等）：主键盘 1 这个键不按修饰键打出的不是“1”（KC-178）
     var digitRowNeedsShift: Bool { char(18) != "1" }
@@ -117,15 +126,16 @@ extension KeyLayout {
         guard let data: CFData = property(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
         let id: String = property(source, kTISPropertyInputSourceID) ?? ""
         let keyboardType = UInt32(LMGetKbdType())
+        // 最后一行：不按修饰键、把死键当成普通键时打出的字
         let table: [[String]] = (data as Data).withUnsafeBytes { raw in
             guard let base = raw.bindMemory(to: UCKeyboardLayout.self).baseAddress else { return [] }
-            return Shift.allCases.map { shift in
+            return (Shift.allCases.map { ($0, OptionBits(0)) } + [(Shift.none, OptionBits(kUCKeyTranslateNoDeadKeysMask))]).map { shift, options in
                 (UInt16(0)..<128).map { code in
                     var dead: UInt32 = 0
                     var length = 0
                     var buffer = [UniChar](repeating: 0, count: 8)
                     let status = UCKeyTranslate(base, code, UInt16(kUCKeyActionDown), (shift.carbon >> 8) & 0xFF, keyboardType,
-                                                OptionBits(kUCKeyTranslateNoDeadKeysBit), &dead, buffer.count, &length, &buffer)
+                                                options, &dead, buffer.count, &length, &buffer)
                     guard status == noErr, length > 0 else { return "" }
                     let s = String(utf16CodeUnits: buffer, count: length)
                     // 控制字符、功能键的私有区字符（方向键、F 键等）不算打出了字
@@ -133,7 +143,10 @@ extension KeyLayout {
                 }
             }
         }
-        guard table.count == Shift.allCases.count else { return nil }
-        return KeyLayout(id: id, chars: table)
+        guard table.count == Shift.allCases.count + 1 else { return nil }
+        let plain = table[table.count - 1]
+        var deadLabels: [UInt16: String] = [:]
+        for code in UInt16(0)..<128 where table[0][Int(code)].isEmpty && plain[Int(code)].count == 1 { deadLabels[code] = plain[Int(code)] }
+        return KeyLayout(id: id, chars: Array(table.dropLast()), deadLabels: deadLabels)
     }
 }

@@ -45,7 +45,7 @@ struct FilterSummary: Equatable {
     }
 
     /// pairPart：格式分区里「实况」「RAW + JPEG」两个胶囊在摘要里怎么写，由 C 提供（3.2.8）；没选这两个时返回 nil
-    static func make(_ f: BrowseFilter, table: FactsTable, pairPart: (BrowseFilter) -> String? = { _ in nil }) -> FilterSummary {
+    static func make(_ f: BrowseFilter, type: MediaFilter = .all, table: FactsTable, pairPart: (BrowseFilter) -> String? = { _ in nil }) -> FilterSummary {
         var s = FilterSummary()
         func add(_ title: String, _ part: String, full: Bool, _ values: [String], total: Int? = nil) {
             s.parts.append(part)
@@ -54,6 +54,11 @@ struct FilterSummary: Equatable {
         }
         let noInfo = String(localized: "无记录", comment: "筛选面板：每个分区末尾的选项")
 
+        // 类型也算一个条件，排在最前（v0.8.1 FB3、FB9）
+        if type != .all {
+            let name = String(localized: type.title)
+            add(String(localized: "类型", comment: "筛选面板：类型分区的标题"), name, full: true, [name])
+        }
         // 星级、标签、保护（0.6 的写法，FL-75 的全名）
         switch f.rating.mode {
         case .stars(let n):

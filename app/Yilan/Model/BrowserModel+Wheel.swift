@@ -13,7 +13,7 @@ extension BrowserModel {
 
     /// 返回 true：已处理（吃掉）；false：照 0.6 往下走（缩略图条自己滚、切换、缩放）
     func routeWheel(_ event: NSEvent) -> Bool {
-        guard !isGrid, edit == nil, let content = window?.contentView else { return false }
+        guard !isGrid, let content = window?.contentView else { return false }
         // 边栏停靠时看图区那一层从边栏右边开始：窗口坐标减去边栏宽（v0.8 SB-05）；看图区再往里 16（SB-196）；在边栏上滚的不归这里
         let inset = sidebarInset
         let size = CGSize(width: content.bounds.width - inset, height: content.bounds.height)

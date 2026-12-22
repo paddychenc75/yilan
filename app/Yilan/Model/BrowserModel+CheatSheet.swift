@@ -3,16 +3,19 @@ import AppKit
 /// 快捷键速查（v0.7 KH1，技术方案第五部分 3.7）：盖在主窗口上的一层，内容就是 `ShortcutCatalog.sections`。
 /// 开着时按键在分发的第 2 层被截住（`handleCheatSheetKey`），鼠标和滚轮被浮层自己接住；幻灯片暂停计时（`.cheatSheet`）
 extension BrowserModel {
-    /// 能不能叫出来（KH-20）：确认框、提示框、更新说明开着，批量进行中，编辑中，主窗口不在前时都不能。
+    /// 更新说明开着（盖在主窗口上的一层）
+    var updateSheetOpen: Bool { UpdateChecker.shared.sheetRelease != nil }
+
+    /// 能不能叫出来（KH-20）：确认框、提示框、更新说明开着，批量进行中，主窗口不在前时都不能。
     /// 「帮助 › 快捷键」的灰不灰、按 ? 有没有反应都看它
     var canToggleCheatSheet: Bool {
-        UpdateChecker.shared.sheetRelease == nil && edit == nil && pendingDelete == nil
+        UpdateChecker.shared.sheetRelease == nil && pendingDelete == nil
             && !batchModalOpen && !batchRunning && mainWindowIsKey
     }
 
     /// 模态层出现了（表开着时更新说明自己弹出来、外部触发了提示框等）：表要让开，不压在框上面
     var cheatSheetBlocked: Bool {
-        UpdateChecker.shared.sheetRelease != nil || edit != nil || pendingDelete != nil
+        UpdateChecker.shared.sheetRelease != nil || pendingDelete != nil
             || batchModalOpen || batchRunning || pairCheckRunning
     }
 

@@ -32,7 +32,7 @@ struct Toast: Equatable {
     var tone: ToastTone = .normal
     /// 深色实底（v0.3 新提示：亮照片上也看得清，同更新提醒）
     var solid = false
-    /// 显示在底部缩略图栏上方（编辑保存后的提示，设计稿 edit 08），撤销做成胶囊按钮
+    /// 显示在底部缩略图栏上方（导出、存画面之后的提示），撤销做成胶囊按钮
     var bottom = false
     /// 补充说明前面不画圆点（送到常用文件夹之后的提示条，v0.7 设计稿 464）。0.6 的提示条都带圆点，不动
     var dotless = false
@@ -52,8 +52,8 @@ enum ToastAction: Equatable {
     case undo
     /// 复制完成后在访达里选中新文件（spec R9-07）
     case reveal([URL])
-    /// 撤销编辑保存（另存副本、替换原图、保存旋转）
-    case undoEdit
+    /// 撤销「导出为 JPEG」
+    case undoExport
     /// 打开「设置 › 通用」（常用文件夹的提示条，TF）
     case openSettings
     /// 打开「设置 › 浏览」并滚到「同名文件」那一组（第一次遇到同名文件的提示，PR-268）
@@ -128,8 +128,9 @@ final class BrowserModel {
     var isFirst: Bool { currentIndex == 0 }
     var isLast: Bool { currentIndex.map { $0 >= items.count - 1 } ?? true }
     /// 箭头是否可用：设置里打开“循环到第一个”后，两头也可以继续切
-    var canGoPrevious: Bool { currentIndex.flatMap { Navigation.target(from: $0, delta: -1, count: items.count, wrap: settings.wrapAround) } != nil }
-    var canGoNext: Bool { currentIndex.flatMap { Navigation.target(from: $0, delta: 1, count: items.count, wrap: settings.wrapAround) } != nil }
+    /// 幻灯片里按这一轮的顺序和“循环播放”算（v0.8.1 BF22）
+    var canGoPrevious: Bool { slideshow != nil ? slideshowHasStep(-1) : currentIndex.flatMap { Navigation.target(from: $0, delta: -1, count: items.count, wrap: settings.wrapAround) } != nil }
+    var canGoNext: Bool { slideshow != nil ? slideshowHasStep(1) : currentIndex.flatMap { Navigation.target(from: $0, delta: 1, count: items.count, wrap: settings.wrapAround) } != nil }
 
     // MARK: 列表和同名文件合成（BrowserModel+List）
 
@@ -203,7 +204,7 @@ final class BrowserModel {
     /// peekToggled 为假时不用它。切到别的文件时 endPeek 清掉，换图一律适应窗口（v0.8 ZM-40、ZM-42）
     internal(set) var peekCarry: ZoomCarry?
     internal(set) var peekToggled = false
-    /// 开始临时看 RAW 时大图上的 JPEG 画面：回到 JPEG 时直接换回，不再解一遍（进编辑也能当场拿到 JPEG 的画面）
+    /// 开始临时看 RAW 时大图上的 JPEG 画面：回到 JPEG 时直接换回，不再解一遍
     @ObservationIgnored private var peekBase: (item: MediaItem, image: DecodedImage)?
 
     // MARK: 界面
@@ -224,13 +225,7 @@ final class BrowserModel {
         return heldTurns % 2 == 1 ? CGSize(width: s.height, height: s.width) : s
     }
 
-    // MARK: 编辑（BrowserModel+Edit）
-
-    /// 正在编辑（spec 21）；nil 表示在浏览
-    var edit: EditSession?
-    /// 「保存旋转」胶囊的箭头菜单打开（spec ED-41）
-    var rotationMenuOpen = false
-    /// 鼠标停在提示条上：提示条不消失（设计稿 edit「提示条」）
+    /// 鼠标停在提示条上：提示条不消失
     @ObservationIgnored var toastHovered = false
 
     // MARK: 视频、设置、最近打开
@@ -331,12 +326,7 @@ final class BrowserModel {
     var pendingDelete: MediaItem?
     /// 确认对话框里“不再询问”的勾选
     var deleteDontAsk = false
-    var undoHistory = UndoHistory() {
-        // 撤销记录里去掉的保存旋转（换文件夹、超过 100 条）：它的原文件副本删掉（F2-03）
-        didSet { discardDroppedBackups(old: oldValue) }
-    }
-    /// 正在撤销的那条保存旋转的副本：记录先去掉、副本用完再删
-    @ObservationIgnored var backupInUse: RotationBackup?
+    var undoHistory = UndoHistory()
     /// 一览自己改动文件夹（删除、撤销）的次数：文件夹同步据此丢弃过期的扫描结果
     @ObservationIgnored var localChangeSerial = 0
     /// 正在移到废纸篓或放回：期间再按 ⌫ / ⌘Z 不重复执行
@@ -371,8 +361,8 @@ final class BrowserModel {
     /// 用户选的筛选条件原样（含在当前类型下暂时不起作用的值，v0.7 FL-121）；只对当前窗口，换文件夹清空（spec F-06）。
     /// 生效的那一份是 browseFilter（BrowserModel+Filter）
     var chosenFilter = BrowseFilter()
-    /// 清除前的那一组（原样，含暂时不起作用的）；「恢复」用，换文件夹清掉（v0.7 FL-85 至 FL-89）
-    @ObservationIgnored var clearedFilter: BrowseFilter?
+    /// 清除前的那一组：条件原样（含暂时不起作用的）加类型（v0.8.1 FB5）；「恢复」用，换文件夹清掉（v0.7 FL-85 至 FL-89）
+    @ObservationIgnored var clearedFilter: ClearedFilter?
     var filterPanelOpen = false
     /// 暂留：当前文件已经不符合条件，但留在结果里直到切走（spec F-01）
     @ObservationIgnored var stickyURL: URL? {
@@ -404,6 +394,8 @@ final class BrowserModel {
     @ObservationIgnored var captureStarted = false
     /// 这次打开期间连续超时、认为盘不在了（FL-108）
     @ObservationIgnored var captureDiskGone = false
+    /// 超时、盘断开没读到的文件：界面上按无记录算，重新打开或刷新时再读
+    @ObservationIgnored var captureUnread: Set<URL> = []
     @ObservationIgnored var captureLoadTask: Task<Void, Never>?
     /// 换文件夹加 1：上一个文件夹读回来的结果对不上就丢
     @ObservationIgnored var captureGeneration = 0
@@ -604,6 +596,8 @@ final class BrowserModel {
     var folderHistory = FolderHistory()
     /// 后退 / 前进正在打开、还没打开完的那个文件夹：连按时从它接着往前（往后）退
     @ObservationIgnored var historyCursor: URL?
+    /// 正在打开、还没换过去的文件夹：连按 ⌘↑、⌥⌘↑ ⌥⌘↓ 从它接着算（v0.8.1 BF12）
+    @ObservationIgnored var openingFolder: URL?
     /// 上一次后退 / 前进之前的记录和位置：取出的文件夹已经不在时退回去、丢掉它再取下一个（GO-41）
     @ObservationIgnored var historyStep: (back: Bool, before: FolderHistory, cursor: URL?)?
 
@@ -657,12 +651,9 @@ final class BrowserModel {
     func open(_ url: URL, asFolder: Bool = false, via: OpenRoute = .other) {
         // 批量操作进行中不能切换文件夹（spec X3-08）
         guard !batchRunning else { return }
-        // ⌘O、打开最近使用、访达、程序坞、拖进窗口（v0.8 RV-01）：确认框、对话框、编辑开着，或删除 / 撤销 / 保存正在进行时不打开，
-        // 框和编辑都留在原来的文件夹上。编辑中照 GO-T12 提醒，其余什么都不做。别的入口各自已经按 canSwitchFolder 拦过
-        if via == .other, !canOpenFromOutside {
-            if edit != nil { warnUnsavedEditOnFolderSwitch() }
-            return
-        }
+        // ⌘O、打开最近使用、访达、程序坞、拖进窗口（v0.8 RV-01）：确认框、对话框开着，或删除 / 撤销正在进行时不打开，
+        // 框留在原来的文件夹上。别的入口各自已经按 canSwitchFolder 拦过
+        if via == .other, !canOpenFromOutside { return }
         stopSlideshow(.auto)   // 打开别的文件夹：先退出幻灯片（SL-103）
         openRequested = true
         scanTask?.cancel()
@@ -677,6 +668,7 @@ final class BrowserModel {
         if via != .sidebar { openError = nil }
         // 告诉边栏开始读了（v0.8 第六部分接口 A）；下面每一条出口都配一次 sidebarOpenEnded
         sidebarOpenBegan(url, via: via)
+        openingFolder = asFolder ? url : nil
         // 从图标视图进子文件夹、回上一级（⌘↑、路径菜单）：留在图标视图，不看设置（GF-42）
         let stayInGrid = viewMode == .grid && (via == .descend || via == .enclosing)
         saveRecentCover()
@@ -688,11 +680,20 @@ final class BrowserModel {
             await pipeline.clearFailures()
             // 扫描和“是不是文件夹”都在这个卷自己的读盘队上（v0.8 A5）：换文件夹变成高频动作，点到断线的网络盘只卡它自己那条队，
             // 不占 Swift 并发的公共线程
-            let (result, isDirectory) = await DiskQueues.shared.run(for: url) { () -> (Result<FolderScanner.Result, Error>, Bool) in
-                let result = Result { try FolderScanner.open(url) }
-                return (result, (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true)
+            let result = await DiskQueues.shared.run(for: url) { Result { try FolderScanner.open(url) } }
+            // 读的期间开始了删除、移动：等它做完；弹出了确认框、对话框：这一次不换，框留在原来的文件夹上（v0.8.1 BF3）
+            while !Task.isCancelled, !canOpenFromOutside, !batchModalOpen, pendingDelete == nil {
+                try? await Task.sleep(for: .milliseconds(20))
             }
             guard !Task.isCancelled else {
+                sidebarOpenEnded(url, outcome: .cancelled)
+                return
+            }
+            openingFolder = nil
+            guard canOpenFromOutside else {
+                historyCursor = nil
+                if let step = historyStep { folderHistory = step.before }
+                historyStep = nil
                 sidebarOpenEnded(url, outcome: .cancelled)
                 return
             }
@@ -702,7 +703,7 @@ final class BrowserModel {
                 // 记进系统的“最近使用”（系统会为它取书签，要碰盘）：v0.8 挪到扫描成功之后，读不了的位置不去碰
                 NSDocumentController.shared.noteNewRecentDocumentURL(url)
                 // 打开的是一个具体文件：始终先用画廊视图看它；打开文件夹：按设置（spec V6-03、V6-04）
-                prepareView(forFolder: asFolder || isDirectory, stayInGrid: stayInGrid)
+                prepareView(forFolder: asFolder || r.openedFolder, stayInGrid: stayInGrid)
                 // 换了文件夹：之前的删除不能再撤销（文件夹已经不在眼前）
                 if r.folder.standardizedFileURL.path != folderURL?.standardizedFileURL.path { undoHistory.removeAll() }
                 let previous = folderURL
@@ -760,6 +761,7 @@ final class BrowserModel {
     func apply(_ result: FolderScanner.Result) {
         Perf.mark("folder scanned")
         let folderChanged = result.folder.standardizedFileURL.path != folderURL?.standardizedFileURL.path
+        retryFailedReads()
         if folderChanged {
             // 上一个文件夹里还在显示的“已清除筛选 · 恢复”“⌘Z 撤销”提示条立即消失（v0.8 GO-45、GO-59）：
             // 撤销记录已经清空，筛选已经换了，点了也没有意义
@@ -803,6 +805,10 @@ final class BrowserModel {
             : FilterSelection.index(keeping: opened, in: allItems, newList: items)
         select(index)
         folderOpenedForMemory(result)
+        // 换了文件夹、重新打开时类型留着；有东西因此没显示就说一声（v0.8.1 FB6）
+        if folderChanged, filter != .all, items.count < allItems.count {
+            showToast(symbol: filter.symbol, text: filter.openedText(count: items.count, total: allItems.count), duration: 3)
+        }
         // 图标视图里打开：选中打开的那一张（启动时回到上次停留的文件，spec V6-05）
         if viewMode == .grid { selectInGridAfterOpen(index) }
         loadRatings()
@@ -852,14 +858,14 @@ final class BrowserModel {
         ]
     }
 
-    /// “文件 › 打开…”“打开最近使用”、从访达等处交来的文件夹能不能打开（v0.8 RV-01）：没有确认框、对话框、编辑，
+    /// “文件 › 打开…”“打开最近使用”、从访达等处交来的文件夹能不能打开（v0.8 RV-01）：没有确认框、对话框，
     /// 没有批量操作、单张删除 / 撤销 / 保存在进行。不看主窗口在不在最前（从访达交来时一览可能还没到前面）
     var canOpenFromOutside: Bool {
-        !batchRunning && !batchModalOpen && pendingDelete == nil && edit == nil && !trashBusy && !pairCheckRunning
+        !batchRunning && !batchModalOpen && pendingDelete == nil && !trashBusy && !pairCheckRunning
     }
 
     /// “显示”“前往”菜单里会换当前项或改视图的项（上一个 / 下一个、第一个 / 最后一个、类型切换、筛选…、清除筛选、缩略图栏）
-    /// 要不要灰（v0.8 RV-02）：确认框、对话框开着或批量进行中，和排序方式等已经变灰的项一致（MN-33）。编辑中各项原来就灰
+    /// 要不要灰（v0.8 RV-02）：确认框、对话框开着或批量进行中，和排序方式等已经变灰的项一致（MN-33）
     var menuViewChangeBlocked: Bool {
         batchRunning || batchModalOpen || pendingDelete != nil
     }
@@ -879,8 +885,14 @@ final class BrowserModel {
     // MARK: - 类型切换
 
     func setFilter(_ newFilter: MediaFilter) {
-        guard newFilter != filter, (filteredCounts[newFilter] ?? 0) > 0, pendingDelete == nil, edit == nil else { return }
-        let previous = current
+        guard newFilter != filter, hasOpenedFolder, pendingDelete == nil else { return }
+        // “全部”一直能切（v0.8.1 FB5）；图片、视频没有可显示的：不切，说明原因（FB7）
+        guard newFilter == .all || (filteredCounts[newFilter] ?? 0) > 0 else {
+            showToast(symbol: newFilter.symbol, text: newFilter.unavailableText(inFolder: counts[newFilter] ?? 0))
+            return
+        }
+        // 结果为 0 时没有当前文件：按变空之前在看的那张来选（spec F1-03）
+        let previous = current ?? emptyResultAnchor.flatMap { anchor in allItems.first { $0.url == anchor.url } }
         filter = newFilter
         settings.saveFilter(newFilter)
         // 切类型不再删条件：新类型下没有的值暂时不起作用，切回来恢复（v0.7 FL-121、FL-129，effectiveFilter）
@@ -890,7 +902,8 @@ final class BrowserModel {
             ? FilterSelection.indexAfterFilterChange(keeping: previous, in: allItems, newList: items)
             : FilterSelection.index(keeping: previous, in: allItems, newList: items)
         showToast(symbol: newFilter.symbol, text: newFilter.toastText(count: items.count))
-        if items[safe: index] == previous {
+        if items.isEmpty, let previous { emptyResultAnchor = previous }
+        if items[safe: index] == current {
             currentIndex = index   // 当前文件还在，原地不动，不需要重新加载
         } else {
             select(index)
@@ -955,7 +968,7 @@ final class BrowserModel {
         if filterPanelOpen { closeFilterPanel() }
     }
     func step(_ delta: Int) {
-        guard edit == nil, let i = currentIndex,
+        guard let i = currentIndex,
               let target = slideshow != nil ? slideshowStepTarget(delta) // 幻灯片里按「循环播放」，不看到头循环（SL-65、SL-66）
                 : Navigation.target(from: i, delta: delta > 0 ? 1 : -1, count: items.count, wrap: settings.wrapAround)
         else { return }
@@ -1005,7 +1018,7 @@ final class BrowserModel {
 
     private func fullVariant(for item: MediaItem) -> ImageDecoder.Variant {
         // SVG 是矢量图，“原始分辨率”就是按更大的尺寸重新栅格化
-        item.format == .svg ? .display(maxPixel: 8192) : .full
+        item.format == .svg ? .display(maxPixel: ImageDecoder.maxSVGPixel) : .full
     }
 
     private func loadCurrent(carriedTurns: Int = 0) {
@@ -1040,7 +1053,7 @@ final class BrowserModel {
             return
         }
         // 换到了别的一项（换张、筛选变了、删除 / 移走后跳到相邻的、撤销、幻灯片换张）：上一项的出错状态当场清掉。
-        // 不等异步加载任务：在那之前读 failure 的判断（评星、编辑、旋转、菜单置灰、视频控制条、出错卡片和底栏文件名）
+        // 不等异步加载任务：在那之前读 failure 的判断（评星、旋转、菜单置灰、视频控制条、出错卡片和底栏文件名）
         // 会把上一项的出错套在这一项上（阶段 5）。还是同一项（重新加载、原地刷新）时留着，加载结果出来自会更新
         if failure != nil, failureItem != item { failure = nil }
         // 同一个文件在原地被改写：在新内容解码好之前继续显示旧画面（不阻塞主线程，只是不清空）
@@ -1137,6 +1150,7 @@ final class BrowserModel {
                 showingStaleDisplay = false
                 heldTurns = 0
                 failure = shownFailure
+                if item.kind == .video { video.stop() }   // 出错卡片后面不留着播放器，不会有声音（v0.8.1 BF17）
                 slideshowDidFail()
             } catch {
                 return   // 切到了别的文件
@@ -1210,6 +1224,8 @@ final class BrowserModel {
         // RAW 还在完整解码（现在显示的是内嵌预览）时不要再同时解一份原始分辨率
         guard !showingStaleDisplay, let item = displayedItem, item == stageItem, let shown = displayed, shown.isDownsampled,
               !shown.isPreview, !isDecodingRaw,
+              // 已经是能解到的最大尺寸：再要也是同一张，不重复解（v0.8.1 BF20）
+              max(shown.image.width, shown.image.height) < (item.format == .svg ? ImageDecoder.maxSVGPixel : ImageDecoder.maxDecodePixel) - 1,
               fullResTask == nil || fullResTask?.isCancelled == true else { return }
         // 相机预览图的「原始分辨率」是内嵌 JPEG 的原始大小
         let variant = shown.isCameraPreview ? ImageDecoder.Variant.cameraPreview(maxPixel: nil) : fullVariant(for: item)
@@ -1296,7 +1312,6 @@ final class BrowserModel {
         showingStaleDisplay = false
         heldTurns = 0
         rotation = 0
-        rotationMenuOpen = false
         zoomState = nil
         let pipeline = self.pipeline
         Task {
@@ -1401,15 +1416,7 @@ final class BrowserModel {
     /// 旋转显示（quarterTurns：1 = 顺时针 90°，-1 = 逆时针 90°）
     func rotate(_ quarterTurns: Int) {
         guard current != nil, failure == nil else { return }
-        // 编辑中：转编辑的图（裁切框跟着转，spec ED-19）
-        if let edit {
-            guard !edit.saving else { return }
-            edit.closePopups()
-            edit.rotate(clockwise: quarterTurns > 0)
-            return
-        }
         rotation = ((rotation + quarterTurns) % 4 + 4) % 4
-        rotationMenuOpen = false
     }
 
     // MARK: - 最近打开
@@ -1466,7 +1473,7 @@ final class BrowserModel {
     /// 只有在看图或视频时才自动隐藏；出错、空文件夹时控件一直显示
     private var canAutoHide: Bool {
         // 只在画廊视图里自动隐藏（spec V1-18）
-        settings.autoHideControls && viewMode == .gallery && current != nil && failure == nil && pendingDelete == nil && edit == nil
+        settings.autoHideControls && viewMode == .gallery && current != nil && failure == nil && pendingDelete == nil
     }
 
     // MARK: - 提示条
@@ -1527,7 +1534,7 @@ final class BrowserModel {
 
     func performToastAction(_ action: ToastAction) {
         switch action {
-        case .undoDelete, .undoEdit, .undo: Task { await undoLast() }
+        case .undoDelete, .undoExport, .undo: Task { await undoLast() }
         case .reveal(let urls):
             let existing = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
             if !existing.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(existing) }

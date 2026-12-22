@@ -249,7 +249,7 @@ struct HintCardView: View {
             // 第一次给视频建星级小文件（VR-10）
             Text("视频本身不会被改动，星级记在旁边的 .xmp 小文件里。")
         case .cameraPreview:
-            Text("macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大、评星和删除；要编辑，先“导出为 JPEG”。macOS 支持这台相机后会自动换成完整解码。")
+            Text("macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大、评星和删除；也可以“导出为 JPEG”。macOS 支持这台相机后会自动换成完整解码。")
         case .whatsNew:
             Text(verbatim: Self.whatsNewText(KeymapStore.shared.keymap, layout: KeymapStore.shared.layout))
         }

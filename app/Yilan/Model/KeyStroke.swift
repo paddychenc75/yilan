@@ -186,7 +186,7 @@ extension KeyStroke {
     func keyName(in layout: KeyLayout) -> String {
         switch key {
         case .code(let c):
-            return Self.positionalName(c) ?? Self.display(layout.baseChar(c), fallback: "?")
+            return Self.positionalName(c) ?? Self.display(layout.keyCap(c), fallback: "?")
         case .char(let s, let recorded):
             // 布局里打得出（不按修饰键，或按 ⇧ / ⌥）：写原字符；打不出：写录键位置在当前布局上的字符
             if layout.locate(s) != nil { return Self.display(s, fallback: s) }

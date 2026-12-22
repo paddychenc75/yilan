@@ -3,9 +3,9 @@ import SwiftUI
 /// 实况照片的「实况」标记和播放（v0.7 C13，PR2，spec PR-60 至 PR-72；技术方案第四部分 3.18）。
 /// 只有一个入口：点大图左上角的标记（PR-66：空格、自动播放、悬停都不播）。只读那段小视频，不碰文件
 extension BrowserModel {
-    /// 大图上画不画「实况」标记：大图视图、不在幻灯片和编辑里、当前是合成的实况照片（PR-60、PR-71、SL-57）
+    /// 大图上画不画「实况」标记：大图视图、不在幻灯片里、当前是合成的实况照片（PR-60、PR-71、SL-57）
     var showsLiveBadge: Bool {
-        !isGrid && slideshow == nil && edit == nil && failure == nil && liveVideo != nil
+        !isGrid && slideshow == nil && failure == nil && liveVideo != nil
     }
 
     /// 当前这一项的那段小视频（不是实况照片时 nil）
@@ -39,7 +39,7 @@ extension BrowserModel {
         }
     }
 
-    /// 停下实况，回到照片。切图、进编辑、切到图标视图、换文件夹、改开关时调（PR-65）；
+    /// 停下实况，回到照片。切图、切到图标视图、换文件夹、改开关时调（PR-65）；
     /// 开始幻灯片（B9）、开始临时查看 RAW（C17）做出来时也要调
     func stopLivePhoto() {
         livePlayer.stop()

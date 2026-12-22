@@ -51,7 +51,7 @@ extension BrowserModel {
     /// invertAdvance：按住 ⇧ 加评星键（v0.8 KC10）：这一次和“评星后自动跳到下一张”的设置反过来（KC-172、KC-173）
     func rateCurrent(_ value: Int, fromKeyboard: Bool, invertAdvance: Bool = false) {
         // 视频和照片走同一条路（v0.7 VR-02）：星级写进视频旁边的「完整文件名.xmp」，不碰视频文件
-        guard let item = current, RatingFileIO.isRatable(item), pendingDelete == nil, edit == nil else { return }
+        guard let item = current, RatingFileIO.isRatable(item), pendingDelete == nil else { return }
         dismissHint(.shortcutsChanged)
         guard failure == nil else {
             showRatingProblem(String(localized: "无法评星：文件无法读取"))
@@ -523,7 +523,7 @@ extension BrowserModel {
 
     // MARK: - 撤销
 
-    var canUndo: Bool { undoHistory.canUndo && pendingDelete == nil && edit == nil && !undoBlockedByPendingWork && !folderDialogOpen }
+    var canUndo: Bool { undoHistory.canUndo && pendingDelete == nil && !undoBlockedByPendingWork && !folderDialogOpen }
 
     /// 有还没排上写入的打星、正在当场验、标签正在核对或写：这时撤销会和随后的写入打架（C7–C12 审查第 1、6 条），先不接
     var undoBlockedByPendingWork: Bool { ratingPlansPending > 0 || pairCheckRunning || tagWriteBusy }
@@ -539,10 +539,7 @@ extension BrowserModel {
             }
         case .trash?: String(localized: "撤销“移到废纸篓”")
         case .trashBatch(let entries)?: String(localized: "撤销“将 \(entries.count) 项移到废纸篓”", comment: "编辑菜单第一项；%lld 是数量")
-        case .edit(.copy)?: String(localized: "撤销“另存副本”")
-        case .edit(.replace)?: String(localized: "撤销“替换原图”")
-        case .edit(.rotation)?: String(localized: "撤销“保存旋转”")
-        case .edit(.export)?: String(localized: "撤销“导出为 JPEG”")
+        case .export?: String(localized: "撤销“导出为 JPEG”")
         case .tags(let u)?:
             switch u.kind {
             case .add: String(localized: "撤销“添加标签”", comment: "编辑菜单（TX-U01）")
@@ -556,7 +553,7 @@ extension BrowserModel {
 
     /// ⌘Z：撤销最近一次评星或删除
     func undoLast() async {
-        guard pendingDelete == nil, !trashBusy, edit == nil, !batchRunning, !batchModalOpen, !undoBlockedByPendingWork else { return }
+        guard pendingDelete == nil, !trashBusy, !batchRunning, !batchModalOpen, !undoBlockedByPendingWork else { return }
         switch undoHistory.last {
         case .trash?: await undoDelete()
         case .trashBatch(let entries)?: await undoBatchTrash(entries)
@@ -564,7 +561,7 @@ extension BrowserModel {
         case .ratingBatch(let batch)?:
             undoHistory.pop()
             undoRatingBatch(batch)
-        case .edit(let entry)?: await undoEdit(entry)
+        case .export(let entry)?: await undoExport(entry)
         case .rating(let change)?:
             undoHistory.pop()
             undoRating(change)

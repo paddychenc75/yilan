@@ -205,6 +205,7 @@ final class SidebarModel {
 
     /// 换上新列出来的卷
     func adopt(_ snapshot: VolumeSnapshot) {
+        let mountedBefore = Set(volumes.map(\.mountPoint))
         volumes = snapshot.volumes.filter { $0.kind != .boot }
         if var boot = snapshot.boot {
             if boot.name.isEmpty { boot.name = Self.bootPlaceholder.name }
@@ -216,6 +217,8 @@ final class SidebarModel {
         if snapshot.boot != nil { names[bootVolume.mountPoint] = bootVolume.name }
         FolderDisplayName.setVolumeNames(names)
         unreachableVolumes.formIntersection(Set(volumes.map(\.mountPoint)))
+        // 盘接回来了：它上面那几行“找不到”“连不上”的说明收掉（v0.8.1 BF11）
+        for v in volumes where !mountedBefore.contains(v.mountPoint) { clearProblemNotes(inside: VolumeTable.normalized(v.mountPoint)) }
         rebuildRoots()
     }
 
@@ -356,12 +359,23 @@ final class SidebarModel {
     /// 打开成功：这个盘连得上了、这个收藏找到了（SB-62、SB-112）；受保护位置里的收藏第一次读成功，这时才建书签
     private func recovered(_ path: String) {
         var rebuild = false
-        if let mp = VolumeTable.mountPoint(for: path, in: Array(unreachableVolumes)), unreachableVolumes.remove(mp) != nil { rebuild = true }
+        if let mp = VolumeTable.mountPoint(for: path, in: Array(unreachableVolumes)), unreachableVolumes.remove(mp) != nil {
+            clearProblemNotes(inside: VolumeTable.normalized(mp))
+            rebuild = true
+        }
         for fav in favorites where fav.resolvedPath(home: home) == path {
             if missingFavorites.remove(fav.id) != nil { rebuild = true }
             adoptBookmarkIfNeeded(fav.id, path: path)
         }
+        for (id, note) in list.notes where id.path == path && Self.isProblem(note) { list.notes[id] = nil }
         if rebuild { rebuildRoots() }
+    }
+
+    private static func isProblem(_ note: SidebarNote) -> Bool { note == .missing || note == .unreachable }
+
+    /// 这个位置里面的行：“找不到”“连不上”的说明收掉
+    private func clearProblemNotes(inside mountPoint: String) {
+        for (id, note) in list.notes where Self.isProblem(note) && SidebarList.isInside(id.path, mountPoint) { list.notes[id] = nil }
     }
 
     /// 网络盘上的这个位置连不上：这个盘的行变淡（SB-110）

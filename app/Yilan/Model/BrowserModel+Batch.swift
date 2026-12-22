@@ -470,14 +470,14 @@ extension BrowserModel {
         guard !trashBusy, !batchRunning, pendingDelete == nil else { return }
         trashBusy = true
         localChangeSerial += 1
+        // 这条记录用完：放不回的也不能再撤销一次。开始前就拿掉，免得期间又记了新的、拿错（v0.8.1 BF2）
+        undoHistory.pop()
         let result = await Task.detached(priority: .userInitiated) { () -> (BatchTrash.RestoreResult, [MediaItem]) in
             let r = BatchTrash.restore(entries)
             return (r, r.restored.flatMap(\.files).compactMap { FolderScanner.item(at: $0.item.url) })
         }.value
         trashBusy = false
         localChangeSerial += 1
-        // 这条记录用完：放不回的也不能再撤销一次
-        undoHistory.pop()
         hideToast()
         let (restore, found) = result
         for entry in restore.restored.flatMap(\.files) {
@@ -602,7 +602,7 @@ extension BrowserModel {
     /// v0.7 C10：经 planUnits 展开成文件，RAW + JPEG 两个文件都写、实况照片只写照片（PR-161）；
     /// 有还没验明的一对时先核对再改界面、排写入（PR-23，超过 0.5 秒显示「正在核对…」，Esc 取消）
     func rateSelection(_ value: Int) {
-        guard isMultiSelection, !batchRunning, !batchModalOpen, !pairCheckRunning, pendingDelete == nil, edit == nil else { return }
+        guard isMultiSelection, !batchRunning, !batchModalOpen, !pairCheckRunning, pendingDelete == nil else { return }
         let photos = selectedItems.filter(RatingFileIO.isRatable)
         guard !photos.isEmpty else { return }
         dismissHint(.shortcutsChanged)

@@ -121,18 +121,12 @@ struct ViewModeTests {
         #expect(model.isGrid)
     }
 
-    @Test("正在编辑、有删除确认框时不能切换（spec V2-05）")
+    @Test("有删除确认框时不能切换（spec V2-05）")
     @MainActor
     func blocked() async throws {
         let (model, _, _) = try makeModel()
         model.requestDelete()
         model.toggleViewMode()
-        #expect(!model.isGrid)
-        model.cancelDelete()
-        await T5.waitFor { model.displayed != nil }
-        model.enterEdit()
-        #expect(model.edit != nil)
-        _ = model.handleKey(try T5.key(5, "g"))
         #expect(!model.isGrid)
     }
 }
@@ -280,7 +274,7 @@ struct GridKeyTests {
         for (code, ch) in [(UInt16(15), "r"), (14, "e"), (6, "z"), (17, "t")] {
             #expect(model.handleKey(try T5.key(code, ch)))
         }
-        #expect(model.rotation == 0 && model.edit == nil && model.stripVisible)
+        #expect(model.rotation == 0 && model.stripVisible)
     }
 
     @Test("⌘+ / ⌘− 调缩略图大小，到头不再变（spec V5-02）")

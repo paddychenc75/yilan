@@ -2,7 +2,7 @@ import Foundation
 
 /// 列表只在这里生成（v0.7 C2，技术方案第一部分 1.2、第四部分 3.5）：
 /// allFiles（磁盘上全部文件）──FileGrouping──▶ 全部项 ──排序──▶ allItems ──类型 + 筛选──▶ items。
-/// 文件夹内容变了（删除、撤销、移动、复制、导出、编辑、外部增删）一律调 `replaceFiles`；
+/// 文件夹内容变了（删除、撤销、移动、复制、导出、外部增删）一律调 `replaceFiles`；
 /// 只是分组或排序变了（开关、验明、改排序）调 `rebuildList`。
 ///
 /// 三个合成开关全关时 `grouping` 恒为空表，`allItems == allFiles`，列表和 0.6 完全一样。

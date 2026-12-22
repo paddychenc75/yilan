@@ -36,24 +36,22 @@ struct GridChromeTests {
         #expect(p.showTrailing && !p.showDims)
     }
 
-    @Test("顶部栏：有视图切换时中间一组靠左的位置往右让（spec TB-03）")
+    @Test("顶部栏：有视图切换时标题往右让（spec TB-03）")
     func leftEdge() {
         var w = TopBarWidths()
-        #expect(TopBarTier.leftEdge(w) == TopBarTier.leftEdge)
+        #expect(TopBarTier.titleLeft(w) == 132)
         w.viewSwitch = 72
-        let edge: CGFloat = TopBarTier.leftEdge(w)
-        // v0.8 通栏：红绿灯后面多了边栏按钮（32 + 14），视图切换在 132，跟在它后面 12：132 + 72 + 12 = 216（SB-195）
-        #expect(edge == 216, "\(edge)")
+        // 132 + 72 + 12 = 216（SB-195）
+        #expect(TopBarTier.titleLeft(w) == 216)
     }
 
     @Test("计数很长放不下时多一档：只显示数量部分（spec TB-04）")
     func counterShort() {
-        var w = TopBarWidths(segFull: 263, segSlim: 152, filterFull: 199, filterCount: 116, filterIcon: 63,
-                             zoomFull: 132, zoomPercent: 68, counter: 270, tools: 70)
+        var w = TopBarWidths(filterFull: 130, filterCount: 116, filterIcon: 74, zoom: 68, counter: 270, tools: 106, toolsCompact: 68, identity: 120)
         w.viewSwitch = 40
         w.counterShort = 64
         let narrow = TopBarTier.choose(width: 640, widths: w, hasZoom: false)
-        #expect(narrow.counterShort && narrow.leftAligned)
+        #expect(narrow.counterShort)
         #expect(narrow.fits(width: 640, widths: w, hasZoom: false))
         let wide = TopBarTier.choose(width: 1280, widths: w, hasZoom: false)
         #expect(!wide.counterShort)

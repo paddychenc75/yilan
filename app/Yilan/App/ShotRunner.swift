@@ -241,7 +241,6 @@ enum ShotRunner {
             default:
                 break
             }
-            if let state = ShotHooks.edit { await showEdit(state, model: model) }
             // v0.8 第二轮界面：三包各自在文件末尾自己那一段里摆（技术方案第五部分 8.1 第 5 条）
             await arrangeJia(model: model)
             await arrangeYi(model: model)
@@ -352,49 +351,6 @@ enum ShotRunner {
     #endif
 
     #if DEBUG
-    /// 编辑模式截图（设计稿 edit 02–10）
-    private static func showEdit(_ state: String, model: BrowserModel) async {
-        if state == "rotation" {
-            model.rotate(1)
-            try? await Task.sleep(for: .milliseconds(400))
-            model.rotationMenuOpen = true
-            return
-        }
-        // 等大图显示出来（RAW 不能编辑，spec C6-01）
-        for _ in 0..<50 where !model.canEditCurrent { try? await Task.sleep(for: .milliseconds(100)) }
-        model.enterEdit()
-        guard let s = model.edit else { return }
-        try? await Task.sleep(for: .milliseconds(400))
-        if state == "rotated" { model.rotate(1) }
-        if let name = ShotHooks.editRatio, let r = CropRatio(rawValue: name) { s.setRatio(r) }
-        else if state == "ratio" { s.setRatio(.square) }
-        if let c = ShotHooks.editCrop, c.count == 4 {
-            let size = s.editedSize
-            var rect = PixelRect(x: Int(c[0] * Double(size.width)), y: Int(c[1] * Double(size.height)),
-                                 width: Int(c[2] * Double(size.width)), height: Int(c[3] * Double(size.height)))
-            if let r = s.ratioValue { rect.height = Int((Double(rect.width) / r).rounded()) }
-            s.crop = CropMath.clamp(rect, bounds: size)
-        }
-        if let p = ShotHooks.editResize, let scale = ResizeMath.scale(forPercent: p) { s.scale = scale }
-        if let angle = ShotHooks.editAngle {
-            s.straightenOpen = true
-            s.straightening = ShotHooks.editAngleDragging
-            s.setAngle(angle)
-        }
-        try? await Task.sleep(for: .milliseconds(300))
-        switch state {
-        case "ratio": s.ratioMenuOpen = true
-        case "resize": s.resizeOpen = true
-        case "savemenu": s.saveMenuOpen = true
-        case "replace": s.confirmReplace = true
-        case "failed": s.failure = .notWritable(folder: s.item.url.deletingLastPathComponent().lastPathComponent)
-        case "saved":
-            // 真的另存副本：只对 /tmp 下的测试副本
-            if isTemporary(s.item.url) { model.saveEdit() }
-        default: break
-        }
-    }
-
     /// 常用文件夹的确认框和提示条（v0.7 D4-1）。截图时主窗口不是 key、菜单项是灰的：直接摆出样子，文字走的是同一份代码
     private static func showFavorite(_ state: String, model: BrowserModel) async {
         let list = model.settings.favoriteFolders

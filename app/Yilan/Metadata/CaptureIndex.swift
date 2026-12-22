@@ -327,6 +327,16 @@ final class CaptureMemo: @unchecked Sendable {
         }
     }
 
+    /// 忘掉这几个（没真的读到，下次要重读，v0.8.1 BF13）
+    func forget(_ items: [MediaItem]) {
+        lock.withLock {
+            for item in items {
+                let (folder, key) = Self.key(item)
+                if folders[folder]?.removeValue(forKey: key) != nil { total -= 1 }
+            }
+        }
+    }
+
     /// 记了多少条（测试用）
     var count: Int { lock.withLock { total } }
 
@@ -387,6 +397,8 @@ final class CaptureScheduler: @unchecked Sendable {
         var timedOut = 0
         var diskGone = false
         var cancelled = false
+        /// 没真的读到的（超时、盘不在了）：先按无记录算，不记进 CaptureMemo（v0.8.1 BF13）
+        var unread: [MediaItem] = []
     }
 
     let reader: Reader
@@ -437,7 +449,11 @@ final class CaptureScheduler: @unchecked Sendable {
         }
         // 盘不在了：没读到的全部记成空记录（FL-108）
         var rest = state.takeAll()
-        if state.gone { rest += state.takeUnread().map { ($0, CaptureRecord()) } }
+        if state.gone {
+            let unread = state.takeUnread()
+            outcome.unread += unread
+            rest += unread.map { ($0, CaptureRecord()) }
+        }
         if !rest.isEmpty { await deliver(rest) }
         return outcome
     }
@@ -541,6 +557,7 @@ final class CaptureScheduler: @unchecked Sendable {
                 buffer.append((item, record))
                 if timedOut {
                     stats.timedOut += 1
+                    stats.unread.append(item)
                     consecutiveTimeouts += 1
                     if consecutiveTimeouts >= CaptureScheduler.timeoutsMeaningGone { isGone = true }
                 } else {

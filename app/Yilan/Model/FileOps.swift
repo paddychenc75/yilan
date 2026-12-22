@@ -320,6 +320,8 @@ extension BrowserModel {
     /// requiredKind：只删一半时点下时核对过的合成种类（C16 审查修正），对不上的归 notApplicable
     func planUnits(for items: [MediaItem], action: OpAction, scope: OpScope = .whole, requiredKind: GroupKind? = nil) async -> OpPlan {
         let cancels = pairCheckCancels
+        // 刚打的星还在写：等它写完再动这些文件，免得星级写到一半文件被搬走（v0.8.1 BF4）。最多等 3 秒
+        if action != .rate { await waitForRatingWrites(of: items) }
         if syncPending { await syncPendingChanges() }
         // 别的操作正在当场验（比如连按两次星级，前一次还在核对）：等它完再验自己的，不当成按了 Esc（C7–C12 审查第 2 条）。
         // 等的期间按了 Esc：排着队的这一次也算取消
@@ -341,6 +343,14 @@ extension BrowserModel {
             plan.notApplicable.removeAll { splitURLs.contains($0.url) }
         }
         return plan
+    }
+
+    private func waitForRatingWrites(of items: [MediaItem]) async {
+        let urls = items.flatMap { grouping.files(of: $0).map(\.url) }
+        let deadline = ContinuousClock.now + .seconds(3)
+        while urls.contains(where: { (inFlightRatingWrites[$0] ?? 0) > 0 }), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
     }
 
     /// 计划里有文件在磁盘上已经不是计划时的样子（大小或修改时间变了，比如确认框开着时被别的程序用同名文件覆盖）。

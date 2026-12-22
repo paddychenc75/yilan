@@ -452,11 +452,6 @@ struct SlideshowModelTests {
         #expect(m.viewMode == .gallery)
         #expect(m.handleKey(try T5.key(3, "F", [.command, .shift])))
         #expect(m.slideshow == nil)
-        let item = try #require(m.current)
-        m.edit = EditSession(item: item, imageSize: PixelSize(width: 100, height: 80), turns: 0)
-        #expect(!m.canToggleSlideshow)
-        m.toggleSlideshow()
-        #expect(m.slideshow == nil)
     }
 
     @Test("SL-28、SL-52：幻灯片里缩放、逐帧、⇧F 都没有反应")
@@ -527,19 +522,13 @@ struct SlideshowModelTests {
         #expect(!blocker.active)
     }
 
-    @Test("SL10：G、E、打开别的文件夹、列表变空都自动退出，不出提示条")
+    @Test("SL10：G、打开别的文件夹、列表变空都自动退出，不出提示条")
     func autoStop() async throws {
         let (m, _) = try model()
         m.toggleSlideshow()
         m.setViewMode(.grid)
         #expect(m.slideshow == nil)
         m.setViewMode(.gallery)
-        m.toggleSlideshow()
-        #expect(await T5.waitFor { m.displayed != nil && m.displayedItem == m.current })
-        m.enterEdit()
-        #expect(m.slideshow == nil)
-        #expect(m.edit != nil)
-        m.edit = nil
         m.toggleSlideshow()
         m.setRatingCriterion(.stars(5))
         #expect(m.items.isEmpty)

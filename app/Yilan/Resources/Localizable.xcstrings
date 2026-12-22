@@ -1,23 +1,112 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "切到视频时直接开始播放；关闭时停在第一帧，按 %@ 播放。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start playing when you switch to a video. When off, the first frame is shown; press %@ to play."
+          }
+        }
+      }
+    },
+    "切到视频时直接开始播放；关闭时停在第一帧。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start playing when you switch to a video. When off, the first frame is shown."
+          }
+        }
+      }
+    },
+    "macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大、评星和删除；也可以“导出为 JPEG”。macOS 支持这台相机后会自动换成完整解码。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS doesn’t support RAW files from this camera yet, so Yilan shows the JPEG preview the camera saved inside the file. You can browse, zoom, rate and delete as usual, or use Export as JPEG. Full decoding takes over automatically once macOS supports this camera."
+          }
+        }
+      }
+    },
+    "只看图片 · %lld 个，共 %lld 个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos only · %lld of %lld"
+          }
+        }
+      }
+    },
+    "只看视频 · %lld 个，共 %lld 个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videos only · %lld of %lld"
+          }
+        }
+      }
+    },
+    "没有符合当前筛选的图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No photos match the current filters"
+          }
+        }
+      }
+    },
+    "没有符合当前筛选的视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No videos match the current filters"
+          }
+        }
+      }
+    },
+    "类型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type"
+          }
+        }
+      }
+    },
+    "这个文件夹里没有图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No photos in this folder"
+          }
+        }
+      }
+    },
+    "这个文件夹里没有视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No videos in this folder"
+          }
+        }
+      }
+    },
     "%@\n其他文件不受影响，可以继续浏览。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@\nOther files aren’t affected. You can keep browsing."
-          }
-        }
-      }
-    },
-    "%@ · 原图不动" : {
-      "comment" : "保存菜单：%@ 是副本文件名",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · original untouched"
           }
         }
       }
@@ -65,67 +154,12 @@
         }
       }
     },
-    "%@ 无法直接写入" : {
-      "comment" : "替换原图置灰的原因；%@ 是原格式名",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ can’t be written directly"
-          }
-        }
-      }
-    },
-    "%@ 无法直接写入，存为 JPEG" : {
-      "comment" : "保存菜单说明；%@ 是原格式名，例如 WebP",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ can’t be written directly — saving as JPEG"
-          }
-        }
-      }
-    },
-    "%@ 无法直接写入，存为 PNG" : {
-      "comment" : "保存菜单说明；%@ 是原格式名，例如 WebP",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ can’t be written directly — saving as PNG"
-          }
-        }
-      }
-    },
     "%@ 等应用" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ and others"
-          }
-        }
-      }
-    },
-    "%@ 编辑" : {
-      "comment" : "编辑后另存的副本文件名（不含扩展名）；%@ 是原文件名",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ edited"
-          }
-        }
-      }
-    },
-    "%@ 编辑 %lld" : {
-      "comment" : "编辑后另存的副本文件名，重名时带序号；%1$@ 是原文件名，%2$lld 是序号",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ edited %lld"
           }
         }
       }
@@ -535,16 +569,6 @@
         }
       }
     },
-    "1–99 之间的整数。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A whole number from 1 to 99."
-          }
-        }
-      }
-    },
     "5 星" : {
       "localizations" : {
         "en" : {
@@ -584,16 +608,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "RAW · Decoding full resolution"
-          }
-        }
-      }
-    },
-    "RAW 不能直接编辑。先“导出为 JPEG”，再编辑导出的那一张。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "RAW files can’t be edited directly. Export as JPEG first, then edit the copy."
           }
         }
       }
@@ -820,22 +834,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS didn’t accept the change. %1$@ still opens in %2$@. Try again later."
-          }
-        }
-      }
-    },
-    "resize.mode.pixels" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pixels"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "像素"
           }
         }
       }
@@ -1281,38 +1279,6 @@
         }
       }
     },
-    "不能放大。宽最大 %@ 像素；离开输入框后自动改回 %@。" : {
-      "comment" : "调整尺寸超过上限；两个参数都是最大宽度",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Can’t enlarge. Width can be at most %@ px; it goes back to %@ when you leave the field."
-          }
-        }
-      }
-    },
-    "不能放大。最大 100%；离开输入框后自动改回 100。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Can’t enlarge. The maximum is 100%; it goes back to 100 when you leave the field."
-          }
-        }
-      }
-    },
-    "不能放大。高最大 %@ 像素；离开输入框后自动改回 %@。" : {
-      "comment" : "调整尺寸超过上限；两个参数都是最大高度",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Can’t enlarge. Height can be at most %@ px; it goes back to %@ when you leave the field."
-          }
-        }
-      }
-    },
     "不限" : {
       "localizations" : {
         "en" : {
@@ -1405,16 +1371,6 @@
         }
       }
     },
-    "macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大、评星和删除；要编辑，先“导出为 JPEG”。macOS 支持这台相机后会自动换成完整解码。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS doesn’t support RAW files from this camera yet, so Yilan shows the JPEG preview the camera saved inside the file. You can browse, zoom, rate and delete as usual; to edit, use Export as JPEG first. Full decoding takes over automatically once macOS supports this camera."
-          }
-        }
-      }
-    },
     "佳能" : {
       "localizations" : {
         "en" : {
@@ -1431,36 +1387,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saved In"
-          }
-        }
-      }
-    },
-    "保存后的像素尺寸" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Size after saving, in pixels"
-          }
-        }
-      }
-    },
-    "保存旋转" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save Rotation"
-          }
-        }
-      }
-    },
-    "保持比例 · 只能缩小" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keeps proportions · Shrink only"
           }
         }
       }
@@ -1501,16 +1427,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stop"
-          }
-        }
-      }
-    },
-    "像素" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "px"
           }
         }
       }
@@ -1908,16 +1824,6 @@
         }
       }
     },
-    "其他保存方式" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "More ways to save"
-          }
-        }
-      }
-    },
     "其余 %lld 项已经放回，现在处于选中。" : {
       "localizations" : {
         "en" : {
@@ -2034,16 +1940,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Resolution"
-          }
-        }
-      }
-    },
-    "切到视频时直接开始播放；关闭时停在第一帧，按空格播放。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Start playing when you switch to a video. When off, the first frame is shown; press Space to play."
           }
         }
       }
@@ -2250,47 +2146,6 @@
         }
       }
     },
-    "原图没有任何改动，编辑也还在。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The original hasn’t changed and your edits are still here."
-          }
-        }
-      }
-    },
-    "原图移到废纸篓，⌘Z 可找回" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Original goes to the Trash; ⌘Z brings it back"
-          }
-        }
-      }
-    },
-    "原始" : {
-      "comment" : "比例按钮上：原始比例的简称",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Original"
-          }
-        }
-      }
-    },
-    "原始比例" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Original"
-          }
-        }
-      }
-    },
     "及以上" : {
       "localizations" : {
         "en" : {
@@ -2391,36 +2246,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unmute (M)"
-          }
-        }
-      }
-    },
-    "另存一份转好方向的副本" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save a rotated copy"
-          }
-        }
-      }
-    },
-    "另存为副本" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save as Copy"
-          }
-        }
-      }
-    },
-    "只改方向标记，画质不变，⌘Z 可撤销" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Only the orientation tag changes; ⌘Z undoes it"
           }
         }
       }
@@ -2607,32 +2432,12 @@
         }
       }
     },
-    "向右旋转（R）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rotate Right (R)"
-          }
-        }
-      }
-    },
     "向左旋转" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rotate Left"
-          }
-        }
-      }
-    },
-    "向左旋转（⇧R）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rotate Left (⇧R)"
           }
         }
       }
@@ -2844,16 +2649,6 @@
         }
       }
     },
-    "复原" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reset"
-          }
-        }
-      }
-    },
     "大小" : {
       "localizations" : {
         "en" : {
@@ -2884,82 +2679,12 @@
         }
       }
     },
-    "存为 JPEG" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save as JPEG"
-          }
-        }
-      }
-    },
-    "存为 JPEG 副本" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save JPEG Copy"
-          }
-        }
-      }
-    },
-    "存为 PNG" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save as PNG"
-          }
-        }
-      }
-    },
-    "存为 PNG 副本" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save PNG Copy"
-          }
-        }
-      }
-    },
-    "存为副本" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save Copy"
-          }
-        }
-      }
-    },
-    "存到其他位置" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save Elsewhere"
-          }
-        }
-      }
-    },
     "实际大小" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Actual Size"
-          }
-        }
-      }
-    },
-    "宽" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Width"
           }
         }
       }
@@ -3044,16 +2769,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Handed to"
-          }
-        }
-      }
-    },
-    "已保存旋转，画质不变" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rotation saved — quality unchanged"
           }
         }
       }
@@ -3173,28 +2888,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "已另存为“%@”" : {
-      "comment" : "存到其他文件夹成功；%@ 是新文件名",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saved as “%@”"
-          }
-        }
-      }
-    },
-    "已另存为“%@”，原图在左边一张" : {
-      "comment" : "另存副本成功；%@ 是新文件名",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saved as “%@” — the original is just to the left"
           }
         }
       }
@@ -3638,16 +3331,6 @@
         }
       }
     },
-    "已替换原图，原图在废纸篓" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Original replaced — it’s in the Trash"
-          }
-        }
-      }
-    },
     "已清除星级" : {
       "localizations" : {
         "en" : {
@@ -4015,16 +3698,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Current filter: %@"
-          }
-        }
-      }
-    },
-    "得到" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Result"
           }
         }
       }
@@ -4823,17 +4496,6 @@
         }
       }
     },
-    "拉直" : {
-      "comment" : "编辑工具条：拉直按钮和刻度尺的提示（TX-D0）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Straighten"
-          }
-        }
-      }
-    },
     "拍摄" : {
       "comment" : "信息面板分组标题：拍摄参数",
       "localizations" : {
@@ -5003,42 +4665,12 @@
         }
       }
     },
-    "撤掉本次所有改动（⌘⌫）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Undo all changes in this edit (⌘⌫)"
-          }
-        }
-      }
-    },
     "撤销" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Undo"
-          }
-        }
-      }
-    },
-    "撤销“保存旋转”" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Undo Save Rotation"
-          }
-        }
-      }
-    },
-    "撤销“另存副本”" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Undo Save Copy"
           }
         }
       }
@@ -5071,16 +4703,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "撤销“替换原图”" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Undo Replace Original"
           }
         }
       }
@@ -5197,26 +4819,6 @@
         }
       }
     },
-    "改原图方向" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rotate Original"
-          }
-        }
-      }
-    },
-    "改正原图的方向，画质不变（⌘Z 可撤销）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fix the original’s orientation without losing quality (⌘Z undoes it)"
-          }
-        }
-      }
-    },
     "放大" : {
       "localizations" : {
         "en" : {
@@ -5263,16 +4865,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Loosen the filter, or clear it to see all files."
-          }
-        }
-      }
-    },
-    "放弃编辑（Esc）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Discard edits (Esc)"
           }
         }
       }
@@ -5325,17 +4917,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sidebar"
-          }
-        }
-      }
-    },
-    "还有没保存的编辑，先完成或取消编辑" : {
-      "comment" : "GO-T12：编辑中换文件夹",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You have unsaved edits. Finish or cancel editing first."
           }
         }
       }
@@ -5409,26 +4990,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The file is no longer there"
-          }
-        }
-      }
-    },
-    "文件已被其他应用改动。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The file was changed by another app."
-          }
-        }
-      }
-    },
-    "文件已被其他应用改动，已退出编辑。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The file was changed by another app. Editing ended."
           }
         }
       }
@@ -5662,16 +5223,6 @@
         }
       }
     },
-    "无法缩小图片。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn’t shrink the image."
-          }
-        }
-      }
-    },
     "无法评星：文件无法读取" : {
       "localizations" : {
         "en" : {
@@ -5862,36 +5413,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Release Notes"
-          }
-        }
-      }
-    },
-    "替换" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Replace"
-          }
-        }
-      }
-    },
-    "替换原图…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Replace Original…"
-          }
-        }
-      }
-    },
-    "替换原图？" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Replace the original?"
           }
         }
       }
@@ -6201,36 +5722,6 @@
         }
       }
     },
-    "检查没有通过，原图没有改动。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The check didn’t pass; the original wasn’t changed."
-          }
-        }
-      }
-    },
-    "横竖互换" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Swap Orientation"
-          }
-        }
-      }
-    },
-    "横竖互换（X）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Swap Orientation (X)"
-          }
-        }
-      }
-    },
     "欢迎" : {
       "comment" : "欢迎界面时标题栏的副标题",
       "localizations" : {
@@ -6352,36 +5843,6 @@
         }
       }
     },
-    "此格式无法只改方向" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This format can’t change orientation alone"
-          }
-        }
-      }
-    },
-    "此类文件不支持编辑" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This kind of file can’t be edited"
-          }
-        }
-      }
-    },
-    "比例" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ratio"
-          }
-        }
-      }
-    },
     "没有应用" : {
       "localizations" : {
         "en" : {
@@ -6484,27 +5945,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No video track · %@"
-          }
-        }
-      }
-    },
-    "没能保存" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn’t save"
-          }
-        }
-      }
-    },
-    "没能保存旋转：%@" : {
-      "comment" : "%@ 是原因",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn’t save rotation: %@"
           }
         }
       }
@@ -6687,16 +6127,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "White Balance"
-          }
-        }
-      }
-    },
-    "百分比" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Percent"
           }
         }
       }
@@ -7038,38 +6468,6 @@
         }
       }
     },
-    "编辑" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit"
-          }
-        }
-      }
-    },
-    "编辑中" : {
-      "comment" : "编辑模式标题下面的状态",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Editing"
-          }
-        }
-      }
-    },
-    "编辑后的图片会存成“%@”。\n原图移到废纸篓，按 ⌘Z 可以找回。" : {
-      "comment" : "替换原图确认框；%@ 是原文件名",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The edited image will be saved as “%@”.\nThe original goes to the Trash — press ⌘Z to get it back."
-          }
-        }
-      }
-    },
     "编辑（E）" : {
       "localizations" : {
         "en" : {
@@ -7140,16 +6538,6 @@
         }
       }
     },
-    "缩放到" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scale to"
-          }
-        }
-      }
-    },
     "缩放比例" : {
       "localizations" : {
         "en" : {
@@ -7216,38 +6604,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auto-Hide Controls"
-          }
-        }
-      }
-    },
-    "自由" : {
-      "comment" : "裁切比例：不限",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Free"
-          }
-        }
-      }
-    },
-    "裁切后的尺寸是 %@ × %@，最大只能填这么多。回车确认数值。" : {
-      "comment" : "调整尺寸面板说明；参数是裁切后的宽和高",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The cropped size is %@ × %@ — that’s the most you can enter. Press Return to confirm."
-          }
-        }
-      }
-    },
-    "裁切比例" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Crop ratio"
           }
         }
       }
@@ -7407,16 +6763,6 @@
         }
       }
     },
-    "调整尺寸" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resize"
-          }
-        }
-      }
-    },
     "跟随系统" : {
       "localizations" : {
         "en" : {
@@ -7551,16 +6897,6 @@
         }
       }
     },
-    "这个格式不能替换原图。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This format can’t replace the original."
-          }
-        }
-      }
-    },
     "这个视频无法播放。" : {
       "localizations" : {
         "en" : {
@@ -7598,16 +6934,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Showing the camera’s preview of this RAW"
-          }
-        }
-      }
-    },
-    "这张 RAW 显示的是相机预览图，不能直接编辑。先“导出为 JPEG”，再编辑导出的那一张。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This RAW is showing the camera preview and can’t be edited directly. Export as JPEG first, then edit the copy."
           }
         }
       }
@@ -7852,16 +7178,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preview · %@"
-          }
-        }
-      }
-    },
-    "高" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Height"
           }
         }
       }
@@ -8844,17 +8160,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Protection: Protected (file is locked)"
-          }
-        }
-      }
-    },
-    "这张照片受保护，先在访达的“显示简介”里取消“已锁定”。" : {
-      "comment" : "保存旋转、替换原图置灰时的说明（TX-L05）",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This photo is protected. Turn off Locked in Finder’s Get Info first."
           }
         }
       }
@@ -15649,24 +14954,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝文件路径"
-          }
-        }
-      }
-    },
-    "cheatSheet.row.edit" : {
-      "comment" : "速查表：文件组（KC-T49）",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "编辑"
           }
         }
       }

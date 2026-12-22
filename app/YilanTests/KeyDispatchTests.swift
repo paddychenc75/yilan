@@ -340,7 +340,6 @@ struct KeyDispatchTests {
             let m = try model()
             #expect(m.handleKey(try key(code, layout.char(code), flags)), "\(action.rawValue)")
             if m.slideshow != nil { m.stopSlideshow() }
-            if m.edit != nil { m.cancelEdit() }
             if m.pendingDelete != nil { m.cancelDelete() }
             m.cancelFolderSearch()
             m.scanTask?.cancel()

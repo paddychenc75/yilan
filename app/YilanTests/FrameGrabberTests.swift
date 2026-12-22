@@ -142,7 +142,7 @@ struct FrameGrabberTests {
         let none = FrameGrabber.properties(stamp: nil)
         #expect(none[kCGImagePropertyExifDictionary] == nil)
         #expect(none[kCGImagePropertyTIFFDictionary] == nil)
-        #expect(none[kCGImageDestinationLossyCompressionQuality] as? Double == EditWriter.quality)
+        #expect(none[kCGImageDestinationLossyCompressionQuality] as? Double == JPEGExporter.quality)
 
         let dir = try tmpFolder()
         defer { try? FileManager.default.removeItem(at: dir) }

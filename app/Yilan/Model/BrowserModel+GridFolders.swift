@@ -142,7 +142,7 @@ extension BrowserModel {
     /// 文件夹里没有照片、只有子文件夹，而这时在画廊视图（打开时、移走或删掉最后一张时，GF-65、GF-68）：
     /// 换成图标视图，不记成“上次的视图”
     func enforceGridIfOnlySubfolders() {
-        guard !applyingScan, showsOnlySubfolders, viewMode == .gallery, edit == nil else { return }
+        guard !applyingScan, showsOnlySubfolders, viewMode == .gallery else { return }
         stopSlideshow(.auto)
         if filterPanelOpen { closeFilterPanel() }
         fillWindow = false

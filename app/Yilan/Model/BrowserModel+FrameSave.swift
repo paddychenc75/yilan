@@ -212,8 +212,8 @@ extension BrowserModel {
         hideToast()
         guard let saved = allItems.first(where: { $0.url == url }) else { return }
         if !items.contains(saved) {
-            if filter != .all { setFilter(.all) }
-            if !matchesBrowseFilter(saved) { clearFilterWithToast() }
+            // 清除筛选连类型一起回到“全部”，所以只做一样，只出一条提示（v0.8.1 FB5）
+            if matchesBrowseFilter(saved) { setFilter(.all) } else { clearFilterWithToast() }
         }
         guard let index = items.firstIndex(of: saved) else { return }
         select(index)

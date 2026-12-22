@@ -317,20 +317,17 @@ struct FavoriteCheckTests {
     }
 
     enum Opened: String, CaseIterable, CustomTestStringConvertible {
-        case deleteConfirm, newFolderDialog, edit
+        case deleteConfirm, newFolderDialog
         var testDescription: String { rawValue }
     }
 
-    @Test("RV-08：检查期间开了删除确认框、新建文件夹对话框、进了编辑：检查回来这一次不送，什么都不动、不提示（同 FV-127）",
+    @Test("RV-08：检查期间开了删除确认框、新建文件夹对话框：检查回来这一次不送，什么都不动、不提示（同 FV-127）",
           arguments: Opened.allCases)
     func openedDuringCheck(_ opened: Opened) async throws {
         let root = try FV.root()
         defer { FV.cleanup(root) }
         let here = try FV.folder(root, "张三", [("aurora.jpg", "aurora.jpg"), ("IMG_2034.jpg", "IMG_2034.jpg")])
         let m = try FV.model(here, [FV.inside("精修")])
-        if opened == .edit {
-            for _ in 0..<500 where !(m.canEditCurrent && m.displayed != nil) { try await Task.sleep(for: .milliseconds(10)) }
-        }
         m.favoriteLook = slowLook(here)
         let before = try FV.tree(root)
         #expect(m.handleKey(try FV.optionDigit(0)))
@@ -338,9 +335,6 @@ struct FavoriteCheckTests {
         switch opened {
         case .deleteConfirm: m.pendingDelete = m.current
         case .newFolderDialog: m.openFolderDialog(.plain, parent: here)
-        case .edit:
-            m.enterEdit()
-            try #require(m.edit != nil)
         }
         #expect(await T5.waitFor { !m.favoriteSending })
         await FV.idle()
@@ -349,7 +343,6 @@ struct FavoriteCheckTests {
         switch opened {
         case .deleteConfirm: #expect(m.pendingDelete != nil)
         case .newFolderDialog: #expect(m.folderDialog != nil)
-        case .edit: #expect(m.edit != nil); m.cancelEdit()
         }
     }
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// 顶部类型切换：全部 / 图片 / 视频
+/// 类型：全部 / 图片 / 视频（v0.8.1 起在筛选面板最上面）
 enum MediaFilter: String, CaseIterable, Sendable, Identifiable {
     case all
     case images
@@ -8,7 +8,7 @@ enum MediaFilter: String, CaseIterable, Sendable, Identifiable {
 
     var id: String { rawValue }
 
-    /// 顶部分段控件上的名字
+    /// 分段上的名字
     var title: LocalizedStringResource {
         switch self {
         case .all: "全部"
@@ -42,6 +42,26 @@ enum MediaFilter: String, CaseIterable, Sendable, Identifiable {
         case .all: String(localized: "全部 · \(count) 个", comment: "切换到“全部”后的提示条")
         case .images: String(localized: "只看图片 · \(count) 个", comment: "切换到“只看图片”后的提示条")
         case .videos: String(localized: "只看视频 · \(count) 个", comment: "切换到“只看视频”后的提示条")
+        }
+    }
+
+    /// 带着类型打开文件夹、有东西因此没显示时的提示（v0.8.1 FB6）
+    func openedText(count: Int, total: Int) -> String {
+        switch self {
+        case .all: ""
+        case .images: String(localized: "只看图片 · \(count) 个，共 \(total) 个", comment: "打开文件夹时类型还是“图片”的提示：显示几个、文件夹里一共几个")
+        case .videos: String(localized: "只看视频 · \(count) 个，共 \(total) 个", comment: "打开文件夹时类型还是“视频”的提示：显示几个、文件夹里一共几个")
+        }
+    }
+
+    /// 切不过去的原因（v0.8.1 FB7）。inFolder：不算筛选条件，文件夹里有几个这一类
+    func unavailableText(inFolder: Int) -> String {
+        switch (self, inFolder > 0) {
+        case (.all, _): ""
+        case (.images, true): String(localized: "没有符合当前筛选的图片", comment: "按 ⌘2 切不到图片：都被别的筛选条件挡住了")
+        case (.images, false): String(localized: "这个文件夹里没有图片", comment: "按 ⌘2 切不到图片")
+        case (.videos, true): String(localized: "没有符合当前筛选的视频", comment: "按 ⌘3 切不到视频：都被别的筛选条件挡住了")
+        case (.videos, false): String(localized: "这个文件夹里没有视频", comment: "按 ⌘3 切不到视频")
         }
     }
 

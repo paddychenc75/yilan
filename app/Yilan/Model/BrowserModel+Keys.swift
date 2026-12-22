@@ -6,7 +6,6 @@ import SwiftUI
 // 固定键（Esc、⌘A、⌥⌘A、⌘C、⌘↓，图标视图里的方向键、Home / End、PageUp / PageDown、回车、空格）查 `KeyBindings`。
 // 大图里的方向键、Home / End、PageUp / PageDown、空格 2026-12-21 晚起是“上一个”等动作的键，查查找表（8.37 KO-05）。
 // 修饰键按「完全相等」比较；Esc 的顺序只写在 `handleEscapeInGallery()` / `handleEscapeInGrid()` 两个函数里。
-// 编辑中的按键是独立的一套（`handleEditKey`），不在这里。
 
 /// 一次按键：键 + 完整的修饰键集合。比较、哈希只看这两样
 struct KeyChord: Hashable, Sendable {
@@ -69,7 +68,7 @@ enum KeyCommand: Hashable, Sendable {
     /// ⌥⌘F：清除筛选（v0.7 FL-81、KB-05、KB-16），和菜单「显示 › 清除筛选」、小叉同一个入口
     case clearFilter
     case previous, next, first, last
-    case strip, rotate(Int), info, fullScreen, viewMode, edit
+    case strip, rotate(Int), info, fullScreen, viewMode
     /// ⇧F：铺满窗口（v0.7 VX-48）
     case fillWindow
     /// ⇧⌘F：开始 / 退出幻灯片（v0.7 SL-09）
@@ -176,9 +175,9 @@ enum KeyBindings {
     }()
 }
 
-/// 图标视图里没有作用、被吃掉的动作（KC-111；0.7 对 Z、T、R、E、J、L、M、⌘0、⌘9 就是这样）
-let gridSwallowedActions: Set<ShortcutAction> = [.zoomToggle, .zoomFit, .zoomActual, .viewStrip, .rotateRight, .rotateLeft, .edit,
-                                                 .videoBack5, .videoForward5, .videoFrameBack, .videoFrameForward, .videoMute]
+/// 图标视图里没有作用、被吃掉的动作（KC-111；0.7 对 Z、T、R、J、L、M、⌘0、⌘9 就是这样）
+let gridSwallowedActions: Set<ShortcutAction> = [.zoomToggle, .zoomFit, .zoomActual, .viewStrip, .rotateRight, .rotateLeft,
+                                                 .videoBack5, .videoForward5, .videoFrameBack, .videoFrameForward, .videoMute, .videoPlayPause]
 
 extension BrowserModel {
     /// 主窗口的按键；返回 true 表示已处理（吞掉），false 交回系统（菜单栏的快捷键才有机会执行）
@@ -197,17 +196,15 @@ extension BrowserModel {
     /// 分发的层次（先中先走，技术方案第一部分 3.5）
     private func handleKeyCommand(_ event: NSEvent) -> Bool {
         // —— 第 1 层：模态层（0.6 的代码原样搬来） ——
-        let legacyMods = event.modifierFlags.intersection([.command, .control, .option])
         // 更新说明表单打开时：Esc = 稍后，其他单键不起作用（spec U3-01、K-08）
         if UpdateChecker.shared.sheetRelease != nil {
-            if event.keyCode == 53 { UpdateChecker.shared.later() }
-            return legacyMods.isEmpty || event.keyCode == 53
+            if event.keyCode == 53 { UpdateChecker.shared.later(); return true }
+            // 带 ⌘ ⌥ ⌃ 的也不起作用，只放行 ⌘Q、⌘W 等几个（v0.8.1 BF1：原来 ⌘⌫ 等会交给菜单，动到后面的文件）
+            return !Self.cheatSheetPassThrough.contains(KeyChord(event, layout: keymapStore.layout))
         }
         // 新建文件夹的对话框、它的失败提示框（v0.8 NF-21、NF-26，技术方案第二部分 2.3）：回车、Esc 给对话框，
         // 其余交给输入框，一览自己的快捷键都不触发
         if folderDialogOpen { return handleFolderDialogKey(event, match: shortcutMatch(event)) }
-        // 编辑模式：按键另有一套（spec ED-07、ED-08；自定义的键都不起作用，KC-115）
-        if edit != nil { return handleEditKey(event) }
         // 删除确认对话框：Return 确认，Esc 取消；其他按键不起作用（菜单里的 ⌘ 快捷键也已置灰）
         if pendingDelete != nil {
             switch event.keyCode {
@@ -277,6 +274,9 @@ extension BrowserModel {
 
         // —— 第 7 层：幻灯片进行中（B9）：空格暂停 / 继续，逐帧、缩放、铺满窗口吃掉；其余交给下面 ——
         if let handled = handleSlideshowKey(chord, match: match, isRepeat: isRepeat) { return handled }
+
+        // 0.8.0 的编辑键 E、⇧E：编辑去掉了，按习惯按到时没有反应、不发提示音（v0.8.1 RE1）；录给了别的动作时照常执行
+        if match == nil, chord.mods.subtracting(.shift).isEmpty, keymapStore.layout.baseChar(event.keyCode) == "e" { return true }
 
         // —— 第 8 层：图标视图（spec 第 9 节、KC-110、KC-111）；返回 nil 的按键和大图视图共用下面的处理 ——
         if viewMode == .grid, let handled = handleGridKey(chord, match: match, isRepeat: isRepeat) { return handled }
@@ -401,7 +401,7 @@ extension BrowserModel {
         case .zoomFit: zoom(.fit)             // ⌘9 适应窗口
         case .zoomToggle: zoom(.toggle)       // Z：适应窗口 ↔ 实际大小（spec K-03）
         case .filterPanel: toggleFilterPanel()   // ⌘F 筛选面板（spec K-06）；筛选关掉时没有反应
-        case .clearFilter: clearFilterWithToast()   // ⌥⌘F：没有筛选生效、编辑中没有反应（FL-82），面板开着关着都行（KB-05）
+        case .clearFilter: clearFilterWithToast()   // ⌥⌘F：没有筛选生效没有反应（FL-82），面板开着关着都行（KB-05）
         case .type(let filter): setFilter(filter)
         case .copy: copyCurrentFile()         // ⌘C 拷贝当前文件（spec M3-05）
         case .previous: previous()
@@ -412,14 +412,13 @@ extension BrowserModel {
         case .rotate(let turns): rotate(turns)
         case .info: toggleInfo()
         case .fullScreen: toggleFullScreen()
-        case .fillWindow: toggleFillWindow()  // 图标视图、编辑、全屏、幻灯片中没有反应（VX-49、VX-59）
+        case .fillWindow: toggleFillWindow()  // 图标视图、全屏、幻灯片中没有反应（VX-49、VX-59）
         case .slideshow: toggleSlideshow()    // ⇧⌘F：灰的时候没有反应（SL-14、SL-15）
         case .favorite(let index):
             // ⌥1–⌥3（TF-22、KB-07）：没设第 N 个出提示条、受保护出警告条、文件夹不在出警告条；其余不能用时没有反应。
             // v0.8：按这一块选的方式送（FV-49）
             sendToFavorite(index, source: .key)
         case .viewMode: toggleViewMode()      // G：画廊视图 ↔ 图标视图（spec K-01）
-        case .edit: enterEdit()               // 不能编辑的文件上无反应（spec ED-02）
         case .enterFolder:
             // 画廊视图里没有反应（GF-41）；图标视图里由 handleGridKey 执行
             return true
@@ -475,7 +474,7 @@ extension BrowserModel {
     /// 点不点得到、算不算点按由大图区判断（StageClick）；这里再挡一次不该切换的情况（UI-123）
     func toggleVideoByClick() {
         guard !isGrid, current?.kind == .video, failure == nil, video.isActive,
-              slideshow == nil, edit == nil else { return }
+              slideshow == nil else { return }
         video.togglePlay()
         revealFloatingBarForKey()
     }

@@ -286,9 +286,9 @@ final class UpdateChecker {
 
 /// 设置 › 通用里“上次检查”的写法（spec U7-02）：今天 / 昨天 + 时间，更早写日期
 enum UpdateDateText {
-    static func lastChecked(_ date: Date?, now: Date = Date(), calendar: Calendar = .current) -> String {
+    static func lastChecked(_ date: Date?, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
         guard let date else { return String(localized: "尚未检查") }
-        let time = date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar))   // 12 小时制带上、下午（v0.8.1 BF21）
         if calendar.isDate(date, inSameDayAs: now) { return String(localized: "今天 \(time)", comment: "上次检查时间；%@ 是时刻") }
         if let y = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: y) {
             return String(localized: "昨天 \(time)", comment: "上次检查时间；%@ 是时刻")

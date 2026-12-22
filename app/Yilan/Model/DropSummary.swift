@@ -36,9 +36,11 @@ struct DropSummary: Equatable, Sendable {
 
     /// 读取拖进来的文件或文件夹（会扫描文件夹，在后台线程调用）
     static func describe(_ url: URL) -> DropSummary {
-        let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        // 指向文件夹的符号链接按文件夹算（v0.8.1 BF16）
+        let real = FolderIO.followingLastLink(url)
+        let isDirectory = [url, real].contains { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
         if isDirectory {
-            let items = (try? FolderScanner.scan(folder: url)) ?? []
+            let items = (try? FolderScanner.scan(folder: real)) ?? []
             return DropSummary(title: String(localized: "松开以打开“\(url.lastPathComponent)”"), detail: counts(items), acceptable: true)
         }
         guard SupportedFormats.format(forExtension: url.pathExtension) != nil else {

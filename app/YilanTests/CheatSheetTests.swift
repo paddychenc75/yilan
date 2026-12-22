@@ -82,7 +82,7 @@ struct CheatSheetLayoutTests {
             let size = CGSize(width: w, height: 440)
             let h = CheatSheetLayout.maxCardHeight(size: size)
             let left = (w - CheatSheetLayout.cardWidth(width: w)) / 2
-            #expect(left >= TopBarTier.trafficLightsEdge || CheatSheetLayout.cardTop(size: size, cardHeight: h) >= 56, "宽 \(w)")
+            #expect(left >= CheatSheetLayout.trafficLightsEdge || CheatSheetLayout.cardTop(size: size, cardHeight: h) >= 56, "宽 \(w)")
         }
     }
 }

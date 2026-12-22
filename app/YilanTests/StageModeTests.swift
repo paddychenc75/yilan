@@ -27,7 +27,7 @@ struct StageModeTests {
         #expect(m.fillMenuTitle == String(localized: "铺满窗口"))
     }
 
-    @Test("形态的真值表：开关 × 全屏 × 视图 × 编辑 × 当前文件 × 幻灯片")
+    @Test("形态的真值表：开关 × 全屏 × 视图 × 当前文件 × 幻灯片")
     func truthTable() throws {
         let m = try model()
         m.fillWindow = true
@@ -36,12 +36,6 @@ struct StageModeTests {
         m.isFullScreen = true
         #expect(m.stageMode == .fullScreen)
         m.isFullScreen = false
-        // 编辑中不铺满
-        let item = try #require(m.current)
-        m.edit = EditSession(item: item, imageSize: PixelSize(width: 100, height: 80), turns: 0)
-        #expect(m.stageMode == .normal)
-        m.edit = nil
-        #expect(m.stageMode == .fill)
         // 图标视图不铺满
         m.viewMode = .grid
         #expect(m.stageMode == .normal)
@@ -175,24 +169,6 @@ struct StageModeTests {
         m.toggleFillWindow()
         #expect(m.handleKey(try key(5, "g")))
         #expect(m.isGrid && !m.fillWindow)
-    }
-
-    @Test("VX-58：进入编辑等于关掉开关；不能编辑的文件上按 E 开关不动")
-    func editTurnsOff() async throws {
-        let m = try model(["river.mp4", "aurora.jpg"])
-        m.toggleFillWindow()
-        m.select(try #require(m.items.firstIndex { $0.kind == .video }))
-        #expect(m.current?.kind == .video)
-        m.enterEdit()
-        #expect(m.edit == nil)
-        #expect(m.fillWindow)
-        m.select(try #require(m.items.firstIndex { $0.kind == .image }))
-        #expect(await T5.waitFor { m.displayed != nil && m.displayedItem == m.current })
-        m.enterEdit()
-        #expect(m.edit != nil)
-        #expect(!m.fillWindow)
-        m.cancelEdit()
-        #expect(m.stageMode == .normal)
     }
 
     @Test("VX-53：Esc 先关信息面板，再退出铺满；全屏时没有退出铺满这一步（VX-55）")

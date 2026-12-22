@@ -21,54 +21,42 @@ extension RootView {
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
     }
 
-    /// 大图画在哪块里：平时放大着（不在编辑、不是视频）是照片区；其余是整个这一层
+    /// 大图画在哪块里：平时放大着（不是视频）是照片区；其余是整个这一层
     func stageClip(_ layout: StageLayout) -> CGRect {
         guard !(model.zoomState?.isFit ?? true) else { return CGRect(origin: .zero, size: layout.size) }
         return StageLayout.rect(size: layout.size, insets: zoomClipInsets(layout))
     }
 
-    /// 放大着时画面画在的那块离这一层四边：平时的布局（不在编辑、不是视频）是照片区，其余是 0（整个这一层）。
+    /// 放大着时画面画在的那块离这一层四边：平时的布局（不是视频）是照片区，其余是 0（整个这一层）。
     /// 不看现在是不是放大着（zoomState 晚一轮才回来），交给大图区限制拖动范围：照片的边最远拖到这块的边上
     func zoomClipInsets(_ layout: StageLayout) -> NSEdgeInsets {
-        guard model.edit == nil, !isVideo else { return NSEdgeInsets() }
+        guard !isVideo else { return NSEdgeInsets() }
         return layout.zoomedClipInsets(stripVisible: model.stripVisible, hasCurrent: model.current != nil)
     }
 
     private func imageStage(_ layout: StageLayout) -> ImageStage {
-        if model.edit != nil {
-            return ImageStage(content: stageContent, insets: editInsets(layout.size), zoomCommand: model.zoomCommand,
-                              rotation: model.edit?.turns ?? 0, videoLayer: nil,
-                              onNavigate: { _ in }, onZoomChanged: { model.zoomState = $0 },
-                              onNeedsFullResolution: { model.requestFullResolution() },
-                              onDisplayChanged: { model.displayDidChange(maxPixel: $0) },
-                              crop: editCropConfig, straighten: model.edit?.angle ?? 0,
-                              onCropChanged: { rect in model.edit?.crop = rect },
-                              onMake: { model.stageView = $0 })
-        }
         // 信息面板浮在照片上，照片区不跟着面板变（SB-21）；解码尺寸只看屏幕（displayDidChange）
         return ImageStage(
             content: stageContent,
             insets: galleryInsets(layout),
             zoomClip: zoomClipInsets(layout),
             zoomCommand: model.zoomCommand,
-            rotation: model.edit?.turns ?? model.stageRotation,
+            rotation: model.stageRotation,
             videoLayer: showsVideoLayer ? model.video.layer : nil,
             // 换图一律适应窗口（v0.8 ZM-40）；只有临时查看 RAW 的 JPEG ↔ RAW 按切换那一下的比例和位置（C17，PR-233）
             carry: model.stageCarry,
-            onNavigate: { model.step($0) },
+            onNavigate: { $0 > 0 ? model.next() : model.previous() },   // 和按键一样：先关筛选面板（v0.8.1 BF19）
             onWheel: { model.routeWheel($0) },
             onZoomChanged: { model.zoomState = $0 },
             onNeedsFullResolution: { model.requestFullResolution() },
             onDisplayChanged: { model.displayDidChange(maxPixel: $0) },
-            crop: editCropConfig, straighten: model.edit?.angle ?? 0,
-            onCropChanged: { rect in model.edit?.crop = rect },
             contentHidden: hidesStageForSwitch(layout),
             flat: layout.edgeless,
             upscalesToEdge: model.displayedItem.map { BrowserModel.upscalesToEdge(mode: layout.mode, kind: $0.kind) } ?? false,
             fadeDuration: model.slideshowFade(for: model.displayedItem?.url),   // 幻灯片自动换张 0.3 秒（SL-24）
             allowsZoom: model.slideshow == nil,                                 // 幻灯片里不缩放（SL-28）
             swapsInstantly: model.peekToggled,   // JPEG ↔ RAW 原地替换，不淡入淡出（PR-228）
-            blocked: model.cheatSheetOpen,                                      // 速查表开着时滚轮不换图（KH-16）
+            blocked: model.floatingBarOverlayOpen,                              // 速查表、确认框、更新说明开着时滚轮不换图（KH-16、v0.8.1 BF18）
             // 适应窗口时把这一张拖到边栏的文件夹、访达（DR-01、DR-02，尽量做）；幻灯片里不拖
             onDragOut: BuildFeature.dragToSidebar.isBuilt && model.slideshow == nil
                 ? { event, view in model.beginStageDrag(event: event, from: view) } : nil,
@@ -113,7 +101,7 @@ extension RootView {
     /// 当前照片适应窗口时在这一层里的位置：按像素尺寸和旋转算，不看大图区回报（放大、拖动时翻页键的判断不跟着跑）
     func fittedPhotoRect(_ layout: StageLayout) -> CGRect? {
         guard let content = stageContent else { return nil }
-        let turns = model.edit?.turns ?? model.stageRotation
+        let turns = model.stageRotation
         let px = turns % 2 != 0 ? CGSize(width: content.pixelSize.height, height: content.pixelSize.width) : content.pixelSize
         let area = layout.mediaRect(stripVisible: model.stripVisible)
         let upscale = content.allowsUpscale || (model.displayedItem.map { BrowserModel.upscalesToEdge(mode: layout.mode, kind: $0.kind) } ?? false)
@@ -124,26 +112,24 @@ extension RootView {
     /// 画廊视图里看照片或视频（不是打不开的）：氛围、压暗、纯黑按 UI-126 至 UI-132 画在看图那一层
     var showsMediaBackdrop: Bool { !model.isGrid && model.current != nil && model.failure == nil }
 
-    /// 平时的布局（不铺满、不全屏、不在编辑）看照片或视频：标题栏底带、缩略图栏衬底都不画，
+    /// 平时的布局（不铺满、不全屏）看照片或视频：标题栏底带、缩略图栏衬底都不画，
     /// 开着环境光时换成压暗的两层，关着时纯黑（UI-131、UI-132）
     func usesStageScrims(_ layout: StageLayout) -> Bool {
-        showsMediaBackdrop && layout.mode == .normal && model.edit == nil
+        showsMediaBackdrop && layout.mode == .normal
     }
 
     /// 氛围（UI-126 至 UI-135，画板 565）：0.7 那张模糊小图铺满看图那一层（这一层停靠时从边栏右边开始，裁在里面，不画进边栏），
-    /// 加暗角；平时的布局里标题栏、缩略图栏后面各压一层渐暗的底；编辑时再盖黑 32%。“环境光背景”关时看图那一层纯黑。
+    /// 加暗角；平时的布局里标题栏、缩略图栏后面各压一层渐暗的底。“环境光背景”关时看图那一层纯黑。
     /// 照片和视频一样（视频用缩略图那一帧，播放时不跟着变）；铺满、全屏、幻灯片也画，这时没有压暗的两层
     @ViewBuilder
     func ambientGlow(_ layout: StageLayout) -> some View {
         if showsMediaBackdrop {
             if ambientOn {
                 AmbientBackdrop(image: model.ambient, id: model.ambientItemURL)
-                if model.edit != nil {
-                    Color.black.opacity(Look.ambientEditShade).allowsHitTesting(false)
-                } else if layout.mode == .normal {
+                if layout.mode == .normal {
                     AmbientScrims(size: layout.size, top: topVisible, bottom: model.stripVisible && bottomVisible)
                 }
-            } else if model.edit == nil {
+            } else {
                 Color.black.allowsHitTesting(false)
             }
         }
@@ -177,7 +163,7 @@ extension RootView {
 
     /// 去画廊的过渡图还盖着：大图区先不显示画面
     func hidesStageForSwitch(_ layout: StageLayout) -> Bool {
-        guard let t = activeViewSwitch, !t.toGrid, model.edit == nil else { return false }
+        guard let t = activeViewSwitch, !t.toGrid else { return false }
         return viewSwitchRects(t, layout) != nil
     }
 
@@ -341,7 +327,7 @@ extension RootView {
                                 onSpeed: { model.toggleSpeedMenu() },
                                 speedMenu: model.speedMenuOpen
                                     ? AnyView(SpeedMenu(current: model.video.speed) { model.chooseSpeed($0) }) : nil)
-                    // 控制条不在了（切到照片、进编辑）：倍速菜单跟着关
+                    // 控制条不在了（切到照片）：倍速菜单跟着关
                     .onDisappear { model.closeSpeedMenu() }
                     .frame(width: layout.floatingBarWidth)
                     .onHover {
@@ -522,8 +508,8 @@ extension RootView {
 
             // 提示条画在信息面板上面：窄窗口里居中的提示条可能和面板重叠，不能被盖住
             if let toast = model.toast, toast.bottom {
-                // 编辑保存后的提示条：缩略图栏上方 16（设计稿 edit 08）
-                EditToastView(toast: toast, maxWidth: size.width - 64) { model.performToastAction($0) }
+                // 底部提示条：缩略图栏上方 16
+                BottomToastView(toast: toast, maxWidth: size.width - 64) { model.performToastAction($0) }
                     .onHover { model.toastHovered = $0 }
                     .padding(.bottom, model.isGrid ? StageLayout.gridBarBottom + GridInfoBar.height + 16
                              : layout.bottomToastOffset(isVideo: isVideo, stripVisible: model.stripVisible, barBottom: videoBarBottom(layout)))
@@ -561,7 +547,6 @@ extension RootView {
                     .padding(.horizontal, 40)
             }
 
-            editAlerts(size)
 
             // 当场验明超过 0.5 秒：「正在核对… n / N」，在提示条的位置（PR-24）
             if let check = model.pairCheck {
@@ -898,7 +883,7 @@ struct StageLayout {
         return max(dock, bar)
     }
 
-    /// 底部提示条（编辑保存、存当前画面等）底边离窗口底边（VX-33、VT-39）：视频上在控制条上方 12
+    /// 底部提示条（存当前画面等）底边离窗口底边（VX-33、VT-39）：视频上在控制条上方 12
     /// （平时 202、T 收起 94、铺满 74、缩略图栏浮出来时 202），控制条淡没淡出都是这里；照片上照 0.6（缩略图栏上方 16，否则 40）
     func bottomToastOffset(isVideo: Bool, stripVisible: Bool, barBottom: CGFloat) -> CGFloat {
         if isVideo { return barBottom + floatingBarHeight + 12 }

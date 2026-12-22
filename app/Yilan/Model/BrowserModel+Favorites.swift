@@ -139,8 +139,8 @@ extension BrowserModel {
             favoriteSending = false
             // ⑦ 检查期间换了文件夹：这一次什么都不做、不建、不提示（FV-127）
             guard folderURL.map({ $0.standardizedFileURL.path == here.standardizedFileURL.path }) == true else { return }
-            // 检查期间进了编辑、开了确认框或对话框（v0.8 RV-08）：同 FV-127，这一次不送、什么都不动
-            guard edit == nil, pendingDelete == nil, !batchModalOpen, !pairCheckRunning else { return }
+            // 检查期间开了确认框或对话框（v0.8 RV-08）：同 FV-127，这一次不送、什么都不动
+            guard pendingDelete == nil, !batchModalOpen, !pairCheckRunning else { return }
             // 等的期间被删掉、移走的那几张不再送（只送还在列表里的）；一张都不剩就什么都不做
             let present = Set(allItems.map { $0.url.standardizedFileURL.path })
             let targets = targets.filter { present.contains($0.url.standardizedFileURL.path) }

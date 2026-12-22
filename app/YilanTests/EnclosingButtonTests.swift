@@ -117,8 +117,7 @@ struct EnclosingGestureTests {
 @Suite("返回上一级：标题栏里的位置和窄窗排法（GO-100、GO-101）")
 struct EnclosingButtonLayoutTests {
     private func widths(viewSwitch: CGFloat, titleGap: CGFloat, sidebar: CGFloat = 0) -> TopBarWidths {
-        var w = TopBarWidths(segFull: 263, segSlim: 152, filterFull: 84, filterCount: 84, filterIcon: 36,
-                             zoomFull: 90, zoomPercent: 68, counter: 60, tools: 160, toolsCompact: 80,
+        var w = TopBarWidths(filterFull: 110, filterCount: 106, filterIcon: 74, zoom: 68, counter: 60, tools: 140, toolsCompact: 68,
                              viewSwitch: viewSwitch, identity: 120 + TopBarTier.enclosingSlot)
         w.titleGap = titleGap
         w.barMinX = sidebar
@@ -159,52 +158,33 @@ struct EnclosingButtonLayoutTests {
             let w = widths(viewSwitch: window < 900 ? 34 : 68, titleGap: TopBarTier.titleGap(windowWidth: window), sidebar: sidebar)
             let layer = window - sidebar
             let tier = TopBarTier.choose(width: layer, widths: w, hasZoom: false)
-            for (empty, onlySub) in [(false, false), (true, false), (false, true)] {
-                let with = TopBarTier.folderButtonMax(width: layer, widths: w, tier: tier, hasEnclosing: true,
-                                                      emptyFolder: empty, onlySubfolders: onlySub)
-                let without = TopBarTier.folderButtonMax(width: layer, widths: w, tier: tier, hasEnclosing: false,
-                                                         emptyFolder: empty, onlySubfolders: onlySub)
-                if without >= 32 { #expect(without - with == 32, "\(window) \(empty) \(onlySub)") }
-            }
-            // 中间一组靠左那几档：文件夹名按钮就是标题宽减去“‹”
-            if tier.leftAligned {
-                #expect(TopBarTier.folderButtonMax(width: layer, widths: w, tier: tier, hasEnclosing: true,
-                                                   emptyFolder: false, onlySubfolders: false) == w.identity - 32)
+            for empty in [false, true] {
+                let with = TopBarTier.folderButtonMax(width: layer, widths: w, tier: tier, hasEnclosing: true, hasZoom: false, emptyFolder: empty)
+                let without = TopBarTier.folderButtonMax(width: layer, widths: w, tier: tier, hasEnclosing: false, hasZoom: false, emptyFolder: empty)
+                if without >= 32 { #expect(without - with == 32, "\(window) \(empty)") }
             }
         }
     }
 
-    @Test("把“‹”算进标题以后，从 1400 到 640 每个宽度选出来的那一档都放得下，中间一组不压到“‹”和文件夹名按钮（GO-101）")
+    @Test("把“‹”算进标题以后，从 1400 到 640 每个宽度选出来的那一档都放得下（GO-101）")
     func noOverlap() {
         for window in stride(from: CGFloat(1400), through: 640, by: -1) {
             let w = widths(viewSwitch: window < 900 ? 34 : 68, titleGap: TopBarTier.titleGap(windowWidth: window))
             let t = TopBarTier.choose(width: window, widths: w, hasZoom: true)
             let last = TopBarTier.steps[TopBarTier.steps.count - 1].forced(windowWidth: window)
             if t != last { #expect(t.fits(width: window, widths: w, hasZoom: true), "宽 \(window)") }
-            // 中间一组的左边不在“‹”+ 文件夹名按钮的右边之前
-            let center = t.centerWidth(w)
-            let centerLeft = t.leftAligned ? TopBarTier.leftEdge(w) : TopBarTier.centerX(width: window, widths: w) - center / 2
-            let titleRight = TopBarTier.titleLeft(w) + TopBarTier.enclosingSlot
-                + min(TopBarTier.folderButtonMax(width: window, widths: w, tier: t, hasEnclosing: true, emptyFolder: false, onlySubfolders: false),
-                      w.identity - TopBarTier.enclosingSlot)
-            if t != last { #expect(titleRight + TopBarTier.gap <= centerLeft + 0.5, "宽 \(window)") }
         }
     }
 
     @Test("640 宽英文图标视图（实测宽度）：多了“‹”仍有一档放得下")
     func narrowEnglish() {
-        var w = TopBarWidths(segFull: 243.5, segSlim: 45, filterFull: 69.5, filterCount: 69.5, filterIcon: 34,
-                             zoomFull: 83.5, zoomPercent: 83.5, counter: 59, tools: 171, toolsCompact: 95,
+        var w = TopBarWidths(filterFull: 69.5, filterCount: 69.5, filterIcon: 34, zoom: 83.5, counter: 59, tools: 140, toolsCompact: 68,
                              viewSwitch: 34, counterShort: 32, identity: 54 + TopBarTier.enclosingSlot)
         w.titleGap = TopBarTier.titleGap(windowWidth: 640)
         let t = TopBarTier.choose(width: 640, widths: w, hasZoom: false)
         #expect(t.compactTools)
         #expect(t.fits(width: 640, widths: w, hasZoom: false))
-        // 文件夹名按钮 204 起；类型菜单最早在它后面 14（272），居中放得下时在窗口中线上
         #expect(TopBarTier.folderButtonLeft(w, hasEnclosing: true) == CGFloat(204))
-        #expect(TopBarTier.leftEdge(w) == CGFloat(272))
-        let centerLeft = t.leftAligned ? TopBarTier.leftEdge(w) : TopBarTier.centerX(width: 640, widths: w) - t.centerWidth(w) / 2
-        #expect(centerLeft >= CGFloat(272))
     }
 }
 
@@ -243,18 +223,6 @@ struct EnclosingButtonModelTests {
         root.setViewMode(.grid, remember: false)
         #expect(root.isGrid && !root.enclosingButtonEnabled, "图标视图里盘的根上灰（GO-96）")
         #expect(!root.pressBackMouseButton())
-    }
-
-    @Test("编辑时没有“‹”（GO-93）")
-    func hiddenWhileEditing() async throws {
-        let folder = try GridFolderFixture.make(subfolders: [], photos: photos)
-        defer { GridFolderFixture.cleanup(folder) }
-        let m = try GridFolderFixture.model(folder, grid: false)
-        for _ in 0..<500 where !(m.canEditCurrent && m.displayed != nil) { try await Task.sleep(for: .milliseconds(10)) }
-        m.enterEdit()
-        try #require(m.edit != nil)
-        defer { m.cancelEdit() }
-        #expect(!m.showsEnclosingButton)
     }
 
     @Test("画廊视图里悬停提示、读屏是“图标视图”，和视图切换那一段同一个写法；改了键跟着变，删掉键只写名字（8.34 GO-110、KC-165）")
@@ -474,12 +442,6 @@ struct EnclosingButtonGalleryTests {
         m.pressEnclosingButton()
         #expect(!m.isGrid)
         m.mainWindowIsKey = true
-        // 编辑中：没有“‹”，后退侧键不做事
-        for _ in 0..<500 where !(m.canEditCurrent && m.displayed != nil) { try await Task.sleep(for: .milliseconds(10)) }
-        m.enterEdit()
-        try #require(m.edit != nil)
-        #expect(!m.showsEnclosingButton && !m.pressBackMouseButton() && !m.isGrid)
-        m.cancelEdit()
         #expect(m.enclosingButtonEnabled)
     }
 

@@ -93,7 +93,7 @@ enum FrameGrabber {
     // MARK: - 编码
 
     /// JPEG 质量：和「另存为副本」同一档
-    static let quality = EditWriter.quality
+    static let quality = JPEGExporter.quality
 
     /// 在内存里编码成 JPEG（编码失败不会碰磁盘）。EXIF 只写拍摄时间（VT-65、VT-70）；stamp 为 nil 时一项都不写（VT-71）。
     /// 不写方向标记：画面已经转正

@@ -102,27 +102,14 @@ private let entryRows: [EntryRow] = [
         await settle(m)
     }, check: { m in m.undoHistory.entries.contains { if case .rating = $0 { true } else { false } } }),
 
-    EntryRow(entry: "E 快捷键进入编辑（编辑按钮、拉直都在编辑里）", check: { m in
-        _ = await T5.waitFor { m.displayed != nil }
-        _ = m.handleKey(try key(14, "e"))
-        return m.edit != nil
-    }),
-    EntryRow(entry: "右键菜单的「编辑」", check: { m in
-        m.fileMenu(.single).contains { $0.action == .edit }
-    }),
-    EntryRow(entry: "旋转显示后出现的「保存旋转」", check: { m in
-        _ = await T5.waitFor { m.displayed != nil }
-        _ = m.handleKey(try key(15, "r"))
-        return m.showsSaveRotation
-    }),
     EntryRow(entry: "RAW 的「导出为 JPEG」（右键菜单、「⋯」菜单、能不能导出）", files: [], fakeRaw: true, check: { m in
         _ = await T5.waitFor { m.showingCameraPreview }
         let menus = [FileMenuContext.single, .more].allSatisfy { c in m.fileMenu(c).contains { $0.action == .exportJPEG } }
         return menus && m.canExportCurrent
     }),
-    EntryRow(entry: "快捷键页的「编辑」「把 RAW 导出为 JPEG」", check: { m in
+    EntryRow(entry: "快捷键页的「把 RAW 导出为 JPEG」，没有「编辑」（v0.8.1 RE1）", check: { m in
         let ids = ShortcutCatalog.current.flatMap { $0.rows.map(\.id) }
-        return ids.contains("编辑") && ids.contains("把 RAW 导出为 JPEG")
+        return !ids.contains("编辑") && ids.contains("把 RAW 导出为 JPEG")
     }),
 
     EntryRow(entry: "画廊右键菜单的「复制到 / 移动到文件夹…」", check: { m in
@@ -283,16 +270,16 @@ struct NoSimpleModeEntryTests {
             menus.append([FileMenuContext.single, .more, .gridItem, .menuBarFile].map(m.fileMenu))
         }
         #expect(menus[0] == menus[1] && menus[1] == menus[2])
-        // 完整的那一份：评星、编辑、复制 / 移动、标签都在
+        // 完整的那一份：评星、旋转、复制 / 移动、标签都在
         let single = menus[0][0].compactMap(\.action)
-        #expect([.edit, .copyTo, .moveTo, .tagsPanel].allSatisfy(single.contains))
+        #expect([.rotateRight, .copyTo, .moveTo, .tagsPanel].allSatisfy(single.contains))
         #expect(menus[0][3].contains { $0.title == String(localized: "评星") })
         // 快捷键表只有一份：有「评星」「标签」两组，撤销那一行是完整的说法（SM-14、SM-26）
         let sections = ShortcutCatalog.current
         #expect(sections.map(\.id).prefix(2) == ["评星", "标签"])
         let rows = sections.flatMap { $0.rows.map(\.id) }
         #expect(rows.contains("撤销"))   // v0.8 速查表“文件”一组的“撤销 ⌘Z”（KC-157）
-        #expect(["编辑", "把 RAW 导出为 JPEG", "打开 / 关闭筛选面板"].allSatisfy(rows.contains))
+        #expect(["把 RAW 导出为 JPEG", "打开 / 关闭筛选面板"].allSatisfy(rows.contains))
     }
 
     @Test("相机预览图气泡始终是带「导出为 JPEG」按钮的那一版（SM-26）")

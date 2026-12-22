@@ -11,8 +11,8 @@ extension BrowserModel {
     /// 等读完期间也按 sortOrder 判断（ST-48）
     var sortIsCustom: Bool { hasOpenedFolder && sortOrder != settings.defaultSort }
 
-    /// 菜单栏「排序方式」能不能用：没打开文件夹、正在编辑时是灰的（ST-18）
-    var canChangeSort: Bool { hasOpenedFolder && edit == nil }
+    /// 菜单栏「排序方式」能不能用：没打开文件夹时是灰的（ST-18）
+    var canChangeSort: Bool { hasOpenedFolder }
 
     // MARK: - 打开文件夹、默认排序方式变了
 

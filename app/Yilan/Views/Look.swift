@@ -5,7 +5,7 @@ import SwiftUI
 ///
 /// 来源是第三轮细节稿 `design/第三轮细节.md` 末尾的“视觉参数表”（设计稿 `src/preview/polish.css` 开头那组变量）：
 /// 表里每一行在这里都有一个同名常量，注释写它用在哪。透明度是白色或黑色叠在下面内容上的比例。
-/// 视图里不写死颜色、阴影、线宽，都引用这里；没改到的界面（设置窗口、编辑模式等）照旧用 `Theme`。
+/// 视图里不写死颜色、阴影、线宽，都引用这里；没改到的界面（设置窗口等）照旧用 `Theme`。
 ///
 /// 准备提交里一次建好，三包只读。缺常量时只加在文件末尾自己那一段（`甲补充` / `乙补充` / `丙补充`），合并时不冲突。
 /// 规格 7.1 里写着“补充”的底色（出处是设计稿的 css 选择器，参数表没列），也由用到它的那一包加在自己那一段。
@@ -464,8 +464,6 @@ extension Look {
     /// 窗口底色（material.css `#app`）：画廊 #0E0F10；“环境光背景”关时纯黑（style.css `#app.black`）
     static let stageBackground = Color(red: 0x0E / 255, green: 0x0F / 255, blue: 0x10 / 255)
     static let stageBackgroundAmbientOff = Color.black
-    /// 编辑模式：氛围上再盖黑 32%（UI-135，0.7 设计稿 edit 02）
-    static let ambientEditShade: Double = 0.32
     /// 缩略图栏衬底（material.css 里 workspace 的 before 衬底）：从窗口底往上 132（矮窗 116），
     /// 透明 → #121314 66%（40% 处）→ #121314（91% 处）
     static let stripBackdrop = LinearGradient(stops: [

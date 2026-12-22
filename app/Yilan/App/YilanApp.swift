@@ -52,8 +52,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 退出（关窗口也走这里）：记下停在哪一张并写盘（RM-01）
         BrowserModel.shared.saveFolderMemory()
         UpdateChecker.shared.stopPeriodicChecks()
-        // 保存旋转留着撤销用的原文件副本：退出后用不上了（F2-03）
-        RotationBackupStore.removeAll()
     }
 
     /// 失去激活：记一次位置并写盘，一览被强制退出或崩溃时最多丢掉切走之后的那一段（技术方案第五部分 3.5）
@@ -88,8 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 缩略图磁盘缓存：后台清理太旧的、超出上限的
         Task.detached(priority: .background) {
             ThumbnailGenerator.prune()
-            // 上次没正常退出时留下的保存旋转副本
-            RotationBackupStore.removeStale()
+            // 0.8.0 没正常退出时留下的“保存旋转”副本（v0.8.1 RE5）
+            RotationLeftovers.removeStale()
         }
         // 调试用：命令行参数里的路径（`Yilan.app/Contents/MacOS/Yilan /path/to/file`）
         let args = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }
@@ -153,7 +151,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut(",", modifiers: .command)
         }
         CommandGroup(replacing: .newItem) {
-            // 确认框、对话框、编辑开着，删除 / 撤销 / 保存进行中：灰（v0.8 RV-01）
+            // 确认框、对话框开着，删除 / 撤销 / 保存进行中：灰（v0.8 RV-01）
             Button("打开…") { model.showOpenPanel() }
                 .keyboardShortcut("o")
                 .disabled(!model.canOpenFromOutside)
@@ -180,7 +178,7 @@ struct AppCommands: Commands {
         CommandGroup(replacing: .undoRedo) {
             Button(model.canUndo && model.mainWindowIsKey ? model.undoMenuTitle : String(localized: "撤销")) { model.undoFromMenu() }
                 .keyboardShortcut("z")
-                .disabled(model.mainWindowIsKey && (!model.canUndo || model.isEditing))
+                .disabled(model.mainWindowIsKey && !model.canUndo)
             Button("重做") { model.redoFromMenu() }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
                 .disabled(model.mainWindowIsKey)
@@ -212,7 +210,7 @@ struct AppCommands: Commands {
             // 筛选（spec F-10）
             Button("筛选…") { model.toggleFilterPanel() }
                 .keyboardShortcut(key(.filterPanel))
-                .disabled(!model.hasOpenedFolder || model.allItems.isEmpty || model.isEditing || model.menuViewChangeBlocked)
+                .disabled(!model.hasOpenedFolder || model.allItems.isEmpty || model.menuViewChangeBlocked)
             // 连暂时不起作用的一起清，出「已清除筛选 · 恢复」（FL-85、FL-126）。⌥⌘F（MN-13）：主窗口里按键分发先认领，
             // 设置窗口在前时由这里执行
             Button("清除筛选") { model.clearFilterWithToast() }
@@ -275,7 +273,7 @@ struct AppCommands: Commands {
                 .disabled(!model.canToggleCheatSheet)
         }
         CommandMenu("前往") {
-            // 编辑中不切图（spec ED-08）；欢迎页没有可切的（v0.8 MN-17）
+            // 欢迎页没有可切的（v0.8 MN-17）
             Group {
                 // 写这四个动作现在的键，默认 ← → Home End，两个视图一样（v0.8 8.37 KO-15）；图标视图里没有选中时置灰（spec MB-06）
                 Button("上一个") { model.goPrevious() }.keyboardShortcut(key(.goPrevious))
@@ -286,7 +284,7 @@ struct AppCommands: Commands {
                 Button("最后一个") { model.goEdge(first: false) }.keyboardShortcut(key(.goLast))
             }
             // 确认框、对话框开着，批量进行中：也灰（v0.8 RV-02，同 MN-33）
-            .disabled(model.isEditing || !model.hasOpenedFolder || model.menuViewChangeBlocked)
+            .disabled(!model.hasOpenedFolder || model.menuViewChangeBlocked)
             // 换文件夹（v0.8 GO-01、MN-09、MN-10）：上一级、上一个 / 下一个文件夹；后退 / 前进单独一组（FT17）
             Divider()
             Button(String(localized: "上一级文件夹", comment: "“前往”菜单（GO-T01）")) { model.goEnclosingFolder() }
@@ -326,7 +324,7 @@ struct AppCommands: Commands {
             set: { _ in model.setFilter(filter) }
         ))
         .keyboardShortcut(key(action))
-        .disabled((model.filteredCounts[filter] ?? 0) == 0 || model.isEditing || model.menuViewChangeBlocked)
+        .disabled(!model.hasOpenedFolder || model.menuViewChangeBlocked)
     }
 }
 

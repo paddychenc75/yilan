@@ -1,5 +1,11 @@
 import SwiftUI
 
+/// 清除筛选前的那一组（v0.8.1 FB5）：条件和类型
+struct ClearedFilter: Equatable {
+    let filter: BrowseFilter
+    let type: MediaFilter
+}
+
 /// 筛选：结果列表、面板、改条件后的选中、暂留（spec 第 6 节）
 extension BrowserModel {
     // MARK: - 事实表和缓存（技术方案第三部分 3.2.2）
@@ -48,7 +54,7 @@ extension BrowserModel {
     var hasChosenFilter: Bool { chosenFilter.isActive }
 
     /// 顶部按钮的摘要和条件列表（按生效的那一份，FL-124）
-    var filterSummary: FilterSummary { FilterSummary.make(browseFilter, table: factsTable(), pairPart: Self.pairSummaryPart) }
+    var filterSummary: FilterSummary { FilterSummary.make(browseFilter, type: filter, table: factsTable(), pairPart: Self.pairSummaryPart) }
 
     /// 摘要、条件列表里「实况」「RAW + JPEG」两个胶囊的写法（PR-107）：「实况」在前；两个都选时用「、」连起来
     nonisolated static func pairSummaryPart(_ f: BrowseFilter) -> String? {
@@ -104,12 +110,17 @@ extension BrowserModel {
         setChosenFilter(newFilter.addingDormant(of: chosenFilter, effective: browseFilter))
     }
 
-    /// 直接换掉用户选的条件（清除、恢复用：不并回暂时不起作用的值，FL-126）
-    func setChosenFilter(_ newFilter: BrowseFilter) {
-        guard newFilter != chosenFilter else { return }
+    /// 直接换掉用户选的条件（清除、恢复用：不并回暂时不起作用的值，FL-126）。type：连类型一起换（v0.8.1 FB5），列表只重算一次
+    func setChosenFilter(_ newFilter: BrowseFilter, type: MediaFilter? = nil) {
+        let newType = type ?? filter
+        guard newFilter != chosenFilter || newType != filter else { return }
         // 结果为 0 时没有当前文件：按变空之前在看的那张来选（spec F1-03）
         let previous = current ?? emptyResultAnchor.flatMap { anchor in allItems.first { $0.url == anchor.url } }
         chosenFilter = newFilter
+        if newType != filter {
+            filter = newType
+            settings.saveFilter(newType)
+        }
         stickyURL = nil
         items = resultList()
         if items.isEmpty, let previous { emptyResultAnchor = previous }
@@ -217,38 +228,32 @@ extension BrowserModel {
         }
     }
 
-    /// 一览自己保存旋转、替换原图成功的那一刻（技术方案第三部分 3.2.5，FL-117）：筛选生效时先把它设成暂留。
-    /// 新的拍摄信息要等重读回来才知道符不符合，不符合也和打星后一样留在原位，切走才从结果里消失
-    func holdAfterOwnRewrite(_ url: URL) {
-        guard chosenFilter.isActive, current?.url == url else { return }
-        stickyURL = url
-    }
-
-    /// 清除筛选：星级、标签、格式一起清掉，类型切换不动（spec R5-11、TG4-13）
+    /// 清除筛选：星级、标签、格式等一起清掉，类型回到“全部”（v0.8.1 FB5，改 spec R5-11）
     func clearBrowseFilter() {
-        setChosenFilter(BrowseFilter())
+        setChosenFilter(BrowseFilter(), type: .all)
     }
 
-    /// 小叉、菜单（以后加 ⌥⌘F）、面板底部、空结果卡片上的「清除筛选」都走这里（FL-85）：连暂时不起作用的一起清掉（FL-126、FL-80），
-    /// 类型切换和排序不动；记下清除前的那一组，出「已清除筛选 · 恢复」4 秒。不进撤销记录（FL-87）
+    /// 小叉、菜单、⌥⌘F、面板底部、空结果卡片上的「清除筛选」都走这里（FL-85）：连暂时不起作用的一起清掉（FL-126），
+    /// 类型回到“全部”（v0.8.1 FB5），排序不动；记下清除前的那一组，出「已清除筛选 · 恢复」4 秒。不进撤销记录（FL-87）
     func clearFilterWithToast() {
         guard canClearFilter else { return }
-        clearedFilter = chosenFilter
-        setChosenFilter(BrowseFilter())
+        clearedFilter = ClearedFilter(filter: chosenFilter, type: filter)
+        clearBrowseFilter()
         showToast(symbol: "", text: String(localized: "已清除筛选", comment: "清除筛选后的提示条"),
                   detail: String(localized: "恢复", comment: "清除筛选后提示条里可以点的链接"), action: .restoreFilter, duration: 4)
     }
 
-    /// 提示条上的「恢复」（FL-86、FL-88）：不管这期间又选了什么，换回清除前的那一组
+    /// 提示条上的「恢复」（FL-86、FL-88）：不管这期间又选了什么，换回清除前的那一组，类型也一起（FB5）
     func restoreClearedFilter() {
         hideToast()
         guard let saved = clearedFilter else { return }
         clearedFilter = nil
-        setChosenFilter(saved)
+        // 这期间那一类文件没有了：类型留在“全部”
+        setChosenFilter(saved.filter, type: (counts[saved.type] ?? 0) > 0 ? saved.type : .all)
     }
 
-    /// 「清除筛选」能不能用：看原样的，含暂时不起作用的（FL-126）；编辑中不能（FL-82）
-    var canClearFilter: Bool { chosenFilter.isActive && !isEditing }
+    /// 「清除筛选」能不能用：看原样的，含暂时不起作用的（FL-126）；只选了类型也算（FB5）
+    var canClearFilter: Bool { chosenFilter.isActive || filter != .all }
 
     /// 换文件夹：筛选清空、面板关闭；「恢复」作废，提示条收起（FL-89、FL-90）
     func resetBrowseFilter() {

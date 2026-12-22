@@ -4,7 +4,7 @@ import Foundation
 /// 「受保护」= 文件已锁定。一览只读这个状态，不解除、不设置；对受保护文件的写操作干净地拒绝并说明原因
 extension BrowserModel {
     /// 这一项受保护：合成的一项任何一个文件锁定就算（v0.7 C12，PR-206）；不是合成的项就是这个文件锁定（0.6）。
-    /// 界面和操作（删除、移动、标签、编辑里的「替换原图」「改原图方向」）一律用它
+    /// 界面和操作（删除、移动、标签）一律用它
     func isProtected(_ item: MediaItem) -> Bool {
         guard !grouping.isEmpty else { return protectedURLs.contains(item.url) }
         return grouping.files(of: item).contains { protectedURLs.contains($0.url) }
@@ -93,8 +93,6 @@ extension BrowserModel {
         for url in checked { if locked.contains(url) { updated.insert(url) } else { updated.remove(url) } }
         guard updated != protectedURLs else { return }
         protectedURLs = updated
-        // 编辑期间锁定状态变了：「替换原图…」灰掉与否跟着变（LK4-07）；按项算，锁的是另一个文件也算（PR-217）
-        if let s = edit { s.originalProtected = isProtected(s.item) }
         protectionDidChange()
     }
 
@@ -148,10 +146,5 @@ extension BrowserModel {
     }
     static var protectedVideoNotDeleted: String {
         String(localized: "这个视频受保护，没有删除。先在访达的“显示简介”里取消“已锁定”。", comment: "删除受保护的视频时的提示")
-    }
-
-    /// 保存旋转、替换原图的悬停提示和小字（TX-L05）
-    static var protectedEditHint: String {
-        String(localized: "这张照片受保护，先在访达的“显示简介”里取消“已锁定”。", comment: "保存旋转、替换原图置灰时的说明（TX-L05）")
     }
 }

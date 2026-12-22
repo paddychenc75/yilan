@@ -35,6 +35,9 @@ enum FolderScanner {
                           sidecars: SidecarIndex.scan(folder: url, media: items), companions: listing.companions,
                           openedFolder: true, writable: SafeReplace.isWritable(folder: url), subfolders: listing.subfolders)
         }
+        // 指向文件夹的符号链接：打开它指向的文件夹（v0.8.1 BF16）
+        let real = FolderIO.followingLastLink(url)
+        if real != url, (try? real.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { return try open(real) }
         let folder = url.deletingLastPathComponent()
         let items: [MediaItem], companions: [String], subfolders: [Subfolder]
         do {
@@ -120,7 +123,7 @@ enum FolderScanner {
         items.sorted { naturalLess($0.name, $1.name) }
     }
 
-    /// 先比去掉扩展名的名字：「IMG_1.jpg」排在「IMG_1 编辑.jpg」前面，编辑出的副本紧跟原图（技术方案 13.3）
+    /// 先比去掉扩展名的名字：「IMG_1.jpg」排在「IMG_1 编辑.jpg」前面，0.8.0 及以前编辑出的副本紧跟原图
     static func naturalLess(_ a: String, _ b: String) -> Bool {
         let stem = (a as NSString).deletingPathExtension.localizedStandardCompare((b as NSString).deletingPathExtension)
         if stem != .orderedSame { return stem == .orderedAscending }

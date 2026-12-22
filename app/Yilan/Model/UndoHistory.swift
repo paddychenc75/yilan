@@ -11,16 +11,11 @@ struct RatingChange: Equatable, Sendable {
     var op: Int? = nil
 }
 
-/// 一次编辑保存（spec ED-39、ED-42）：撤销时怎么恢复
-enum EditUndo: Equatable, Sendable {
-    /// 另存的副本：撤销 = 副本（和为它新建的 .xmp）进废纸篓
-    case copy(original: MediaItem, created: URL, sidecar: URL?)
-    /// 替换原图：撤销 = 编辑后的文件进废纸篓，原图从废纸篓放回
-    case replace(TrashEntry)
-    /// 保存旋转改了原图的方向标记：撤销 = 放回保存前的原文件（backup，F2-03）；没有副本时把方向标记改回 old
-    case rotation(url: URL, old: Int, new: Int, backup: RotationBackup?)
-    /// RAW 导出为 JPEG（spec C6-10）：撤销 = 导出的 JPEG（和为它新建的 .xmp）进废纸篓，回到原来的 RAW
-    case export(original: MediaItem, created: URL, sidecar: URL?)
+/// RAW 导出为 JPEG（spec C6-10）：撤销 = 导出的 JPEG（和为它新建的 .xmp）进废纸篓，回到原来的 RAW
+struct ExportUndo: Equatable, Sendable {
+    let original: MediaItem
+    let created: URL
+    let sidecar: URL?
 }
 
 /// 一次标签操作（spec TG5、UD-04）：每个写成功的文件这次加了哪个条目、去了哪些条目
@@ -60,7 +55,7 @@ struct FavoriteSlotChange: Equatable, Sendable {
     let after: FavoriteFolder
 }
 
-/// 删除、评星和编辑共用的撤销记录（spec R7-01）：按时间先后，⌘Z 撤销最近的一条，最多 100 条
+/// 删除、评星、移动、导出等共用的撤销记录（spec R7-01）：按时间先后，⌘Z 撤销最近的一条，最多 100 条
 struct UndoHistory: Equatable {
     enum Entry: Equatable {
         /// 移到废纸篓（v0.7 起按项：一项的每个文件和它去了哪，PR-46）
@@ -72,7 +67,7 @@ struct UndoHistory: Equatable {
         case ratingBatch(RatingBatchUndo)
         /// 移动到文件夹：整批是一条记录（spec R9-08）。info：这一步自己建的文件夹、撤销菜单的叫法（v0.8 NF-43、NF-44）
         case moveBatch([PlacedUnit], MoveUndoInfo = .init())
-        case edit(EditUndo)
+        case export(ExportUndo)
         /// 打标签、去标签、清除标签（单张、多选各一条，spec TG5-01）
         case tags(TagUndo)
         /// 边栏里设为常用文件夹（v0.8 FV-93、FV-94，MN-12）
@@ -94,11 +89,6 @@ struct UndoHistory: Equatable {
     mutating func pop() -> Entry? { entries.popLast() }
 
     mutating func removeAll() { entries.removeAll() }
-
-    /// 记录里保存旋转留着的原文件副本
-    var rotationBackups: [RotationBackup] {
-        entries.compactMap { if case .edit(.rotation(_, _, _, let b?)) = $0 { b } else { nil } }
-    }
 
     /// 写盘失败时：去掉这个文件最近一条评星记录（spec S-14：失败的操作不进撤销记录）
     mutating func removeLastRating(for url: URL) {

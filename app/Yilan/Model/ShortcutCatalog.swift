@@ -99,7 +99,6 @@ enum ShortcutCatalog {
                 [b.row(.cheatSheet, id: "快捷键速查", title: text("cheatSheet.row.cheatSheet", "快捷键速查"))],
             ].flatMap { $0 }),
             Section(id: "文件", title: text("cheatSheet.group.files", "文件"), rows: [
-                [b.row(.edit, id: "编辑", title: text("cheatSheet.row.edit", "编辑"))],
                 [b.row(.exportJPEG, id: "把 RAW 导出为 JPEG", title: text("cheatSheet.row.exportJPEG", "把 RAW 导出为 JPEG"))],
                 b.multi([.favorite1, .favorite2, .favorite3], id: "送到第 1 / 2 / 3 个常用文件夹", title: text("cheatSheet.row.favorites", "送到第 1 / 2 / 3 个常用文件夹")),
                 [b.row(.trash, id: "移到废纸篓", title: text("cheatSheet.row.trash", "移到废纸篓"))],

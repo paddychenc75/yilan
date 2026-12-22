@@ -9,10 +9,10 @@ enum SlideshowStop {
 // 幻灯片（技术方案第三部分 3.4）：叠在「铺满 / 全屏」上的一段会话。会话本身是纯状态机（Slideshow.swift），
 // 这里是外面那层薄薄的驱动：开始和退出、睡到点换张、各种暂停的来源、视频播完、按键
 extension BrowserModel {
-    /// 现在能不能开始 / 退出幻灯片（菜单、⇧⌘F）：打开了文件夹、不在编辑、没有确认框和批量操作（SL-14、SL-15）；进行中恒为真
+    /// 现在能不能开始 / 退出幻灯片（菜单、⇧⌘F）：打开了文件夹、没有确认框和批量操作（SL-14、SL-15）；进行中恒为真
     var canToggleSlideshow: Bool {
         if slideshow != nil { return true }
-        return hasOpenedFolder && edit == nil && pendingDelete == nil && !batchModalOpen && !batchRunning
+        return hasOpenedFolder && pendingDelete == nil && !batchModalOpen && !batchRunning
             && !pairCheckRunning && UpdateChecker.shared.sheetRelease == nil
     }
 
@@ -264,6 +264,19 @@ extension BrowserModel {
     /// 幻灯片里上一张 / 下一张是第几项：按「循环播放」，不看「设置」里的到头循环（SL-65、SL-66）。nil = 到头了。
     /// 随机时按这一轮走（会把这一轮往前 / 往后挪一格，调了就要换过去）：往前回到刚才放过的，往后先沿放过的、
     /// 再取没放过的；一轮放完勾了循环就重新打乱（SL-109 至 SL-112）
+    /// 往这边还有没有可以换的，只看不动（v0.8.1 BF22）
+    func slideshowHasStep(_ delta: Int) -> Bool {
+        guard let i = currentIndex, !items.isEmpty else { return false }
+        if var deck = slideshow?.deck {
+            switch delta > 0 ? deck.forward() : deck.back() {
+            case .show: return true
+            case .roundEnded: return settings.slideshowLoop
+            case .none: return false
+            }
+        }
+        return settings.slideshowLoop || items.indices.contains(i + (delta > 0 ? 1 : -1))
+    }
+
     func slideshowStepTarget(_ delta: Int) -> Int? {
         guard let i = currentIndex, !items.isEmpty else { return nil }
         if var deck = slideshow?.deck {

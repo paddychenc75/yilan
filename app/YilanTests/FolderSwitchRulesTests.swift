@@ -237,24 +237,6 @@ struct FolderSwitchRulesTests {
         #expect(same(m.folderURL, b))
     }
 
-    @Test("RV-01：编辑中从访达、程序坞交来的文件夹不打开，出“未保存的编辑”警告条（GO-T12）；编辑留在原来那一张")
-    @MainActor
-    func outsideOpenWhileEditing() async throws {
-        let (a, b) = try folders()
-        let m = try T5.model(a)
-        for _ in 0..<500 where !(m.canEditCurrent && m.displayed != nil) { try await Task.sleep(for: .milliseconds(10)) }
-        m.enterEdit()
-        try #require(m.edit != nil)
-        defer { m.cancelEdit() }
-        let editing = m.edit?.item
-        #expect(!m.canOpenFromOutside)
-        m.open(b)
-        await m.scanTask?.value
-        #expect(same(m.folderURL, a))
-        #expect(m.edit != nil && m.edit?.item == editing)
-        #expect(m.toast?.text == String(localized: "还有没保存的编辑，先完成或取消编辑", comment: "GO-T12：编辑中换文件夹"))
-    }
-
     @Test("RV-02：批量操作进行中，“显示”“前往”里换当前项、改视图的项也灰（同排序方式，MN-33）")
     @MainActor
     func viewMenuBlockedWhileBatch() throws {

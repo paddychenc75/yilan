@@ -19,9 +19,7 @@ import Foundation
 /// c:名字+名字 相机、dn / cn / ln / bn 各分区的「无记录」、dall 选上全部拍摄日期；v0.8 加 tn 没有颜色标签）；`--shot-filter-panel` 打开筛选面板；
 /// `--shot-capture-open=1` 筛选面板里展开拍摄信息的第几个分区（0 拍摄日期 … 4 方向）；
 /// `--shot-filter-hover` 摆成鼠标停在筛选按钮上（出条件列表）；`--shot-filter-clear` 启动后点一次小叉（出「已清除筛选 · 恢复」）。
-/// 编辑模式（spec 21）：`--shot-edit=default|ratio|rotated|resize|savemenu|replace|saved|rotation|failed`，
-/// 配合 `--shot-crop=0.3,0.16,0.46,0.62`（裁切框占图片的比例 x,y,w,h）、`--shot-ratio=square|r4x3|r3x2|r16x9|original`、
-/// `--shot-resize=40`（缩小到 40%）。v0.8 `--shot-sidebar=overlay|hidden` 边栏临时浮出 / 收起。saved 会真的另存副本（只对 /tmp 下的测试副本生效）。
+/// v0.8 `--shot-sidebar=overlay|hidden` 边栏临时浮出 / 收起。
 /// v0.8 第二轮界面加的参数（`--shot-sidebar-pref`、`--shot-sidebar=docked`、`--shot-path-menu`、`--shot-zoom`、`--shot-ambient`、
 /// `--shot-sidebar-drop`、`--shot-sort`、`--shot-error`）见下面“第二轮界面”一段；
 /// v0.8 第六部分加的（`--shot-grid-folders`、`--shot-select=folder:…`、`--shot-context-menu=folder:…`、
@@ -91,13 +89,6 @@ enum ShotHooks {
     /// v0.8 新建文件夹（画板 525、526）：`--shot-new-folder=plain|dup|slash|empty|readonly|failed|after|sel`
     /// 摆出对话框的各个状态；dup 会在 /tmp 下的测试副本里先建一个“精修”，after 真的建“精修”（都只对 /tmp 下的测试副本）
     static let newFolder: String? = value("shot-new-folder")
-    static let edit: String? = value("shot-edit")
-    /// `--shot-angle=20`：拉直到这个角度，刻度尺开着；加 `--shot-angle-drag` 是正在拖刻度尺的样子
-    static let editAngle: Double? = value("shot-angle").flatMap(Double.init)
-    static let editAngleDragging = CommandLine.arguments.contains("--shot-angle-drag")
-    static let editCrop: [Double]? = value("shot-crop").map { $0.split(separator: ",").compactMap { Double($0) } }
-    static let editRatio: String? = value("shot-ratio")
-    static let editResize: Int? = value("shot-resize").flatMap(Int.init)
     /// `--shot-view=grid`：切到图标视图；`--shot-select=2,5,7`：选中这几个（从 0 数）；`--shot-select=none`：不选；`--shot-grid-size=196`
     static let view: String? = value("shot-view")
     static let select: String? = value("shot-select")
@@ -230,12 +221,6 @@ enum ShotHooks {
     static let favoritesEdit: String? = nil
     static let copyNames: Int? = nil
     static let newFolder: String? = nil
-    static let edit: String? = nil
-    static let editAngle: Double? = nil
-    static let editAngleDragging = false
-    static let editCrop: [Double]? = nil
-    static let editRatio: String? = nil
-    static let editResize: Int? = nil
     #endif
 
     /// 调试顶部栏收缩：环境变量 YILAN_LOG_TOPBAR=1 时把宽度和选中的档位打到标准输出
@@ -259,10 +244,10 @@ enum ShotHooks {
     }
 
     /// 截图时不让控件自动隐藏
-    static var keepsChrome: Bool { hoverFraction != nil || openInfo || deleteState != nil || showStars || edit != nil || peek != nil }
+    static var keepsChrome: Bool { hoverFraction != nil || openInfo || deleteState != nil || showStars || peek != nil }
     static var anyRatingShot: Bool {
         rating != nil || showStars || hint != nil || stripHidden || seedRatings || filterSpec != nil || filterPanel || update != nil
-            || edit != nil || live != nil || peek != nil || cheatSheet || favorite != nil || copyNames != nil || newFolder != nil
+            || live != nil || peek != nil || cheatSheet || favorite != nil || copyNames != nil || newFolder != nil
             || favoriteSend != nil || favoriteSet != nil
     }
 }

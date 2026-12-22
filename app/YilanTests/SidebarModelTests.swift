@@ -223,6 +223,20 @@ struct SidebarModelTests {
         #expect(m.list.note(downloadsID) == .missing)
     }
 
+    @Test("v0.8.1 BF11：盘拔了再接回来，它上面“找不到”的说明收掉；别的位置的说明不动")
+    func notesClearedOnReconnect() {
+        let m = cardSidebar()
+        _ = wireOpens(m)
+        m.click(shootID)
+        m.openEnded(URL(fileURLWithPath: shootID.path), outcome: .missing)
+        m.click(picturesID)
+        m.openEnded(URL(fileURLWithPath: picturesID.path), outcome: .missing)
+        #expect(m.list.note(shootID) == .missing && m.list.note(picturesID) == .missing)
+        m.adopt(VolumeSnapshot(volumes: []))
+        m.adopt(VolumeSnapshot(volumes: [eosVolume]))
+        #expect(m.list.note(shootID) == nil && m.list.note(picturesID) == .missing)
+    }
+
     @Test("不是从边栏点开的（路径菜单、最近、拖进窗口）读不了：边栏不出说明（SB-88、SB-89）")
     func openFailedElsewhere() {
         let (m, _) = makeSidebar(FakeSidebarDisk())

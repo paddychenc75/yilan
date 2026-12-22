@@ -11,7 +11,7 @@ enum SidebarState: Equatable, Sendable {
     case hiddenByUser
     /// 窗口窄了放不下停靠（SB-38、SB-39）：不管用户选的是显示、收起还是没选过，点一次按钮就临时浮出（v0.8 第二轮 UI-03）
     case hiddenAuto
-    /// 铺满窗口、全屏、幻灯片、编辑时不显示，不管用户的选择（SB-31）
+    /// 铺满窗口、全屏、幻灯片时不显示，不管用户的选择（SB-31）
     case suppressed
 }
 
@@ -52,7 +52,7 @@ enum SidebarLayout {
         /// 用户的选择（存设置，不含自动收起，SB-43）；没存过时是 false（v0.8 第二轮 UI-01）
         var userWantsVisible = false
         var infoPanelOpen = false
-        /// 铺满窗口、全屏、幻灯片、编辑（SB-31）
+        /// 铺满窗口、全屏、幻灯片（SB-31）
         var suppressed = false
         /// 窄窗里用户点了按钮 / 按了 ⌃⌘S（SB-45、UI-03）
         var overlayRequested = false

@@ -52,11 +52,12 @@ extension BrowserModel {
     }
 
     /// 同步用的一次扫描（后台）：文件、小文件索引、相机附带文件名、子文件夹（v0.8 FT32：同一趟列目录，不另外读）
-    nonisolated static func scanForSync(_ folder: URL, priority: TaskPriority = .utility) async -> ([MediaItem], SidecarIndex, [String], [Subfolder])? {
-        await Task.detached(priority: priority) { () -> ([MediaItem], SidecarIndex, [String], [Subfolder])? in
+    /// 在这个卷自己的读盘队上做（v0.8.1 BF14）：网络盘断线时只卡它自己
+    nonisolated static func scanForSync(_ folder: URL, priority: DiskQueues.Priority = .utility) async -> ([MediaItem], SidecarIndex, [String], [Subfolder])? {
+        await DiskQueues.shared.run(for: folder, priority: priority) { () -> ([MediaItem], SidecarIndex, [String], [Subfolder])? in
             guard let found = try? FolderScanner.scanFolder(folder) else { return nil }
             return (found.items, SidecarIndex.scan(folder: folder, media: found.items), found.companions, found.subfolders)
-        }.value
+        }
     }
 
     /// 有还没做完的文件夹变化（0.3 秒的合并还没到，或者正在扫）：不等了，现在就扫一遍并同步（C7，planUnits 的第 0 步）。
@@ -73,7 +74,7 @@ extension BrowserModel {
                 for _ in 0..<50 where ownWorkInFlight { try? await Task.sleep(for: .milliseconds(20)) }
             }
             let serial = localChangeSerial
-            let scanned = await Self.scanForSync(folder, priority: .userInitiated)
+            let scanned = await Self.scanForSync(folder, priority: .user)
             guard folder == folderURL, let scanned else {
                 syncPending = false
                 return
@@ -141,18 +142,6 @@ extension BrowserModel {
         if !goneURLs.isDisjoint(with: protectedURLs) { protectedURLs.subtract(goneURLs) }
         guard !diff.isEmpty else { return }
         forgetCaches(for: diff.changedURLs)
-
-        // 正在编辑的文件被别的程序删除、移走、改名或改了内容：退出编辑，否则裁切框会盖在另一张图上，
-        // 或者存出和看到的不一样的结果。保存进行中的变化是一览自己造成的，不处理。
-        if let session = edit, !session.saving {
-            let stillThere = scanned.contains { $0.url == session.item.url }
-            let changed = diff.modified.contains { $0.url == session.item.url }
-            if !stillThere || changed {
-                edit = nil
-                rotation = session.startTurns
-                showToast(symbol: "info.circle", text: String(localized: "文件已被其他应用改动，已退出编辑。"), duration: 4)
-            }
-        }
 
         var target = current
         var replacement: (item: MediaItem, isNext: Bool)?

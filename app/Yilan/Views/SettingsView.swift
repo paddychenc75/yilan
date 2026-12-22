@@ -61,6 +61,7 @@ struct SettingsView: View {
         nonmutating set { nav.pane = newValue }
     }
     @State private var search = ""
+    @FocusState private var searchFocused: Bool
     /// 文件格式页的状态；只在设置窗口里创建，创建时只读系统、不改任何东西（DF-10）
     @State private var handlers = ShotHooks.formatsModel() ?? DefaultHandlers.live()
 
@@ -90,6 +91,9 @@ struct SettingsView: View {
             ShortcutRecorder.shared.cancel()
             SettingsWindow.shared.fit(to: value)
         }
+        // 点进搜索框取消录键；开始录键时搜索框让出焦点（v0.8.1 BF5）
+        .onChange(of: searchFocused) { _, on in if on { ShortcutRecorder.shared.cancel() } }
+        .onChange(of: ShortcutRecorder.shared.phase) { _, phase in if case .recording = phase { searchFocused = false } }
         .background(Color(hex: 0x1E1E21))
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
@@ -110,6 +114,7 @@ struct SettingsView: View {
                 TextField("搜索", text: $search)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12.5))
+                    .focused($searchFocused)
             }
             .foregroundStyle(Theme.text3)
             .padding(.horizontal, 9)
@@ -117,7 +122,11 @@ struct SettingsView: View {
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.07)))
             .padding(.bottom, 10)
             ForEach(visiblePanes) { item in
-                Button { pane = item } label: {
+                Button {
+                    // 点的就是现在这一页时 pane 不变，也要取消录键（v0.8.1 BF5）
+                    ShortcutRecorder.shared.cancel()
+                    pane = item
+                } label: {
                     HStack(spacing: 9) {
                         Image(systemName: item.symbol)
                             .font(.system(size: 11, weight: .semibold))
@@ -432,9 +441,16 @@ struct SettingsView: View {
         }
     }
 
+    /// 播放的键跟着“设置 › 快捷键”变；没有键时不写（v0.8.1 BF10）
+    private static var autoplayNote: LocalizedStringKey {
+        let store = KeymapStore.shared
+        guard let key = store.keymap.primaryKey(for: .videoPlayPause) else { return "切到视频时直接开始播放；关闭时停在第一帧。" }
+        return "切到视频时直接开始播放；关闭时停在第一帧，按 \(key.label(in: store.layout)) 播放。"
+    }
+
     private var videoPane: some View {
         SettingsGroup {
-            SettingsRow("自动播放", note: "切到视频时直接开始播放；关闭时停在第一帧，按空格播放。") {
+            SettingsRow("自动播放", note: Self.autoplayNote) {
                 SettingsSwitch(isOn: $settings.autoplayVideo)
             }
             SettingsRow("播完后循环", note: "播到结尾后从头再播；也可以点控制条上的循环按钮。") {

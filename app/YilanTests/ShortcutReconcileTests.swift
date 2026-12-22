@@ -357,7 +357,7 @@ struct MenuTotalTableTests {
             #expect(menuTokens(items) == [
                 "reveal", "copy/⌥copyPath", "—",
                 "setWallpaper", "share", "▸" + String(localized: "打开方式"), "—",
-                "rotateLeft", "rotateRight", "edit", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
+                "rotateLeft", "rotateRight", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
             ] + frameGroup + [
                 "copyTo", "moveTo", "—",
                 rateMenu, "色点", "tagsPanel", "—",

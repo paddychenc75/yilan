@@ -20,13 +20,15 @@ struct FunnelIcon: View {
     }
 }
 
-/// 顶部栏的筛选按钮（v0.8 UI-31，设计稿 .filterbtn）：31 高、圆角 14、不带胶囊底，图标 18；
-/// full、count 两档图标后面写“筛选”（窗口 1110 宽以上），icon 档只有图标。有条件时后面一个写着条件个数的小圆标和小叉（FL-71、FL-73），
-/// 不写条件文字（规格 7.15 第 5 项），条件在悬停时的条件列表里看。面板开着或有条件时强调色字、强调色 18% 底（VP-09）
+/// 顶部栏的筛选按钮（v0.8.1 FB1、FB3、FB4、FB8，画板 601 至 605）：31 高、圆角 14、不带胶囊底，图标 18。
+/// 没有条件写“筛选”；只有一个条件直接写出来（“视频”“≥3 星”），太长或放不下写“筛选”加个数；窄窗口只留图标加个数。
+/// 有条件时后面有小叉（FL-71、FL-73），面板开着时不显示、位置留着。面板开着或有条件时强调色字、强调色 18% 底（VP-09）
 struct FilterButton: View {
     let summary: FilterSummary
     let mode: FilterButtonMode
     let open: Bool
+    /// 有条件可清（含在当前类型下暂时不起作用的，FL-126）
+    var canClear = false
     let action: () -> Void
     /// 点小叉：清除全部筛选，不开面板（FL-73）
     var onClear: () -> Void = {}
@@ -36,8 +38,19 @@ struct FilterButton: View {
     @State private var hoverX = false
     @State private var hoverBody = false
 
-    static let height: CGFloat = 31
-    static let radius: CGFloat = 14
+    static let height: CGFloat = 32
+    static let radius: CGFloat = 9
+    /// 小叉和它右边的空
+    static let clearWidth: CGFloat = 22
+    /// 直接写出来的条件最多多宽，再长写个数（FB3）
+    static let conditionMaxWidth: CGFloat = 150
+
+    /// 按钮上直接写的条件：正好一个条件、而且不太长；其余 nil（FB3）
+    static func condition(_ summary: FilterSummary) -> String? {
+        guard summary.kinds == 1, let text = summary.parts.first else { return nil }
+        let width = (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width
+        return width <= conditionMaxWidth ? text : nil
+    }
 
     /// 小叉的提示（FL-72）：“清除筛选 ⌥⌘F”，键跟着按键数据变；没有键只写“清除筛选”（KC-166）
     private var clearHelp: String {
@@ -49,16 +62,20 @@ struct FilterButton: View {
     var body: some View {
         let active = summary.isActive
         let lit = active || open
+        let condition = mode == .full ? Self.condition(summary) : nil
+        let clears = active || canClear
         HStack(spacing: 0) {
             Button(action: action) {
                 HStack(spacing: 5) {
                     Image(systemName: "line.3.horizontal.decrease.circle")
                         .font(.system(size: 15.5, weight: .regular))
                         .frame(width: 18, height: 18)
-                    if mode != .icon {
+                    if let condition {
+                        Text(verbatim: condition)
+                    } else if mode != .icon {
                         Text("筛选")
                     }
-                    if active {
+                    if active, condition == nil {
                         Text(verbatim: "\(summary.kinds)")
                             .font(Look.numbers(.system(size: 10.5, weight: .bold)))
                             .foregroundStyle(.white)
@@ -68,7 +85,8 @@ struct FilterButton: View {
                     }
                 }
                 .padding(.leading, 8)
-                .padding(.trailing, active ? 4 : 8)
+                // 面板开着时小叉不显示，位置算在按钮里：再点一次就是关面板（FB8）
+                .padding(.trailing, clears ? 4 + (open ? Self.clearWidth : 0) : 8)
                 .frame(height: Self.height)
                 .contentShape(Rectangle())
             }
@@ -77,7 +95,7 @@ struct FilterButton: View {
             .help(Text(verbatim: active ? "" : Shortcuts.help(String(localized: "筛选"), .filterPanel)))
             .accessibilityLabel(Text("筛选"))
             .accessibilityValue(Text(verbatim: summary.parts.joined(separator: ", ")))
-            if active {
+            if clears, !open {
                 Button(action: onClear) {
                     Image(systemName: "xmark")
                         .font(.system(size: 7, weight: .heavy))
@@ -180,6 +198,9 @@ struct FilterPanel: View {
     let facets: FilterFacets
     /// 星级还在后台读取（spec R4-08）
     let loadingRatings: Bool
+    /// 类型三段上的个数（FB2）
+    var typeCounts: [MediaFilter: Int] = [:]
+    var onType: (MediaFilter) -> Void = { _ in }
     let onRating: (RatingCriterion.Mode) -> Void
     var onComparison: (RatingCriterion.Comparison) -> Void = { _ in }
     let onToggleFormat: (FormatGroup) -> Void
@@ -250,6 +271,8 @@ struct FilterPanel: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fixed.header = $0 }
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 14) {
+                    // 类型在最上面（v0.8.1 FB2）
+                    typeSection
                     // 分区顺序：星级 → 标签 → 保护 → 格式 →「拍摄信息」一组（FL-24）
                     ratingSection
                     // 「没有颜色标签」生效时分区也留着，直到取消（SP-02）
@@ -318,6 +341,16 @@ struct FilterPanel: View {
             Text("共 \(facets.total) 个", comment: "筛选面板头部：文件夹里一共几个文件")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.text3)
+        }
+    }
+
+    // MARK: 类型（v0.8.1 FB2，画板 602）
+
+    private var typeSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("类型", comment: "筛选面板：类型分区的标题").textCase(.uppercase)
+                .font(.system(size: 10.5, weight: .semibold)).tracking(0.63).foregroundStyle(Theme.text3)
+            TypeSegments(selection: type, counts: typeCounts, onSelect: onType)
         }
     }
 
@@ -724,6 +757,67 @@ extension SortKey {
         case .name: String(localized: "sort.key.name", defaultValue: "名称", comment: "排序方式")
         case .captureTime: String(localized: "sort.key.captureTime", defaultValue: "拍摄时间", comment: "排序方式（和信息面板的「拍摄时间 / Taken」分开）")
         case .modified: String(localized: "sort.key.modified", defaultValue: "修改时间", comment: "排序方式（和信息面板的「修改时间 / Modified」分开）")
+        }
+    }
+}
+
+/// 筛选面板最上面的类型三段（v0.8.1 FB2，画板 602）：全部、图片、视频，各带个数，一次选一个。
+/// 个数为 0 的灰掉；“全部”一直能选（FB5）
+struct TypeSegments: View {
+    let selection: MediaFilter
+    let counts: [MediaFilter: Int]
+    let onSelect: (MediaFilter) -> Void
+
+    @Namespace private var highlight
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(MediaFilter.allCases) { filter in
+                Segment(filter: filter, count: counts[filter] ?? 0, selected: filter == selection, highlight: highlight) { onSelect(filter) }
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.black.opacity(0.24)))
+        .segmentAnimation(selection, reduceMotion: reduceMotion)
+    }
+
+    /// 能不能点：有文件、已经选中，或者是“全部”
+    static func enabled(_ filter: MediaFilter, count: Int, selected: Bool) -> Bool { count > 0 || selected || filter == .all }
+
+    private struct Segment: View {
+        let filter: MediaFilter
+        let count: Int
+        let selected: Bool
+        let highlight: Namespace.ID
+        let action: () -> Void
+        @State private var hovering = false
+
+        var body: some View {
+            let enabled = TypeSegments.enabled(filter, count: count, selected: selected)
+            Button(action: action) {
+                HStack(spacing: 6) {
+                    Text(filter.title).font(.system(size: 12, weight: .medium))
+                    Text(verbatim: Formatting.count(count))
+                        .font(Look.numbers(.system(size: 10.5, weight: .regular)))
+                        .opacity(0.65)
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .frame(height: 27)
+                .contentShape(Rectangle())
+                .segmentThumb(selected: selected, id: "type", in: highlight) {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.2))
+                        .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
+                }
+            }
+            .buttonStyle(SegmentLabelStyle(selected: selected, hovering: hovering && enabled))
+            .onHover { hovering = $0 }
+            .disabled(!enabled)
+            .opacity(enabled ? 1 : 0.35)
+            .help(Text(verbatim: filter.help))
+            .accessibilityLabel(filter.accessibilityLabel(count: count))
+            .accessibilityAddTraits(selected ? .isSelected : [])
         }
     }
 }

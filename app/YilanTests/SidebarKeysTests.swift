@@ -216,16 +216,16 @@ struct SidebarKeysTests {
     }
 }
 
-@Suite("窄窗浮出、默认收起（v0.8 第二轮 UI-01 至 UI-07、UI-85）", .serialized)
+@Suite("窄窗浮出、默认打开（v0.8 第二轮 UI-01 至 UI-07、UI-85）", .serialized)
 @MainActor
 struct SidebarOverlayTests {
-    @Test("UI-01：没存过选择时边栏默认收起")
+    @Test("v0.8.1 SD1：没存过选择时边栏默认打开；自己收起过的照旧收起")
     func defaultCollapsed() {
         let suite = T5.suite()
         let store = SidebarStore(defaults: suite.defaults)
-        #expect(store.visible == false)
-        store.visible = true
-        #expect(SidebarStore(defaults: suite.defaults).visible)
+        #expect(store.visible)
+        store.visible = false
+        #expect(!SidebarStore(defaults: suite.defaults).visible)
     }
 
     @Test("UI-02、UI-03：宽窗里点边栏按钮在停靠和收起之间切换并记下；窄窗里点一下浮出，不改用户的选择，再点收回")

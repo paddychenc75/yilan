@@ -353,7 +353,12 @@ extension Keymap {
 
     /// 单行恢复前要逐个问的冲突（KC-120）：默认的键（含附带的那一份，RV-06）里正被别的动作用着的
     func restoreConflicts(for a: ShortcutAction, layout: KeyLayout) -> [(stroke: KeyStroke, info: ConflictInfo)] {
-        restoreStrokes(for: a).compactMap { k in conflict(k, for: a, layout: layout).map { (k, $0) } }
+        let table = resolved(in: layout)
+        return restoreStrokes(for: a).compactMap { k in
+            // 只是别的动作自动附带的派生键：明确的键优先，恢复后自然让开，不用问（v0.8.1 BF8）
+            if let match = table[Self.chord(for: k, in: layout)], match.via == .derived { return nil }
+            return conflict(k, for: a, layout: layout).map { (k, $0) }
+        }
     }
 
     /// 单行恢复（KC-119 至 KC-121）：这一行回到默认键（包括附带的按法）；被别的动作用着的默认键从那个动作上拿回来
@@ -442,7 +447,7 @@ extension Keymap {
         for (a, ks) in keymap.overrides where sameKeys(ks, a.defaults.keys) { keymap.overrides[a] = nil }
         if let list = root["systemOK"] as? [Any] {
             keymap.systemOK = list.compactMap { item in
-                (try? JSONSerialization.data(withJSONObject: item)).flatMap { try? decoder.decode(KeyStroke.self, from: $0) }
+                (try? JSONSerialization.data(withJSONObject: item, options: [.fragmentsAllowed])).flatMap { try? decoder.decode(KeyStroke.self, from: $0) }
             }
         }
         return keymap

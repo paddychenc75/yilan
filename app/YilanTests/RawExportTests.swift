@@ -83,6 +83,16 @@ private func shiftCmdE() throws -> NSEvent { try T5.key(14, "e", [.command, .shi
 
 // MARK: - 写文件
 
+private func exportedOrientation(_ url: URL) -> Int {
+    (exportedProperties(url)?[kCGImagePropertyOrientation] as? Int) ?? 1
+}
+private func exportedProperties(_ url: URL) -> [CFString: Any]? {
+    CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] }
+}
+private func exportedType(_ url: URL) -> String? {
+    CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceGetType($0) as String? }
+}
+
 @Suite("RAW 导出为 JPEG：写文件")
 struct RawExportWriterTests {
     @Test("命名：「原名 导出.jpg」，已有时加编号，和 RAW 同一个文件夹（spec C6-06）")
@@ -109,9 +119,9 @@ struct RawExportWriterTests {
         #expect(written.cameraPreview)   // 系统解不了：自己退到相机预览图
         #expect(written.url.lastPathComponent == exportName("DSC_0001"))
         // 1200 × 800 竖拍（方向 6）→ 800 × 1200，左半（红）转到上面
-        #expect(EditWriter.orientedSize(written.url) == PixelSize(width: 800, height: 1200))
-        #expect(EditWriter.sourceInfo(written.url).orientation == 1)
-        #expect(EditWriter.sourceInfo(written.url).typeIdentifier == "public.jpeg")
+        #expect(JPEGExporter.orientedSize(written.url) == PixelSize(width: 800, height: 1200))
+        #expect(exportedOrientation(written.url) == 1)
+        #expect(exportedType(written.url) == "public.jpeg")
         let out = try #require(image(written.url))
         let top = color(out, x: 400, y: 100), bottom = color(out, x: 400, y: 1100)
         #expect(top.r > 200 && top.b < 80 && bottom.b > 200 && bottom.r < 80)
@@ -150,7 +160,7 @@ struct RawExportWriterTests {
         let before = try T5.snapshot(dir)
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
-        #expect(throws: EditSaveError.notWritable(folder: dir.lastPathComponent)) { try RawExport.export(item, cameraPreview: false) }
+        #expect(throws: ExportError.notWritable(folder: dir.lastPathComponent)) { try RawExport.export(item, cameraPreview: false) }
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
         #expect(allNames(dir) == ["DSC_0003.x3f"])
         #expect(try T5.snapshot(dir) == before)
@@ -161,14 +171,14 @@ struct RawExportWriterTests {
         do {
             _ = try RawExport.export(brokenItem, cameraPreview: false)
             Issue.record("应该失败")
-        } catch let error as EditSaveError {
+        } catch let error as ExportError {
             #expect(!error.message.isEmpty)
         }
         #expect(allNames(broken) == ["broken.arw"])
 
         // RAW 已经不在原处
         try FileManager.default.removeItem(at: raw)
-        #expect(throws: EditSaveError.vanished) { try RawExport.export(item, cameraPreview: false) }
+        #expect(throws: ExportError.vanished) { try RawExport.export(item, cameraPreview: false) }
         #expect(allNames(dir).isEmpty)
     }
 
@@ -179,11 +189,11 @@ struct RawExportWriterTests {
         let raw = dir.appendingPathComponent(name)
         let sha = try MetaFixtures.sha(raw)
         let mtime = MetaFixtures.mtime(raw)
-        let size = try #require(EditWriter.orientedSize(raw))
+        let size = try #require(JPEGExporter.orientedSize(raw))
         let written = try RawExport.export(try MetaFixtures.item(raw), cameraPreview: false)
         #expect(!written.cameraPreview)
         #expect(written.url.pathExtension == "jpg" && written.url.deletingLastPathComponent() == raw.deletingLastPathComponent())
-        #expect(EditWriter.orientedSize(written.url) == size)
+        #expect(JPEGExporter.orientedSize(written.url) == size)
         let p = props(written.url)
         #expect(p[kCGImagePropertyOrientation] as? Int ?? 1 == 1)
         let exif = p[kCGImagePropertyExifDictionary] as? [CFString: Any]
@@ -203,9 +213,8 @@ struct RawExportWriterTests {
 
     @Test("固定 JPEG、质量 0.92（spec C6-04）")
     func format() {
-        #expect(EditTarget.rawExport.typeIdentifier == "public.jpeg" && EditTarget.rawExport.pathExtension == "jpg")
-        #expect(EditTarget.rawExport.reason == .raw && !EditTarget.rawExport.canReplaceOriginal)
-        #expect(EditWriter.quality == 0.92)
+        #expect(JPEGExporter.typeIdentifier == "public.jpeg" && JPEGExporter.pathExtension == "jpg")
+        #expect(JPEGExporter.quality == 0.92)
     }
 }
 
@@ -222,43 +231,23 @@ struct RawExportModelTests {
         return m
     }
 
-    @Test("系统能完整解码的 RAW 也不能编辑：按钮按「不支持」置灰、提示先导出，E 没反应，菜单的「编辑」置灰；旋转只改显示、不出「保存旋转」（spec C6-01、C6-02，本机有样张时）")
-    func fullRawNotEditable() async throws {
+    @Test("RAW：旋转只改显示，不写文件（v0.8.1 RE3）；右键菜单里是「导出为 JPEG」（本机有样张时）")
+    func rotateOnlyDisplay() async throws {
         guard let name = fullRawSample else { return }
         let dir = try folder(raws: [name])
         let before = try T5.snapshot(dir)
         let m = try T5.model(dir)
         #expect(await T5.waitFor { m.displayed != nil && m.displayedItem == m.current && !m.isDecodingRaw })
-        #expect(!m.showingCameraPreview)
-        #expect(m.editUnsupported && m.editBlockedByRaw && !m.canEditCurrent)
-        #expect(m.handleKey(try T5.key(14, "e")))
-        m.enterEdit()
-        #expect(m.edit == nil)
-        // 右键菜单里不出现灰掉的「编辑」，原位是「导出为 JPEG」（v0.6 CM-03）
-        #expect(!m.fileMenu(.single).contains { $0.action == .edit })
         #expect(m.fileMenu(.single).contains { $0.action == .exportJPEG })
         _ = m.handleKey(try T5.key(15, "r"))
         #expect(m.rotation == 1)
-        #expect(!m.showsSaveRotation)
         _ = m.handleKey(try T5.key(15, "r", .shift))
         _ = m.handleKey(try T5.key(15, "r", .shift))
-        #expect(m.rotation == 3 && !m.showsSaveRotation)
+        #expect(m.rotation == 3)
         #expect(try T5.snapshot(dir) == before)
     }
 
-    @Test("相机预览图状态：编辑置灰，提示仍用相机预览图那句；不出「保存旋转」（spec C6-01、C6-02）")
-    func previewRawNotEditable() async throws {
-        let m = try await previewModel(try folder(fakeRaw: ["DSC_0010.x3f": fakeRaw()]))
-        #expect(m.editUnsupported && !m.canEditCurrent)
-        // 界面先看相机预览图（TX-09），再看 RAW（TX-E0）
-        #expect(m.showingCameraPreview && m.editBlockedByRaw)
-        _ = m.handleKey(try T5.key(14, "e"))
-        #expect(m.edit == nil)
-        m.rotate(1)
-        #expect(m.rotation == 1 && !m.showsSaveRotation)
-    }
-
-    @Test("菜单：单张右键菜单紧跟「编辑」、图标视图单选在「显示信息」之前、「⋯」在「移到废纸篓」之前；只在 RAW 上有（spec C6-03）")
+    @Test("菜单：单张右键菜单在「向右旋转」后面、图标视图单选在「显示信息」之前、「⋯」在「移到废纸篓」之前；只在 RAW 上有（spec C6-03）")
     func menus() async throws {
         let dir = try folder(fakeRaw: ["DSC_0011.x3f": fakeRaw()], samples: ["aurora.jpg"])
         let m = try T5.model(dir)
@@ -272,7 +261,7 @@ struct RawExportModelTests {
         #expect(row.title == String(localized: "导出为 JPEG") && row.enabled)
         #expect(row.shortcut == MenuShortcut(key: "e", command: true, shift: true))
         let more = m.fileMenu(.more)
-        #expect(more.compactMap(\.action) == [.reveal, .copy, .copyPath, .exportJPEG, .trash, .open])
+        #expect(more.compactMap(\.action) == [.reveal, .copy, .copyPath, .exportJPEG, .trash, .open, .cheatSheet])
         #expect(more.allSatisfy { $0.shortcut == nil })
         // 系统菜单（右键菜单）也照清单来
         let menu = ContextMenuPresenter.make(m.fileMenu(.single)) { _ in }
@@ -332,7 +321,7 @@ struct RawExportModelTests {
         let jpegName = exportName("DSC_0020")
         let jpeg = dir.appendingPathComponent(jpegName)
         #expect(allNames(dir).filter { $0.hasSuffix(".jpg") && $0.contains("DSC_0020") } == [jpegName])
-        #expect(EditWriter.orientedSize(jpeg) == PixelSize(width: 1200, height: 800))
+        #expect(JPEGExporter.orientedSize(jpeg) == PixelSize(width: 1200, height: 800))
         // 跳到新文件，它在按文件名排序的位置
         #expect(m.current?.name == jpegName)
         let exported = try #require(m.current?.url)
@@ -340,7 +329,7 @@ struct RawExportModelTests {
         #expect(m.items.contains { $0.name == "DSC_0020.x3f" })
         // v0.7 CW-11 文案统一，负责人 2026-12-08 同意
         #expect(m.toast?.text == String(localized: "已把相机预览图导出为“\(jpegName)”"))
-        #expect(m.toast?.action == .undoEdit && m.toast?.bottom == true)
+        #expect(m.toast?.action == .undoExport && m.toast?.bottom == true)
         // 星级：默认写新文件旁的 .xmp
         let jpegSidecar = dir.appendingPathComponent(ExportNaming.baseName("DSC_0020", attempt: 1) + ".xmp")
         #expect(try XMPPacket(data: Data(contentsOf: jpegSidecar)).rating == 3)
@@ -350,8 +339,7 @@ struct RawExportModelTests {
         after[jpegName] = nil
         after[jpegSidecar.lastPathComponent] = nil
         #expect(after == before)
-        // 导出的 JPEG 可以编辑
-        #expect(await T5.waitFor { m.canEditCurrent })
+        #expect(await T5.waitFor { m.displayedItem?.url == exported && m.displayed != nil })
 
         // 撤销：和评星共用记录，菜单栏写「撤销“导出为 JPEG”」
         #expect(m.undoMenuTitle == String(localized: "撤销“导出为 JPEG”"))
@@ -377,7 +365,7 @@ struct RawExportModelTests {
         #expect(await T5.waitFor { m.exportingURL == nil })
         #expect(m.current?.name == "aurora.jpg")
         #expect(m.allItems.contains { $0.name == exportName("DSC_0030") })
-        #expect(m.toast?.action == .undoEdit)
+        #expect(m.toast?.action == .undoExport)
     }
 
     @Test("筛选把 JPEG 挡在外面：不跳，只提示（spec C6-09）")
@@ -406,7 +394,7 @@ struct RawExportModelTests {
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
         m.exportCurrentAsJPEG()
         #expect(await T5.waitFor { m.exportingURL == nil })
-        let reason = EditSaveError.notWritable(folder: dir.lastPathComponent).message
+        let reason = ExportError.notWritable(folder: dir.lastPathComponent).message
         #expect(m.toast?.text == String(localized: "无法导出：\(reason)"))
         #expect(m.toast?.tone == .warning)
         #expect(allNames(dir) == ["DSC_0050.x3f"])
@@ -432,7 +420,7 @@ struct RawExportModelTests {
         m.gridClick(try #require(m.items.first { $0.name == "DSC_0061.x3f" }).url, command: false, shift: false)
         #expect(!m.isMultiSelection && m.canExportCurrent)
         #expect(m.handleKey(try shiftCmdE()))
-        #expect(await T5.waitFor { m.exportingURL == nil && m.toast?.action == .undoEdit })
+        #expect(await T5.waitFor { m.exportingURL == nil && m.toast?.action == .undoExport })
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent(exportName("DSC_0061")).path))
         // 还停在这张上：图标视图里选中新文件
         #expect(m.current?.name == exportName("DSC_0061"))
@@ -460,15 +448,13 @@ struct RawExportModelTests {
 
 @Suite("RAW 导出为 JPEG：快捷键页和旧设置")
 struct RawExportMiscTests {
-    @Test("快捷键页：「编辑」那一行下面加一行「把 RAW 导出为 JPEG ⇧⌘E」（spec C6-13）")
+    @Test("快捷键页：有「把 RAW 导出为 JPEG ⇧⌘E」，没有「编辑」（spec C6-13、v0.8.1 RE1）")
     @MainActor
     func shortcuts() throws {
-        let all = ShortcutCatalog.current
-        let section = try #require(all.first { $0.rows.contains { $0.id == "编辑" } })
-        let ids = section.rows.map(\.id)
-        let i = try #require(ids.firstIndex(of: "编辑"))
-        #expect(ids[i + 1] == "把 RAW 导出为 JPEG")
-        #expect(section.rows[i + 1].items == [.cap("⇧⌘E", .normal)])
+        let rows = ShortcutCatalog.current.flatMap(\.rows)
+        #expect(!rows.contains { $0.id == "编辑" })
+        let row = try #require(rows.first { $0.id == "把 RAW 导出为 JPEG" })
+        #expect(row.items == [.cap("⇧⌘E", .normal)])
     }
 
     @Test("v0.3 存过的「RAW 另存选 HEIF」设置不影响启动")
@@ -477,6 +463,6 @@ struct RawExportMiscTests {
         let (defaults, _) = T5.suite()
         defaults.set("heif", forKey: "editRawFormat")
         _ = AppSettings(defaults: defaults)
-        #expect(EditTarget.rawExport.pathExtension == "jpg")
+        #expect(JPEGExporter.pathExtension == "jpg")
     }
 }

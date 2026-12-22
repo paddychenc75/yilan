@@ -601,7 +601,7 @@ struct StaleFailureTests {
         return (m, dir)
     }
 
-    @Test("出错的一张换到能打开的一张：同一瞬间就能评星、编辑、旋转，没有出错卡片")
+    @Test("出错的一张换到能打开的一张：同一瞬间就能评星、旋转，没有出错卡片")
     func selectClearsAtOnce() async throws {
         let (m, dir) = try await modelOnBroken()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -609,7 +609,6 @@ struct StaleFailureTests {
         // 同步接着判断，不等加载任务
         #expect(m.failure == nil)
         #expect(m.canRateCurrent)
-        #expect(!m.editUnsupported)
         #expect(m.fileMenu(.single).first { $0.action == .rotateRight }?.enabled == true)
         m.rotate(1)
         #expect(m.rotation == 1)

@@ -53,7 +53,7 @@ final class ImageStageView: NSView {
     }
 
     /// 放大着时画面只画在哪块里（距视图四边，RootView.zoomClipInsets）：平时的布局里是照片区（画板 555、UI-138），
-    /// 铺满、全屏、编辑、视频是 0（整个视图）。放大时能拖到哪也按它算：照片的每一条边最远拖到这块的对应边上，
+    /// 铺满、全屏、视频是 0（整个视图）。放大时能拖到哪也按它算：照片的每一条边最远拖到这块的对应边上，
     /// 不会有一圈拖不进看得见的地方（ZoomPan.clamp）
     var zoomClipInsets = NSEdgeInsets() {
         didSet {
@@ -90,15 +90,7 @@ final class ImageStageView: NSView {
         }
     }
 
-    /// 编辑模式的拉直角度（度，正数顺时针，spec E6）：照片绕图片中心再转这么多；只影响显示
-    var straighten: Double = 0 {
-        didSet {
-            guard oldValue != straighten else { return }
-            layoutImage(animated: false)
-        }
-    }
-
-    /// 换图的同时改方向（原地改写的文件换上新内容）时不播放转动动画
+    /// 换图的同时改方向时不播放转动动画
     var animatesRotation = true
 
     /// 切换视图的过渡图还盖在上面（spec V2-03）：画面先不显示，免得和飞过来的过渡图叠成两张
@@ -119,17 +111,6 @@ final class ImageStageView: NSView {
 
     private let container = CALayer()
     private let imageLayer = CALayer()
-    /// 编辑模式的裁切框（不编辑时隐藏）
-    let cropOverlay = CropOverlayView(frame: .zero)
-
-    /// 编辑模式：裁切框的设置；nil 表示在浏览
-    var cropConfig: CropOverlayView.Config? {
-        didSet {
-            cropOverlay.config = cropConfig
-            cropOverlay.isHidden = cropConfig == nil
-        }
-    }
-    private var isEditing: Bool { cropConfig != nil }
     /// 视频画面层（AVPlayerLayer），盖在第一帧静帧上面；还没出画面时透出下面的静帧
     private var videoLayer: CALayer?
     /// 实况照片播放时的画面层（v0.7 C13，LivePhotoPlayer）：和视频那一层分开，盖在照片上、跟着照片摆
@@ -178,10 +159,6 @@ final class ImageStageView: NSView {
         imageLayer.magnificationFilter = .linear
         container.addSublayer(imageLayer)
         layer?.addSublayer(container)
-        cropOverlay.isHidden = true
-        cropOverlay.onPan = { [weak self] dx, dy in self?.pan(dx: dx, dy: dy) }
-        cropOverlay.isZoomed = { [weak self] in self?.scale != nil }
-        addSubview(cropOverlay)
     }
 
     @available(*, unavailable)
@@ -191,7 +168,6 @@ final class ImageStageView: NSView {
 
     override func layout() {
         super.layout()
-        cropOverlay.frame = bounds
         layoutImage(animated: false)
     }
 
@@ -303,7 +279,7 @@ final class ImageStageView: NSView {
 
     /// 这一张现在的缩放状态（模型换图前来问，ZM-01、ZM-07、ZM-32）。位置现算，拖过、改过比例之后用的是改过的
     var zoomSnapshot: ZoomSnapshot {
-        guard let c = content, c.keepsZoom, !isEditing else { return .notApplicable }
+        guard let c = content, c.keepsZoom else { return .notApplicable }
         if let scale {
             let rotated = rotatedPixelSize
             let size = CGSize(width: rotated.width * scale, height: rotated.height * scale)
@@ -470,7 +446,6 @@ final class ImageStageView: NSView {
             zoomCenter = CGPoint(x: frame.midX, y: frame.midY)
         }
         frame = frame.integral
-        cropOverlay.imageFrame = frame
 
         let animates = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if animates { freezeInFlightLayout() }
@@ -486,7 +461,7 @@ final class ImageStageView: NSView {
         container.bounds = bounds
         container.position = CGPoint(x: frame.midX, y: frame.midY)
         // 视图是翻转坐标（y 向下），正角度即顺时针
-        container.setAffineTransform(CGAffineTransform(rotationAngle: CGFloat(rotation) * .pi / 2 + CGFloat(straighten) * .pi / 180))
+        container.setAffineTransform(CGAffineTransform(rotationAngle: CGFloat(rotation) * .pi / 2))
         imageLayer.frame = container.bounds
         videoLayer?.frame = container.bounds
         liveLayer?.frame = container.bounds
@@ -571,7 +546,7 @@ final class ImageStageView: NSView {
         if AppSettings.shared.scrollShouldZoom(modifierPressed: modifier) {
             // 幻灯片里不缩放（SL-28）：按着 ⌃ 时什么都不做，没按（设置成滚轮缩放）时照常换张（SL-63）
             guard allowsZoom else {
-                if !modifier, !isEditing { navigate(with: event) }
+                if !modifier { navigate(with: event) }
                 return
             }
             // 缩放（默认是 ⌃ + 滚轮；设置里选了“缩放”时不按 ⌃ 也缩放）
@@ -582,21 +557,10 @@ final class ImageStageView: NSView {
         if scale != nil {
             // 放大状态：滚动 = 拖动查看
             let k: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 10
-            zoomCenter.x += event.scrollingDeltaX * k
-            zoomCenter.y += event.scrollingDeltaY * k
-            layoutImage(animated: false)
+            pan(dx: event.scrollingDeltaX * k, dy: event.scrollingDeltaY * k)
             return
         }
-        // 编辑中滚轮不切图（spec ED-08）
-        if !isEditing { navigate(with: event) }
-    }
-
-    /// 平移放大的图片（编辑时按住空格拖、或在框外拖）
-    func pan(dx: CGFloat, dy: CGFloat) {
-        guard scale != nil else { return }
-        zoomCenter.x += dx
-        zoomCenter.y += dy
-        layoutImage(animated: false)
+        navigate(with: event)
     }
 
     /// 滚轮切换：鼠标滚轮每一格切一张；触控板一次手势只切一张，惯性部分忽略
@@ -670,7 +634,7 @@ final class ImageStageView: NSView {
         // v0.8 VX16：按在视频画面上。单击要等松开时才知道是点按还是拖（UI-120）；
         // 双击的第二下不切换、也不缩放（UI-121）
         let onVideoPicture = onVideoClick != nil
-            && StageClick.isOnVideoPicture(point, pictureFrame: reportedFrame, context: clickContext, editing: isEditing)
+            && StageClick.isOnVideoPicture(point, pictureFrame: reportedFrame, context: clickContext)
         if onVideoPicture {
             guard event.clickCount == 1 else { return }
             clickDown = event
@@ -681,15 +645,15 @@ final class ImageStageView: NSView {
             return
         }
         // v0.8：适应窗口时按在照片上、移动超过 4 点 = 把这一张拖出去（DR-01 至 DR-03，尽量做）；按在照片外面照旧拖动窗口
-        if scale == nil, event.clickCount == 1, !isEditing, onDragOut != nil, let frame = reportedFrame,
+        if scale == nil, event.clickCount == 1, onDragOut != nil, let frame = reportedFrame,
            frame.contains(point) {
             dragOutDown = event   // 真正开始在 mouseDragged 里
             return
         }
         // 视频画面上不拖窗口（要在松开时判断是不是点按）
         if onVideoPicture { return }
-        // 适应窗口时拖动大图 = 拖动窗口（编辑中不拖窗口）
-        if scale == nil, event.clickCount == 1, !isEditing { window?.performDrag(with: event) }
+        // 适应窗口时拖动大图 = 拖动窗口
+        if scale == nil, event.clickCount == 1 { window?.performDrag(with: event) }
     }
 
     /// 把照片拖出去（边栏的文件夹、访达）：BrowserModel.beginStageDrag。nil = 不能拖（没做 FT19、幻灯片里）
@@ -697,7 +661,7 @@ final class ImageStageView: NSView {
     /// 按在照片上、还没移动够 4 点的那次按下
     private var dragOutDown: NSEvent?
 
-    /// 单击视频画面切换播放 / 暂停（v0.8 VX16，UI-117）：BrowserModel.toggleVideoByClick。nil = 不切换（幻灯片里、编辑中）
+    /// 单击视频画面切换播放 / 暂停（v0.8 VX16，UI-117）：BrowserModel.toggleVideoByClick。nil = 不切换（幻灯片里）
     var onVideoClick: (() -> Void)?
     /// 这次点按算不算切换要知道的：当前是不是能播的视频、在不在幻灯片里、是不是实况照片（UI-123）
     var clickContext = StageClick.Context()
@@ -713,7 +677,7 @@ final class ImageStageView: NSView {
             let point = convert(down.locationInWindow, from: nil)
             clickMoved = max(clickMoved, Self.distance(down, event))
             if StageClick.togglesVideo(at: point, pictureFrame: reportedFrame, moved: clickMoved,
-                                       clickCount: event.clickCount, context: clickContext, editing: isEditing) {
+                                       clickCount: event.clickCount, context: clickContext) {
                 onVideoClick?()
             }
         }
@@ -733,14 +697,19 @@ final class ImageStageView: NSView {
             if scale == nil { onDragOut?(down, self) }
             return
         }
+        pan(dx: event.deltaX, dy: event.deltaY)
+    }
+
+    /// 放大时移动画面（滚动、拖动）；没放大时没有反应
+    func pan(dx: CGFloat, dy: CGFloat) {
         guard scale != nil else { return }
-        zoomCenter.x += event.deltaX
-        zoomCenter.y += event.deltaY
+        zoomCenter.x += dx
+        zoomCenter.y += dy
         layoutImage(animated: false)
     }
 
     override func resetCursorRects() {
-        if scale != nil, !isEditing { addCursorRect(bounds, cursor: .openHand) }
+        if scale != nil { addCursorRect(bounds, cursor: .openHand) }
     }
 }
 
@@ -759,10 +728,10 @@ enum StageClick {
         var livePhoto = false
     }
 
-    /// 按下的位置是不是在会响应点按的视频画面上：视频、不在编辑 / 幻灯片 / 实况，位置在画面矩形里（UI-119、UI-123）。
+    /// 按下的位置是不是在会响应点按的视频画面上：视频 / 幻灯片 / 实况，位置在画面矩形里（UI-119、UI-123）。
     /// 盖在画面上的控件（控制条、翻页键、大圆钮、顶部栏）由 SwiftUI 先接走，点不到这里；标题栏那一段在 mouseDown 里先分走
-    static func isOnVideoPicture(_ point: CGPoint, pictureFrame: CGRect?, context: Context, editing: Bool) -> Bool {
-        guard context.isVideo, !context.slideshow, !context.livePhoto, !editing else { return false }
+    static func isOnVideoPicture(_ point: CGPoint, pictureFrame: CGRect?, context: Context) -> Bool {
+        guard context.isVideo, !context.slideshow, !context.livePhoto else { return false }
         guard let frame = pictureFrame, frame.contains(point) else { return false }
         return true
     }
@@ -770,9 +739,9 @@ enum StageClick {
     /// 松开时：这次按下松开算不算一次点按，要切换播放 / 暂停。point 是按下的位置，moved 是按下后离按下位置最远移动过的距离。
     /// 移动超过 4 点是拖，不切换（UI-120）；双击的第二下、三连击的第三下不切换（UI-121）；画面外不切换（UI-122）
     static func togglesVideo(at point: CGPoint, pictureFrame: CGRect?, moved: CGFloat, clickCount: Int,
-                             context: Context, editing: Bool) -> Bool {
+                             context: Context) -> Bool {
         guard clickCount == 1, moved <= slop else { return false }
-        return isOnVideoPicture(point, pictureFrame: pictureFrame, context: context, editing: editing)
+        return isOnVideoPicture(point, pictureFrame: pictureFrame, context: context)
     }
 }
 
@@ -783,7 +752,7 @@ enum ZoomPan {
     /// area：适应窗口时的画面区。每个方向分开算：
     /// - 画面比 clip 大：边缘不能拉进 clip 里，每一条边最远拖到 clip 的对应边上，不露空白（0.7 ZM-13）；
     /// - 不比 clip 大：在 area 里居中（0.7 ZM-14）。平时的布局里 area 和 clip 是同一块（都是 stageInsets），就是在照片区里居中；
-    ///   铺满且让开信息面板、编辑时 clip 是整个视图，居中照旧按 area
+    ///   铺满且让开信息面板时 clip 是整个视图，居中照旧按 area
     static func clamp(_ frame: CGRect, clip: CGRect, centerIn area: CGRect) -> CGRect {
         var f = frame
         if f.width > clip.width {
@@ -804,7 +773,7 @@ enum ZoomPan {
 struct ImageStage: NSViewRepresentable {
     let content: ImageStageView.Content?
     let insets: NSEdgeInsets
-    /// 放大着时画面画在哪块里、能拖到哪（距四边，RootView.zoomClipInsets）；编辑、铺满、全屏、视频是 0
+    /// 放大着时画面画在哪块里、能拖到哪（距四边，RootView.zoomClipInsets）；铺满、全屏、视频是 0
     var zoomClip = NSEdgeInsets()
     let zoomCommand: ZoomCommand?
     var rotation = 0
@@ -816,11 +785,6 @@ struct ImageStage: NSViewRepresentable {
     let onZoomChanged: (ZoomState?) -> Void
     let onNeedsFullResolution: () -> Void
     var onDisplayChanged: (Int) -> Void = { _ in }
-    /// 编辑模式的裁切框；nil 表示在浏览
-    var crop: CropOverlayView.Config? = nil
-    /// 编辑模式的拉直角度（度）
-    var straighten: Double = 0
-    var onCropChanged: (PixelRect) -> Void = { _ in }
     /// 切换视图的过渡图还没拿掉：先不显示画面
     var contentHidden = false
     /// 铺满、全屏：画面不要圆角和阴影（设计稿 .photo.flat）
@@ -836,9 +800,9 @@ struct ImageStage: NSViewRepresentable {
     /// 快捷键速查开着：窗口层面的滚轮监听不接（KH-16）
     var blocked = false
     /// 建好时把视图交出去（切换动画要在它被移除前直接藏起画面）
-    /// 适应窗口时把照片拖出去（v0.8 DR-01、DR-02，尽量做）；nil = 不能拖（编辑、幻灯片、没做 FT19）
+    /// 适应窗口时把照片拖出去（v0.8 DR-01、DR-02，尽量做）；nil = 不能拖（幻灯片、没做 FT19）
     var onDragOut: ((NSEvent, NSView) -> Void)? = nil
-    /// 单击视频画面播放 / 暂停（v0.8 VX16，UI-117）；nil = 不切换（编辑、幻灯片）
+    /// 单击视频画面播放 / 暂停（v0.8 VX16，UI-117）；nil = 不切换（幻灯片）
     var onVideoClick: (() -> Void)? = nil
     /// 判定点按要知道的当前状态（UI-123）
     var clickContext = StageClick.Context()
@@ -885,10 +849,7 @@ struct ImageStage: NSViewRepresentable {
         view.zoomClipInsets = zoomClip
         view.setContent(content, fade: !swapsWithTurn && !swapsInstantly, carry: carry, fadeDuration: fadeDuration)
         view.setVideoLayer(videoLayer)
-        view.cropOverlay.onCropChanged = onCropChanged
         view.rotation = rotation
-        view.straighten = straighten
-        view.cropConfig = crop
         view.flat = flat
         view.fitInsets = insets
         view.flushFitRelayout()

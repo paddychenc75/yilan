@@ -28,10 +28,10 @@ extension BrowserModel {
         return current.map { [$0] } ?? []
     }
 
-    /// 菜单里两项能不能用：有文件，没有别的批量操作、确认框、编辑（spec X3-08）
+    /// 菜单里两项能不能用：有文件，没有别的批量操作、确认框（spec X3-08）
     var canTransfer: Bool {
         !transferTargets.isEmpty && !batchRunning && !trashBusy && !pairCheckRunning && !batchModalOpen && pendingDelete == nil
-            && pendingBatchDelete == nil && edit == nil && mainWindowIsKey
+            && pendingBatchDelete == nil && mainWindowIsKey && !updateSheetOpen
     }
 
     /// 「移动到文件夹…」能不能用：受保护的不移动（系统不让、一览也不为此解锁），只选了受保护的时是灰的（LK8-02）
@@ -466,6 +466,8 @@ extension BrowserModel {
         guard !trashBusy, !batchRunning, pendingDelete == nil else { return }
         trashBusy = true
         localChangeSerial += 1
+        // 开始前就拿掉这条记录：磁盘慢的时候期间可能又记了新的，做完再拿会拿错（v0.8.1 BF2）
+        undoHistory.pop()
         // 移回也是在两个盘之间搬文件：期间这两个盘推不出去（SB-156）
         let busyVolumes = transferVolumes(placed.flatMap(\.files).flatMap { [$0.item.url, $0.destination] })
         beginTransferVolumes(busyVolumes)
@@ -480,7 +482,6 @@ extension BrowserModel {
             trashBusy = false
             localChangeSerial += 1
         }
-        undoHistory.pop()
         hideToast()
         let (restore, found) = result
         for entry in restore.restored.flatMap(\.files) {

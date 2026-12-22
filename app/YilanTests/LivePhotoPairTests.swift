@@ -108,19 +108,6 @@ struct LivePhotoPairTests {
         #expect(!m.livePhotoPlaying && !m.showsLiveBadge)
     }
 
-    @Test("PR-65：进入编辑时停下；编辑中没有标记")
-    func stopsOnEdit() async throws {
-        let (m, folder, _) = try await liveModel(seconds: 3)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        #expect(await T5.waitFor { m.displayed != nil })
-        try #require(m.canEditCurrent)
-        m.toggleLivePhoto()
-        #expect(await waitUntilPlaying(m))
-        m.enterEdit()
-        #expect(m.edit != nil && !m.livePhotoPlaying && !m.showsLiveBadge)
-        m.cancelEdit()
-    }
-
     @Test("SL-57、SL-58：开始幻灯片时正在播的实况停下；放映中没有标记，退出后标记回来")
     func stopsOnSlideshow() async throws {
         let (m, folder, _) = try await liveModel(seconds: 3)

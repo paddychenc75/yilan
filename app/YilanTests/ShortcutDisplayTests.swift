@@ -13,7 +13,7 @@ private func abc() throws -> KeyLayout {
     try #require(KeyLayout.load(id: "com.apple.keylayout.ABC"))
 }
 
-/// 默认数据上改几个键：评 5 星 → P；绿色标签加 8；评 1 星只剩小键盘 1；编辑删光
+/// 默认数据上改几个键：评 5 星 → P；绿色标签加 8；评 1 星只剩小键盘 1；向右旋转删光
 @MainActor
 private func changed() throws -> Keymap {
     let layout = try abc()
@@ -21,7 +21,7 @@ private func changed() throws -> Keymap {
     k = k.assigning(.char("p", 35), to: .rate5, layout: layout)
     k = k.assigning(.digit(8), to: .tagGreen, layout: layout)
     k.setKeys([.code(83)], for: .rate1)
-    k.setKeys([], for: .edit)
+    k.setKeys([], for: .rotateRight)
     return k
 }
 
@@ -59,13 +59,13 @@ struct ShortcutDisplayTests {
         let tags = try #require(submenu(m.fileMenu(.menuBarFile), String(localized: "标签")))
         let colors = tags.filter { item in item.action.map { if case .tag(.color) = $0 { true } else { false } } ?? false }
         #expect(colors[3].shortcut == MenuShortcut(key: "8"))   // 绿色的 ⌃4 换成了 8（一个动作一个键，8.37 KO-01）
-        // 编辑删光了：菜单项照样在、照样能点，只是不写键（KC-37、KC-136）
-        let edit = m.fileMenu(.menuBarFile).first { $0.action == .edit }
-        #expect(edit != nil && edit?.shortcut == nil)
+        // 向右旋转删光了：菜单项照样在、照样能点，只是不写键（KC-37、KC-136）
+        let rotate = m.fileMenu(.menuBarFile).first { $0.action == .rotateRight }
+        #expect(rotate != nil && rotate?.shortcut == nil)
         // 菜单栏的 SwiftUI 快捷键
         let k = try changed()
         #expect(k.keyboardShortcut(for: .rate5) == KeyboardShortcut("p", modifiers: []))
-        #expect(k.keyboardShortcut(for: .rate1) == nil && k.keyboardShortcut(for: .edit) == nil)
+        #expect(k.keyboardShortcut(for: .rate1) == nil && k.keyboardShortcut(for: .rotateRight) == nil)
         #expect(k.keyboardShortcut(for: .tagGreen) == KeyboardShortcut("8", modifiers: []))
     }
 
@@ -120,7 +120,7 @@ struct ShortcutDisplayTests {
         store.apply(try changed())
         #expect(MenuShortcut.for(.rate5) == MenuShortcut(key: "p"))
         #expect(ShortcutCatalog.current.first { $0.id == "评星" }?.rows.count == 6)
-        #expect(Shortcuts.help("编辑", .edit) == "编辑")
+        #expect(Shortcuts.help("向右旋转", .rotateRight) == "向右旋转")
         store.apply(.standard)
         #expect(MenuShortcut.for(.rate5) == MenuShortcut(key: "5"))
         #expect(ShortcutCatalog.current.first { $0.id == "评星" }?.rows.count == 2)

@@ -524,6 +524,8 @@ struct ThumbnailStrip: View {
                     tipsHidden = true
                     scroll(proxy, animated: false)
                 }
+                // 窗口变窄、开关边栏：当前这张不能留在看不见的地方（v0.8.1）
+                .onChange(of: geo.size.width) { scroll(proxy, animated: false) }
             }
             .mask(edgeMask)
         }
@@ -622,6 +624,13 @@ struct ThumbnailCell: View {
     @State private var thumb: Thumbnail?
     /// thumb 是文件哪个版本的缩略图：文件在原地被改写（保存旋转等）后要换成新的（F2-02）
     @State private var thumbVersion: ThumbnailStore.Version?
+    /// 没读出来时又试了几次（BF15）
+    @State private var retry = 0
+
+    private struct ThumbRequest: Hashable {
+        let item: MediaItem
+        let retry: Int
+    }
     @State private var hovering = false
     @State private var fullyVisible = true
     @Environment(\.displayScale) private var displayScale
@@ -730,7 +739,10 @@ struct ThumbnailCell: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         // 路径不变、内容变了（修改时间或大小变了）也重新取；取到之前先留着旧图，不闪占位格
-        .task(id: item) {
+        .onReceive(NotificationCenter.default.publisher(for: ThumbnailStore.retryNotification)) { _ in
+            if thumb?.failed == true { retry += 1 }   // 上次没读出来：再取一次（v0.8.1 BF15）
+        }
+        .task(id: ThumbRequest(item: item, retry: retry)) {
             let version = ThumbnailStore.Version(item)
             if let hit = ThumbnailStore.shared.cached(item) {
                 thumb = hit

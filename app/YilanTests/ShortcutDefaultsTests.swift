@@ -5,7 +5,7 @@ import Testing
 @testable import Yilan
 
 // v0.8 第一部分 K1：动作清单和默认键（技术方案第一部分 3.1、第 7 节 ShortcutDefaultsTests；spec KC-02、KC-03、KC-16、KC-74、KA-01 至 KA-60）。
-// 60 个动作、ID 快照（改名就失败）、组和行序、默认键逐行对 KA 表、新默认键不在系统清单、默认键彼此不撞、没做的尽量做不出现；
+// 59 个动作、ID 快照（改名就失败）、组和行序、默认键逐行对 KA 表、新默认键不在系统清单、默认键彼此不撞、没做的尽量做不出现；
 // 另有 KeyStroke 的存储格式、菜单和悬停提示几个接口。键帽文字按 ABC 布局算（和机器当前用什么输入法无关）。
 
 private typealias M = KeyChord.Mods
@@ -30,14 +30,14 @@ struct ShortcutDefaultsTests {
         "folder.new", "folder.newWithSelection", "folder.refresh",
         "zoom.fit", "zoom.actual", "zoom.toggle", "zoom.in", "zoom.out", "fullScreen", "fillWindow", "info",
         "rotate.right", "rotate.left", "cheatSheet",
-        "edit", "exportJPEG", "favorite.1", "favorite.2", "favorite.3", "trash", "copyPath", "copyFileNames",
+        "exportJPEG", "favorite.1", "favorite.2", "favorite.3", "trash", "copyPath", "copyFileNames",
         // 视频组“播放 / 暂停”排第一（画板 507、KC-155；规格 KA 表把 KA-60 排在最后，和设计稿不一致，照设计稿）
         "video.playPause", "video.back5", "video.forward5", "video.frameBack", "video.frameForward", "video.mute",
     ]
 
-    @Test("60 个动作，ID 和顺序和快照一致；case 名是 ID 去掉点后的驼峰（第零部分 1.1）")
+    @Test("59 个动作，ID 和顺序和快照一致；case 名是 ID 去掉点后的驼峰（第零部分 1.1）")
     func ids() {
-        #expect(ShortcutAction.allCases.count == 60)
+        #expect(ShortcutAction.allCases.count == 59)
         #expect(ShortcutAction.allCases.map(\.rawValue) == Self.idSnapshot)
         for a in ShortcutAction.allCases {
             var camel = ""
@@ -81,7 +81,7 @@ struct ShortcutDefaultsTests {
                        .folderNew, .folderNewWithSelection, .folderRefresh],
             .viewing: [.zoomFit, .zoomActual, .zoomToggle, .zoomIn, .zoomOut, .fullScreen, .fillWindow, .info,
                        .rotateRight, .rotateLeft, .cheatSheet],
-            .files: [.edit, .exportJPEG, .favorite1, .favorite2, .favorite3, .trash, .copyPath, .copyFileNames],
+            .files: [.exportJPEG, .favorite1, .favorite2, .favorite3, .trash, .copyPath, .copyFileNames],
             .video: [.videoPlayPause, .videoBack5, .videoForward5, .videoFrameBack, .videoFrameForward, .videoMute],
             .unchangeable: [],
         ]
@@ -100,9 +100,9 @@ struct ShortcutDefaultsTests {
         // 开发期：尽量做的做完一项改一行（负责人要求全部都做）；SP1 拷贝文件名（第三部分）、KC10 ⇧ 评星并跳（第一部分 K6）已做
         #expect(BuildFeature.copyFileNames.isBuilt)
         #expect(BuildFeature.shiftRateAdvance.isBuilt)
-        // 必须做的 57 行，加上已经打开的尽量做那几行
+        // 必须做的 56 行（v0.8.1 去掉了“编辑”），加上已经打开的尽量做那几行
         let optionalBuilt = ShortcutAction.allCases.filter { $0.defaults.feature?.isBuilt == true }.count
-        #expect(ShortcutAction.allCases.filter(\.isBuilt).count == 57 + optionalBuilt)
+        #expect(ShortcutAction.allCases.filter(\.isBuilt).count == 56 + optionalBuilt)
         // “不能改的”一组 6 行（KC-12）：v0.8 在“打开…”后面、Esc 前面加“进入文件夹 ⌘↓”（GF-41a）
         #expect(ShortcutDefaults.unchangeable.map(\.keys) == [["⌘A", "⌥⌘A"], ["⌘C"], ["⌘Z", "⇧⌘Z"], ["⌘O"], ["⌘↓"], ["Esc"]])
         #expect(ShortcutDefaults.unchangeable[4].name.key == "shortcuts.unchangeable.enterFolder")
@@ -120,7 +120,7 @@ struct ShortcutDefaultsTests {
         .folderBack: ["⌘["], .folderForward: ["⌘]"], .folderNew: ["⇧⌘N"], .folderNewWithSelection: ["⌃⌘N"], .folderRefresh: ["⌘R"],
         .zoomFit: ["⌘9"], .zoomActual: ["⌘0"], .zoomToggle: ["Z"], .zoomIn: ["⌘+"], .zoomOut: ["⌘−"],
         .fullScreen: ["F"], .fillWindow: ["⇧F"], .info: ["I"], .rotateRight: ["R"], .rotateLeft: ["⇧R"], .cheatSheet: ["?"],
-        .edit: ["E"], .exportJPEG: ["⇧⌘E"], .favorite1: ["⌥1"], .favorite2: ["⌥2"], .favorite3: ["⌥3"],
+        .exportJPEG: ["⇧⌘E"], .favorite1: ["⌥1"], .favorite2: ["⌥2"], .favorite3: ["⌥3"],
         .trash: ["⌫"], .copyPath: ["⌥⌘C"], .copyFileNames: [],
         .videoBack5: ["J"], .videoForward5: ["L"], .videoFrameBack: [","], .videoFrameForward: ["."], .videoMute: ["M"],
         .videoPlayPause: [space],
@@ -130,7 +130,7 @@ struct ShortcutDefaultsTests {
     @MainActor
     func defaultKeys() throws {
         let layout = try abc()
-        #expect(Self.defaultLabels.count == 60)
+        #expect(Self.defaultLabels.count == 59)
         for a in ShortcutAction.allCases {
             #expect(a.defaults.keys.map { $0.label(in: layout) } == Self.defaultLabels[a], "\(a.rawValue)")
             #expect(a.defaults.keys.count <= 1)

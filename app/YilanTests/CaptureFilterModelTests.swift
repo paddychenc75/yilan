@@ -83,26 +83,6 @@ struct CaptureFilterModelTests {
         #expect(await T5.waitFor { m.items.map(\.name) == ["a.jpg", "c.jpg"] })
         #expect(m.current?.name == "a.jpg")
     }
-
-    @Test("FL-117：一览自己保存旋转后不再符合方向条件，先留在原位，切走才消失")
-    func rotateKeepsCurrentUntilLeave() async throws {
-        let reader = NamedCaptureReader(["a.jpg": cfRecord(w: 30, h: 20), "b.jpg": cfRecord(w: 30, h: 20)])
-        let (m, dir) = try await model(["a.jpg", "b.jpg"], reader)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        m.toggleCaptureValue(.orientation(.landscape))
-        #expect(m.items.count == 2 && m.current?.name == "a.jpg")
-        // 模拟保存旋转：文件内容变了（修改时间不同），重读出来是竖的
-        reader.set("a.jpg", cfRecord(w: 20, h: 30))
-        let a = m.allFiles[0]
-        let rotated = MediaItem(url: a.url, format: a.format, fileSize: 2, modificationDate: Date(timeIntervalSince1970: 2_000))
-        m.holdAfterOwnRewrite(a.url)
-        m.replaceFiles([rotated, m.allFiles[1]], showing: rotated)
-        #expect(await T5.waitFor { m.captureRecords[a.url]?.displayHeight == 30 })
-        #expect(m.items.map(\.name) == ["a.jpg", "b.jpg"] && m.current?.name == "a.jpg")
-        m.next()
-        #expect(m.current?.name == "b.jpg")
-        #expect(m.items.map(\.name) == ["b.jpg"])
-    }
 }
 
 // v0.7 B7：清除和恢复（FL-80、FL-85 至 FL-90、FL-126）
@@ -148,7 +128,8 @@ struct FilterClearTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         m.toggleCaptureValue(.band(.superTele))
         m.setFilter(.videos)
-        #expect(!m.browseFilter.isActive && !m.filterSummary.isActive && m.canClearFilter)
+        #expect(!m.browseFilter.isActive && m.canClearFilter)
+        #expect(m.filterSummary.isActive)   // v0.8.1 FB5：类型“视频”本身也算一个条件
         m.clearFilterWithToast()
         m.setFilter(.all)
         #expect(!m.browseFilter.isActive && m.items.count == 3)

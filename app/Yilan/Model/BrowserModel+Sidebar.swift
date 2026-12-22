@@ -5,12 +5,12 @@ import AppKit
 extension BrowserModel {
     /// 信息面板此刻开着（和 RootView 画面板的判断同一个；自动收起的界限按它，SB-39）
     var infoPanelShown: Bool {
-        infoVisible && edit == nil && (current != nil || (isGrid && hasOpenedFolder))
+        infoVisible && (current != nil || (isGrid && hasOpenedFolder))
     }
 
-    /// 铺满窗口、全屏、幻灯片、编辑：不显示边栏（SB-31）
+    /// 铺满窗口、全屏、幻灯片：不显示边栏（SB-31）
     var sidebarSuppressed: Bool {
-        stageMode != .normal || isFullScreen || slideshow != nil || edit != nil
+        stageMode != .normal || isFullScreen || slideshow != nil
     }
 
     /// 这一刻边栏的样子（纯函数 SidebarLayout.decide 算）
@@ -84,16 +84,16 @@ extension BrowserModel {
             sidebar.overlayOpen = false
             sidebar.closeOverlayOnOpen = nil
         }
-        // 边栏看不见了（收起、铺满、全屏、编辑）：键盘焦点回到图片，再出现时不带着强调色的选中行
+        // 边栏看不见了（收起、铺满、全屏）：键盘焦点回到图片，再出现时不带着强调色的选中行
         if !sidebarPresentation.visible { sidebar.leaveKeyboardFocus(openPending: false) }
     }
 
-    /// 现在能不能换文件夹（做法 A9）：批量操作、确认框、编辑、正在删除时不能
+    /// 现在能不能换文件夹（做法 A9）：批量操作、确认框、正在删除时不能
     var canSwitchFolder: Bool {
-        !batchRunning && !batchModalOpen && pendingDelete == nil && edit == nil && !trashBusy && !pairCheckRunning && mainWindowIsKey
+        !batchRunning && !batchModalOpen && pendingDelete == nil && !trashBusy && !pairCheckRunning && mainWindowIsKey
     }
 
-    /// 从边栏点文件夹时不能换（GO-62、GO-64）：批量进行中出深色警告条；编辑中出 GO-T12；其余（框开着）点不到，什么都不做。
+    /// 从边栏点文件夹时不能换（GO-62、GO-64）：批量进行中出深色警告条；其余（框开着）点不到，什么都不做。
     /// 返回 true = 不能换
     func sidebarSwitchBlocked() -> Bool {
         if let progress = batchProgress {
@@ -104,12 +104,6 @@ extension BrowserModel {
             case .trash: String(localized: "正在把 \(n) 个文件移到废纸篓，完成后才能换文件夹", comment: "GO-T11：批量移到废纸篓中点边栏换文件夹；%lld 是文件数")
             }
             showToast(symbol: "exclamationmark.triangle", text: text, tone: .warning, solid: true, duration: 4)
-            return true
-        }
-        if edit != nil {
-            showToast(symbol: "exclamationmark.triangle",
-                      text: String(localized: "还有没保存的编辑，先完成或取消编辑", comment: "GO-T12：编辑中换文件夹"),
-                      tone: .warning, solid: true, duration: 4)
             return true
         }
         return !canSwitchFolder

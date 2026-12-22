@@ -429,7 +429,7 @@ extension BrowserModel {
         case .menuBarView:
             return FileMenuItem(kind: .action(.peekOther),
                                 title: pair.map(peekTitle) ?? String(localized: "临时查看 RAW", comment: "菜单项（PR-225）"),
-                                enabled: pair != nil && !pairCheckRunning && edit == nil && slideshow == nil)
+                                enabled: pair != nil && !pairCheckRunning && slideshow == nil)
         case .gridItem, .menuBarFile, .more:
             return nil
         }
@@ -454,7 +454,7 @@ extension BrowserModel {
 
     /// 「只删除 RAW」「只删除 JPEG / HEIF」「只删除视频部分」「只删除 RAW（N 个）」，排在「移到废纸篓」下面（PR-276）。
     /// 受保护时前三个是灰的、带悬停说明（PR-188）；正在当场验明时一律是灰的。
-    /// 确认框、提示框开着，批量进行中，正在编辑，主窗口不在前时也是灰的，和「移到废纸篓」一致（MN-33）
+    /// 确认框、提示框开着，批量进行中，主窗口不在前时也是灰的，和「移到废纸篓」一致（MN-33）
     func trashOnlyMenuItems(_ context: FileMenuContext) -> [FileMenuItem] {
         let targets: [MediaItem]
         switch context {
@@ -464,7 +464,7 @@ extension BrowserModel {
         case .menuBarView, .more: return []
         }
         let busy = pairCheckRunning || pendingDelete != nil || pendingBatchDelete != nil || trashBusy || batchRunning
-            || batchModalOpen || edit != nil || !mainWindowIsKey
+            || batchModalOpen || !mainWindowIsKey
         if targets.count > 1 {
             // 多选：选中里有 RAW + JPEG 的项才有，N 是这种项的个数，受保护的也算（PR-191、PR-192）
             let n = targets.count { grouping.group(for: $0)?.kind == .rawPlusJPEG }
@@ -507,12 +507,12 @@ extension BrowserModel {
 // MARK: - 临时查看 RAW（C17，PR12；spec PR-224 至 PR-241；技术方案第四部分 3.17）
 //
 // 只是让大图去解另一个文件（stageItem），current 不变，所以打星、标签、删除、移动、复制仍作用于整项，
-// 拷贝、共享、壁纸、编辑仍只对 JPEG（PR-235、PR-236）。不动用户文件、不进撤销（PR-241）
+// 拷贝、共享、壁纸仍只对 JPEG（PR-235、PR-236）。不动用户文件、不进撤销（PR-241）
 
 extension BrowserModel {
-    /// 当前这一项能临时查看 RAW：大图视图里 RAW + JPEG（或 RAW + HEIF）的一项，不在编辑和幻灯片里（PR-224）
+    /// 当前这一项能临时查看 RAW：大图视图里 RAW + JPEG（或 RAW + HEIF）的一项，不在幻灯片里（PR-224）
     var canPeekOther: Bool {
-        guard !isGrid, edit == nil, slideshow == nil, let current, let group = grouping.group(for: current) else { return false }
+        guard !isGrid, slideshow == nil, let current, let group = grouping.group(for: current) else { return false }
         return group.kind == .rawPlusJPEG
     }
 
@@ -534,7 +534,7 @@ extension BrowserModel {
         loadPeekedRAW()
     }
 
-    /// 进编辑、进图标视图、开始幻灯片、改开关之前调：当场换回 JPEG 的画面（PR-232、PR-42）
+    /// 进图标视图、开始幻灯片、改开关之前调：当场换回 JPEG 的画面（PR-232、PR-42）
     func endPeekShowingJPEG() {
         guard peekingOther else { return }
         peekingOther = false
@@ -567,7 +567,7 @@ extension BrowserModel {
     /// 确认框标题里的名字是要删的那个文件（PR-180）；关着时直接删。另一个文件不动
     func trashOnly(_ part: PairPart) {
         guard let item = trashOnlyTarget, pendingDelete == nil, pendingBatchDelete == nil, !trashBusy, !batchRunning,
-              !batchModalOpen, edit == nil, !pairCheckRunning,
+              !batchModalOpen, !pairCheckRunning,
               let group = grouping.group(for: item) else { return }
         switch (part, group.kind) {
         case (.raw, .rawPlusJPEG), (.shownImage, .rawPlusJPEG), (.video, .livePhoto): break
@@ -653,7 +653,7 @@ extension BrowserModel {
     /// 多选的「只删除 RAW（N 个）」（PR-191 至 PR-204）：先把选中的 RAW + JPEG 项逐个验明（超过 0.5 秒显示「正在核对…」），
     /// 再弹确认框；确认框始终弹出，不受「删除前确认」影响（PR-193）。实况照片、单独的项不会动（PR-192、PR-196）
     func trashOnlyRAWBatch() {
-        guard canBatchDelete, !batchModalOpen, edit == nil else { return }
+        guard canBatchDelete, !batchModalOpen else { return }
         let all = selectedItems
         let pairs = all.filter { grouping.group(for: $0)?.kind == .rawPlusJPEG }
         guard all.count > 1, !pairs.isEmpty else { return }

@@ -1,13 +1,13 @@
 import Foundation
 
-/// RAW「导出为 JPEG」（spec C6）：RAW 只看不改，要编辑先导出一张 JPEG
+/// RAW「导出为 JPEG」（spec C6）：RAW 只看不改，可以另外导出一张 JPEG
 extension BrowserModel {
     /// 右键菜单、「⋯」菜单里出不出现这一项：当前是 RAW、不是多选；（spec C6-03）
     var showsExportItem: Bool { !isMultiSelection && current?.format == .raw }
 
-    /// 现在能不能导出（spec C6-03）：当前是 RAW，不是出错卡片、不是多选、不在编辑、不在导出
+    /// 现在能不能导出（spec C6-03）：当前是 RAW，不是出错卡片、不是多选、不在导出
     var canExportCurrent: Bool {
-        guard showsExportItem, edit == nil, exportingURL == nil, pendingDelete == nil, !batchRunning, !batchModalOpen else { return false }
+        guard showsExportItem, exportingURL == nil, pendingDelete == nil, !batchRunning, !batchModalOpen else { return false }
         // 图标视图里没有出错卡片（failure 是画廊视图里大图的状态）
         return isGrid || failure == nil
     }
@@ -35,7 +35,7 @@ extension BrowserModel {
                 exportingURL = nil
                 localChangeSerial += 1
             }
-            let result = await Task.detached(priority: .userInitiated) { () -> Result<ExportOutcome, EditSaveError> in
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<ExportOutcome, ExportError> in
                 do {
                     let written = try RawExport.export(item, cameraPreview: preview)
                     // 星级带到导出的 JPEG（按设置里的保存位置，spec C6-07）；写不成不算导出失败
@@ -48,7 +48,7 @@ extension BrowserModel {
                     }
                     return .success(ExportOutcome(written: written, item: fresh, rating: write, sourceRating: rating))
                 } catch {
-                    return .failure(EditSaveError.from(error, folder: item.url.deletingLastPathComponent()))
+                    return .failure(ExportError.from(error, folder: item.url.deletingLastPathComponent()))
                 }
             }.value
             switch result {
@@ -74,14 +74,69 @@ extension BrowserModel {
             return
         }
         noteRatingWrite(outcome.rating, url: url, rating: outcome.sourceRating)
-        undoHistory.push(.edit(.export(original: raw, created: url, sidecar: outcome.rating?.createdSidecar)))
+        undoHistory.push(.export(ExportUndo(original: raw, created: url, sidecar: outcome.rating?.createdSidecar)))
         // 用户已经翻到别的文件、或者当前筛选条件把 JPEG 挡在外面：不跳，只提示
         let jump = current?.url == raw.url && filter.includes(fresh) && matchesBrowseFilter(fresh)
         noteCreatedFile(fresh, reveal: jump)
         // 图标视图里选中集合说了算：改成只选中新文件，并滚到看得见
         if jump, isGrid { setGridSelection(GridSelection.click(fresh.url), scrollToFocus: true) }
         markFresh([url])
-        showToast(symbol: "checkmark.circle", text: text, action: .undoEdit, bottom: true, duration: 6)
+        showToast(symbol: "checkmark.circle", text: text, action: .undoExport, bottom: true, duration: 6)
+    }
+
+    /// 新文件的星级写好了：更新界面和小文件索引（spec C6-07）
+    func noteRatingWrite(_ write: RatingFileIO.WriteResult?, url: URL, rating: Int) {
+        guard let write else { return }
+        ownWrites.record(write.stamps())
+        for touched in write.touched where touched.pathExtension.lowercased() == "xmp" { sidecars.noteWritten(touched) }
+        ratings[url] = rating
+        persistedRatings[url] = rating
+        var info = RatingInfo.unrated
+        info.value = rating
+        if case .sidecar(let side) = write.location { info.sidecarURL = side; info.sidecar = rating } else { info.embedded = rating }
+        ratingInfo[url] = info
+        ratingsDidChange()
+    }
+
+    func isInCurrentFolder(_ url: URL) -> Bool {
+        guard let folder = folderURL else { return false }
+        return url.deletingLastPathComponent().resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path
+    }
+
+    // MARK: - 撤销（spec C6-10）
+
+    /// 撤销导出：导出的 JPEG（和为它新建的 .xmp）进废纸篓，回到原来的 RAW。
+    /// 幻灯片进行中：当前放的这一张不变（SL-77）
+    func undoExport(_ entry: ExportUndo) async {
+        guard !trashBusy else { return }
+        trashBusy = true
+        localChangeSerial += 1
+        defer {
+            trashBusy = false
+            localChangeSerial += 1
+        }
+        undoHistory.pop()
+        hideToast()
+        let created = entry.created, sidecar = entry.sidecar
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<Void, Error> in
+            Result {
+                _ = try TrashService.trash(created)
+                if let sidecar, FileManager.default.fileExists(atPath: sidecar.path) { _ = try? TrashService.trash(sidecar) }
+            }
+        }.value
+        if case .failure(let error) = result {
+            let reason = (error as? ExportError)?.message ?? error.localizedDescription
+            Log.app.error("撤销导出失败：\(reason, privacy: .public)")
+            showToast(symbol: "exclamationmark.triangle", text: String(localized: "无法撤销：\(reason)", comment: "%@ 是原因"),
+                      tone: .warning, solid: true, duration: 4)
+            return
+        }
+        if let sidecar { sidecars.noteRemoved(sidecar) }
+        forgetCaches(for: [created])
+        let all = allFiles.filter { $0.url != created }
+        let normal = all.first { $0.url == entry.original.url } ?? current
+        // 幻灯片正放着的就是那个文件：它没了，照平时显示原来的 RAW
+        replaceFiles(all, showing: slideshowUndoTarget?.url == created ? normal : undoShowing(normal))
     }
 }
 

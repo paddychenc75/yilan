@@ -52,169 +52,6 @@ extension View {
     }
 }
 
-/// 类型分段的选中胶囊（polish.css `.modes .seg-thumb`）
-struct TypeSegmentThumb: View {
-    var body: some View {
-        Capsule(style: .continuous)
-            .fill(Look.segmentThumbType)
-            .overlay(Capsule(style: .continuous).strokeBorder(Look.segmentThumbTypeRing, lineWidth: 0.5))
-            .overlay(alignment: .top) {
-                Capsule(style: .continuous).strokeBorder(Look.segmentThumbTypeSheen, lineWidth: 0.5)
-                    .mask(alignment: .top) { Rectangle().frame(height: 1.5) }
-            }
-            .lookShadow([Look.segmentThumbTypeShadow], in: Capsule(style: .continuous))
-    }
-}
-
-/// 类型分段、类型菜单按钮的底板（VP-08，material.css `.modes`）：高 33，圆角 18，白 7% → 4.7%，1 点白 7% 描边
-struct TypeTrack: ViewModifier {
-    var height: CGFloat = FilterControl.height
-    func body(content: Content) -> some View {
-        content
-            .frame(height: height)
-            .background(RoundedRectangle(cornerRadius: FilterControl.radius, style: .continuous).fill(Look.typeTrack))
-            .overlay(RoundedRectangle(cornerRadius: FilterControl.radius, style: .continuous).strokeBorder(Look.typeTrackStroke, lineWidth: 1))
-            .overlay(alignment: .top) {
-                RoundedRectangle(cornerRadius: FilterControl.radius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0x05 / 255), lineWidth: 1).padding(1)
-                    .mask(alignment: .top) { Rectangle().frame(height: 3) }
-                    .allowsHitTesting(false)
-            }
-    }
-}
-
-/// 顶部中间的类型分段（v0.8 UI-29，设计稿 .modes）：高 33、圆角 18、有底板；里面每段 27 高，左右 14，字 13 号，个数 11.5 号。
-/// 选中的胶囊滑过去（第三轮细节稿第十三节）
-struct FilterControl: View {
-    let selection: MediaFilter
-    let counts: [MediaFilter: Int]
-    /// 合成一个菜单按钮（UI-30）
-    let compact: Bool
-    /// 640 宽那一档：菜单按钮矮一点（material.css `.micro .compact-type` 高 28）
-    var micro = false
-    let onSelect: (MediaFilter) -> Void
-
-    static let height: CGFloat = 33
-    static let radius: CGFloat = 18
-    static let segmentHeight: CGFloat = 27
-
-    @Namespace private var highlight
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        if compact {
-            MediaTypeMenuButton(selection: selection, counts: counts, micro: micro, onSelect: onSelect)
-        } else {
-            HStack(spacing: 0) {
-                ForEach(MediaFilter.allCases) { filter in
-                    TypeSegment(filter: filter, count: counts[filter] ?? 0, selected: filter == selection,
-                                highlight: highlight) { onSelect(filter) }
-                }
-            }
-            .padding(2)
-            .modifier(TypeTrack())
-            .segmentAnimation(selection, reduceMotion: reduceMotion)
-        }
-    }
-}
-
-private struct TypeSegment: View {
-    let filter: MediaFilter
-    let count: Int
-    let selected: Bool
-    let highlight: Namespace.ID
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Text(filter.title)
-                    .font(.system(size: 13, weight: selected ? .medium : .regular))
-                Text(verbatim: Formatting.count(count))
-                    .font(Look.numbers(.system(size: 11.5, weight: .regular)))
-                    .tracking(0.05)
-                    .opacity(selected ? 0.9 : 0.71)
-            }
-            .padding(.horizontal, 14)
-            .frame(height: FilterControl.segmentHeight)
-            .contentShape(Capsule())
-            .segmentThumb(selected: selected, id: "type", in: highlight) { TypeSegmentThumb() }
-        }
-        .buttonStyle(SegmentLabelStyle(selected: selected, hovering: hovering && count > 0))
-        .onHover { hovering = $0 }
-        .disabled(count == 0)
-        .opacity(count == 0 ? 0.32 : 1)
-        .help(Text(verbatim: filter.help))
-        .accessibilityLabel(filter.accessibilityLabel(count: count))
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-/// 类型合成的菜单按钮（UI-30，设计稿 .compact-type）：当前类型的图标加一个向下箭头；
-/// 菜单里“全部 ⌘1、图片 ⌘2、视频 ⌘3”，当前那项打勾（UI-T04，键从“设置 › 快捷键”读）
-struct MediaTypeMenuButton: View {
-    let selection: MediaFilter
-    let counts: [MediaFilter: Int]
-    var micro = false
-    let onSelect: (MediaFilter) -> Void
-    @State private var hovering = false
-    @State private var open = false
-    @State private var anchor = MenuAnchor.Box()
-
-    var body: some View {
-        Button(action: popUp) {
-            HStack(spacing: 5) {
-                Image(systemName: selection.symbol)
-                    .font(.system(size: 15, weight: .regular))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(FolderTitleButton.chevronColor)
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, micro ? 6 : 8)
-            .frame(maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: FilterControl.radius, style: .continuous)
-                .fill(open ? Look.fillOn : hovering ? Look.fillHover : .clear))
-            .contentShape(RoundedRectangle(cornerRadius: FilterControl.radius, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .modifier(TypeTrack(height: micro ? 28 : FilterControl.height))
-        .onHover { hovering = $0 }
-        .background(MenuAnchor(box: anchor))
-        .help(Text(verbatim: selection.help))
-        .accessibilityLabel(selection.accessibilityLabel(count: counts[selection] ?? 0))
-    }
-
-    private func popUp() {
-        guard let view = anchor.view else { return }
-        let keymap = KeymapStore.shared.keymap
-        let entries = MediaFilter.allCases.map { f in
-            ContextMenuPresenter.Entry(title: String(localized: f.title), shortcut: keymap.menuKey(for: f.action)?.menuShortcut,
-                                       checked: f == selection, enabled: (counts[f] ?? 0) > 0 || f == selection,
-                                       run: { onSelect(f) }, image: f.symbol)
-        }
-        open = true
-        DispatchQueue.main.async {
-            ContextMenuPresenter.popUp(ContextMenuPresenter.makeMenu(entries: entries), below: view.bounds, in: view)
-            open = false
-            hovering = false
-        }
-    }
-}
-
-extension MediaFilter {
-    /// 对应的快捷键动作（类型菜单里写的键，UI-T04）
-    var action: ShortcutAction {
-        switch self {
-        case .all: .typeAll
-        case .images: .typeImages
-        case .videos: .typeVideos
-        }
-    }
-}
-
-/// 计数（v0.8 UI-33，VP-10）：画廊视图“7 / 22”，纯文字，不带胶囊；排序不是默认时前面加滑杆图标、强调色，整个可以点
 struct CounterPill: View {
     let index: Int
     let total: Int
@@ -267,27 +104,18 @@ struct CounterText: ViewModifier {
     }
 }
 
-/// 右上角工具组（v0.8 UI-32、UI-34）：一条竖线（左右各 9）、旋转、编辑、信息、⋯，按钮之间隔 4，不带胶囊底。
-/// 窗口不到 900 宽（compact）：旋转、编辑和缩放收进 ⋯ 菜单最上面一组，标题栏上只留竖线、信息、⋯
+/// 右上角工具组（v0.8 UI-32、UI-34，v0.8.1 KE1）：旋转、信息、键盘、⋯，按钮之间隔 4，不带胶囊底。
+/// 窗口不到 900 宽（compact）：旋转和缩放收进 ⋯ 菜单最上面一组，键盘也不显示（⋯ 菜单最下面有“快捷键”），标题栏上只留信息、⋯
 struct ToolGroup: View {
     /// 旋转能不能点：看视频、打不开时灰（UI-110、UI-112）
     let rotateEnabled: Bool
     /// 信息能不能点：打不开时灰（UI-110）
     let infoEnabled: Bool
     let infoSelected: Bool
-    /// 浏览时转过（「保存旋转」胶囊出现时旋转按钮高亮，设计稿 edit 09）
+    /// 浏览时转过：旋转按钮高亮
     var rotateSelected = false
-    /// 视频、GIF、SVG、出错：编辑按钮置灰但仍能悬停看提示（spec ED-02）
-    var editUnsupported = true
-    /// 置灰的原因是相机预览图（spec C2-01）：提示换一句
-    var editBlockedByPreview = false
-    /// 置灰的原因是 RAW（spec C6-01）：提示先导出为 JPEG
-    var editBlockedByRaw = false
-    /// 显示编辑按钮（图标视图里没有）
-    var showsEdit = true
     /// 图标视图里没有旋转（spec V4a-01）
     var showsRotate = true
-    var onEdit: () -> Void = {}
     let onRotate: () -> Void
     let onInfo: () -> Void
     /// 「⋯」菜单里针对文件的项目（和右键菜单同一份清单，spec M4）
@@ -302,15 +130,13 @@ struct ToolGroup: View {
     /// 有新版本：⋯ 按钮上的小点和菜单第一项（spec U2-04）
     var updateVersion: String? = nil
     var onUpdate: () -> Void = {}
-    /// 窗口不到 900 宽：旋转、编辑收进 ⋯（UI-34）
+    /// 窗口不到 900 宽：旋转收进 ⋯（UI-34）
     var compact = false
-    /// 前面的竖线（左边有计数或缩放时才画）
-    var divider = true
+    /// 键盘按钮：打开快捷键速查（KE1）
+    var onShortcuts: () -> Void = {}
 
     var body: some View {
         HStack(spacing: TopBarTier.rightSpacing) {
-            // 竖线左右各留 9，再加组里的间隔 4：离两边的按钮各 13（material.css `.tools{gap:4px}` `.tools .sep{margin:0 9px}`，UI-32）
-            if divider { ToolbarDivider().padding(.horizontal, 9) }
             if !compact {
                 // 按钮图标是逆时针箭头，点按向左转；R 向右转、⇧R 向左转（菜单“文件 › 向右旋转”）
                 if showsRotate {
@@ -320,14 +146,15 @@ struct ToolGroup: View {
                     // 读屏读名字，不读图形名（macOS 15 上读成“arrow.counterclockwise”）
                     .accessibilityLabel(Text("向左旋转"))
                 }
-                // 编辑（spec ED-01、ED-02）：不支持时不用 disabled，好让悬停提示照常出现
-                if showsEdit {
-                    EditEntryButton(unsupported: editUnsupported, previewOnly: editBlockedByPreview, rawOnly: editBlockedByRaw, action: onEdit)
-                }
             }
             ToolButton(symbol: "info.circle", help: Shortcuts.help(String(localized: "信息", comment: "顶部栏 ⓘ 的悬停提示（KC-166）"), .info), selected: infoSelected,
                        unavailable: !infoEnabled, action: onInfo)
                 .accessibilityLabel(Text("信息", comment: "顶部栏 ⓘ 的悬停提示（KC-166）"))
+            // 快捷键速查（KE1）：看视频、打不开时也能点；窗口窄时从 ⋯ 菜单打开（KE2）
+            if !compact {
+                ToolButton(symbol: "keyboard", help: Shortcuts.help(String(localized: "快捷键"), .cheatSheet), action: onShortcuts)
+                    .accessibilityLabel(Text("快捷键"))
+            }
             Menu {
                 if let updateVersion {
                     Button(String(localized: "有新版本 v\(updateVersion)…", comment: "菜单：有新版本；%@ 是版本号"), action: onUpdate)
@@ -341,14 +168,9 @@ struct ToolGroup: View {
                     }
                     Divider()
                 }
-                // 窗口窄时旋转、编辑收在最上面一组（UI-34，规格 7.15 第 3 项）
-                if compact && (showsRotate || showsEdit) {
-                    if showsRotate {
-                        Button(String(localized: "向左旋转"), action: onRotate).disabled(!rotateEnabled)
-                    }
-                    if showsEdit {
-                        Button(String(localized: "编辑"), action: onEdit).disabled(editUnsupported)
-                    }
+                // 窗口窄时旋转收在最上面一组（UI-34，规格 7.15 第 3 项）
+                if compact && showsRotate {
+                    Button(String(localized: "向左旋转"), action: onRotate).disabled(!rotateEnabled)
                     Divider()
                 }
                 // 不加快捷键：菜单栏已经注册了 ⌫ 等快捷键，这里再注册会按一次执行两次
@@ -427,31 +249,6 @@ struct ToolPressStyle: ButtonStyle {
             .background(RoundedRectangle(cornerRadius: ToolButtonLabel.radius, style: .continuous)
                 .fill(configuration.isPressed && !dimmed ? Look.fillPress : .clear))
     }
-}
-
-/// 顶部工具组里的「编辑」入口：方框加铅笔。带圆圈的铅笔在非视网膜屏（1 倍）上会糊成“⊘”禁止符号，所以不用。
-/// 不用裁切图标：编辑模式里不只有裁切，裁切图标看不出是“进入编辑”。
-/// 不支持编辑的文件上不用 disabled，好让悬停提示照常出现
-struct EditEntryButton: View {
-    let unsupported: Bool
-    var previewOnly = false
-    /// RAW（spec C6-01）：相机预览图状态的提示优先
-    var rawOnly = false
-    let action: () -> Void
-
-    var body: some View {
-        ToolButton(symbol: "square.and.pencil",
-                   help: previewOnly ? String(localized: "这张 RAW 显示的是相机预览图，不能直接编辑。先“导出为 JPEG”，再编辑导出的那一张。")
-                       : rawOnly ? String(localized: "RAW 不能直接编辑。先“导出为 JPEG”，再编辑导出的那一张。")
-                       : unsupported ? String(localized: "此类文件不支持编辑") : Shortcuts.help(String(localized: "编辑"), .edit),
-                   opticalOffset: Self.opticalOffset, unavailable: unsupported, action: action)
-        .accessibilityLabel(Text("编辑"))
-    }
-
-    /// 光学居中（实测 14.5pt、30 × 30 格子）：这个图形整体墨迹中心比格子中心低 0.6 点、方框本体低 1.2 点，
-    /// 旁边的圆形图标只差 0.05 点，所以并排时显得往下坠；水平方向方框本体只差 0.05 点，不用挪。
-    /// 往上挪 0.75 点：墨迹中心和圆形图标对齐，方框本体只低 0.45 点
-    nonisolated static let opticalOffset = CGSize(width: 0, height: -0.75)
 }
 
 /// 标题栏的图标按钮（material.css `.titlebar .ib`）：最小 34 × 32，圆角 9，图标 19；悬停 fillHover，打开 fillOn
@@ -578,8 +375,6 @@ struct SidebarToggleButton: View {
     /// 边栏看得见（停靠或临时浮出）：开着的图标，提示“隐藏边栏”
     let shown: Bool
     let enabled: Bool
-    /// 欢迎页、窗口宽超过 800：图标后面带文字（UI-21）
-    var showsTitle = false
     let action: () -> Void
     @State private var hovering = false
 
@@ -588,19 +383,10 @@ struct SidebarToggleButton: View {
 
     var body: some View {
         Button { if enabled { action() } } label: {
-            HStack(spacing: 6) {
-                Image(systemName: shown ? "rectangle.leftthird.inset.filled" : "sidebar.left")
-                    .font(.system(size: 17, weight: .regular))
-                    .foregroundStyle(shown ? Color(red: 0xF5 / 255, green: 0xF6 / 255, blue: 0xF7 / 255) : .white)
-                    .frame(width: 22)
-                if showsTitle {
-                    Text("边栏", comment: "“显示”菜单：边栏的开关（SB-T01）")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.white)
-                        .fixedSize()
-                }
-            }
-            .padding(.horizontal, showsTitle ? 8 : 0)
+            Image(systemName: shown ? "rectangle.leftthird.inset.filled" : "sidebar.left")
+                .font(.system(size: 17, weight: .regular))
+                .foregroundStyle(shown ? Color(red: 0xF5 / 255, green: 0xF6 / 255, blue: 0xF7 / 255) : .white)
+                .frame(width: 22)
             .frame(minWidth: Self.size, minHeight: Self.height, maxHeight: Self.height)
             .background(RoundedRectangle(cornerRadius: ToolButtonLabel.radius, style: .continuous)
                 .fill(hovering && enabled ? Look.fillHover : .clear))

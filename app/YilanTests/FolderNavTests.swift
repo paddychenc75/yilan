@@ -270,20 +270,6 @@ struct FolderNavTests {
         #expect(!m.canGoEnclosing && !m.canRefresh)
     }
 
-    @Test("GO-06：编辑中按 ⌘↑、⌥⌘↓：不换文件夹，深色警告条 GO-T12")
-    func whileEditing() async throws {
-        let parent = try months()
-        let m = try model(parent, "2026-02")
-        for _ in 0..<500 where !(m.canEditCurrent && m.displayed != nil) { try await Task.sleep(for: .milliseconds(10)) }
-        m.enterEdit()
-        try #require(m.edit != nil)
-        defer { m.cancelEdit() }
-        #expect(m.handleKey(try key(KeyCode.up, .command)))
-        #expect(m.toast?.text == String(localized: "还有没保存的编辑，先完成或取消编辑"))
-        #expect(m.folderSearch == nil)
-        #expect(name(m.folderURL) == "2026-02")
-    }
-
     @Test("GO-29 至 GO-31：⌘↑ 打开上一级（没有照片也打开）；边栏只按 SB-227 更新高亮，不展开（SB-236）")
     func enclosing() async throws {
         let parent = try months()

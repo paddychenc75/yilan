@@ -39,8 +39,8 @@ struct FileOpsEntryScanTests {
 
     /// 写法 → 允许出现的文件（相对 app/Yilan）
     private static let allowed: [(pattern: String, files: Set<String>)] = [
-        // 进出废纸篓：磁盘那一层，加 0.6 已有的撤销编辑（+Edit、EditWriter）
-        (#"TrashService\.(trash|restore)\("#, ["Model/Trash.swift", "Model/BatchTrash.swift", "Model/BrowserModel+Edit.swift", "Edit/EditWriter.swift"]),
+        // 进出废纸篓：磁盘那一层，加撤销导出（+Export）
+        (#"TrashService\.(trash|restore)\("#, ["Model/Trash.swift", "Model/BatchTrash.swift", "Model/BrowserModel+Export.swift"]),
         // 磁盘那一层的入口：只在上层的删除、移动、复制（以后加 +Pairs 的只删一半）
         (#"BatchTrash\.(run|restore)\(|BatchTransfer\.(run|moveBack)\("#,
          ["Model/BrowserModel+Trash.swift", "Model/BrowserModel+Batch.swift", "Model/BrowserModel+Transfer.swift", "Model/BrowserModel+Pairs.swift"]),
@@ -74,14 +74,12 @@ struct FileOpsEntryScanTests {
     /// 系统的删除、移动、复制调用每个文件里的次数（v0.7 C3 时的基线，和 0.6.0 相同：BatchTransfer 里少了一处无条件删副本，
     /// 多了 Disk.remove 的默认实现，只经 removeOwnCopy / removeMovedOriginal 调用）。多出一处就失败：要人看过再改基线
     private static let baseline: [String: Int] = [
-        "Edit/EditWriter.swift": 9,
-        "Edit/RawExport.swift": 3,
-        "Edit/RotationBackup.swift": 10,
+        "Export/RawExport.swift": 3,
+        "Export/RotationLeftovers.swift": 1,
         "Imaging/ThumbnailCache.swift": 5,
         "Metadata/RatingFileIO.swift": 1,
         "Metadata/SafeReplace.swift": 6,
         "Model/BatchTransfer.swift": 6,
-        "Model/BrowserModel+Edit.swift": 3,
         "Model/Trash.swift": 4,
         "Model/Wallpaper.swift": 2,
         "Stage/FrameGrabber.swift": 1,   // v0.7 A11：存当前画面失败时删自己的临时文件

@@ -3,16 +3,13 @@ import SwiftUI
 
 /// 主窗口：深色舞台 + 环境光 + 大图 + 浮在上面的玻璃控件
 ///
-/// v0.8 第二轮界面起拆成四个文件（技术方案第五部分第 8 节第 0 步）：这里只留 body、状态、编辑模式、控件显隐规则和窗口相关的东西；
+/// v0.8 第二轮界面起拆成四个文件（技术方案第五部分第 8 节第 0 步）：这里只留 body、状态、控件显隐规则和窗口相关的东西；
 /// 标题栏在 RootView+TitleBar.swift（甲），大图区在 RootView+Stage.swift（乙），图标视图和卡片在 RootView+Cards.swift（丙）。
 /// 别的文件要用到的状态和函数不写 private（模块内可见）。body 的层次结构谁都不改，要加一层就并进自己文件里已有的那一层函数
 struct RootView: View {
     @State var model = BrowserModel.shared
     @State private var window: NSWindow?
     @State private var monitors = EventMonitors()
-    /// 筛选面板打开时的左缘（打开期间固定）
-    @State var panelAnchor: CGFloat?
-    @State var panelSettled = false
     /// 鼠标停在筛选按钮上（小叉以外）：摘要没写全时出条件列表（v0.7 FL-75）
     @State var hoveringFilterButton = ShotHooks.filterHover
     /// 正在拖入文件：遮罩上的说明
@@ -53,10 +50,6 @@ struct RootView: View {
                     AmbientBackground(image: model.failure == nil ? model.ambient : nil,
                                       id: model.failure == nil ? model.ambientItemURL : nil)
                 }
-                // 编辑中：背景在环境光上再盖 32% 黑（设计稿 edit 02）
-                if model.edit != nil {
-                    Color.black.opacity(0.32).allowsHitTesting(false).transition(.opacity)
-                }
               }
             }
             .frame(width: full.width, height: full.height)
@@ -68,11 +61,7 @@ struct RootView: View {
                 stage(layout)
                 liveBadgeLayer(layout)
                 popupCatcher(size)
-                if let session = model.edit {
-                    editControls(session, layout: layout)
-                } else {
-                    stageControls(layout)
-                }
+                stageControls(layout)
               }
                 // 视图切换的过渡图：在两个视图上面、顶部栏下面（spec V2-03）
                 if let t = activeViewSwitch, let rects = viewSwitchRects(t, layout) {
@@ -102,7 +91,7 @@ struct RootView: View {
             // 边栏（停靠、或自动收起时临时浮出）：画在看图区上面，拖入遮罩、速查表下面
             sidebarLayer(presentation, size: full)
             // 边栏停靠时，标题栏里边栏玻璃上方那一段也能拖窗口、双击照系统设置（SB-205）
-            if presentation.docked && model.edit == nil {
+            if presentation.docked {
                 WindowDragStrip()
                     .frame(width: inset, height: Theme.sidebarGlassTop)
                     .allowsHitTesting(topVisible)
@@ -197,76 +186,18 @@ struct RootView: View {
 
     /// 图标视图里没有选中、多选时面板也能开（spec V10-04、V10-05）
     var showsInfoPanel: Bool {
-        model.infoVisible && model.edit == nil && (model.current != nil || (model.isGrid && model.hasOpenedFolder))
-    }
-
-    // MARK: - 编辑模式（spec 21）
-
-    /// 窄窗口（< 800）：标题隐藏、缩放只留百分比、工具条去掉「比例」字样和「复原」
-    func editNarrow(_ size: CGSize) -> Bool { size.width < 800 }
-
-    /// 编辑中图片区：上 76、下 92（窄窗 84）、左右 56（窄窗 40）
-    func editInsets(_ size: CGSize) -> NSEdgeInsets {
-        let narrow = editNarrow(size)
-        // 拉直的刻度尺开着时，图片区下边让到 150（设计稿 96、97）
-        let bottom: CGFloat = model.edit?.straightenOpen == true ? 150 : (narrow ? 84 : 92)
-        return NSEdgeInsets(top: 76, left: narrow ? 40 : 56, bottom: bottom, right: narrow ? 40 : 56)
-    }
-
-    /// 编辑中的裁切框设置（含拉直角度、拖刻度尺时的密参考线）
-    var editCropConfig: CropOverlayView.Config? {
-        model.edit.map { .init(editedSize: $0.editedSize, crop: $0.crop, ratio: $0.ratioValue,
-                               angle: $0.angle, fineGrid: $0.straightening) }
+        model.infoVisible && (model.current != nil || (model.isGrid && model.hasOpenedFolder))
     }
 
     /// 菜单、面板开着时：点别处关掉
     @ViewBuilder
     private func popupCatcher(_ size: CGSize) -> some View {
-        if model.edit?.anyPopupOpen == true || model.rotationMenuOpen || model.speedMenuOpen {
+        if model.speedMenuOpen {
             Color.black.opacity(0.001)
                 .frame(width: size.width, height: size.height)
                 .onTapGesture {
-                    model.edit?.closePopups()
-                    model.rotationMenuOpen = false
                     model.closeSpeedMenu()   // 倍速菜单：点外面关掉，不改速度（VT-04）
                 }
-        }
-    }
-
-    /// 底部编辑工具条，占原缩略图栏的位置（距底 20）；拉直的刻度尺在它上方 10（spec E6-02）
-    private func editControls(_ session: EditSession, layout: StageLayout) -> some View {
-        let narrow = editNarrow(layout.size)
-        return VStack(spacing: 10) {
-            if session.straightenOpen {
-                StraightenRuler(session: session, width: narrow ? 340 : 440)
-                    .transition(.opacity)
-            }
-            EditToolbar(session: session, narrow: narrow) { model.rotate($0) }
-        }
-            .padding(.bottom, 20)
-            .frame(width: layout.size.width, height: layout.size.height, alignment: .bottom)
-    }
-
-    /// 编辑中的提示框：替换确认、保存失败
-    @ViewBuilder
-    func editAlerts(_ size: CGSize) -> some View {
-        if let session = model.edit {
-            if session.confirmReplace {
-                EditAlert(symbol: "photo", title: String(localized: "替换原图？"),
-                          message: String(localized: "编辑后的图片会存成“\(session.item.name)”。\n原图移到废纸篓，按 ⌘Z 可以找回。",
-                                          comment: "替换原图确认框；%@ 是原文件名"),
-                          secondary: String(localized: "取消"), primary: String(localized: "替换"),
-                          onSecondary: { session.confirmReplace = false }, onPrimary: { model.confirmReplace() })
-                    .frame(width: size.width, height: size.height)
-                    .transition(.opacity)
-            } else if let failure = session.failure {
-                EditAlert(symbol: "exclamationmark.triangle", symbolColor: Theme.yellow, title: String(localized: "没能保存"),
-                          message: failure.message + "\n" + String(localized: "原图没有任何改动，编辑也还在。"),
-                          secondary: String(localized: "存到其他位置"), primary: String(localized: "好"),
-                          onSecondary: { model.saveEditElsewhere() }, onPrimary: { session.failure = nil })
-                    .frame(width: size.width, height: size.height)
-                    .transition(.opacity)
-            }
         }
     }
 
@@ -275,7 +206,6 @@ struct RootView: View {
     /// 顶部一排：窗口里随自动隐藏；全屏时鼠标碰到顶边才出现；
     /// 铺满时鼠标进入顶部 56 才出现，被筛选面板等钉住时不收回，不看「自动隐藏控件」（VX-63、VX-66、VX-70）
     var topVisible: Bool {
-        if model.edit != nil { return true }   // 编辑中顶部栏一直在
         switch model.stageMode {
         case .normal: return model.chromeVisible
         case .fill: return model.edgeTopRevealed || model.edgeTopPinned

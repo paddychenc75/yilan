@@ -17,7 +17,7 @@ struct VideoClickTests {
         for point in [CGPoint(x: frame.midX, y: frame.midY), CGPoint(x: frame.minX + 1, y: frame.maxY - 1),
                       CGPoint(x: frame.maxX - 1, y: frame.minY + 1)] {
             #expect(StageClick.togglesVideo(at: point, pictureFrame: frame, moved: 0, clickCount: 1,
-                                            context: video, editing: false), "\(point)")
+                                            context: video), "\(point)")
         }
     }
 
@@ -25,9 +25,9 @@ struct VideoClickTests {
     func movedThreshold() {
         let center = CGPoint(x: frame.midX, y: frame.midY)
         #expect(StageClick.slop == 4)
-        #expect(StageClick.togglesVideo(at: center, pictureFrame: frame, moved: 4, clickCount: 1, context: video, editing: false))
-        #expect(!StageClick.togglesVideo(at: center, pictureFrame: frame, moved: 4.01, clickCount: 1, context: video, editing: false))
-        #expect(!StageClick.togglesVideo(at: center, pictureFrame: frame, moved: 40, clickCount: 1, context: video, editing: false))
+        #expect(StageClick.togglesVideo(at: center, pictureFrame: frame, moved: 4, clickCount: 1, context: video))
+        #expect(!StageClick.togglesVideo(at: center, pictureFrame: frame, moved: 4.01, clickCount: 1, context: video))
+        #expect(!StageClick.togglesVideo(at: center, pictureFrame: frame, moved: 40, clickCount: 1, context: video))
     }
 
     @Test("UI-121：双击的第二下、三连击的第三下不切换")
@@ -35,7 +35,7 @@ struct VideoClickTests {
         let center = CGPoint(x: frame.midX, y: frame.midY)
         for count in [0, 2, 3] {
             #expect(!StageClick.togglesVideo(at: center, pictureFrame: frame, moved: 0, clickCount: count,
-                                             context: video, editing: false), "clickCount \(count)")
+                                             context: video), "clickCount \(count)")
         }
     }
 
@@ -44,24 +44,23 @@ struct VideoClickTests {
         for point in [CGPoint(x: frame.minX - 1, y: frame.midY), CGPoint(x: frame.midX, y: frame.maxY + 1),
                       CGPoint(x: 10, y: 10)] {
             #expect(!StageClick.togglesVideo(at: point, pictureFrame: frame, moved: 0, clickCount: 1,
-                                             context: video, editing: false), "\(point)")
+                                             context: video), "\(point)")
         }
         #expect(!StageClick.togglesVideo(at: CGPoint(x: frame.midX, y: frame.midY), pictureFrame: nil, moved: 0,
-                                         clickCount: 1, context: video, editing: false))
+                                         clickCount: 1, context: video))
     }
 
-    @Test("UI-123：照片、实况照片、编辑中、幻灯片里不切换")
+    @Test("UI-123：照片、实况照片、幻灯片里不切换")
     func otherStatesDoNotToggle() {
         let center = CGPoint(x: frame.midX, y: frame.midY)
-        let cases: [(String, StageClick.Context, Bool)] = [
-            ("照片", .init(), false),
-            ("实况照片", .init(livePhoto: true), false),
-            ("视频、幻灯片里", .init(isVideo: true, slideshow: true), false),
-            ("视频、编辑中", video, true),
+        let cases: [(String, StageClick.Context)] = [
+            ("照片", .init()),
+            ("实况照片", .init(livePhoto: true)),
+            ("视频、幻灯片里", .init(isVideo: true, slideshow: true)),
         ]
-        for (name, context, editing) in cases {
+        for (name, context) in cases {
             #expect(!StageClick.togglesVideo(at: center, pictureFrame: frame, moved: 0, clickCount: 1,
-                                             context: context, editing: editing), "\(name)")
+                                             context: context), "\(name)")
         }
     }
 

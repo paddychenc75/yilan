@@ -21,6 +21,7 @@ extension BrowserModel {
         captureComplete = false
         captureProgress = nil
         captureDiskGone = false
+        captureUnread = []
         captureRecords = [:]
         captureStamps = [:]
         capturePending = [:]
@@ -95,6 +96,21 @@ extension BrowserModel {
         if moved { factsRevision &+= 1 }
     }
 
+    private func noteUnreadCapture(_ items: [MediaItem]) {
+        guard !items.isEmpty else { return }
+        captureMemo.forget(items)
+        captureUnread.formUnion(items.map(\.url))
+    }
+
+    /// 上次超时、盘断开没读到的再读一次（v0.8.1 BF13）：重新打开这个文件夹、刷新时
+    func retryUnreadCapture() {
+        captureDiskGone = false
+        guard !captureUnread.isEmpty else { return }
+        for url in captureUnread { captureStamps[url] = nil }
+        captureUnread = []
+        captureFilesDidChange()
+    }
+
     // MARK: - 读取
 
     /// 内置盘 4 路（核数一半、最多 4），内嵌预览那一批 2 路；外接盘、存储卡、网络盘 2 路、内嵌预览 1 路，
@@ -137,6 +153,7 @@ extension BrowserModel {
                 if captureDiskGone {
                     // 这次打开期间盘断开过：新来的也不再读，按无记录（重新打开文件夹才重读）
                     applyCapture(items.map { ($0, CaptureRecord()) }, generation: generation)
+                    noteUnreadCapture(items)
                     continue
                 }
                 let started = ContinuousClock.now
@@ -158,8 +175,10 @@ extension BrowserModel {
                     await self.applyCapture(batch, generation: generation)
                 }
                 progressTask?.cancel()
+                captureMemo.forget(outcome.unread)   // 被取消、换了文件夹也不留着空记录
                 guard !outcome.cancelled, !Task.isCancelled, generation == captureGeneration else { return }
                 if outcome.diskGone { captureDiskGone = true }
+                noteUnreadCapture(outcome.unread)
                 if isFirst {
                     Perf.captureDone(files: items.count, elapsed: ContinuousClock.now - started)
                     finishFirstCapturePass()

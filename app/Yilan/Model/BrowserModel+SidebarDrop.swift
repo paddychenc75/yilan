@@ -78,9 +78,9 @@ enum DropDecision {
 }
 
 extension BrowserModel {
-    /// 拖动能不能开始：没有批量操作、确认框、删除、编辑
+    /// 拖动能不能开始：没有批量操作、确认框、删除
     var canBeginItemDrag: Bool {
-        !batchRunning && !batchModalOpen && pendingDelete == nil && edit == nil
+        !batchRunning && !batchModalOpen && pendingDelete == nil
     }
 
     /// 把这些文件拖出去（DR-01、DR-03；由 0.7 的 beginGridDrag 推广）：拖的那一张排最前，
@@ -112,7 +112,7 @@ extension BrowserModel {
         session.draggingFormation = .stack
     }
 
-    /// 大图上拖出当前这一张（DR-01、DR-02）：只在适应窗口时（放大着是移动画面，ImageStageView 自己判断）；幻灯片、编辑中不拖
+    /// 大图上拖出当前这一张（DR-01、DR-02）：只在适应窗口时（放大着是移动画面，ImageStageView 自己判断）；幻灯片不拖
     func beginStageDrag(event: NSEvent, from view: NSView) {
         guard BuildFeature.dragToSidebar.isBuilt, !isGrid, slideshow == nil, let item = current else { return }
         beginItemDrag([item], lead: item, event: event, from: view)
@@ -129,7 +129,7 @@ extension BrowserModel {
     }
 
     /// 拖到边栏的文件夹上松手（DR-16、DR-45）：路径换成当前列表里还在的项，不弹确认，交给 0.7 的复制 / 移动。
-    /// 文件在不在放到照片所在卷的读盘队上查，主线程不逐个碰盘（v0.8 RV-11）；查回来时开了确认框、进了编辑、有批量在做就不送
+    /// 文件在不在放到照片所在卷的读盘队上查，主线程不逐个碰盘（v0.8 RV-11）；查回来时开了确认框、有批量在做就不送
     func dropPhotos(_ paths: [String], to folder: URL, mode: BatchTransfer.Mode) {
         guard BuildFeature.dragToSidebar.isBuilt else { return }
         // 先按路径文字换成列表里的项（不碰盘）：不在列表里的不送
