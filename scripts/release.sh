@@ -23,7 +23,7 @@ echo "==> 构建 Release"
 # 隐私：去掉调试符号，并把源码和构建目录的绝对路径映射成相对路径，
 # 免得发布出去的程序里带着构建者电脑上的用户名和目录
 xcodebuild -project "$APP_DIR/Yilan.xcodeproj" -scheme Yilan -configuration Release \
-  -derivedDataPath "$BUILD_DIR" \
+  -derivedDataPath "$BUILD_DIR" -destination 'generic/platform=macOS' \
   DEBUG_INFORMATION_FORMAT=dwarf-with-dsym \
   DEPLOYMENT_POSTPROCESSING=YES STRIP_INSTALLED_PRODUCT=YES STRIP_STYLE=non-global \
   OTHER_SWIFT_FLAGS="\$(inherited) -file-prefix-map $ROOT=. -debug-prefix-map $ROOT=." \
@@ -32,6 +32,17 @@ xcodebuild -project "$APP_DIR/Yilan.xcodeproj" -scheme Yilan -configuration Rele
 APP="$BUILD_DIR/Build/Products/Release/Yilan.app"
 # 构建时 Xcode 会把构建出的程序登记成一个应用，启动台里就会多一个一览：去掉登记
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" 2>/dev/null || true
+
+# 芯片检查：Apple 芯片和 Intel 芯片都要有，缺一种就停止发布。
+# 不写 generic 目标时，新版 Xcode 只编译本机这一种芯片（0.7.0、0.8.0 的包就因此在 Intel 上打不开）
+ARCHS_FOUND="$(lipo -archs "$APP/Contents/MacOS/Yilan")"
+for arch in arm64 x86_64; do
+  case " $ARCHS_FOUND " in
+    *" $arch "*) ;;
+    *) echo "发布包里缺少 $arch（只有：$ARCHS_FOUND）" >&2; exit 1 ;;
+  esac
+done
+echo "==> 支持的芯片：$ARCHS_FOUND"
 
 # 隐私检查：程序里不能出现构建者的主目录路径或用户名，有就停止发布
 APP="$BUILD_DIR/Build/Products/Release/Yilan.app"
