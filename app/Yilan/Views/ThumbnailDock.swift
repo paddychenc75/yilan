@@ -459,6 +459,8 @@ struct ThumbnailStrip: View {
     @State private var tipsHidden = false
     /// 鼠标按着的那一格
     @State private var pressedIndex: Int?
+    /// 排好版后再对准一次的那件事（v0.8.1）：换了一张、滚轮滚了就取消，不和它们抢
+    @State private var settling: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -511,21 +513,22 @@ struct ThumbnailStrip: View {
                     if tipsHidden != tipGate.gate.hidden { tipsHidden = tipGate.gate.hidden }
                 }
                 .onAppear {
-                    scroll(proxy, animated: false)
+                    recentre(proxy)
                     onScroller { x, animated in scrollTo(x: x, animated: animated) }
                 }
                 .onChange(of: current) {
                     tipGate.gate.stripRecentred()
                     tipsHidden = true
+                    settling?.cancel()
                     scroll(proxy, animated: true)
                 }
                 .onChange(of: items) {
                     tipGate.gate.stripRecentred()
                     tipsHidden = true
-                    scroll(proxy, animated: false)
+                    recentre(proxy)
                 }
                 // 窗口变窄、开关边栏：当前这张不能留在看不见的地方（v0.8.1）
-                .onChange(of: geo.size.width) { scroll(proxy, animated: false) }
+                .onChange(of: geo.size.width) { recentre(proxy) }
             }
             .mask(edgeMask)
         }
@@ -542,8 +545,23 @@ struct ThumbnailStrip: View {
         }
     }
 
+    /// 不带动画地把当前这张放到中间。格子是滚到才排的，列表一下子变长（清除筛选）时第一次只按估的位置滚，
+    /// 会停在离得很远的地方；等附近的格子排好，再对准两次（v0.8.1）
+    private func recentre(_ proxy: ScrollViewProxy) {
+        scroll(proxy, animated: false)
+        settling?.cancel()
+        settling = Task { @MainActor in
+            for wait in [30, 120] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                if Task.isCancelled { return }
+                scroll(proxy, animated: false)
+            }
+        }
+    }
+
     /// 滚轮横滚（TW-03、TW-04）：一格带 0.18 秒减速动画，平滑滚动鼠标直接到位
     private func scrollTo(x: CGFloat, animated: Bool) {
+        settling?.cancel()
         if animated {
             withAnimation(.easeOut(duration: BrowserModel.stripNotchDuration)) { position.scrollTo(x: x) }
         } else {
