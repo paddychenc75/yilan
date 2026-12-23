@@ -102,14 +102,36 @@ struct ZoomCarryStageTests {
         #expect(abs(tall.anchor.x - 0.3) < 0.001 && abs(tall.anchor.y - 0.4) < 0.001)
         // 锚在最右下角：会露空白，拉回贴边（右下角贴着视图右下边）
         view.setContent(content("corner.jpg", 4000, 3000), carry: ZoomCarry(scale: 1, anchor: CGPoint(x: 1, y: 1)))
+        view.pan(dx: 0, dy: 0)   // 算用户动过：读的是画面实际的位置，不是带进来的
         let corner = try #require(carry(view.zoomSnapshot))
         // 贴边后画面区中心对着离右边 (1000 - 500) 点、离下边 (800 - 366) 点的地方
         #expect(abs(corner.anchor.x - (4000 - 500.0) / 4000) < 0.001)
         #expect(abs(corner.anchor.y - (3000 - 434.0) / 3000) < 0.001)
         // 窄长图：横向在 100% 下比窗口还窄 → 横向居中
         view.setContent(content("strip.jpg", 600, 5000), carry: ZoomCarry(scale: 1, anchor: CGPoint(x: 0.1, y: 0.5)))
+        view.pan(dx: 0, dy: 0)
         let strip = try #require(carry(view.zoomSnapshot))
         #expect(abs(strip.anchor.x - 0.5) < 0.01)
+    }
+
+    @Test("横图贴着左上角放大，中间夹竖图、窄长图、小图再到横图：位置一点不偏；在竖图上拖过就用拖过的")
+    func noDriftThroughOtherShapes() throws {
+        let view = stage()
+        view.setContent(content("a.jpg", 4000, 3000))
+        view.apply(.actualSize)
+        view.pan(dx: 100_000, dy: 100_000)   // 贴着左上角
+        let first = try #require(carry(view.zoomSnapshot))
+        for (name, w, h) in [("tall.jpg", 3000, 4000), ("strip.jpg", 600, 5000), ("small.png", 400, 300), ("b.jpg", 4000, 3000)] {
+            view.setContent(content(name, w, h), carry: carry(view.zoomSnapshot))
+            #expect(carry(view.zoomSnapshot) == first, "\(name)")
+        }
+        view.pan(dx: 0, dy: 0)
+        let last = try #require(carry(view.zoomSnapshot))   // 画面真正停的位置
+        #expect(abs(last.anchor.x - first.anchor.x) < 0.001 && abs(last.anchor.y - first.anchor.y) < 0.001)
+        view.setContent(content("tall2.jpg", 3000, 4000), carry: last)
+        view.pan(dx: -400, dy: -400)
+        let moved = try #require(carry(view.zoomSnapshot))
+        #expect(moved.anchor.x > first.anchor.x + 0.05 && moved.anchor.y > first.anchor.y + 0.05)
     }
 
     @Test("ZM-32：放大着切到一张在这个比例下只能适应窗口的小图，下一张仍保持；用户在小图上回到适应窗口才结束")

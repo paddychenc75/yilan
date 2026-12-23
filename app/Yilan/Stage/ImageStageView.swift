@@ -130,6 +130,8 @@ final class ImageStageView: NSView {
     private var carriedIn: ZoomCarry?
     /// 这一张上用户动过缩放（放大、缩小、⌘9、⌘0、Z、双击、捏合、缩放菜单、按 R）
     private var userTouchedZoom = false
+    /// 这一张上用户拖过画面
+    private var userPanned = false
     /// 测试用：每次布局记一笔是不是适应窗口（ZM-08：换图期间不出现适应窗口）
     var layoutLog: [Bool]?
 
@@ -237,6 +239,7 @@ final class ImageStageView: NSView {
         if !sameFile {
             scale = nil
             userTouchedZoom = false
+            userPanned = false
             carriedIn = nil
             if let new, new.keepsZoom, let carry { applyCarry(carry) }
         } else if old?.keepsZoom == true, new?.keepsZoom == false, !userTouchedZoom {
@@ -280,6 +283,9 @@ final class ImageStageView: NSView {
     /// 这一张现在的缩放状态（模型换图前来问，ZM-01、ZM-07、ZM-32）。位置现算，拖过、改过比例之后用的是改过的
     var zoomSnapshot: ZoomSnapshot {
         guard let c = content, c.keepsZoom else { return .notApplicable }
+        // 带进来以后用户没动过：原样带给下一张。这一张上为了不露空白被拉回贴边、居中的位置不算数，
+        // 不然横图之间夹一张竖图，位置会越带越偏（v0.8.2）
+        if !userTouchedZoom, !userPanned, let carriedIn { return .zoomed(carriedIn) }
         if let scale {
             let rotated = rotatedPixelSize
             let size = CGSize(width: rotated.width * scale, height: rotated.height * scale)
@@ -287,7 +293,6 @@ final class ImageStageView: NSView {
                                width: size.width, height: size.height)
             return .zoomed(ZoomCarry(scale: scale, anchor: ZoomGeometry.anchor(frame: frame, in: fitArea)))
         }
-        if !userTouchedZoom, let carriedIn { return .zoomed(carriedIn) }
         return .fit
     }
 
@@ -703,6 +708,7 @@ final class ImageStageView: NSView {
     /// 放大时移动画面（滚动、拖动）；没放大时没有反应
     func pan(dx: CGFloat, dy: CGFloat) {
         guard scale != nil else { return }
+        userPanned = true
         zoomCenter.x += dx
         zoomCenter.y += dy
         layoutImage(animated: false)
