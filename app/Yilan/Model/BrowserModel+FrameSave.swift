@@ -194,7 +194,7 @@ extension BrowserModel {
     private func putFrameOnPasteboard(_ image: CGImage) {
         // 原始分辨率：点数等于像素数
         let picture = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
-        let board = Self.framePasteboard ?? NSPasteboard.general
+        let board = Self.framePasteboard ?? AppPasteboard.shared
         board.clearContents()
         board.writeObjects([picture])
         showToast(symbol: "doc.on.doc", text: String(localized: "已拷贝当前画面", comment: "拷贝当前画面后的底部提示条（VT-45）"),

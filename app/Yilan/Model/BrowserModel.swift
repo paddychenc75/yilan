@@ -17,7 +17,7 @@ struct ZoomState: Equatable {
     var isFit: Bool
     /// 还能放大（没到 3200%）
     var canZoomIn: Bool
-    /// 还能缩小（不是适应窗口）
+    /// 还能缩小（没到适应窗口；小图没到 100%）
     var canZoomOut: Bool
 }
 
@@ -1372,8 +1372,8 @@ final class BrowserModel {
 
     func copyCurrentPath() {
         guard let path = current?.url.path else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(path, forType: .string)
+        AppPasteboard.shared.clearContents()
+        AppPasteboard.shared.setString(path, forType: .string)
     }
 
     /// 文件夹同步发现这些文件变了：清掉解码失败记录、缩略图、环境光和信息缓存

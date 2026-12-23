@@ -525,7 +525,7 @@ extension BrowserModel {
     }
 
     /// 把文件放进剪贴板：粘贴到访达得到文件，粘贴到文字框得到路径。只读，不带 .xmp 小文件（spec M3-01、M3-02）
-    func copyFiles(_ items: [MediaItem], pasteboard: NSPasteboard = .general) {
+    func copyFiles(_ items: [MediaItem], pasteboard: NSPasteboard = AppPasteboard.shared) {
         let existing = items.filter { FileManager.default.fileExists(atPath: $0.url.path) }
         guard !existing.isEmpty else {
             showToast(symbol: "exclamationmark.triangle", text: String(localized: "无法拷贝：文件已经不在原处"), tone: .warning, duration: 3)
@@ -572,7 +572,7 @@ extension BrowserModel {
     var copyActsOnFiles: Bool { mainWindowIsKey && !textFieldHasFocus }
 
     /// 多选时「拷贝 N 个文件路径」：每行一个完整路径，按列表顺序（spec X4-04）
-    func copySelectedPaths(pasteboard: NSPasteboard = .general) {
+    func copySelectedPaths(pasteboard: NSPasteboard = AppPasteboard.shared) {
         let paths = selectedItems.map(\.url.path)
         guard !paths.isEmpty else { return }
         pasteboard.clearContents()
@@ -591,7 +591,7 @@ extension BrowserModel {
     /// 把作用对象的文件名（不带扩展名）拷成纯文字（SP-19 至 SP-26）：每项一行，按列表顺序；合成的一项只出一行（它的显示文件）；
     /// 去掉扩展名后完全相同的只留第一次出现的那一行；最后一行后面不加换行。只读名字，不碰文件本身（SP-26）。
     /// 拷完出提示条「已拷贝 N 个文件名」，2 秒（SP-25）
-    func copyFileNames(pasteboard: NSPasteboard = .general) {
+    func copyFileNames(pasteboard: NSPasteboard = AppPasteboard.shared) {
         guard canCopyFileNames else { return }
         let lines = Self.fileNameLines(transferTargets.map(\.name))
         guard !lines.isEmpty else { return }

@@ -195,14 +195,14 @@ extension RootView {
         guard let item = model.displayedItem, model.failure == nil else { return nil }
         if let d = model.displayed {
             return .init(url: item.url, image: d.image, pixelSize: d.pixelSize, frames: d.frames,
-                         frameDurations: d.frameDurations, allowsUpscale: item.format == .svg,
+                         frameDurations: d.frameDurations, allowsUpscale: item.kind == .image,
                          identity: ObjectIdentifier(d), keepsZoom: item.kind == .image && d.frames.count <= 1)
         }
         if let p = model.placeholder {
             // 放大着换图时占位图按原图尺寸摆，才能套用保持放大的比例（ZM-08）；平时按缩略图自己的尺寸，放大到照片区那么大
             let original = model.placeholderPixelSize
             return .init(url: item.url, image: p, pixelSize: original ?? CGSize(width: p.width, height: p.height),
-                         frames: [], frameDurations: [], allowsUpscale: original == nil || item.format == .svg,
+                         frames: [], frameDurations: [], allowsUpscale: original == nil || item.kind == .image,
                          identity: ObjectIdentifier(p), keepsZoom: original != nil)
         }
         return nil

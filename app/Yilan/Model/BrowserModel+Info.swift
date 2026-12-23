@@ -75,8 +75,8 @@ extension BrowserModel {
 
     func copyInfo() {
         guard let text = copyInfoText() else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        AppPasteboard.shared.clearContents()
+        AppPasteboard.shared.setString(text, forType: .string)
         showToast(symbol: "doc.on.doc", text: String(localized: "已拷贝"))
     }
 
@@ -104,8 +104,8 @@ extension BrowserModel {
 
     func copyCoordinates() {
         guard let text = info?.coordinates else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        AppPasteboard.shared.clearContents()
+        AppPasteboard.shared.setString(text, forType: .string)
         showToast(symbol: "doc.on.doc", text: String(localized: "已拷贝"))
     }
 }

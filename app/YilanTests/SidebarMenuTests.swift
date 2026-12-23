@@ -63,7 +63,7 @@ struct SidebarMenuTests {
         let m = try T5.model(folder)
         let id = try currentID(m)
         m.performSidebarMenu(.copyPath(id.path))
-        #expect(NSPasteboard.general.string(forType: .string) == id.path)
+        #expect(AppPasteboard.shared.string(forType: .string) == id.path)
         #expect(m.toast == nil)
     }
 

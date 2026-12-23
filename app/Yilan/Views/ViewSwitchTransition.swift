@@ -38,7 +38,7 @@ struct ViewSwitchTransition {
 /// 切换动画的几个矩形（纯函数，测试见 ViewSwitchGeometryTests）。坐标都是窗口里的点，左上为原点，y 向下
 enum ViewSwitchGeometry {
     /// 画廊视图里画面「适应窗口」时的位置：和 ImageStageView.layoutImage 同一规则。
-    /// 位图不放大超过 100%（1 像素 = 1 点）；pixelSize 不知道时按 aspect 铺满图片区（和占位缩略图一样）
+    /// allowsUpscale 为 false（平时的视频）时不放大超过 100%（1 像素 = 1 点）；pixelSize 不知道时按 aspect 铺满图片区（和占位缩略图一样）
     static func galleryRect(area: CGRect, pixelSize: CGSize?, aspect: CGFloat, allowsUpscale: Bool) -> CGRect {
         let size: CGSize
         let upscale: Bool
@@ -140,7 +140,7 @@ extension BrowserModel {
                 // 铺满时画面按一边贴边放大着（VX-22），起点按同一规则算
                 return ViewSwitchTransition(serial: serial, url: url, toGrid: true, image: d.image, thumbnailAspect: aspect,
                                             galleryPixelSize: displayedPixelSize,
-                                            galleryAllowsUpscale: item.format == .svg || Self.upscalesToEdge(mode: stageMode, kind: item.kind),
+                                            galleryAllowsUpscale: Self.fitsUpscaled(mode: stageMode, kind: item.kind),
                                             gridSourceRect: nil, fromFill: stageMode == .fill)
             }
             if let p = placeholder {
@@ -161,7 +161,7 @@ extension BrowserModel {
             let landing: StageMode = isFullScreen ? .fullScreen : fillWindow ? .fill : .normal
             return ViewSwitchTransition(serial: serial, url: url, toGrid: false, image: thumb, thumbnailAspect: aspect,
                                         galleryPixelSize: pixel,
-                                        galleryAllowsUpscale: item.format == .svg || Self.upscalesToEdge(mode: landing, kind: item.kind),
+                                        galleryAllowsUpscale: Self.fitsUpscaled(mode: landing, kind: item.kind),
                                         gridSourceRect: source)
         }
     }

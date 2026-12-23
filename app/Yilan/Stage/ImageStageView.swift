@@ -268,11 +268,12 @@ final class ImageStageView: NSView {
     }
 
     /// 按带进来的比例和位置摆新的一张（先不布局，setContent 末尾统一布局，中间不出现适应窗口）。
-    /// 这个比例不大于新图的适应比例（小图）时这一张按适应窗口显示，但记着的不丢（ZM-32）
+    /// 这个比例比新图能缩到的最小比例还小时，这一张按适应窗口显示，但记着的不丢（ZM-32）。
+    /// 小图适应窗口时超过 100%：带进来 100% 就按 100% 居中显示，和前后几张同一个比例（v0.8.2）
     private func applyCarry(_ carry: ZoomCarry) {
         carriedIn = carry
         let fit = fitScale
-        guard carry.scale > fit * 1.001 else { return }
+        guard carry.scale > fit * 1.001 || (minScale < fit * 0.999 && carry.scale >= minScale * 0.999) else { return }
         let s = min(carry.scale, maxScale)
         let rotated = rotatedPixelSize
         scale = s
@@ -378,13 +379,19 @@ final class ImageStageView: NSView {
         return isQuarterTurned ? CGSize(width: c.pixelSize.height, height: c.pixelSize.width) : c.pixelSize
     }
 
-    /// 适应窗口的比例；位图不会放大超过 100%
+    /// 适应窗口的比例。图片（allowsUpscale）比照片区小时也放大到占满（v0.8.2，以前位图最多 100%）；视频平时最多 100%，铺满、全屏时贴边
     private var fitScale: CGFloat {
         let size = rotatedPixelSize
         guard let c = content, size.width > 0, size.height > 0 else { return 1 }
         let area = fitArea
         let s = min(area.width / size.width, area.height / size.height)
         return c.allowsUpscale || upscalesToEdge ? s : min(s, 1)
+    }
+
+    /// 能缩到多小：一般是适应窗口；小图适应窗口时超过 100%，可以再缩回 100%（v0.8.2）
+    private var minScale: CGFloat {
+        let fit = fitScale
+        return content?.allowsUpscale == true ? min(fit, 1) : fit
     }
 
     /// upscalesToEdge 变了、这一轮又没有别的布局（四边留白没变、也没换图）：直接重排一次
@@ -471,23 +478,24 @@ final class ImageStageView: NSView {
         videoLayer?.frame = container.bounds
         liveLayer?.frame = container.bounds
         let isFit = scale == nil
-        let rounded = isFit && !flat
+        // 小图缩到 100%、四周留着空时，和适应窗口一样有圆角和阴影
+        let rounded = s <= fitScale * 1.001 && !flat
         imageLayer.cornerRadius = rounded ? 4 : 0
         videoLayer?.cornerRadius = rounded ? 4 : 0
         liveLayer?.cornerRadius = rounded ? 4 : 0
         container.shadowOpacity = rounded ? 0.55 : 0
         container.shadowPath = CGPath(roundedRect: container.bounds, cornerWidth: 4, cornerHeight: 4, transform: nil)
         // 放大到每个像素 3 个物理像素以上时用最近邻，方便看清像素
-        // 铺满时小图适应窗口放大上去的不算「看清像素」，照常平滑
-        imageLayer.magnificationFilter = s * backingScale > 3 && !(isFit && upscalesToEdge) ? .nearest : .linear
+        // 小图适应窗口放大上去的不算「看清像素」，照常平滑
+        imageLayer.magnificationFilter = s * backingScale > 3 && !isFit ? .nearest : .linear
         imageLayer.contentsScale = backingScale
         CATransaction.commit()
 
-        // 顶部缩放控件：适应窗口时也显示实际比例（spec E1-02）；最小是适应窗口，最大 3200%（PD-02）
+        // 顶部缩放控件：适应窗口时也显示实际比例（spec E1-02）；最小是适应窗口（小图是 100%），最大 3200%（PD-02）
         reportFrame(frame)
         layoutLog?.append(isFit)
         let state = ZoomState(percent: max(1, Int((s * 100).rounded())), isFit: isFit,
-                              canZoomIn: s < maxScale * 0.999, canZoomOut: !isFit)
+                              canZoomIn: s < maxScale * 0.999, canZoomOut: s > minScale * 1.001)
         if state != reportedZoom {
             reportedZoom = state
             onZoomChanged?(state)
@@ -507,13 +515,15 @@ final class ImageStageView: NSView {
         guard content != nil else { return }
         userTouchedZoom = true
         let fit = fitScale
-        if newScale <= fit * 1.001 {
+        // 0 = 回到适应窗口。小图可以缩到比适应窗口小，到 100% 为止
+        let target = newScale == 0 ? fit : max(newScale, minScale)
+        if abs(target - fit) <= fit * 0.001 {
             scale = nil
             layoutImage(animated: animated)
             return
         }
         let s0 = currentScale
-        let s1 = min(newScale, maxScale)
+        let s1 = min(target, maxScale)
         let c0 = scale == nil ? CGPoint(x: container.frame.midX, y: container.frame.midY) : zoomCenter
         zoomCenter = CGPoint(x: point.x + (c0.x - point.x) * s1 / s0, y: point.y + (c0.y - point.y) * s1 / s0)
         scale = s1
@@ -534,9 +544,9 @@ final class ImageStageView: NSView {
 
     private func toggleZoom(at point: CGPoint) {
         if scale == nil {
-            // 小图本来就是 100%，双击放大到 200%
-            let actual: CGFloat = 1
-            zoom(to: fitScale >= actual * 0.999 ? fitScale * 2 : actual, around: point, animated: true)
+            // 适应窗口时正好（或差一点就）是 100%：换到 100% 看不出变化，放大到 200%
+            zoom(to: (0.999...1.05).contains(fitScale) || content?.allowsUpscale != true && fitScale > 1 ? fitScale * 2 : 1,
+                 around: point, animated: true)
         } else {
             zoom(to: 0, around: point, animated: true)
         }

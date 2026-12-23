@@ -23,8 +23,13 @@ extension BrowserModel {
         return viewMode == .gallery && current != nil && wants ? .fill : .normal
     }
 
-    /// 适应窗口时能不能放大超过 100%、一边贴到窗口边：铺满时（含幻灯片带来的铺满）照片、视频都可以（VX-22、VX-23）；
-    /// 全屏算作已经铺满（VX-94），视频同样贴边；全屏里的照片和平时的布局照 0.6，位图不放大超过 100%
+    /// 适应窗口时这一项能不能放大超过 100%：图片总是可以；视频看 upscalesToEdge
+    nonisolated static func fitsUpscaled(mode: StageMode, kind: MediaKind) -> Bool {
+        kind == .image || upscalesToEdge(mode: mode, kind: kind)
+    }
+
+    /// 视频适应窗口时能不能放大超过 100%、一边贴到窗口边：铺满时（含幻灯片带来的铺满）可以（VX-22、VX-23）；
+    /// 全屏算作已经铺满（VX-94），同样贴边。图片在哪种布局里都占满自己的区域（v0.8.2，fitsUpscaled）
     nonisolated static func upscalesToEdge(mode: StageMode, kind: MediaKind) -> Bool {
         switch mode {
         case .fill: true

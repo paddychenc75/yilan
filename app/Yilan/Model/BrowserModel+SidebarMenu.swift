@@ -102,7 +102,7 @@ extension BrowserModel {
             revealSidebarFolder(url)
         case .copyPath(let path):
             // 完整路径作为文字放进剪贴板，不出提示条（SB-164）
-            let board = NSPasteboard.general
+            let board = AppPasteboard.shared
             board.clearContents()
             board.setString(path, forType: .string)
         case .addFavorite(let url):
