@@ -201,7 +201,7 @@ final class BrowserModel {
     /// 正在临时查看 RAW（v0.7 C17，PR12）：大图换去解这一项的 RAW，current 不变
     internal(set) var peekingOther = false
     /// 切过「临时查看 RAW / 回到 JPEG」之后，这一项里 JPEG ↔ RAW 换画面时带的比例和位置（PR-233）；
-    /// peekToggled 为假时不用它。切到别的文件时 endPeek 清掉，换图一律适应窗口（v0.8 ZM-40、ZM-42）
+    /// peekToggled 为假时不用它，换图照常用 zoomCarry
     internal(set) var peekCarry: ZoomCarry?
     internal(set) var peekToggled = false
     /// 开始临时看 RAW 时大图上的 JPEG 画面：回到 JPEG 时直接换回，不再解一遍
@@ -532,6 +532,13 @@ final class BrowserModel {
     /// 当前文件夹打不开、只显示单个文件（扫描结果的 folderUnreadable）：不记位置（RM-27）
     @ObservationIgnored var folderUnreadable = false
 
+    // MARK: 换图保持放大（BrowserModel+ZoomCarry）
+
+    /// 放大着离开上一张时记下的比例和位置（ZM）；只在内存，不跨启动（ZM-31）。外面读 zoomCarry
+    var zoomCarryState: ZoomCarryState?
+    /// 放大着换图时，占位缩略图按这个原图尺寸摆（ZM-08 的 ②）；nil = 按缩略图自己的尺寸
+    internal(set) var placeholderPixelSize: CGSize?
+
     // MARK: 快捷键速查（BrowserModel+CheatSheet）
 
     /// 速查表开着（KH1）；只在内存。开关只走 toggleCheatSheet / closeCheatSheet
@@ -804,6 +811,7 @@ final class BrowserModel {
         let index = opened == nil && result.openedFolder ? rememberedIndex(in: result.folder)
             : FilterSelection.index(keeping: opened, in: allItems, newList: items)
         select(index)
+        if folderChanged { clearZoomCarry() }   // 换文件夹回到适应窗口（ZM-15）；放在 select 之后，它会按旧画面再记一次
         folderOpenedForMemory(result)
         // 换了文件夹、重新打开时类型留着；有东西因此没显示就说一声（v0.8.1 FB6）
         if folderChanged, filter != .all, items.count < allItems.count {
@@ -932,6 +940,7 @@ final class BrowserModel {
         guard let index, items.indices.contains(index) else {
             // 结果变空（例如筛选结果为 0）：记住刚才在看的那张，清除筛选后回到它（spec F1-03）
             if let current { emptyResultAnchor = current }
+            captureZoomCarry()   // 回到适应窗口后结果变空：旧的比例不留着，清除筛选后不会又放大（v0.8.2）
             stopLivePhoto()
             endPeek()
             currentIndex = nil
@@ -947,8 +956,9 @@ final class BrowserModel {
         guard index != currentIndex || displayedItem != items[index] else { return }
         Perf.beginSwitch(to: items[index].url)
         captureScheduler.noteUserActivity()   // 翻图时读拍摄信息让位（B4）
+        captureZoomCarry()   // 放大着离开这一张：记下比例和位置，下一张照着摆（ZM）
         stopLivePhoto()      // 切到别的文件：正在播的实况立即停下（PR-65）
-        endPeek()            // 切到别的文件：临时看的 RAW 恢复成 JPEG，下一张显示它自己的文件，是适应窗口（PR-232、ZM-42）
+        endPeek()            // 切到别的文件：临时看的 RAW 恢复成 JPEG，下一张显示它自己的文件（PR-232、ZM-20）
         // 同一个文件换了版本（原地改写）：旧画面先按刚才的显示方向留着，新内容解码好再换上
         let carriedTurns = items[index].url == displayedItem?.url ? rotation : 0
         currentIndex = index
@@ -1095,11 +1105,14 @@ final class BrowserModel {
             }
             // 还没解码好：先用缩略图占位（模糊一点也比黑屏好）
             failure = nil
-            // 换图一律适应窗口（v0.8 ZM-40）：占位图按缩略图自己的尺寸摆
-            if !peeking, displayedItem != item {
+            // 放大着换图：占位图按原图尺寸摆；拿不到尺寸就不放占位图，旧画面留着等清晰的（ZM-08）
+            let carriedSize = peeking ? nil : await carriedPixelSize(for: item)
+            guard !isStale() else { return }
+            if !peeking, displayedItem != item, carriedSize != nil || !carriesZoom(to: item) {
                 displayed = nil
                 displayedItem = item
                 placeholder = ThumbnailStore.shared.cached(item)?.image
+                placeholderPixelSize = carriedSize
                 showingStaleDisplay = false
                 heldTurns = 0
             }
@@ -1313,6 +1326,7 @@ final class BrowserModel {
         heldTurns = 0
         rotation = 0
         zoomState = nil
+        clearZoomCarry()   // 进图标视图、回欢迎页：再看大图时是适应窗口（ZM-16）
         let pipeline = self.pipeline
         Task {
             await pipeline.cancelAll(except: [])

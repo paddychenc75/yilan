@@ -544,7 +544,7 @@ extension BrowserModel {
     }
 
     /// JPEG ↔ RAW 换画面时带过去的比例和位置（PR-233）：按正要换走的那个画面记。
-    /// 这是同一项里两个文件对比，换过去一律保持；切到别的文件时 endPeek 清掉，下一张是适应窗口（v0.8 ZM-42）
+    /// 不看“保持放大”开关：这是同一项里两个文件对比，换过去一律保持
     private func capturePeekCarry() {
         peekToggled = true
         if case .zoomed(let carry)? = stageView?.zoomSnapshot { peekCarry = carry } else { peekCarry = nil }

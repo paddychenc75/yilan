@@ -362,7 +362,7 @@ struct NoSimpleModeKeyTests {
         AppSettings.Key.didShowVideoSidecarHint,
         AppSettings.Key.didShowCameraPreviewHint, AppSettings.Key.lastViewMode, AppSettings.Key.openFolderView,
         AppSettings.Key.gridSize, AppSettings.Key.lastTransferFolder, AppSettings.Key.fillWindow, AppSettings.Key.didShowFillHint,
-        AppSettings.Key.pairRawJPEG, AppSettings.Key.pairLivePhoto, AppSettings.Key.moveCompanions,
+        AppSettings.Key.pairRawJPEG, AppSettings.Key.pairLivePhoto, AppSettings.Key.moveCompanions, AppSettings.Key.keepZoom,
         AppSettings.Key.didShowPairHintRaw, AppSettings.Key.didShowPairHintLive,
         AppSettings.Key.defaultSort, AppSettings.Key.slideshowInterval, AppSettings.Key.slideshowLoop,
         AppSettings.Key.slideshowShuffle, AppSettings.Key.favoriteFolders,

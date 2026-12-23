@@ -15,8 +15,8 @@ final class ImageStageView: NSView {
         let allowsUpscale: Bool
         /// 同一个文件换了更清晰的版本（RAW 预览 → 完整解码、屏幕尺寸 → 原始分辨率）
         let identity: ObjectIdentifier
-        /// 换画面时可以套用带过来的比例和位置（临时查看 RAW 的 JPEG ↔ RAW，PR-233）：静态照片是；视频、动图、
-        /// 占位缩略图不是（0.7 ZM-10、ZM-11、ZM-27）
+        /// 换画面时可以套用带过来的比例和位置（保持放大 ZM、临时查看 RAW 的 PR-233）：静态照片是；视频、动图、
+        /// 还不知道原图尺寸的占位缩略图不是（ZM-10、ZM-11、ZM-27）
         var keepsZoom = false
     }
 
@@ -223,7 +223,7 @@ final class ImageStageView: NSView {
     // MARK: - 内容
 
     /// fade 为 false 时直接换上，不交叉淡入（换图的同时方向也变了：淡出的旧图会按新方向画出来，看上去转了一下）
-    /// carry：换了文件时按它定比例和位置（临时查看 RAW 的 JPEG ↔ RAW，PR-233）；nil 时回到适应窗口（换图一律这样，v0.8 ZM-40）
+    /// carry：换了文件时按它定比例和位置（保持放大 ZM-02、ZM-04，临时查看 RAW 的 PR-233）；nil 时回到适应窗口
     /// fadeDuration：换了文件时淡入淡出多久；nil 照平时 0.18 秒（幻灯片自动换张给 0.3，SL-24）
     func setContent(_ new: Content?, fade allowsFade: Bool = true, carry: ZoomCarry? = nil, fadeDuration: CFTimeInterval? = nil) {
         let old = content
@@ -778,7 +778,7 @@ struct ImageStage: NSViewRepresentable {
     let zoomCommand: ZoomCommand?
     var rotation = 0
     var videoLayer: CALayer?
-    /// 换画面时带过去的比例和位置（只有临时查看 RAW 的 JPEG ↔ RAW，PR-233）；nil = 回到适应窗口（换图一律 nil，v0.8 ZM-40）
+    /// 换画面时带过去的比例和位置（保持放大 ZM、临时查看 RAW 的 PR-233）；nil = 回到适应窗口
     var carry: ZoomCarry? = nil
     let onNavigate: (Int) -> Void
     var onWheel: ((NSEvent) -> Bool)? = nil

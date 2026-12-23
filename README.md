@@ -50,7 +50,7 @@ The shortcuts below are the defaults. Press `?` or click the keyboard button at 
 - Fill Window (⇧F) shows the image or video edge to edge in the window; full screen with F.
 - Slideshow (⇧⌘F) with a choice of interval, shuffle and loop.
 - Gallery View and Icon View (G). Icon View fills the window with thumbnails, like Finder.
-- Press I for file details and EXIF. Zoom and pan, or press R to rotate the view without changing the file. Double-click to switch between Zoom to Fit and Actual Size. Each new image fits the window when you switch photos.
+- Press I for file details and EXIF. Zoom and pan, or press R to rotate the view without changing the file. Double-click to switch between Zoom to Fit and Actual Size. When you’re zoomed in, the next image keeps the same zoom level and position so you can compare shots; you can turn this off in Settings.
 - Each folder remembers its own sort order and the last item you viewed.
 - New files in the folder appear as they arrive.
 - In Settings › Keyboard Shortcuts, reassign keys, resolve conflicts or restore the default for an individual action.

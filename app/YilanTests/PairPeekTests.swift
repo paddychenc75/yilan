@@ -93,7 +93,7 @@ struct PairPeekTests {
         #expect(await T5.waitFor { m.displayedItem == jpeg && m.displayed != nil })
     }
 
-    @Test("ZM-42、PR-233：放大着临时看 RAW，RAW 照同样的比例；切到下一张恢复 JPEG，是适应窗口")
+    @Test("ZM-20、PR-233：放大着临时看 RAW，RAW 照同样的比例；切到下一张恢复 JPEG，保持放大；开关关着时 RAW 照旧保持、下一张是适应窗口")
     func zoomedPeekThenSwitch() async throws {
         let (m, dir) = try await peekModel("zoom")
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -114,15 +114,18 @@ struct PairPeekTests {
         try feed()
         if case .zoomed(let c) = view.zoomSnapshot { #expect(c.scale == 2) } else { Issue.record("RAW 没有照 200% 摆") }
         m.next()
-        #expect(!m.peekingOther && !m.peekToggled && m.stageCarry == nil)
+        #expect(!m.peekingOther && !m.peekToggled && m.stageCarry?.scale == 2)
         #expect(await T5.waitFor { m.displayedItem?.name == "B.jpg" && m.displayed != nil })
+        // 回到 A：显示 JPEG。关掉开关：换图是适应窗口，JPEG ↔ RAW 照旧保持（PR-233 不看开关）
+        m.settings.keepZoom = false
         try feed()
-        #expect(view.zoomSnapshot == .fit)
-        // 回到 A：显示 JPEG、适应窗口
         m.previous()
         #expect(await T5.waitFor { m.displayedItem?.name == "A.JPG" && m.displayed != nil })
         try feed()
         #expect(view.zoomSnapshot == .fit && m.stageCarry == nil)
+        view.apply(.percent200)
+        m.togglePeekOther()
+        #expect(m.stageCarry?.scale == 2)
     }
 
     @Test("PR-235、PR-236：看着 RAW 时删除作用于两个文件；拷贝、共享这些只对 JPEG")
