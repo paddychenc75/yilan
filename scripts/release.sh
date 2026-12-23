@@ -80,8 +80,12 @@ echo "==> 打包"
 mkdir -p "$DIST_DIR"
 
 DMG="$DIST_DIR/Yilan-$VERSION.dmg"
+ZIP="$DIST_DIR/Yilan-$VERSION.zip"
+CHECKSUMS="$DIST_DIR/SHA256SUMS.txt"
 DMG_STAGE="$BUILD_DIR/dmg-stage"
-rm -rf "$DMG_STAGE" "$DMG"
+rm -rf "$DMG_STAGE" "$DMG" "$ZIP" "$CHECKSUMS"
+trap 'rm -rf "$DMG_STAGE"' EXIT
+
 mkdir -p "$DMG_STAGE"
 ditto --norsrc "$APP" "$DMG_STAGE/Yilan.app"
 ln -s /Applications "$DMG_STAGE/Applications"
@@ -92,11 +96,9 @@ hdiutil create \
   "$DMG"
 rm -rf "$DMG_STAGE"
 
-ZIP="$DIST_DIR/Yilan-$VERSION.zip"
-rm -f "$ZIP"
 ditto -c -k --norsrc --keepParent "$APP" "$ZIP"
 
 # 4. 校验和
 echo "==> SHA-256"
-(cd "$DIST_DIR" && shasum -a 256 "Yilan-$VERSION.dmg" "Yilan-$VERSION.zip" | tee SHA256SUMS.txt)
+(cd "$DIST_DIR" && shasum -a 256 "Yilan-$VERSION.dmg" "Yilan-$VERSION.zip" | tee "$CHECKSUMS")
 ls -lh "$DMG" "$ZIP"
