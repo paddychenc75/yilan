@@ -6,7 +6,7 @@
 
 **Yilan (一览)** is an open-source photo and video viewer for macOS. Open one file to browse the whole folder. Switch shoots in the sidebar and use your own shortcuts to copy your picks into a separate folder for each shoot.
 
-[Download Yilan](https://github.com/paddychenc75/yilan/releases) · [Installation](#download-and-install) · [What's new in v0.8.1](docs/release-notes/0.8.1.md#english) · macOS 15 or later
+[Download Yilan](https://github.com/paddychenc75/yilan/releases) · [Installation](#download-and-install) · [What's new in v0.8.2](docs/release-notes/0.8.2.md#english) · macOS 15 or later
 
 <p align="center"><img src="docs/screenshots/en-browse.jpg" width="820" alt="Coast selected in the folder sidebar with a thumbnail strip below the photo"></p>
 

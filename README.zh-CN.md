@@ -6,7 +6,7 @@
 
 **一览（Yilan）** 是一款开源的 Mac 看图和选片工具。打开一张照片或一个视频，就能翻看整个文件夹。从侧边栏切换拍摄项目，按一个键就能把挑中的照片复制到当前项目的「精修」文件夹。
 
-[下载一览](https://github.com/paddychenc75/yilan/releases) · [安装说明](#下载安装) · [v0.8.1 更新说明](docs/release-notes/0.8.1.md#中文) · macOS 15 或更高版本
+[下载一览](https://github.com/paddychenc75/yilan/releases) · [安装说明](#下载安装) · [v0.8.2 更新说明](docs/release-notes/0.8.2.md#中文) · macOS 15 或更高版本
 
 <p align="center"><img src="docs/screenshots/zh-browse.jpg" width="820" alt="在文件夹侧边栏选中 Coast，用底部缩略图栏浏览照片"></p>
 
