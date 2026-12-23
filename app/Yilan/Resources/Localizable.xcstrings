@@ -2699,6 +2699,16 @@
         }
       }
     },
+    "实际大小（100%）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actual Size (100%)"
+          }
+        }
+      }
+    },
     "富士" : {
       "localizations" : {
         "en" : {

@@ -157,7 +157,7 @@ struct ZoomMenuItems: View {
         check(Text("适应窗口"), on: state?.isFit == true) { onZoom(.fit) }
             .keyboardShortcut("9")
             .disabled(!enabled)
-        check(Text("实际大小"), on: state.map { !$0.isFit && $0.percent == 100 } ?? false) { onZoom(.actualSize) }
+        check(Text("实际大小（100%）"), on: state.map { !$0.isFit && $0.percent == 100 } ?? false) { onZoom(.actualSize) }
             .keyboardShortcut("0")
             .disabled(!enabled)
         check(Text(verbatim: "200%"), on: state.map { !$0.isFit && $0.percent == 200 } ?? false) { onZoom(.percent200) }
