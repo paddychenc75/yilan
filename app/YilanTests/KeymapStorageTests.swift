@@ -165,6 +165,29 @@ struct KeymapStorageTests {
         #expect(stored(d) == #"{"actions":{"favorite.1":[{"code":23}]},"version":1}"#)
     }
 
+    @Test("升级后保留已给其他操作的 ⇧⌘S、⇧⌘C，取帧菜单不冒领，恢复新默认前显示原动作")
+    func previousFrameKeyOwners() throws {
+        let d = suite()
+        let layout = try abc()
+        let json = #"{"actions":{"info":[{"char":"s","code":1,"mods":["shift","cmd"]}],"rotate.right":[{"char":"c","code":8,"mods":["shift","cmd"]}]},"version":1}"#
+        d.set(Data(json.utf8), forKey: key)
+        for _ in 0..<2 {
+            let store = KeymapStore(defaults: d, layout: layout)
+            let map = store.keymap
+            let oldKeys: [(UInt16, ShortcutAction, ShortcutAction)] = [
+                (1, .info, .videoSaveFrame), (8, .rotateRight, .videoCopyFrame)
+            ]
+            for (code, owner, frame) in oldKeys {
+                #expect(store.match(code, [.command, .shift])?.action == owner)
+                #expect(map.menuKey(for: owner) == frame.defaults.keys.first)
+                #expect(map.keys(for: frame).isEmpty)
+                #expect(map.menuKey(for: frame) == nil)
+                #expect(map.restoreConflicts(for: frame, layout: layout).map { $0.info.owner } == [owner])
+            }
+            store.apply(map)
+        }
+    }
+
     @Test("KC-69、KC-123：systemOK 存取；全部恢复把改动和 systemOK 一起清掉，不再写这个键")
     func systemOKAndRestoreAll() throws {
         let d = suite()

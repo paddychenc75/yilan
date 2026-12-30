@@ -1,0 +1,73 @@
+/* 进度胶囊与示例控制分开布局。窄缩略预览只收紧间距和轨道。 */
+.fbWork,.fbState{display:flex;flex-direction:column;align-items:center;width:100%;min-width:0}
+.fbWork{gap:18px}
+.fbCapsule,.fbTools,.fbActions,.fbResolved{display:flex;align-items:center;justify-content:center}
+.fbCapsule{
+  gap:8px;height:34px;max-width:100%;padding:0 16px;border-radius:20px;
+  color:white;font-size:12px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums;
+  background:linear-gradient(160deg,#ffffff12,transparent 68%),#191e1fd9;
+  box-shadow:inset 0 0 0 1px #ffffff1c,inset 0 1px #ffffff23,0 4px 11px #0003;
+  backdrop-filter:blur(18px) saturate(140%)
+}
+.fbBatch{padding-right:4px}
+.fbSpinner{
+  display:block;width:16px;aspect-ratio:1;flex:none;border-radius:50%;
+  background:conic-gradient(from 40deg,#fff2,#fff);
+  mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));
+  animation:fb-turn .9s linear infinite
+}
+@keyframes fb-turn{to{transform:rotate(1turn)}}
+.fbTrack{width:110px;min-width:12px;flex:0 1 110px;height:4px;border-radius:2px;background:#ffffff2b}
+.fbTrack i{display:block;height:100%;border-radius:inherit;background:var(--control);transition:width .15s linear}
+.fbBatch .fbCount{color:var(--textSecondary);font:11px ui-monospace,Menlo,monospace}
+.fbCapsule button,.fbTools button{font-size:12px;min-height:26px;flex:none;border-radius:14px;padding-inline:11px;color:white;background:#ffffff1a}
+.fbCapsule button:enabled:hover,.fbTools button:enabled:hover{background:#ffffff40}
+.fbCapsule button:enabled:active,.fbTools button:enabled:active{background:#ffffff18}
+.fbResult{padding-right:4px}
+.fbResult svg{color:var(--selectionLabel)}
+.fbTools{gap:6px}
+.fbTools button{font-size:11.5px;background:#12171866;box-shadow:inset 0 0 0 1px #ffffff1a}
+.fbTools button:enabled:hover{background:#12171894}
+.fbTools button:enabled:active{background:#121718bd}
+.ovSample .fbBatch{width:min(100%,216px);gap:5px;padding-left:8px;font-size:11px}
+.ovSample .fbSpinner{width:13px}
+.ovSample .fbBatch .fbCount{font-size:10px}
+.ovSample .fbCapsule button{padding-inline:7px;font-size:11px}
+.ovSample .fbResult{gap:5px;font-size:11px}
+.still .fbSpinner{animation:none}
+@media(prefers-reduced-motion:reduce){.fbSpinner{animation:none}.fbTrack i{transition:none}}
+
+/* 状态卡片占据画面中央。原生筛空和出错态不额外包玻璃容器。 */
+.studio:has(.fbState){min-height:276px}
+.studio:has(.fbState) .prints{display:none}
+.studio:has(.fbState) .dock{width:100%;margin-left:0}
+.studio:has(.fbState) .partPreview{max-width:460px}
+.studio:has(.fbState) .announce{left:20%;width:60%}
+.studio:has(.fbState):not([data-bg="1"],[data-bg="2"]){background:linear-gradient(#15202191,#0a1011c4),url('photos/09-lake-night.jpg') center 50%/cover}
+.studio:has(.fbState):before,.studio:has(.fbState):after{display:none}
+.fbState{gap:10px;text-align:center;--fb-icon:#9a9ca0;--fb-caption:#c0c2c6;color:white}
+.fbStateTitle{display:flex;flex-direction:column;align-items:center;gap:16px}
+.fbStateTitle strong{font-size:20px;line-height:1.3}
+.fbStateTitle>svg{width:44px;height:44px;stroke-width:1.2;color:var(--fb-icon)}
+.fbStateTitle>img{width:110px;filter:drop-shadow(0 5px 9px #0004)}
+.fbStateTitle:has(img){gap:20px}
+.fbMessage{font-size:13px;line-height:20px;color:var(--fb-caption);font-weight:400}
+.fbActions{margin-top:12px;gap:10px}
+.fbFolders{gap:12px;flex-wrap:wrap}
+.fbFolders button{max-width:250px}
+.fbResolved{gap:8px;flex-wrap:wrap}
+.fbResolved img{width:70px;height:48px;object-fit:cover;border-radius:6px;box-shadow:0 2px 6px #0004}
+.fbResolved span{flex-basis:100%}
+.ovSample .fbState{gap:4px}
+.ovSample .fbStateTitle{flex-direction:row;gap:6px}
+.ovSample .fbStateTitle>svg{width:18px;height:18px;stroke-width:1.7}
+.ovSample .fbStateTitle strong,.ovSample .fbResolved{font-size:12px;font-weight:500}
+.ovSample .fbActions{margin:0}
+.ovSample .fbResolved img{display:none}
+.studio[data-bg="2"] .fbState{color:var(--onPrimary);--fb-icon:#435652;--fb-caption:#314944}
+.studio[data-bg="2"] .fbTools button{background:#223936b5}
+.studio[data-bg="2"] .fbTools button:hover{background:#223936da}
+@media(prefers-contrast:more){
+  .fbCapsule{outline:1px solid currentColor}
+  .fbState{--fb-icon:white;--fb-caption:white}
+}

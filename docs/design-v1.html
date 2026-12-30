@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN" data-mode="jade">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>一览 · 设计系统 v1</title>
+  <link rel="stylesheet" href="components/tokens.css">
+  <link rel="stylesheet" href="components/colors.css">
+  <link rel="stylesheet" href="design-tokens.css">
+  <link rel="stylesheet" href="pager.css">
+  <link rel="stylesheet" href="token-motion.css">
+  <link rel="stylesheet" href="token-effect.css">
+  <link rel="stylesheet" href="token-preview.css">
+  <script defer src="design-tokens-data.js"></script>
+  <script defer src="component-gallery.js"></script>
+  <script defer src="design-tokens.js"></script>
+  <script defer src="pager.js"></script>
+  <script defer src="token-motion.js"></script>
+  <script defer src="token-effect.js"></script>
+  <script defer src="token-preview.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <h1><img src="../app/Yilan/AppIcon.icon/Assets/Clear.png" alt="">一览<span>设计系统 <small>v1</small></span></h1>
+      <nav class="segments" id="sections" aria-label="设计系统">
+        <a href="#language">设计语言</a>
+        <a href="#components">组件</a>
+      </nav>
+        <div class="segments" role="group" aria-label="控件强调色">
+          <button aria-pressed="true" data-theme="jade">玉青</button>
+          <button aria-pressed="false" data-theme="system">系统对照</button>
+        </div>
+    </div>
+  </header>
+  <div class="wrap subnav">
+    <div id="foundations" aria-label="设计语言目录">
+      <a href="#language">基础规范</a>
+      <a href="#colors">语义色 <small id="colorCount"></small></a>
+      <a href="#all">全部 Token <small id="totalCount"></small></a>
+      <a href="#motion">动效预览</a>
+      <a href="#effect">视觉效果</a>
+    </div>
+    <div id="examples" aria-label="组件导航" hidden>
+      <a href="#components"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></svg>组件总览</a>
+      <strong id="sectionName"></strong>
+    </div>
+    <button id="fitExamples" hidden>原大 100%</button>
+      <label class="search">
+        <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.4"/><path d="m16 16 5 5"/></svg>
+        <input type="search" placeholder="搜索名称、用途或色值" aria-label="搜索名称、用途或色值" aria-keyshortcuts="/">
+        <kbd>/</kbd>
+      </label>
+  </div>
+  <section id="componentView" class="wrap" hidden aria-label="组件与效果模拟">
+    <iframe title="一览组件交互示例" id="gallery"></iframe>
+    <section id="blocks" aria-labelledby="blocksHeading" hidden>
+      <div class="heading">
+        <h2 id="blocksHeading">区块</h2>
+        <p>把多个组件组合起来，试用完整操作。</p>
+      </div>
+      <div id="blockCards"></div>
+    </section>
+    <div id="related" hidden></div>
+  </section>
+  <main class="wrap">
+    <section id="languageView" aria-labelledby="languageTitle" hidden>
+      <div class="heading">
+        <h2 id="languageTitle">设计语言</h2>
+        <p>默认缩放下，1 pt 对应 1 CSS px。点样本查看 Swift。</p>
+        <div class="legend"><span>已命名</span><span class="local">页面局部值</span></div>
+      </div>
+      <div class="specimens">
+        <section class="card" aria-labelledby="typeTitle">
+          <h3 id="typeTitle">文字层级<span>系统字体 · 标记对应字号来源</span></h3>
+          <div class="typeRow"><span>文字样本</span><span>字号 / pt</span><span>字重</span><span>使用场景</span></div>
+          <div id="typeRows"></div>
+          <h4>额外行距<span>在自然行高上叠加</span></h4>
+          <div id="leadingSamples"></div>
+        </section>
+        <section class="card" aria-labelledby="colorTitle">
+          <h3 id="colorTitle">语义色<a href="#colors">查看全部语义色 →</a></h3>
+          <div class="picture">
+            <img src="screenshots/zh-browse.jpg" alt="夕阳下的湖畔">
+            <div><strong>日落湖畔</strong><span>12 张照片 · 0:36</span></div>
+            <label>循环播放<input class="switch" type="checkbox" role="switch" checked></label>
+          </div>
+          <p id="accentNote" aria-live="polite"></p>
+          <div id="colorSamples"></div>
+        </section>
+        <section class="card" aria-labelledby="radiusTitle">
+          <h3 id="radiusTitle">连续圆角<span>浏览器近似轮廓 · pt</span></h3>
+          <div id="radiusSamples"></div>
+          <h4>轮廓与热区<button id="showBounds" aria-pressed="true">显示热区</button></h4>
+          <div id="shapeSamples">
+            <button data-name="YilanMetrics.action">
+              <span class="footprint capsule">完成</span>
+              <span>系统胶囊<small id="actionBounds"></small></span>
+            </button>
+            <button data-name="YilanMetrics.row">
+              <span class="footprint circle"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 7h.01M10 11h2v6m-2 0h4"/></svg></span>
+              <span>图标按钮<small id="iconBounds"></small></span>
+            </button>
+          </div>
+          <p class="hint">虚线标示布局边界。系统胶囊的填色高度随平台变化，图中以 28 pt 示意。</p>
+        </section>
+        <section class="card" aria-labelledby="gapTitle">
+          <h3 id="gapTitle">间距<span>浅色块之间为实际间距 · pt</span></h3>
+          <div id="gapSamples"></div>
+          <h4>动效时长<span class="motionLinks"><button id="replay">重播淡入示意</button><a href="#motion">预览动效 →</a></span></h4>
+          <div id="motionSamples"></div>
+          <p class="hint" id="motionHint">原生时长以秒定义。开启减弱动态时，示例直接显示终态。</p>
+        </section>
+        <section class="card readingGuide" aria-labelledby="guideTitle">
+          <h3 id="guideTitle">使用建议<span>取自现有场景，按窗口宽度调整</span></h3>
+          <div>
+            <div>
+              <h4>换行与截断<button id="shrinkText" aria-pressed="false">窄栏对照</button></h4>
+              <div id="textExample">
+                <div><strong><span>海岸漫游 · 日落湖畔与</span>山间小路</strong><b>01:24</b></div>
+                <p>将所选照片导出为短片。导出前，请检查照片顺序和背景音乐。</p>
+                <small>原始照片和视频保持不变。</small>
+              </div>
+              <p class="hint">目录名保持单行，长名称保留首尾。正文与说明自然换行，时间使用等宽数字，整段保留。</p>
+            </div>
+            <div>
+              <h4>从文字到分组</h4>
+              <dl>
+                <dt>文字</dt><dd>单行目录标题用 16 pt 半粗。正文用 13 pt 常规，说明用 11.5–12 pt。多行正文可加 3 pt 行距。</dd>
+                <dt>控件内部</dt><dd>搜索图文相隔 6 pt，左右各留 9 pt。选项图文相隔 10 pt，勾选行左右各留 10 pt。</dd>
+                <dt>相邻操作</dt><dd>并排排序菜单相隔 8 pt，确认和取消相隔 10 pt。按布局边界测量，保留独立热区。</dd>
+                <dt>分组</dt><dd>标题靠近正文，操作与下一组内容拉开距离。例如欢迎页最近记录上方，常规窗口留 26 pt，紧凑窗口留 16 pt。</dd>
+              </dl>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+    <section class="catalog" aria-labelledby="title">
+      <div class="heading">
+        <h2 id="title">界面语义色</h2>
+        <span id="result" role="status"></span>
+        <button id="previewLink">控件预览 ↓</button>
+        <div id="filters" role="group" aria-label="按类型筛选" hidden></div>
+      </div>
+      <section id="tokenPreview" hidden></section>
+      <div class="table card" role="table" aria-labelledby="title">
+        <div class="columns" role="row">
+          <span id="usage" role="columnheader">用途</span><span role="columnheader">Swift 名称</span>
+          <span id="value" role="columnheader">色值 · sRGB</span><span role="columnheader">源码</span>
+        </div>
+        <div id="rows" role="rowgroup"></div>
+      </div>
+      <div id="empty" hidden>没有找到匹配的 Token。<button>清除筛选</button></div>
+      <p class="hint">点名称或数值即可复制。透明色复制为八位十六进制，点行号查看 Swift 原值。</p>
+    </section>
+    <aside id="preview" tabindex="-1" aria-label="控件预览">
+      <button id="back">↑ 返回清单</button>
+      <div class="heading">
+        <h2>控件预览</h2>
+
+      </div>
+      <section id="pagerExample" aria-label="大图翻页键" hidden>
+        <div class="card pagerDemo">
+          <div id="pagerPhotos" role="group" aria-label="示例照片"></div>
+          <div class="pagerMeta"><strong>大图翻页键</strong><output aria-live="polite"></output></div>
+          <p>点击照片两侧的箭头，或聚焦后按 ← → 换片。首尾自动禁用越界方向。</p>
+          <label>靠近边缘才显示<input class="switch" type="checkbox" role="switch"></label>
+        </div>
+        <div class="pagerSizes"></div>
+        <p class="note">点击尺寸查看 Swift 定义。网页近似展示玻璃材质和系统符号。</p>
+        <a href="#component/2">查看工具栏图标按钮 →</a>
+      </section>
+      <section class="example card" aria-label="放映选项示例">
+        <div class="picture">
+          <img src="screenshots/zh-browse.jpg" alt="夕阳下的湖畔">
+          <div><strong>日落湖畔</strong><span>12 张照片 · 0:36</span></div>
+        </div>
+        <div class="settings">
+          <label>
+            <svg viewBox="0 0 24 24"><path d="m10 4 2 6 6 2-6 2-2 6-2-6-6-2 6-2Zm9-2v6m-3-3h6"/></svg>
+            放映特效
+            <input class="switch" type="checkbox" role="switch" checked>
+          </label>
+          <label>
+            <svg viewBox="0 0 24 24"><path d="M9 17V5l11-2v12"/><ellipse cx="6" cy="17.6" rx="3" ry="2.6"/><ellipse cx="17" cy="15.6" rx="3" ry="2.6"/></svg>
+            背景音乐
+            <input class="switch" id="music" type="checkbox" role="switch" checked>
+          </label>
+          <label class="volume">
+            <svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3Zm13-1.5a7 7 0 0 1 0 9M19 5a10 10 0 0 1 0 14"/></svg>
+            音量
+            <input type="range" aria-label="音量" min="0" max="100" value="60">
+            <output>60%</output>
+          </label>
+          <label class="loop"><input type="checkbox" checked>循环播放</label>
+          <div class="actions">
+            <button id="reset">重置</button>
+            <button id="apply" class="primary">应用设置</button>
+          </div>
+        </div>
+      </section>
+      <p class="note" id="themeInfo" aria-live="polite"></p>
+      <section class="contrast" aria-labelledby="contrastTitle">
+        <h2 id="contrastTitle">文字对比度</h2>
+        <div class="card" id="ratios"></div>
+        <p class="hint">按 sRGB 相对亮度计算，常规正文的 AA 门槛为 4.5∶1。</p>
+      </section>
+    </aside>
+  </main>
+  <dialog aria-labelledby="sourceName">
+    <button class="close" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+    <h2 id="sourceName"></h2>
+    <p id="file"></p>
+    <pre></pre>
+    <p class="note" id="systemInfo" hidden>颜色随 macOS 的强调色变化，网页示意使用浏览器的系统颜色。此项没有固定十六进制值。</p>
+    <div class="actions">
+      <button id="copyPath">复制位置</button><button id="copyRaw">复制原值</button>
+      <a class="primary" id="openFile" target="_blank" rel="noopener">打开源文件 ↗</a>
+    </div>
+  </dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>

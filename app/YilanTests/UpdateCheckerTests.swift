@@ -9,9 +9,13 @@ final class FakeTransport: ReleaseTransport, @unchecked Sendable {
     enum Reply { case http(Int, String), error(URLError.Code) }
     private let lock = NSLock()
     private var replies: [Reply]
+    private let gate: AsyncStream<Void>?
     private(set) var requests: [URLRequest] = []
 
-    init(_ replies: [Reply]) { self.replies = replies }
+    init(_ replies: [Reply], gate: AsyncStream<Void>? = nil) {
+        self.replies = replies
+        self.gate = gate
+    }
 
     var count: Int { lock.lock(); defer { lock.unlock() }; return requests.count }
 
@@ -20,6 +24,8 @@ final class FakeTransport: ReleaseTransport, @unchecked Sendable {
             requests.append(request)
             return replies.isEmpty ? Reply.error(.notConnectedToInternet) : replies.removeFirst()
         }
+        // 等测试明确放行，稳定复现两个请求逆序返回。
+        if let gate { for await _ in gate {} }
         switch reply {
         case .http(let status, let body):
             let r = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
@@ -240,6 +246,100 @@ struct UpdatePolicyTests {
         #expect(toasts == [String(localized: "已是最新版本（\(AppVersion("0.3.0")!.display)）", comment: "手动检查更新：%@ 是当前版本号"),
                            String(localized: "无法检查更新，请检查网络。")])
         #expect(u.lastCheck != nil)
+    }
+
+    @Test("VA7-15 撤回后手动检查已是最新，清除所有旧版本入口和缓存", arguments: ["notice", "dot", "sheet"])
+    func withdrawn(_ state: String) async throws {
+        let (u, _, d) = make([.http(200, release("v0.3.1")), .http(404, "{}")])
+        await u.launchCheck(deferNotice: false)
+        try #require(u.noticeVisible)
+        if state == "dot" { u.dismissNotice(); try #require(u.dotVisible) }
+        if state == "sheet" { u.showNotes(); try #require(u.sheetRelease != nil) }
+        await u.checkNow()
+        #expect(!u.noticeVisible && !u.dotVisible && !u.checking)
+        #expect(u.available == nil && u.sheetRelease == nil)
+        #expect(d.data(forKey: UpdateChecker.Key.cached) == nil)
+    }
+
+    @Test("VA7-15 手动结果先到时，迟到的启动或周期请求不能覆盖说明、缓存和检查时间", arguments: [false, true])
+    func staleAutomatic(_ periodic: Bool) async throws {
+        let (u, manual, d) = make([.http(200, release("v0.3.2"))])
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish() }
+        let pending = FakeTransport([.http(200, release("v0.3.1"))], gate: gate.stream)
+        u.transport = pending
+        let automatic = Task {
+            if periodic { await u.periodicCheck() }
+            else { await u.launchCheck(deferNotice: false) }
+        }
+        try #require(await T5.waitFor { pending.count == 1 })
+        u.transport = manual
+        await u.checkNow()
+        let checked = u.lastCheck
+        u.now = { Date().addingTimeInterval(120) }
+        gate.continuation.finish()
+        await automatic.value
+        #expect(u.lastCheck == checked)
+        #expect(!u.dotVisible && !u.noticeVisible && u.available?.version == "0.3.2")
+        #expect(u.sheetRelease == u.available)
+        let again = UpdateChecker(settings: u.settings, defaults: d, transport: manual, current: u.current)
+        await again.launchCheck(deferNotice: false)
+        #expect(manual.count == 1 && again.available?.version == "0.3.2")
+    }
+
+    @Test("VA7-15 手动检查中与查看说明期间不自动检查，失败保留提醒可重试")
+    func manualAndSheet() async throws {
+        let (u, t, _) = make([.http(200, release("v0.3.1")), .http(200, release("v0.3.2"))])
+        await u.launchCheck(deferNotice: false)
+        u.now = { Date().addingTimeInterval(7 * 3600) }
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish() }
+        let pending = FakeTransport([.error(.timedOut)], gate: gate.stream)
+        u.transport = pending
+        let manual = Task { await u.checkNow() }
+        try #require(await T5.waitFor { pending.count == 1 })
+        u.transport = t
+        await u.launchCheck(deferNotice: false)
+        await u.periodicCheck()
+        #expect(t.count == 1 && u.checking)
+        gate.continuation.finish()
+        await manual.value
+        #expect(!u.checking && u.available?.version == "0.3.1" && u.noticeVisible)
+        u.showNotes()
+        await u.periodicCheck()
+        #expect(t.count == 1 && u.sheetRelease?.version == "0.3.1")
+        u.later()
+        await u.checkNow()
+        #expect(t.count == 2 && u.sheetRelease?.version == "0.3.2")
+        #expect(!u.dotVisible && !u.noticeVisible)
+    }
+
+    @Test("VA7-15 周期请求期间查看说明或关闭再开启自动检查，旧请求均失效", arguments: [false, true])
+    func interruptedPeriodic(_ openNotes: Bool) async throws {
+        let (u, _, d) = make([.http(200, release("v0.3.1"))])
+        await u.launchCheck(deferNotice: false)
+        u.dismissNotice()
+        let cached = d.data(forKey: UpdateChecker.Key.cached)
+        u.now = { Date().addingTimeInterval(7 * 3600) }
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish() }
+        let pending = FakeTransport([.http(200, release("v0.3.2"))], gate: gate.stream)
+        u.transport = pending
+        let periodic = Task { await u.periodicCheck() }
+        try #require(await T5.waitFor { pending.count == 1 })
+        if openNotes {
+            u.showNotes()
+        } else {
+            u.settings.autoCheckUpdates = false
+            u.autoCheckChanged()
+            u.settings.autoCheckUpdates = true
+            u.autoCheckChanged()
+        }
+        gate.continuation.finish()
+        await periodic.value
+        #expect(!u.dotVisible && !u.noticeVisible && u.available?.version == "0.3.1")
+        #expect(u.sheetRelease == (openNotes ? u.available : nil))
+        #expect(d.data(forKey: UpdateChecker.Key.cached) == cached)
     }
 
     // MARK: F2-01 检查频率

@@ -192,6 +192,7 @@ struct BrowseFilterBrowserTests {
         m.ratings[m.current!.url] = 2
         m.ratingsDidChange()
         #expect(m.items.map(\.name) == ["a.jpg", "b.jpg", "c.jpg"])   // b 暂留
+        #expect(ToolbarFilterSummary(m).counts == "2/3")             // 暂留不能算作符合项
         #expect(m.current?.name == "b.jpg")
         m.next()
         #expect(m.current?.name == "c.jpg")

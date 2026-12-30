@@ -12,13 +12,14 @@ struct ZoomCommand: Equatable {
 
 /// 大图区报告的缩放状态（顶部缩放控件用）
 struct ZoomState: Equatable {
-    /// 实际比例（100 = 1 像素对应 1 点），适应窗口时也有值
+    /// 实际比例（100 = 1 图像像素对应 1 屏幕像素），适应窗口时也有值
     var percent: Int
     var isFit: Bool
     /// 还能放大（没到 3200%）
     var canZoomIn: Bool
     /// 还能缩小（没到适应窗口；小图没到 100%）
     var canZoomOut: Bool
+    var fitPercent: Int? = nil
 }
 
 /// 顶部提示条：切换类型、删除、文件夹变化等
@@ -27,7 +28,7 @@ struct Toast: Equatable {
     let text: String
     /// 圆点后面的补充说明（例如“已显示下一个”）
     var detail: String? = nil
-    /// 点了补充说明要做的事；有它时补充说明显示成蓝色可点的链接（“⌘Z 撤销”）
+    /// 点了补充说明要做的事；有它时补充说明写在右边的按钮上（“撤销 ⌘Z”）
     var action: ToastAction? = nil
     var tone: ToastTone = .normal
     /// 深色实底（v0.3 新提示：亮照片上也看得清，同更新提醒）
@@ -47,7 +48,17 @@ struct Toast: Equatable {
 }
 
 enum ToastAction: Equatable {
+    /// 撤销类的按钮后面写 ⌘Z
+    var shortcut: String? {
+        switch self {
+        case .undo, .undoDelete, .undoExport: "⌘Z"
+        default: nil
+        }
+    }
+
     case undoDelete
+    /// “选择音乐”（VA6-35）
+    case chooseMusic
     /// 撤销批量评星、移动到文件夹
     case undo
     /// 复制完成后在访达里选中新文件（spec R9-07）
@@ -89,15 +100,21 @@ final class BrowserModel {
         // 图标视图里列表一变，选中集合跟着收拾（spec V8-02、V8-04）
         didSet {
             itemsVersion &+= 1
+            cachedItemURLs = nil
+            groupedGridCache = nil
             if viewMode == .grid, items != oldValue { gridListChanged(old: oldValue) }
-            if slideshow?.deck != nil, items != oldValue { slideshowItemsDidChange() }   // 随机顺序跟着列表变（SL-115、SL-116）
+            else if viewMode == .grid, !subfolders.isEmpty { gridKnownURLs = gridEntryURLs }
+            if slideshow != nil, items != oldValue { slideshowItemsDidChange() }   // 随机顺序跟着列表变（SL-115、SL-116）
         }
     }
+    /// 只用本次列目录的可见条目区分空目录和无可预览内容。
+    var hasOtherFiles = false
     /// 当前文件夹的子文件夹（v0.8 第六部分 FT25，技术方案 3.1）：只给图标视图的文件夹格子用，不进 items、allItems，
     /// 画廊、缩略图栏、筛选的计数都不看它。打开文件夹时那一次列目录顺带拿到，已按显示的名字排好（GF-06）
     internal(set) var subfolders: [Subfolder] = [] {
         didSet {
             guard subfolders != oldValue else { return }
+            groupedGridCache = nil
             subfolderURLs = Set(subfolders.map(\.url))
             subfoldersDidChange(old: oldValue)
         }
@@ -111,6 +128,7 @@ final class BrowserModel {
     /// 按键数据（v0.8 第一部分）：分发查它的查找表。程序里就是 `KeymapStore.shared`，测试换成自己造的
     @ObservationIgnored var keymapStore: KeymapStore = .shared
     @ObservationIgnored var gridVersion = 0
+    @ObservationIgnored var cachedItemURLs: [URL]?
     @ObservationIgnored var selectedItemsCache: (items: Int, grid: Int, value: [MediaItem])?
     @ObservationIgnored var selectionSummaryCache: (items: Int, grid: Int, value: GridSummary)?
     @ObservationIgnored var listSummaryCache: (items: Int, value: GridSummary)?
@@ -227,6 +245,8 @@ final class BrowserModel {
 
     /// 鼠标停在提示条上：提示条不消失
     @ObservationIgnored var toastHovered = false
+    @ObservationIgnored var toastFocused = false
+    private var toastHeld: Bool { toastHovered || toastFocused }
 
     // MARK: 视频、设置、最近打开
 
@@ -261,8 +281,67 @@ final class BrowserModel {
 
     /// 现在是哪种视图（spec SEL-01）
     internal(set) var viewMode: ViewMode = .gallery
-    /// 图标视图的选中集合、焦点、⇧ 的起点。画廊视图里不用它
-    internal(set) var grid = GridSelectionState.empty { didSet { gridVersion &+= 1 } }
+    /// 所有目录使用同一套日期分组与组方向，列表生成前从设置恢复。
+    var dateGrouping: DateGrouping = .none
+    var groupDate: GroupDate = .automatic
+    var groupsNewestFirst = true
+    @ObservationIgnored var groupToday = GroupRule.day(of: Date())
+    /// 测试里换成固定的时间
+    @ObservationIgnored var groupNow: () -> Date = { Date() }
+    @ObservationIgnored var groupedGridCache: (rule: GroupRule, sort: ItemSortOrder, entries: GridEntries)?
+    @ObservationIgnored var ratingSortDeferred = false
+    var viewingEffect: ViewingEffect = .plain
+    var focusedEffect: ViewingEffect?
+    var hiddenPicks: Set<URL> = []
+    var frameRequest: FrameSessionRequest?
+    var movieRequest: MovieSession?
+    @ObservationIgnored var moviePicks = MoviePickOrder()
+    var pickingMode = false
+    var previewSelection: GridSelectionState?
+    var isPicking: Bool { isGrid && (pickingMode || grid.selection.count > 1) }
+
+    /// 图标视图的选中集合、焦点、⇧ 的起点。画廊视图里不用它。
+    internal(set) var grid = GridSelectionState.empty {
+        didSet {
+            gridVersion &+= 1
+            if let returnedFolderFocus, !grid.selection.isEmpty || grid.focus != returnedFolderFocus {
+                self.returnedFolderFocus = nil
+            }
+        }
+    }
+    /// 返回父级网格后，允许直接用回车或 ⌘↓ 重进原目录。焦点移走或开始选择后失效。
+    @ObservationIgnored private(set) var returnedFolderFocus: URL?
+    /// 用于区分右键命中和实际选区，使菜单的显示／隐藏文案与信息卡一致。
+    @ObservationIgnored private(set) var temporaryGridMenuTarget: MediaItem?
+
+    /// VA4-20：仅拼菜单或同步派发动作时临时指向命中项，在系统弹出菜单前即恢复。
+    /// 不调用 gridClick，防止取消菜单时丢失焦点、筛选暂留、信息面板或已勾选的批次。
+    func withGridMenuTarget<T>(_ item: MediaItem, _ body: () -> T) -> T? {
+        guard isGrid, let index = items.firstIndex(of: item) else { return nil }
+        if grid.selection.contains(item.url) { return body() }
+        let saved = (grid, currentIndex, returnedFolderFocus)
+        let folder = folderURL, version = itemsVersion, folders = subfolderURLs
+        let hidden = hiddenPicks
+        let previousTarget = temporaryGridMenuTarget
+        temporaryGridMenuTarget = item
+        defer { temporaryGridMenuTarget = previousTarget }
+        grid = .single(item.url)
+        currentIndex = index
+        let result = body()
+        guard isGrid, folderURL == folder else { return result }
+        if itemsVersion == version, folders == subfolderURLs {
+            (grid, currentIndex, returnedFolderFocus) = saved
+        } else {
+            // 评星可触发重排，系统选择器打开期间文件也可能消失。按原 URL 恢复，
+            // 避免旧下标指向其他文件，或把临时命中项误记成筛选隐藏的勾选。
+            hiddenPicks = hidden
+            grid = restoredPresentationGrid(saved.0, picking: pickingMode)
+            returnedFolderFocus = saved.2.flatMap { grid.focus == $0 ? $0 : nil }
+            syncCurrentToGrid()
+        }
+        return result
+    }
+
     /// 这一次进画廊视图，是在图标视图里双击、回车或空格进来的（spec V3）：Esc、空格可以回去
     internal(set) var cameFromGrid = false
     /// 请图标视图滚到这一张让它完整可见（serial 每次加 1）
@@ -271,6 +350,8 @@ final class BrowserModel {
     internal(set) var viewSwitch: ViewSwitchTransition?
     /// 眼前的网格：切换动画从它那里问某一张缩略图在窗口里的位置
     @ObservationIgnored weak var gridGeometry: GridCollection.Coordinator?
+    /// 临览、放映后以原可见格子及其屏幕内位置还原，重排或删图时允许回落到焦点。
+    @ObservationIgnored var gridReturnAnchor: (url: URL, minY: CGFloat, scrollY: CGFloat)?
     /// 眼前的大图区：切回图标视图时立即藏起它的画面，过渡图从这里飞走
     @ObservationIgnored weak var stageView: ImageStageView?
     /// 图标视图报上来的排列：一行几列、一屏几行、第一张可见的是第几个（键盘移动用）
@@ -316,6 +397,8 @@ final class BrowserModel {
 
     /// 面板开着时切换文件也保持打开
     var infoVisible = false
+    /// 右键查看未勾选项时，只有信息卡临时指向这个文件。网格、底栏和放映仍用原选区。
+    var gridInfoTarget: MediaItem?
     var info: InfoContent?
     @ObservationIgnored var infoTask: Task<Void, Never>?
     @ObservationIgnored var metadataCache: [String: MediaMetadata] = [:]
@@ -336,6 +419,9 @@ final class BrowserModel {
     /// 删掉这一步自己建、现在已经空了的文件夹（测试里换成能看一眼当时状态的，v0.8 RV-09）。在读盘队上调
     @ObservationIgnored var emptyFolderRemover: @Sendable (CreatedFolder) -> RemoveEmptyOutcome = { FolderIO.removeIfEmpty($0) }
     /// 选择目标文件夹面板的替身（测试用）：nil 时弹系统面板
+    /// 选文件窗口开着；测试里 `musicChooser` 直接给出文件
+    @ObservationIgnored var choosingMusic = false
+    @ObservationIgnored var musicChooser: (() -> URL?)?
     @ObservationIgnored var transferFolderChooser: ((BatchTransfer.Mode, Int) -> URL?)?
     /// 正在设为桌面壁纸的文件（spec WP2-02）：期间「设为桌面壁纸」置灰
     var settingWallpaperURL: URL?
@@ -410,10 +496,6 @@ final class BrowserModel {
     var sortOrder = ItemSortOrder.nameAscending
     /// 不为 nil = 正在等拍摄信息读完，列表暂时保持这个顺序（ST-21、ST-24）
     @ObservationIgnored var sortHeldOrder: ItemSortOrder?
-    /// 当前文件夹在 folderMemory 里记了自己的排序（没记 = 跟着默认排序方式走，ST-31）
-    var folderHasOwnSort = false
-    /// sortOrder 是按哪个文件夹取的（FolderMemory.key）：换了文件夹才重新取
-    @ObservationIgnored var sortFolderKey: String?
     /// 等读完是用户自己选「拍摄时间」引起的（读完出 ST-20 的提示条）；否则是打开文件夹带来的（读完直接收起，ST-24）
     @ObservationIgnored var sortHeldByUser = false
     /// 「正在读取拍摄信息…」那条提示条的编号：读完时还是它才收起（被别的提示条顶掉就不管）
@@ -459,6 +541,8 @@ final class BrowserModel {
     var tagFlash: TagFlash?
     /// 「标签…」面板对着哪些文件开着（TG9）；nil = 关着
     var tagsPanelTargets: [URL]?
+    /// 右键未勾选项的标签面板。用户改选、文件被替换或离开网格后失效。
+    var gridTagsPanel: (target: MediaItem, selection: Set<URL>)?
     /// 同一种标签问题 10 秒内不重复提示（spec TG7-07）
     @ObservationIgnored var lastTagProblem: (text: String, at: Date)?
     @ObservationIgnored var flashTask: Task<Void, Never>?
@@ -470,7 +554,7 @@ final class BrowserModel {
 
     // MARK: 全屏（BrowserModel+FullScreen）、边缘唤出（BrowserModel+StageMode）
 
-    var isFullScreen = false
+    var isFullScreen = false { didSet { if oldValue != isFullScreen { focusedEffect = nil } } }
     /// 铺满、全屏时鼠标到了顶部边缘：顶部栏（全屏时连同菜单栏）出现
     var edgeTopRevealed = false
     /// 铺满、全屏时鼠标到了底部边缘：缩略图栏浮出来
@@ -525,7 +609,7 @@ final class BrowserModel {
 
     // MARK: 记住位置（BrowserModel+FolderMemory）
 
-    /// 每个文件夹上次看到哪一张、排序方式。正式运行是 FolderMemory.shared；跑测试时每个模型一份只在内存里的
+    /// 每个文件夹上次看到哪一张。正式运行是 FolderMemory.shared，跑测试时每个模型一份只在内存里。
     @ObservationIgnored var folderMemory: FolderMemory = AppDefaults.dataDirectory == nil ? FolderMemory(fileURL: nil) : .shared
     /// 「清除菜单」之后、下一次打开文件夹之前不记位置（RM-15，PRD 1.10 第 1 条）
     @ObservationIgnored var positionsSuspended = false
@@ -623,6 +707,7 @@ final class BrowserModel {
         self.settings = settings
         self.recents = recents
         self.pipeline = pipeline
+        slideshowRuntime.options.readSound(settings)
         sidebar = SidebarModel(store: SidebarStore(defaults: settings.store))
         video = VideoPlayerController(
             loopAtEnd: { settings.loopVideo },
@@ -652,12 +737,43 @@ final class BrowserModel {
     /// 已经要求打开过文件（启动时用来判断要不要自动打开上次的文件夹）
     private(set) var openRequested = false
 
+    /// 进入相框即撤回尚未完成的导航，避免迅速退出编辑后才收到上次读盘的结果。
+    func cancelNavigationForFrame() {
+        cancelFolderSearch()
+        sidebar.leaveKeyboardFocus(openPending: false)
+        guard sidebar.cancelActiveOpen() else { return }
+        scanTask?.cancel()
+        openingFolder = nil
+        restoreInterruptedHistory()
+    }
+
+    private func restoreInterruptedHistory() {
+        historyCursor = nil
+        if let step = historyStep { folderHistory = step.before }
+        historyStep = nil
+    }
+
     /// asFolder：这次打开算「打开文件夹」（启动时回到上次的文件夹，传进来的是上次停留的文件），视图按设置来。
     /// via：从哪来（v0.8 技术方案 A9）。边栏、上一级、上一个 / 下一个、后退 / 前进都走这里，规则和 ⌘O 一样（需求 4.4）；
     /// 只有读不了时怎么办、要不要记进后退记录按 via 分
     func open(_ url: URL, asFolder: Bool = false, via: OpenRoute = .other) {
+        // FR1-08：先把去向交给编辑器，确认前不碰原目录的浏览记录、选择和读取状态。
+        if frameRequest != nil {
+            guard canOpenFromOutside else { return }
+            if sidebar.list.isCurrentPath(url.standardizedFileURL.path) {
+                closeSidebarOverlay()
+            } else {
+                queueFrameNavigation(url, asFolder: asFolder, via: via)
+            }
+            return
+        }
         // 批量操作进行中不能切换文件夹（spec X3-08）
         guard !batchRunning else { return }
+        // 从别的访达窗口直接打开刚导出的成片，等同于在成功页按「完成」再打开。
+        if via == .other, !asFolder, let session = movieRequest, case let .saved(output) = session.phase,
+           output.standardizedFileURL == url.standardizedFileURL {
+            closeMovie(session)
+        }
         // ⌘O、打开最近使用、访达、程序坞、拖进窗口（v0.8 RV-01）：确认框、对话框开着，或删除 / 撤销正在进行时不打开，
         // 框留在原来的文件夹上。别的入口各自已经按 canSwitchFolder 拦过
         if via == .other, !canOpenFromOutside { return }
@@ -676,8 +792,8 @@ final class BrowserModel {
         // 告诉边栏开始读了（v0.8 第六部分接口 A）；下面每一条出口都配一次 sidebarOpenEnded
         sidebarOpenBegan(url, via: via)
         openingFolder = asFolder ? url : nil
-        // 从图标视图进子文件夹、回上一级（⌘↑、路径菜单）：留在图标视图，不看设置（GF-42）
-        let stayInGrid = viewMode == .grid && (via == .descend || via == .enclosing)
+        // 顶部圆箭头与空状态的「返回」始终回父级网格（VA4-02）。普通进出子文件夹仅在图标视图中保持网格（GF-42）。
+        let stayInGrid = via == .parentGrid || (viewMode == .grid && (via == .descend || via == .enclosing))
         saveRecentCover()
         rememberPosition()   // 离开这个文件夹：记下停在哪一张（RM-01）
         Perf.mark("open")
@@ -685,11 +801,15 @@ final class BrowserModel {
         scanTask = Task {
             // 重新打开文件夹：之前记住的“打不开”可能已经过时（文件被修好或换掉）
             await pipeline.clearFailures()
+            guard !Task.isCancelled else {
+                sidebarOpenEnded(url, outcome: .cancelled)
+                return
+            }
             // 扫描和“是不是文件夹”都在这个卷自己的读盘队上（v0.8 A5）：换文件夹变成高频动作，点到断线的网络盘只卡它自己那条队，
             // 不占 Swift 并发的公共线程
             let result = await DiskQueues.shared.run(for: url) { Result { try FolderScanner.open(url) } }
             // 读的期间开始了删除、移动：等它做完；弹出了确认框、对话框：这一次不换，框留在原来的文件夹上（v0.8.1 BF3）
-            while !Task.isCancelled, !canOpenFromOutside, !batchModalOpen, pendingDelete == nil {
+            while !Task.isCancelled, frameRequest == nil, !canOpenFromOutside, !batchModalOpen, pendingDelete == nil {
                 try? await Task.sleep(for: .milliseconds(20))
             }
             guard !Task.isCancelled else {
@@ -697,10 +817,9 @@ final class BrowserModel {
                 return
             }
             openingFolder = nil
-            guard canOpenFromOutside else {
-                historyCursor = nil
-                if let step = historyStep { folderHistory = step.before }
-                historyStep = nil
+            // 读盘期间进入了相框，迟到的结果不能替换编辑器背后的目录。
+            guard frameRequest == nil, canOpenFromOutside else {
+                restoreInterruptedHistory()
                 sidebarOpenEnded(url, outcome: .cancelled)
                 return
             }
@@ -714,7 +833,7 @@ final class BrowserModel {
                 // 换了文件夹：之前的删除不能再撤销（文件夹已经不在眼前）
                 if r.folder.standardizedFileURL.path != folderURL?.standardizedFileURL.path { undoHistory.removeAll() }
                 let previous = folderURL
-                apply(r)
+                apply(r, returningFromFolder: via == .parentGrid ? previous : nil)
                 // 回到上一级（⌘↑、路径菜单、后退）：选中刚才那个文件夹的格子（GF-45、GF-46）
                 if via == .enclosing || via == .history { selectChildAfterAscending(from: previous) }
                 // 后退记录（GO-36、GO-38）：后退 / 前进打开的不记；别的方式打开了新文件夹，离开的那个进后退记录、能前进的清掉
@@ -765,12 +884,12 @@ final class BrowserModel {
     }
 
     /// 显示扫描结果（测试里直接调用，绕过文件扫描）
-    func apply(_ result: FolderScanner.Result) {
+    func apply(_ result: FolderScanner.Result, returningFromFolder previousChild: URL? = nil) {
         Perf.mark("folder scanned")
         let folderChanged = result.folder.standardizedFileURL.path != folderURL?.standardizedFileURL.path
         retryFailedReads()
         if folderChanged {
-            // 上一个文件夹里还在显示的“已清除筛选 · 恢复”“⌘Z 撤销”提示条立即消失（v0.8 GO-45、GO-59）：
+            // 上一个文件夹里还在显示的“已清除筛选 · 恢复”“撤销 ⌘Z”提示条立即消失（v0.8 GO-45、GO-59）：
             // 撤销记录已经清空，筛选已经换了，点了也没有意义
             if let action = toast?.action, Self.folderBoundToastActions.contains(action) { hideToast() }
             resetRatings()
@@ -786,13 +905,17 @@ final class BrowserModel {
         }
         folderURL = result.folder
         applyingScan = true
+        hasOtherFiles = result.hasOtherFiles
         subfolders = result.subfolders
-        adoptScannedFiles(result.items, companions: result.companions)
+        adoptScannedFiles(result.items, companions: result.companions, folderChanged: folderChanged)
         sidecars = result.sidecars
         // v0.8：读扫描时在后台算好的值，不在主线程碰盘；测试里直接造的结果没有这一项，才当场算
         folderWritable = result.writable ?? SafeReplace.isWritable(folder: result.folder)
         // 读出了这个文件夹：在受保护位置里的，记下这一类这个版本读成功过（拖到边栏的落点按它判断，DR-05）
-        if !result.folderUnreadable { sidebar.folderRead(result.folder) }
+        if !result.folderUnreadable {
+            sidebar.folderRead(result.folder)
+            sidebar.explorer.recordSubfolders(in: result.folder, entries: result.subfolders, roots: sidebar.list.roots)
+        }
         hasOpenedFolder = true
         recount()
         // 打开的是合成一项里藏起来的那个文件（从访达双击 RAW、实况的小视频）：停在这一项上（PR-284）。
@@ -801,6 +924,11 @@ final class BrowserModel {
         // 记住的类型里没有内容，或者打开的文件不属于这个类型时，回到“全部”
         if counts[filter] == 0 || (opened.map { !filter.includes($0) } ?? false) {
             filter = .all
+        }
+        // 同目录明确打开的成片等文件不一定通过当前筛选。仅暂留这一项，翻走即恢复结果。
+        if !folderChanged, let opened, browseFilter.isActive, !matchesBrowseFilter(opened) {
+            stickyBatch.removeAll()
+            stickyURL = opened.url
         }
         items = resultList()
         displayed = nil
@@ -817,8 +945,16 @@ final class BrowserModel {
         if folderChanged, filter != .all, items.count < allItems.count {
             showToast(symbol: filter.symbol, text: filter.openedText(count: items.count, total: allItems.count), duration: 3)
         }
-        // 图标视图里打开：选中打开的那一张（启动时回到上次停留的文件，spec V6-05）
-        if viewMode == .grid { selectInGridAfterOpen(index) }
+        if let previousChild {
+            // VA4-02：只定位，不勾选。子目录已隐藏或移走时也不替用户选中父级照片。
+            let child = subfolders.first { FolderHistory.same($0.url, previousChild) }
+            gridScrollRequest = nil
+            setGridSelection(GridSelectionState(focus: child?.url), scrollToFocus: true)
+            returnedFolderFocus = child?.url
+        } else if viewMode == .grid {
+            // 图标视图里打开：选中打开的那一张（启动时回到上次停留的文件，spec V6-05）
+            selectInGridAfterOpen(index)
+        }
         loadRatings()
         loadTags()
         loadProtection()
@@ -845,6 +981,7 @@ final class BrowserModel {
         resetPairs()
         undoHistory.removeAll()
         folderURL = nil
+        hasOtherFiles = false
         subfolders = []
         sidecars = .empty
         adoptScannedFiles([])
@@ -869,13 +1006,13 @@ final class BrowserModel {
     /// “文件 › 打开…”“打开最近使用”、从访达等处交来的文件夹能不能打开（v0.8 RV-01）：没有确认框、对话框，
     /// 没有批量操作、单张删除 / 撤销 / 保存在进行。不看主窗口在不在最前（从访达交来时一览可能还没到前面）
     var canOpenFromOutside: Bool {
-        !batchRunning && !batchModalOpen && pendingDelete == nil && !trashBusy && !pairCheckRunning
+        movieRequest == nil && frameSidebarEnabled && !batchRunning && !batchModalOpen && pendingDelete == nil && !trashBusy && !pairCheckRunning
     }
 
     /// “显示”“前往”菜单里会换当前项或改视图的项（上一个 / 下一个、第一个 / 最后一个、类型切换、筛选…、清除筛选、缩略图栏）
     /// 要不要灰（v0.8 RV-02）：确认框、对话框开着或批量进行中，和排序方式等已经变灰的项一致（MN-33）
     var menuViewChangeBlocked: Bool {
-        batchRunning || batchModalOpen || pendingDelete != nil
+        movieRequest != nil || frameRequest != nil || batchRunning || batchModalOpen || pendingDelete != nil
     }
 
     func showOpenPanel() {
@@ -900,7 +1037,8 @@ final class BrowserModel {
             return
         }
         // 结果为 0 时没有当前文件：按变空之前在看的那张来选（spec F1-03）
-        let previous = current ?? emptyResultAnchor.flatMap { anchor in allItems.first { $0.url == anchor.url } }
+        let before = current
+        let previous = before ?? emptyResultAnchor.flatMap { anchor in allItems.first { $0.url == anchor.url } }
         filter = newFilter
         settings.saveFilter(newFilter)
         // 切类型不再删条件：新类型下没有的值暂时不起作用，切回来恢复（v0.7 FL-121、FL-129，effectiveFilter）
@@ -911,7 +1049,9 @@ final class BrowserModel {
             : FilterSelection.index(keeping: previous, in: allItems, newList: items)
         showToast(symbol: newFilter.symbol, text: newFilter.toastText(count: items.count))
         if items.isEmpty, let previous { emptyResultAnchor = previous }
-        if items[safe: index] == current {
+        // 列表重建后，旧下标可能已指向另一个文件。只在画廊仍显示原文件时原地保留，
+        // 网格始终由实际选区重算当前项，避免删除、评星等快捷键命中未勾选的文件。
+        if !isGrid, let before, items[safe: index] == before {
             currentIndex = index   // 当前文件还在，原地不动，不需要重新加载
         } else {
             select(index)
@@ -926,6 +1066,9 @@ final class BrowserModel {
             adoptInGrid(index)
             return
         }
+        if let index, items.indices.contains(index), let queue = slideshow?.queue,
+           !queue.contains(items[index].url), let showing = slideshow?.showing,
+           queue.contains(showing), items.contains(where: { $0.url == showing }) { return }
         var index = index
         // 从暂留的文件切走：它这时才从结果里消失，序号和总数随之更新（spec F-01）
         if let sticky = stickyURL, let i = index, items.indices.contains(i), items[i].url != sticky {
@@ -954,6 +1097,16 @@ final class BrowserModel {
             return
         }
         guard index != currentIndex || displayedItem != items[index] else { return }
+        // 只改了文件创建或添加日期。列表可跨组移动，正在看的视频仍沿用原来的流和进度。
+        let nextItem = items[index]
+        if nextItem.kind == .video, let shown = displayedItem, shown != nextItem,
+           shown.hasSameContent(as: nextItem), video.item == shown {
+            currentIndex = index
+            displayedItem = nextItem
+            video.prepare(nextItem)
+            refreshInfo()
+            return
+        }
         Perf.beginSwitch(to: items[index].url)
         captureScheduler.noteUserActivity()   // 翻图时读拍摄信息让位（B4）
         captureZoomCarry()   // 放大着离开这一张：记下比例和位置，下一张照着摆（ZM）
@@ -971,8 +1124,16 @@ final class BrowserModel {
     // 切换（方向键、Home / End、PageUp / Down、滚轮、箭头按钮）：筛选面板开着时先关掉再切
     func next() { closePanelForNavigation(); step(1) }
     func previous() { closePanelForNavigation(); step(-1) }
-    func first() { closePanelForNavigation(); if !items.isEmpty { select(0) } }
-    func last() { closePanelForNavigation(); if !items.isEmpty { select(items.count - 1) } }
+    func first() {
+        closePanelForNavigation()
+        if slideshow != nil { jumpInPresentation(toLast: false); return }
+        if !items.isEmpty { select(0) }
+    }
+    func last() {
+        closePanelForNavigation()
+        if slideshow != nil { jumpInPresentation(toLast: true); return }
+        if !items.isEmpty { select(items.count - 1) }
+    }
 
     private func closePanelForNavigation() {
         if filterPanelOpen { closeFilterPanel() }
@@ -1209,14 +1370,19 @@ final class BrowserModel {
         // 动图解码很占内存，不预加载；视频只预加载静帧
         let ahead = slideshowPreloadExtra + [i + d, i + 2 * d].filter { items.indices.contains($0) }.map { items[$0] }   // 随机时多预加载往后那一张（SL11）
         let behind = [i - d, i - 2 * d].filter { items.indices.contains($0) }.map { items[$0] }
+        let generation = loadGeneration
         let jobs = PreloadOrder.jobs(ahead: ahead.filter { $0.format != .gif }, behind: behind.filter { $0.format != .gif },
-                                     generation: loadGeneration, includeFull: includeFull, display: displayVariant(for:))
+                                     generation: generation, includeFull: includeFull, display: displayVariant(for:))
         let pipeline = self.pipeline
         Task {
             // 要保留的范围在真正执行时按最新位置算，并且总是包含当前项：
             // 否则快速跳转时，按旧位置算出的取消会误杀当前图片的解码
+            guard !isGrid, generation == loadGeneration else { return }
             await pipeline.cancelAll(except: keepSet())
-            for job in jobs { await pipeline.preload(job.item, job.variant, order: job.order) }
+            for job in jobs {
+                guard !isGrid, generation == loadGeneration else { return }
+                await pipeline.preload(job.item, job.variant, order: job.order)
+            }
         }
         for item in ahead + behind { prefetchAmbient(for: item) }
     }
@@ -1309,6 +1475,7 @@ final class BrowserModel {
 
     /// 进入图标视图：停掉大图的加载和视频，放开大图占的内存（spec SEL-05、F2-06）
     func suspendStage() {
+        loadGeneration &+= 1
         loadTask?.cancel()
         fullResTask?.cancel()
         fullResTask = nil
@@ -1327,9 +1494,11 @@ final class BrowserModel {
         rotation = 0
         zoomState = nil
         clearZoomCarry()   // 进图标视图、回欢迎页：再看大图时是适应窗口（ZM-16）
-        let pipeline = self.pipeline
+        let pipeline = self.pipeline, generation = loadGeneration
         Task {
+            guard generation == loadGeneration else { return }
             await pipeline.cancelAll(except: [])
+            guard generation == loadGeneration else { return }
             await pipeline.trimMemory()
         }
     }
@@ -1410,7 +1579,8 @@ final class BrowserModel {
     }
 
     private func makeAmbient(for item: MediaItem) async -> CGImage? {
-        guard let thumb = await ThumbnailStore.shared.thumbnail(for: item)?.image else { return nil }
+        guard !Task.isCancelled, let thumb = await ThumbnailStore.shared.thumbnail(for: item)?.image,
+              !Task.isCancelled else { return nil }
         let rendered = await Task.detached(priority: .userInitiated) { AmbientRenderer.render(thumb) }.value
         if let rendered { ambientCache.store(rendered, for: item.url) }
         return rendered
@@ -1506,6 +1676,11 @@ final class BrowserModel {
         toast = Toast(symbol: symbol, text: text, detail: detail, action: action, tone: tone, solid: solid,
                       bottom: bottom, dotless: dotless, wraps: wraps, note: note, serial: serial)
         toastHovered = false
+        toastFocused = false
+        // 读屏读一遍，出问题的优先
+        var spoken = AttributedString(text)
+        spoken.accessibilitySpeechAnnouncementPriority = tone == .warning ? .high : .default
+        AccessibilityNotification.Announcement(spoken).post()
         toastTask?.cancel()
         if restartOnHoverEnd {
             toastTask = Task { await runRestartingToastTimer(duration: ShotHooks.holdFlash ? 600 : duration) }
@@ -1514,8 +1689,8 @@ final class BrowserModel {
         toastTask = Task {
             // 截图时（--shot-hold-flash）提示条一直显示
             try? await Task.sleep(for: .seconds(ShotHooks.holdFlash ? 600 : duration))
-            // 鼠标停在提示条上时不消失
-            while toastHovered, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
+            // 鼠标停在提示条上、键盘焦点在它的按钮上时不消失（VA5-82）
+            while toastHeld, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
             guard !Task.isCancelled else { return }
             toast = nil
             showQueuedHint()
@@ -1527,7 +1702,7 @@ final class BrowserModel {
         var deadline = ContinuousClock.now + .seconds(duration)
         var wasHovered = false
         while !Task.isCancelled {
-            if toastHovered {
+            if toastHeld {
                 wasHovered = true
             } else {
                 if wasHovered { deadline = .now + .seconds(duration); wasHovered = false }
@@ -1563,6 +1738,9 @@ final class BrowserModel {
         case .restoreFilter: restoreClearedFilter()
         case .showFile(let url): showSavedFrame(url)
         case .copyFrame: copyHeldFrame()
+        case .chooseMusic:
+            hideToast()
+            choosePresentationMusic()
         }
     }
 }

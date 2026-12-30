@@ -1,0 +1,38 @@
+/* YilanDropdown、YilanOptionList。底同弹出面板，行高 34，带说明的 48，最多露出 8 行。 */
+.ylList{
+  position:fixed;inset:auto;margin:0;padding:6px;border:0;width:max-content;max-width:min(420px,calc(100vw - 8px));
+  border-radius:18px;outline:none;overflow:hidden;color:var(--paper);text-align:left;
+  font:500 var(--yl-labelSize)/1.3 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums;
+  background:#26292af2;backdrop-filter:blur(28px) saturate(.85);
+  box-shadow:inset 0 0 0 1px #ffffff28,inset 0 1px 1px #ffffff16,0 8px 24px #0006
+}
+.ylList strong{display:block;font-size:var(--yl-captionSize);font-weight:500;line-height:28px;color:var(--textSecondary);padding:0 12px}
+.ylRows{display:flex;flex-direction:column;gap:2px;position:relative;overflow:auto;overscroll-behavior:contain;max-height:286px}
+.ylRows:has(.ylTwo){max-height:none}
+.ylList hr{flex:none;width:auto;height:1px;margin:4px 12px;border:0;background:#ffffff1f}
+.lib .ylList button:not(.menuKey),.ylList button:not(.menuKey){
+  display:flex;align-items:center;justify-content:flex-start;flex:none;gap:8px;height:34px;width:100%;min-width:0;padding:0 10px 0 12px;
+  border-radius:var(--yl-choiceRadius);color:var(--textPrimary);background:none;box-shadow:none;font:inherit;text-align:left;white-space:nowrap;transition:none
+}
+.lib .ylList button.ylTwo,.ylList button.ylTwo{height:48px}
+.ylList button>span{flex:1;overflow:hidden;text-overflow:ellipsis}
+.ylList small{display:block;margin-top:2px;font-size:11px;font-weight:400;color:var(--textSecondary)}
+.ylList button em{font-style:normal;font-size:var(--yl-smallLabelSize);font-weight:500;color:var(--textSecondary)}
+.ylList button kbd{all:unset;min-width:30px;text-align:right;font-size:var(--yl-smallLabelSize);font-weight:500;color:var(--textTertiary)}
+.lib .ylList button:not(.menuKey)>svg,.ylList button:not(.menuKey)>svg{width:16px;height:13px;flex:none}
+.ylList [role=menuitemradio]>svg:last-child{opacity:0}
+.lib .ylList button[aria-checked=true]:not(.menuKey),.ylList button[aria-checked=true]:not(.menuKey){color:var(--selectionLabel);font-weight:600}
+.ylList [aria-checked=true]>svg:last-child{opacity:1}
+.ylList button:not(.menuKey):disabled{opacity:.46}
+.lib .ylList button.ylActive:not(.menuKey),.ylList button.ylActive:not(.menuKey){background:var(--hover)}
+.ylKeyboard .ylActive{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--focus) 67%,transparent)!important}
+/* 缩放面板里能直接点的行，加上下面一行步长 */
+.ylZoom{width:256px}
+.ylZoom>button:not(.menuKey):enabled:is(:hover,:focus-visible){background:var(--hover)!important;outline:none}
+.ylZoom>button:not(.menuKey):focus-visible{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--focus) 67%,transparent)!important}
+.ylZoom>button+button{margin-top:2px}
+.ylStep{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 10px 0 12px}
+@media(prefers-contrast:more),(prefers-reduced-transparency:reduce){
+  .ylList{background:#26292a}
+  .ylList .ylActive{outline:1px solid var(--focus);outline-offset:-1px}
+}

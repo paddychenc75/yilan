@@ -19,10 +19,11 @@ extension BrowserModel {
         let size = CGSize(width: content.bounds.width - inset, height: content.bounds.height)
         let p = NSPoint(x: event.locationInWindow.x - inset, y: event.locationInWindow.y)
         guard p.x >= 0 else { return false }
-        let layout = StageLayout(size: size, mode: stageMode, panelOpen: infoVisible && current != nil, stageInset: stageContentInset)
+        let layout = StageLayout(size: size, mode: stageMode, panelOpen: infoVisible && current != nil,
+                                 stageInset: stageContentInset, slideshowCount: slideshow == nil ? nil : slideshowTotal)
         let target = StageZones.wheelTarget(x: p.x, yFromTop: size.height - p.y, layout: layout,
                                             dockShown: stageMode == .normal || edgeBottomRevealed,
-                                            stripVisible: stripVisible && current != nil,
+                                            stripVisible: effectiveStripVisible && current != nil,
                                             barShown: wheelBarShown, barWidth: wheelBarWidth)
         switch target {
         case .stage:
@@ -59,10 +60,11 @@ extension BrowserModel {
 
     /// 缩略图条滚到哪里。delta < 0（大图上会切到下一个的那种滚法）往后滚（TW-02）；
     /// 一格一格的滚轮每格两个缩略图（TW-03），平滑滚动鼠标滚多少移动多少（TW-04）；夹在 0 和最大值之间
-    nonisolated static func stripScrollTarget(from base: CGFloat, delta: CGFloat, notched: Bool, maxX: CGFloat) -> CGFloat {
+    nonisolated static func stripScrollTarget(from base: CGFloat, delta: CGFloat, notched: Bool, maxX: CGFloat,
+                                              step: CGFloat = stripNotchStep) -> CGFloat {
         let limit = max(0, maxX)
         guard delta != 0 else { return min(max(base, 0), limit) }
-        let moved = notched ? base + (delta < 0 ? stripNotchStep : -stripNotchStep) : base - delta
+        let moved = notched ? base + (delta < 0 ? step : -step) : base - delta
         return min(max(moved, 0), limit)
     }
 
@@ -82,8 +84,10 @@ extension BrowserModel {
         } else {
             base = clip.bounds.origin.x
         }
-        let target = Self.stripScrollTarget(from: base, delta: deltaY, notched: notched, maxX: maxX)
-        let animated = notched && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let metrics = StripMetrics.presentation
+        let step = slideshow == nil ? Self.stripNotchStep : 2 * (metrics.thumb.width + metrics.spacing)
+        let target = Self.stripScrollTarget(from: base, delta: deltaY, notched: notched, maxX: maxX, step: step)
+        let animated = notched && !settings.reducesMotion
         if animated {
             stripWheelTarget = target
             stripWheelTime = now

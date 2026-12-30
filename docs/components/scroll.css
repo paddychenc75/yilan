@@ -1,0 +1,33 @@
+/* 宿主和组件预览共用浏览器滚动行为，原本隐藏滚动条的区域保持隐藏。 */
+:root{
+  --scrollGrip:rgb(224 236 232 / 32%);
+  --scrollGripHover:rgb(232 242 238 / 53%);
+  --scrollGripDrag:rgb(238 247 244 / 72%);
+}
+/* 放映选单和信息面板保留滚动手势，与原生预览一样不显示滑块。 */
+.pcRows,#infoDetails .infoData{scrollbar-width:none}
+:is(.pcRows,#infoDetails .infoData,.yilanDemoDialog [data-notes])::-webkit-scrollbar{display:none}
+@media (forced-colors:none) and (prefers-contrast:no-preference) {
+  /* Chrome 和 Safari 在 scrollbar-width 或 scrollbar-color 非 auto 时会忽略伪元素。 */
+  @supports not selector(::-webkit-scrollbar) {
+    *{scrollbar-width:thin;scrollbar-color:var(--scrollGrip) transparent}
+  }
+  @supports selector(::-webkit-scrollbar) {
+    /* 横、纵向均保留 10 px 热区。滑块靠外侧，外边始终留 2 px，悬停时只向内变粗。 */
+    ::-webkit-scrollbar{width:10px;height:10px;background:transparent}
+    ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+    ::-webkit-scrollbar-thumb{
+      background:var(--scrollGrip) padding-box;
+      border:solid transparent;
+      border-width:5px 2px 2px 5px;
+      border-radius:999px;
+      min-height:26px;
+      min-width:26px;
+    }
+    ::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{
+      background-color:var(--scrollGripHover);
+      border-width:3px 2px 2px 3px;
+    }
+    ::-webkit-scrollbar-thumb:active{background-color:var(--scrollGripDrag)}
+  }
+}

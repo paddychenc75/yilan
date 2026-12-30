@@ -92,22 +92,25 @@ struct FolderEventClassifyTests {
     func classify() {
         let file = folder + "/a.jpg"
         let tag = f(kFSEventStreamEventFlagItemFinderInfoMod | kFSEventStreamEventFlagItemXattrMod | kFSEventStreamEventFlagItemIsFile)
-        #expect(FolderEvents.classify([(file, tag)], folderPath: folder) == FolderEvents(contentChanged: false, attributeOnly: [file]))
+        #expect(FolderEvents.classify([(file, tag)], folderPath: folder) == FolderEvents(contentChanged: false, attributePaths: [file]))
         let lock = f(kFSEventStreamEventFlagItemInodeMetaMod | kFSEventStreamEventFlagItemIsFile)
-        #expect(FolderEvents.classify([(file, lock)], folderPath: folder).attributeOnly == [file])
+        #expect(FolderEvents.classify([(file, lock)], folderPath: folder).attributePaths == [file])
         let modified = f(kFSEventStreamEventFlagItemModified | kFSEventStreamEventFlagItemIsFile)
         #expect(FolderEvents.classify([(file, modified)], folderPath: folder) == FolderEvents(contentChanged: true))
-        // 刚创建的文件：累积标志里有 Created 和 XattrMod，算内容变化
+        // 刚创建或改名的文件：累积标志同时触发重扫和属性刷新
         let fresh = f(kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemInodeMetaMod | kFSEventStreamEventFlagItemModified
                       | kFSEventStreamEventFlagItemChangeOwner | kFSEventStreamEventFlagItemXattrMod | kFSEventStreamEventFlagItemIsFile)
-        #expect(FolderEvents.classify([(file, fresh)], folderPath: folder) == FolderEvents(contentChanged: true))
+        let both = FolderEvents(contentChanged: true, attributePaths: [file])
+        #expect(FolderEvents.classify([(file, fresh)], folderPath: folder) == both)
+        #expect(FolderEvents.classify([(file, tag | f(kFSEventStreamEventFlagItemRenamed))], folderPath: folder) == both)
+        #expect(FolderEvents.classify([(file, lock | modified)], folderPath: folder) == both)
         // 子文件夹里的、别的文件夹的：不管
         #expect(FolderEvents.classify([(folder + "/sub/b.jpg", tag), ("/other/c.jpg", modified)], folderPath: folder).isEmpty)
         // 文件夹本身、要求整个重扫：重扫
         #expect(FolderEvents.classify([(folder, f(kFSEventStreamEventFlagItemIsDir))], folderPath: folder).contentChanged)
         #expect(FolderEvents.classify([(folder + "/x", f(kFSEventStreamEventFlagMustScanSubDirs))], folderPath: folder).contentChanged)
         // 路径大小写不同也认
-        #expect(FolderEvents.classify([(file.uppercased(), tag)], folderPath: folder).attributeOnly.count == 1)
+        #expect(FolderEvents.classify([(file.uppercased(), tag)], folderPath: folder).attributePaths.count == 1)
     }
 }
 
@@ -135,6 +138,33 @@ private func item(_ m: BrowserModel, _ name: String) throws -> MediaItem {
 
 @Suite("访达标签：读进模型、显示", .serialized)
 struct TagModelTests {
+    @Test("TG1-13、LK1-06 真实路径和浏览路径不同，改名后标签和锁定仍同步")
+    @MainActor
+    func watchedRealPath() async throws {
+        let dir = try MetaFixtures.copy(["aurora.jpg"])
+        defer { unlockAll(dir) }
+        let m = try await loaded(dir)
+        let renamed = dir.appendingPathComponent("外部改名 后.jpg")
+        try FileManager.default.moveItem(at: dir.appendingPathComponent("aurora.jpg"), to: renamed)
+        m.applySync(try FolderScanner.scan(folder: dir))
+        let photo = try item(m, renamed.lastPathComponent)
+        try #require(await T5.waitFor { m.tags[photo.url] != nil })
+        let real = try #require(FolderWatcher.realPath(of: renamed))
+        let parent = try #require(FolderWatcher.realPath(of: dir))
+        try writeTagAttribute(renamed, entries: ["绿色\n2"])
+        try lockFile(renamed)
+        let flags = FSEventStreamEventFlags(kFSEventStreamEventFlagItemXattrMod | kFSEventStreamEventFlagItemRenamed)
+        let events = FolderEvents.classify([(real, flags)], folderPath: parent)
+        #expect(events.contentChanged)
+        m.folderAttributesDidChange(realPaths: events.attributePaths)
+        #expect(await T5.waitFor {
+            m.tags[photo.url] == [FinderTag(name: "绿色", color: .green)] && m.protectedURLs.contains(photo.url)
+        })
+        unlockAll(dir)
+        m.folderAttributesDidChange(realPaths: [real])
+        #expect(await T5.waitFor { !m.protectedURLs.contains(photo.url) })
+    }
+
     @Test("打开文件夹后在后台读完；视频、动图一样读（TG1-01、TG1-14）")
     @MainActor
     func loads() async throws {

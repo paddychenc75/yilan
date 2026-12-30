@@ -54,8 +54,10 @@ extension BrowserModel {
     /// 带相机附带文件的视频：「另有 1 个相机附带文件（.LRF）会跟着视频一起移走。」（PR-256）
     var pendingDeleteNote: String? {
         let unit = pendingDeletePlan?.units.first
-        return OpSummary.singleConfirmNote(unit)
+        let note = OpSummary.singleConfirmNote(unit)
             ?? OpSummary.companionNote(count: unit?.companions.count ?? 0, extensions: OpSummary.companionExtensions(unit.map { [$0] } ?? []), batch: false)
+        guard let skippedFolderNote else { return note }
+        return [note, skippedFolderNote].compactMap { $0 }.joined(separator: "\n")
     }
 
     /// 确认框：移到废纸篓（Return）
@@ -124,13 +126,13 @@ extension BrowserModel {
             if plan.splitNow.contains(where: { $0.url == unit.shown.url }) {
                 // 当场验不过：只删了显示的那个，带撤销（PR-21、PR-22）
                 showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitOne(.trash, name: unit.shown.name),
-                          detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
+                          detail: String(localized: "撤销"),
                           action: .undoDelete, tone: .warning, solid: true, duration: 4)
             } else {
                 // 括号里的附带文件数按真的进了废纸篓的算；没跟上的接在后面说明（PR-253、PR-255）
                 let issues = result.companionIssues
                 showToast(symbol: "trash", text: OpSummary.withCompanionIssues(OpSummary.trashedOne(plan, companions: moved.extras.count), issues),
-                          detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
+                          detail: String(localized: "撤销"),
                           action: .undoDelete, tone: issues.isEmpty ? .normal : .warning, solid: !issues.isEmpty, duration: 4)
             }
             return

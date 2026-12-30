@@ -99,7 +99,7 @@ struct CaptureFilterTests {
         let v = f.effective(for: .videos, in: t)
         #expect(v.focal.bands.isEmpty)               // 长焦只有图片有：暂时不起作用（FL-122）
         #expect(v.camera.names == ["b", "gone"])
-        #expect(v.captureDay.days == [11])           // 一部分不起作用（FL-123）
+        #expect(v.captureDay.days == [10, 11])       // 日期保留完整范围（VA5-04）
         #expect(v.format.selected == [.mov])         // 0.6 的格式胶囊也一样（FL-129）
         #expect(f.effective(for: .all, in: t) == f)
         let i = f.effective(for: .images, in: t)

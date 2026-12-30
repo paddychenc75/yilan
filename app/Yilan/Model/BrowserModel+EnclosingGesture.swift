@@ -131,7 +131,7 @@ extension BrowserModel {
     }
 
     /// 两指右滑能不能回上一级
-    var acceptsEnclosingGesture: Bool { EnclosingGesture.accepts(enclosingGestureState) }
+    var acceptsEnclosingGesture: Bool { frameRequest == nil && EnclosingGesture.accepts(enclosingGestureState) }
 
     /// 两指右滑：能回就回上一级（就是 ⌘↑，GO-102）。返回 true = 回了
     @discardableResult
@@ -145,6 +145,7 @@ extension BrowserModel {
     /// 筛选面板、速查表、更新说明开着，幻灯片不做事（GO-108、GO-113）。返回 true = 做了
     @discardableResult
     func pressBackMouseButton() -> Bool {
+        guard frameRequest == nil else { return false }
         switch EnclosingGesture.backButtonAction(enclosingGestureState) {
         case .enclosingFolder: goEnclosingFolder()
         case .iconView: setViewMode(.grid)

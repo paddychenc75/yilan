@@ -154,11 +154,11 @@ struct ShortcutDisplayTests {
     func filterFooter() throws {
         let layout = try abc()
         var k = Keymap.standard
-        #expect(FilterPanel.footerText(k, layout: layout) == String(localized: "数字键选星级 · \("⌘F") 开关 · Esc 关闭"))
+        #expect(FilterPanel.footerText(k, layout: layout) == String(localized: "数字键选星级 · \("⌘F") 开关"))
         k.setKeys([.char("f", 3, [.control, .option])], for: .filterPanel)
         #expect(FilterPanel.footerText(k, layout: layout).contains("⌃⌥F"))
         k.setKeys([], for: .filterPanel)
-        #expect(FilterPanel.footerText(k, layout: layout) == String(localized: "数字键选星级 · Esc 关闭"))
+        #expect(FilterPanel.footerText(k, layout: layout) == String(localized: "数字键选星级"))
     }
 
     @Test("提示卡片：“快捷键有变化”写现在的键，没有键写“未设置”；“0.5 的新变化”的 G 跟着变（KC-168）")

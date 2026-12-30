@@ -19,7 +19,7 @@ struct SlideshowSession: Equatable {
     }
 
     /// 关掉后接着剩下的时间（SL-44、SL-46、SL-47）
-    enum Hold: Hashable { case menu, intervalMenu, filterPanel, cheatSheet }
+    enum Hold: Hashable { case menu, intervalMenu, filterPanel, cheatSheet, movie, music }
 
     /// 一张照片最多等多久清晰画面（SL-43、SL-127）
     static let imageWaitLimit: Double = 8
@@ -34,6 +34,8 @@ struct SlideshowSession: Equatable {
     var phase: Phase = .waitingForImage
     /// 空格、控制条按钮、最小化、隐藏、睡眠（SL-60、SL-132、SL-133）
     var userPaused = false
+    /// 底片仅跟随本次放映，切换照片、视频和全屏时都不改浏览偏好。
+    var stripVisible = false
     /// 确认框开着（SL-74）
     var confirmPaused = false
     var holds: Set<Hold> = []
@@ -45,6 +47,12 @@ struct SlideshowSession: Equatable {
     private(set) var animationLength: Double = 0
     /// 勾了随机顺序才有（SL11，技术方案 3.4.6）
     var deck: ShuffleDeck?
+    /// 普通的旧式会话跟随目录，新放映按本轮已经确认的可见范围播放。
+    var queue: [URL]?
+    /// 短片按整组选片做一轮，不用顺序放映时从当前位置截短的队列。
+    var movieRange: MovieRange?
+    var movieFailures = Set<URL>()
+    var hasPhotos = true
 
     init(showing: URL? = nil, phase: Phase = .waitingForImage) {
         self.showing = showing
@@ -54,9 +62,9 @@ struct SlideshowSession: Equatable {
     /// 计时在走：没暂停、没确认框、没有菜单 / 面板开着
     var isRunning: Bool { !userPaused && !confirmPaused && holds.isEmpty }
     /// 控制条画成暂停的样子（SL-74、SL-91）
-    var looksPaused: Bool { userPaused || confirmPaused }
+    var looksPaused: Bool { userPaused || confirmPaused || holds.contains(.movie) }
     /// 轮到的视频该不该在播：菜单、面板开着时视频照常播（SL-46），暂停、确认框时停
-    var videoShouldPlay: Bool { !userPaused && !confirmPaused }
+    var videoShouldPlay: Bool { !looksPaused }
 
     // MARK: - 换张、显示、出错
 
@@ -77,6 +85,7 @@ struct SlideshowSession: Equatable {
     /// animation：动图一遍的长度（SL-56）
     mutating func shown(isPreview: Bool, isCameraPreview: Bool, animation: Double, interval: Double, now: Double) {
         guard phase == .waitingForImage, !isPreview || isCameraPreview else { return }
+        if let showing { movieFailures.remove(showing) }
         phase = .timing
         animationLength = animation
         dwell = max(interval, animation)
@@ -85,6 +94,7 @@ struct SlideshowSession: Equatable {
 
     /// 出错卡片：停 1 秒后换下一张（不管间隔是多少）
     mutating func failed(now: Double) {
+        if let showing { movieFailures.insert(showing) }
         phase = .failed
         startTimer(Self.failureDwell, now: now)
     }
@@ -300,6 +310,15 @@ struct ShuffleDeck: Equatable {
         cursor += 1
     }
 
+    mutating func jumpToBoundary(last: Bool) -> URL? {
+        if last {
+            played.append(contentsOf: remaining)
+            remaining.removeAll()
+        }
+        cursor = last ? played.count - 1 : 0
+        return current
+    }
+
     /// 列表变了（删除、同步、改筛选）：不在列表里的去掉（SL-115）；新来的随机插进还没放的部分（SL-116）
     mutating func reconcile<G: RandomNumberGenerator>(with items: [URL], using rng: inout G) {
         let present = Set(items)
@@ -376,6 +395,12 @@ final class SlideshowClock {
 /// 幻灯片驱动的杂项（不被观察）：计时任务、各种监听、不熄屏。整个放在 BrowserModel 的一个属性里
 @MainActor
 final class SlideshowRuntime {
+    let options = PresentationOptions()
+    var origin: PresentationOrigin?
+    /// 按本轮顺序排列的底片，列表变化、洗牌、跳到未放项目和结束时清空。
+    var stripCache: [MediaItem]?
+    /// 删除当前项或改筛选后，列表层给出的相邻项可能不在放映范围内。
+    var nextInScope: URL?
     var clock = SlideshowClock()
     var sleepBlocker: SleepBlocker = SystemSleepBlocker()
     /// 睡到下一个时间点的任务

@@ -273,7 +273,6 @@ struct SidebarFlatTests {
         let (m, _) = makeSidebar(disk)
         m.start()
         m.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Desktop/客户"))
-        m.keyOpenDelay = .seconds(60)
         m.enterKeyboardFocus()
         for _ in 0..<5 { m.moveKeyboardSelection(down: true) }
         for row in m.list.rows() { if let id = row.nodeID { _ = m.acceptsPhotoDrop(id) } }

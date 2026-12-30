@@ -39,6 +39,7 @@ struct FavoriteTransferRequest: Equatable {
     /// 选中的总项数（受保护的那一行里的 X，TF-62）
     let selectedCount: Int
     let reply: FavoriteConfirmReply
+    var skippedFolderNote: String? = nil
 
     static func == (a: FavoriteTransferRequest, b: FavoriteTransferRequest) -> Bool { a.reply === b.reply }
 
@@ -120,6 +121,7 @@ extension BrowserModel {
         // ④ 记下按键那一刻（FV-50）：之后在检查期间翻到别的照片，送的仍是这一刻的
         guard let here = folderURL else { return }
         let targets = transferTargets
+        let folderNote = skippedFolderNote
         // ⑤ 按路径文字算目标，不碰磁盘（FV-51、FV-53）
         guard let target = FavoriteTarget.resolve(slot, current: here) else { return }
         guard let destination = target.destination else {
@@ -156,7 +158,8 @@ extension BrowserModel {
                 // 按项数算，移动时已去掉受保护的，复制不去（TF-53 至 TF-57）；不先扣掉“已经有了”的（FV-77）
                 guard plan.units.count > Self.favoriteConfirmThreshold else { return true }
                 guard await self.askFavoriteConfirm(mode, folder: slot, plan: plan, selectedCount: targets.count,
-                                                    destination: destination, isNew: check == .willCreate) else { return false }
+                                                    destination: destination, isNew: check == .willCreate,
+                                                    folderNote: folderNote) else { return false }
                 // 确认框开着期间可能拔了盘、换上了同名的另一块盘、目标被占了：确认之后、执行之前再查一次（含卷标识，
                 // D4-1 审查修正第 2 条；FV-64：原来要建、现在已经有了也算通过）。查的这一会儿占住
                 self.trashBusy = true
@@ -216,13 +219,13 @@ extension BrowserModel {
     /// 弹确认框并等用户点按钮。不读「删除前确认」，始终弹（TF-65）。
     /// destination：送去的文件夹（不给就是固定的那个）；isNew：还没有、确认后才建，路径后面接「（新建）」（FV-59）
     func askFavoriteConfirm(_ mode: BatchTransfer.Mode, folder: FavoriteFolder, plan: OpPlan, selectedCount: Int,
-                            destination: URL? = nil, isNew: Bool = false) async -> Bool {
+                            destination: URL? = nil, isNew: Bool = false, folderNote: String? = nil) async -> Bool {
         pendingFavoriteTransfer?.reply.answer(false)
         let reply = FavoriteConfirmReply()
         let target = destination ?? folder.fixedURL ?? URL(fileURLWithPath: "/")
         withAnimation(.easeOut(duration: 0.15)) {
             pendingFavoriteTransfer = FavoriteTransferRequest(mode: mode, folder: folder, destination: target, isNew: isNew, plan: plan,
-                                                              selectedCount: selectedCount, reply: reply)
+                                                              selectedCount: selectedCount, reply: reply, skippedFolderNote: folderNote)
         }
         return await reply.wait()
     }
@@ -361,8 +364,8 @@ extension BrowserModel {
             let text = before == nil
                 ? String(localized: "第 \(index + 1) 个常用文件夹设成了“\(name)”", comment: "提示条：边栏里设到空位之后（FV-92、FV-T43）；第几个、文件夹名")
                 : String(localized: "第 \(index + 1) 个常用文件夹改成了“\(name)”", comment: "提示条：边栏里替换之后（FV-92、FV-T42）；第几个、文件夹名")
-            // 「⌘Z 撤销」前面不画圆点（画板 536 “替换之后”，和送到常用文件夹的提示条一样）
-            showToast(symbol: "folder", text: text, detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
+            // “撤销 ⌘Z”前面不画圆点（画板 536 “替换之后”，和送到常用文件夹的提示条一样）
+            showToast(symbol: "folder", text: text, detail: String(localized: "撤销"),
                       action: .undo, duration: 4, dotless: true)
         case .readOnly(let name):
             showToast(symbol: "exclamationmark.triangle",

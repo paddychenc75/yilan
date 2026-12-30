@@ -321,8 +321,9 @@ struct FolderPositionTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let m = makeModel()
         m.folderMemory.setLastFile("IMG_010.jpg", for: dir)
-        // 这个文件夹记的排序是名称降序（B8 起打开时取 folderMemory 里记的）
-        m.folderMemory.setSort(ItemSortOrder(key: .name, ascending: false), for: dir)
+        // 旧记录与共用排序冲突时，仍按共用排序恢复这个目录的位置。
+        m.folderMemory.setSort(.nameAscending, for: dir)
+        m.settings.sortOverride = ItemSortOrder(key: .name, ascending: false)
         try openFolder(m, dir)
         #expect(m.current?.name == "IMG_010.jpg")
         #expect(m.currentIndex == 40)

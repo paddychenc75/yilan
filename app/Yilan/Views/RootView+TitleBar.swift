@@ -1,24 +1,20 @@
 import AppKit
 import SwiftUI
 
-/// RootView 的标题栏一层（v0.8 第二轮界面准备提交从 RootView.swift 原样挪出，甲包负责）：
-/// 文件名、右边一组、中间一组、筛选面板和条件列表、左上角一组、量宽度的隐藏视图
+private struct GridTitleBackdrop: View {
+    var display = ViewerContrast()
+
+    var body: some View {
+        let stops = Look.gridTopScrim(solid: display.solid)
+        LinearGradient(stops: AmbientScrims.gradientStops(stops, fromTop: true), startPoint: .top, endPoint: .bottom)
+            .frame(height: stops.last?.offset)
+            .allowsHitTesting(false)
+    }
+}
+
 extension RootView {
     /// 窗口宽（size 是看图区那一层的大小；边栏停靠时这一层比窗口窄一个边栏宽）
     func windowWidth(_ size: CGSize) -> CGFloat { size.width + model.sidebarPresentation.inset }
-
-    /// 视图切换控件：打开了文件夹才有（spec V2-04）；窗口不到 900 宽时合成一个按钮（UI-22）
-    func switchWidth(_ size: CGSize) -> CGFloat {
-        model.hasOpenedFolder ? ViewSwitch.width(single: switchIsSingle(size)) : 0
-    }
-
-    func switchIsSingle(_ size: CGSize) -> Bool {
-        windowWidth(size) < ViewSwitch.narrowBelow
-    }
-
-    /// 空文件夹（没有图片和视频，也没有子文件夹）：中间一组、右边一组都不显示，右边只写“0 项”（UI-35、GF-70）。
-    /// 只有子文件夹时中间一组照样不显示，右边是计数、竖线、信息、⋯（GF-67）
-    var titleBarEmptyFolder: Bool { model.showsEmptyFolderCard }
 
     /// 标题里的文件名一行（UI-26）：缩略图栏隐藏（或铺满时叫出的标题栏）、画廊视图、有当前项时才有
     func titleFileLine(_ layout: StageLayout, inline: Bool) -> TitleFileLine? {
@@ -29,174 +25,110 @@ extension RootView {
                              rating: model.currentRating)
     }
 
-    // MARK: - 顶部：标题栏
+    /// 文件名、计数和缩放随当前照片变化，不挤压顶栏。收起底片时仍保留文件名。
+    func toolbarLayout(_ size: CGSize, folder: ToolbarFolder? = nil, summary: ToolbarFilterSummary? = nil) -> ViewingToolbarLayout {
+        var labels = ViewingToolbarLayout.Labels.localized
+        // 分组后按钮写怎么分的，按它的字宽排
+        if model.dateGrouping != .none {
+            labels.sort = ViewingToolbarLayout.Labels.width(model.dateGrouping.buttonTitle)
+            labels.arrange = labels.sort
+        }
+        let name = folder?.name ?? ToolbarFolder(model)?.name ?? ""
+        let font = NSFont.systemFont(ofSize: 16, weight: .semibold)
+        let measured = ceil((name as NSString).size(withAttributes: [.font: font]).width)
+        let summary = summary ?? ToolbarFilterSummary(model)
+        return ViewingToolbarLayout(width: size.width, inset: model.sidebarPresentation.inset,
+                                    grid: model.isGrid, media: !model.allItems.isEmpty,
+                                    clear: model.canClearFilter || summary.criteria != nil,
+                                    name: measured, labels: labels, summaryWidth: summary.width,
+                                    foldersOnly: model.showsOnlySubfolders)
+    }
+
+    static func selectionButton(selecting: Bool, width: CGFloat, enabled: Bool, action: @escaping () -> Void) -> some View {
+        let title = selecting ? String(localized: "取消") : ViewingToolbarLayout.Labels.selectAction
+        return ViewingButton(title: title, width: width - 2 * ViewingToolbarLayout.groupInset, glassWidth: width,
+                             enabled: enabled, action: action)
+            .modifier(ViewingGlass())
+    }
 
     @ViewBuilder
     func topBar(_ layout: StageLayout) -> some View {
         let size = layout.size
-        let window = windowWidth(size)
-        let visible = topVisible
-        let zoom = titleZoom
-        let widths = effectiveBarWidths(size)
-        let tier = TopBarTier.choose(width: size.width, widths: widths, hasZoom: zoom != nil)
-        // 标题的左边（“‹”的左边，FT33）：停靠时 max(视图切换右边 + 12, 边栏宽 + 8)，不停靠时视图切换右边 + 12（UI-24；最窄那一档 + 6）。
-        // 文件夹名按钮跟在“‹”后面 2（GO-100）
-        let titleLeft = TopBarTier.titleLeft(widths)
-        // 文件夹名按钮最多多宽：到右边一组前面 14，有“‹”时再少 32（GO-101）
-        let titleMax = TopBarTier.folderButtonMax(width: size.width, widths: widths, tier: tier, hasEnclosing: model.showsEnclosingButton,
-                                                  hasZoom: zoom != nil, emptyFolder: titleBarEmptyFolder)
-        let _ = ShotHooks.logTopBar(width: size.width, widths: widths, tier: tier)
+        let visible = model.showsTopBar
         ZStack(alignment: .top) {
-            // 标题栏底带（VP-01）：这一层停靠时从边栏右边开始，所以底带只铺在看图区上方（UI-20）。
-            // 平时看照片、视频时不画，换成氛围上压暗的底，环境光关时纯黑（UI-131、UI-132）
-            if !usesStageScrims(layout) {
+            // 网格下面是接框选的集合视图。空白处先交给窗口，按钮仍在拖动层上面。
+            if !layout.fullScreen {
+                WindowDragStrip()
+                    .frame(width: size.width, height: Theme.titleBarHeight)
+                    .accessibilityHidden(true)
+            }
+            if model.isGrid {
+                GridTitleBackdrop()
+            } else if !usesStageScrims(layout) {
                 Look.titleBarBand
                     .frame(height: Look.titleBarBandHeight)
                     .allowsHitTesting(false)
             }
-            // 标题栏（高 56）：红绿灯、边栏按钮、视图切换在左上角那一层（titleBarLeadingGroup），这里放“‹”、文件夹名按钮和右边一组。
-            // “‹”和文件夹名按钮放在同一层：停靠边栏时跟着标题挪到边栏右边，全屏、铺满时跟着顶部栏出现（GO-99）
-            HStack(spacing: 0) {
-                if model.showsEnclosingButton {
-                    EnclosingFolderButton(enabled: model.enclosingButtonEnabled, iconView: model.enclosingButtonShowsIconView) {
-                        model.pressEnclosingButton()
+            // 放映只显示底栏。普通浏览自动隐藏时仍保留顶栏，延续原有的淡入淡出和边缘唤出。
+            if model.slideshow == nil, let folder = ToolbarFolder(model) {
+                let summary = ToolbarFilterSummary(model)
+                let plan = toolbarLayout(size, folder: folder, summary: summary)
+                HStack(spacing: 0) {
+                    HStack(spacing: plan.gap) {
+                        ViewingNavigation(model: model, folder: folder, layout: plan,
+                                          fileLine: titleFileLine(layout, inline: false))
+                        if plan.browseWidth > 0 {
+                            ViewingBrowseTools(model: model, layout: plan, filtering: summary, hoveringFilter: $hoveringFilterButton)
+                        }
                     }
-                    .padding(.trailing, EnclosingFolderButton.spacing)
-                    .onHover { model.setHovering("enclosing", $0) }
+                    Spacer(minLength: plan.gap)
+                    HStack(spacing: plan.gap) {
+                        if model.showsEmptyFolderCard {
+                            Text(verbatim: model.folderCountText).modifier(CounterText(sorted: false))
+                        } else {
+                            if plan.actionWidth > 0 {
+                                ViewingActions(model: model, layout: plan, selecting: model.isGrid && toolbarSelecting,
+                                               canPlay: canShowToolbarSlideshow,
+                                               onFrame: addFrameToCurrent, onPlay: startToolbarSlideshow)
+                            }
+                            toolGroup(zoom: titleZoom, compact: true)
+                                .frame(width: ViewingToolbarLayout.utility, height: ViewingToolbarLayout.height)
+                                .modifier(ViewingGlass())
+                            if model.isGrid {
+                                Self.selectionButton(selecting: toolbarSelecting, width: plan.selectionWidth,
+                                                     enabled: !model.batchRunning, action: toggleToolbarSelection)
+                            }
+                        }
+                    }
                 }
-                if let content = model.pathMenuContent {
-                    FolderTitleButton(content: content, windowWidth: window,
-                                      fileLine: titleFileLine(layout, inline: window < FolderTitleButton.compactBelow),
-                                      willOpen: { model.pathMenuWillOpen() },
-                                      onChoose: { model.choosePathMenuItem($0) })
-                        .frame(maxWidth: max(46, titleMax), alignment: .leading)
-                        .onHover { model.setHovering("title", $0) }
-                }
-                Spacer(minLength: 0)
-                rightGroup(layout, tier: tier, zoom: zoom)
-                    .onHover { model.setHovering("tools", $0) }
+                .toolbarGlassContainer()
+                .padding(.leading, plan.leading)
+                .padding(.trailing, plan.trailing)
+                .frame(height: Theme.titleBarHeight)
+                .onHover { model.setHovering("tools", $0) }
+                .onDisappear { model.setHovering("tools", false) }
             }
-            .padding(.leading, titleLeft)
-            .padding(.trailing, TopBarTier.trailing)
-            .frame(height: Theme.titleBarHeight)
-
-            topBarMeasurer(window: window, layout: layout)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
-        // 全屏：从菜单栏下面滑出来
         .offset(y: layout.fullScreen ? (visible ? menuBarHeight : -Theme.titleBarHeight) : 0)
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible)
+        .accessibilityHidden(!visible)
     }
 
-    /// 右边一组（UI-32 至 UI-35）：缩放、计数、竖线、筛选、旋转、信息、键盘、⋯，之间隔 4（v0.8.1 FB1、KE1）；空文件夹只写“0 项”
-    @ViewBuilder
-    func rightGroup(_ layout: StageLayout, tier: TopBarTier, zoom: TitleZoom?) -> some View {
-        if titleBarEmptyFolder {
-            Text(verbatim: model.folderCountText).modifier(CounterText(sorted: false))
-        } else {
-            HStack(spacing: TopBarTier.rightSpacing) {
-                if let zoom, tier.zoom != .menu, !tier.compactTools {
-                    // 看视频、打不开时灰的（UI-110、UI-112，画板 552、553）
-                    switch zoom {
-                    case .active(let state):
-                        ZoomControl(state: state, percentOnly: true, note: cameraPreviewZoomNote, titleBar: true) { model.zoom($0) }
-                    case .disabled(let percent):
-                        DisabledTitleZoom(percent: percent)
-                    }
-                }
-                if model.isGrid {
-                    if let content = gridCounter {
-                        GridCounterPill(content: content, short: tier.counterShort, sortMark: model.sortMark) { model.resetSortToDefault() }
-                    }
-                } else if let i = model.currentIndex {
-                    CounterPill(index: i, total: model.items.count,
-                                tag: (!model.stripVisible || layout.edgeless) && model.showingCameraPreview ? Self.previewTagText : nil,
-                                short: tier.counterShort,
-                                sortMark: model.sortMark) { model.resetSortToDefault() }
-                        .fixedSize()   // 窄窗口里不能被压窄、切掉数字（v0.8.1）
-                }
-                // 欢迎界面不显示工具组（设计稿“首次启动 · 欢迎”）
-                if model.hasOpenedFolder {
-                    // 左边有计数才画竖线，左右各 9，再加组里的间隔 4（UI-32）
-                    if model.isGrid ? gridCounter != nil : model.currentIndex != nil {
-                        ToolbarDivider().padding(.horizontal, 9)
-                    }
-                    if showsFilterButton { filterButton(tier.filter) }
-                    toolGroup(zoomInMenu: zoom != nil && (tier.zoom == .menu || tier.compactTools), compact: tier.compactTools)
-                }
-            }
-        }
-    }
-
-    /// 标题栏左上角一组（SB-195、UI-11、UI-21、UI-22）：红绿灯占位 52（系统画）、边栏按钮（左边 86）、视图切换（左边 132），
-    /// 高 56 里竖着居中，开关边栏、自动收起、临时浮出都不动。和顶部栏一起显示、隐藏，全屏时一起往下让
-    @ViewBuilder
+    /// 系统三键与侧栏开关固定在窗口坐标，切换视图由左箭头与目录菜单承接。
     func titleBarLeadingGroup(_ layout: StageLayout, window full: CGSize) -> some View {
-        let visible = topVisible
-        HStack(spacing: 0) {
-            Color.clear.frame(width: 52, height: 12)   // 红绿灯占位
-                .padding(.trailing, TopBarTier.sidebarButtonX - TopBarTier.barLeading - 52)
-            SidebarToggleButton(shown: model.sidebarShown, enabled: model.canToggleSidebar) { model.toggleSidebar() }
-                .onHover { model.setHovering("sidebarToggle", $0) }
-            if model.hasOpenedFolder {
-                ViewSwitch(mode: model.viewMode, single: switchIsSingle(layout.size), galleryDisabled: model.galleryUnavailable) { model.setViewMode($0) }
-                    .padding(.leading, TopBarTier.viewSwitchX - TopBarTier.sidebarButtonX - TopBarTier.sidebarButtonWidth)
-                    .onHover { model.setHovering("viewSwitch", $0) }
-            }
-        }
-        .padding(.leading, TopBarTier.barLeading)
-        .frame(height: Theme.titleBarHeight)
-        .frame(width: full.width, height: full.height, alignment: .topLeading)
-        .offset(y: layout.fullScreen ? (visible ? menuBarHeight : -Theme.titleBarHeight) : 0)
-        .opacity(visible ? 1 : 0)
-        .allowsHitTesting(visible && updater.sheetRelease == nil)
+        let visible = model.showsTopBar
+        return SidebarToggleButton(shown: model.sidebarShown, enabled: model.canToggleSidebar) { model.toggleSidebar() }
+            .onHover { model.setHovering("sidebarToggle", $0) }
+            .padding(.leading, TopBarTier.sidebarButtonX)
+            .frame(height: Theme.titleBarHeight)
+            .frame(width: full.width, height: full.height, alignment: .topLeading)
+            .offset(y: layout.fullScreen ? (visible ? menuBarHeight : -Theme.titleBarHeight) : 0)
+            .opacity(visible ? 1 : 0)
+            .allowsHitTesting(visible && updater.sheetRelease == nil)
+            .accessibilityHidden(!visible)
     }
-
-    /// 测量视图一直在量；没有序号、没有工具组时按 0 算
-    func effectiveBarWidths(_ size: CGSize) -> TopBarWidths {
-        var widths = barWidths
-        widths.viewSwitch = switchWidth(size)
-        // 看图区左边、这一层左边（窗口坐标）：停靠时 248 / 232（1280 宽、边栏 232），其余 0
-        let presentation = model.sidebarPresentation
-        widths.barMinX = presentation.inset
-        widths.stageMinX = presentation.docked ? presentation.inset + StageFrame.gap : 0
-        let window = windowWidth(size)
-        // 最窄那一档文件夹名按钮离视图切换 6（画板 546），其余 12（UI-24）
-        widths.titleGap = TopBarTier.titleGap(windowWidth: window)
-        // 文件夹名按钮（和窄窗时跟在后面的文件名一行，至少留 90）
-        var fileLineShortfall: CGFloat = 0
-        if model.pathMenuContent == nil {
-            widths.identity = 0
-        } else if barFileLineWidth > 0 {
-            if window < FolderTitleButton.compactBelow {
-                widths.identity = barWidths.identity + 3 + min(barFileLineWidth, 90)
-                fileLineShortfall = max(0, barFileLineWidth - 90)
-            } else {
-                widths.identity = max(barWidths.identity, min(barFileLineWidth + 12, FolderTitleButton.maxWidth))
-            }
-        }
-        // 返回上一级的“‹”算标题的一部分（FT33、GO-101）：选档时把它算进去
-        if widths.identity > 0, model.showsEnclosingButton { widths.identity += TopBarTier.enclosingSlot }
-        if model.isGrid {
-            // 图标视图：计数和工具组是另一副样子（spec V1-14、V4a-01）
-            widths.counter = gridCounter == nil ? 0 : gridCounterWidth
-            widths.counterShort = gridCounter == nil ? 0 : gridCounterShortWidth
-            widths.tools = gridToolsWidth
-        } else if model.currentIndex == nil { widths.counter = 0; widths.counterShort = 0 }
-        if !model.hasOpenedFolder { widths.tools = 0; widths.toolsCompact = 0 }
-        if !showsFilterButton { widths.filterFull = 0; widths.filterCount = 0; widths.filterIcon = 0 }
-        // 窄窗：标题后面还空着的地方让给文件名一行（画板 546 文件名整个写得下）
-        widths.identity = TopBarTier.identityWithRoom(width: size.width, widths: widths, hasZoom: titleZoom != nil,
-                                                      fileLineShortfall: fileLineShortfall)
-        return widths
-    }
-
-    /// 文件名一行量到的宽（放在 barWidths 里会和 identity 混在一起，单独存在 TopBarWidths.fileLine 里）
-    var barFileLineWidth: CGFloat { titleFileLineShown ? barWidths.fileLine : 0 }
-
-    /// 文件名一行此刻显示着
-    var titleFileLineShown: Bool { !model.isGrid && !model.stripVisible && model.current != nil }
 
     /// 缩放控件只在有可显示的图片时能用（spec E1-07）
     var showsZoomControl: Bool {
@@ -206,11 +138,12 @@ extension RootView {
 
     /// 标题栏的缩放：照片能用；看视频、打不开时显示成灰的（v0.8 UI-110、UI-112）；图标视图没有
     var titleZoom: TitleZoom? {
-        TitleZoom.make(grid: model.isGrid, hasCurrent: model.current != nil, failed: model.failure != nil,
-                       video: model.current?.kind == .video, showsActive: showsZoomControl, state: model.zoomState)
+        guard !model.isGrid, let current = model.current else { return nil }
+        return TitleZoom.make(grid: false, hasCurrent: true, failed: model.failure != nil,
+                              video: current.kind == .video, showsActive: showsZoomControl, state: model.zoomState)
     }
 
-    func toolGroup(zoomInMenu: Bool, grid: Bool? = nil, compact: Bool = false) -> ToolGroup {
+    func toolGroup(zoom: TitleZoom?, grid: Bool? = nil, compact: Bool = false) -> ToolGroup {
         let grid = grid ?? model.isGrid
         return ToolGroup(
             // 看视频、打不开时旋转灰（UI-110、UI-112）
@@ -226,45 +159,40 @@ extension RootView {
             onInfo: model.toggleInfo,
             moreItems: model.fileMenu(.more),
             onAction: { model.perform($0) },
-            zoomState: titleZoom?.state ?? (model.failure == nil ? model.zoomState : nil),
-            zoomInMenu: zoomInMenu,
-            zoomEnabled: titleZoom?.isEnabled ?? true,
+            zoomState: zoom?.state ?? (model.failure == nil ? model.zoomState : nil),
+            zoomInMenu: zoom != nil,
+            zoomEnabled: zoom?.isEnabled ?? true,
             onZoom: { model.zoom($0) },
             updateVersion: updater.dotVisible ? updater.available?.version : nil,
             onUpdate: { updater.showNotes() },
             compact: compact,
-            onShortcuts: { model.perform(.cheatSheet) }
+            onShortcuts: { model.perform(.cheatSheet) },
+            viewingModel: model
         )
     }
 
     /// 有照片或视频才有筛选按钮；只有子文件夹、空文件夹、欢迎页没有（GF-67、UI-35）
     var showsFilterButton: Bool { model.hasOpenedFolder && !model.allItems.isEmpty }
 
-    /// 筛选按钮（v0.8.1 FB1）：右边一组的第一个，在计数后面
-    func filterButton(_ mode: FilterButtonMode) -> some View {
-        FilterButton(summary: model.filterSummary, mode: mode, open: model.filterPanelOpen, canClear: model.canClearFilter,
-                     action: { model.toggleFilterPanel() }, onClear: { model.clearFilterWithToast() },
-                     onHoverBody: { hoveringFilterButton = $0 })
-            .onHover { model.setHovering("filter", $0) }
-    }
-
     /// 格式分区第三行的「实况」「RAW + JPEG」（v0.7 PR-98）：没有要出的就不给，分区照 0.6 只有两行
-    var pairChips: AnyView? {
+    func pairChips(filter: BrowseFilter, facets: FilterFacets) -> AnyView? {
         let kinds = model.pairChipKinds
         guard !kinds.isEmpty else { return nil }
-        return AnyView(PairFilterChips(kinds: kinds, counts: model.filterFacets.pairCounts,
-                                       selected: model.browseFilter.format.pairKinds, onToggle: { model.togglePairKind($0) }))
+        return AnyView(PairFilterChips(kinds: kinds, counts: facets.pairCounts,
+                                       selected: filter.format.pairKinds, onToggle: { model.togglePairKind($0) }))
     }
 
     /// 条件列表（FL-74 至 FL-78）：鼠标停在有条件的筛选按钮上时出现，面板开着时不出。右边对齐按钮，不出窗口
     @ViewBuilder
     func conditionList(size: CGSize) -> some View {
-        let widths = effectiveBarWidths(size)
-        let tier = TopBarTier.choose(width: size.width, widths: widths, hasZoom: titleZoom != nil)
-        let summary = model.filterSummary
-        if summary.isActive {
-            let right = min(tier.filterButtonRight(width: size.width, widths: widths), size.width - TopBarTier.popoverMargin)
-            FilterConditionList(lines: summary.lines, matching: model.filterFacets.resultCount, total: model.filterFacets.total)
+        let summary = ToolbarFilterSummary(model)
+        if summary.details.isActive {
+            let right = min(toolbarLayout(size, summary: summary).filterRight, size.width - TopBarTier.popoverMargin)
+            let available = right - TopBarTier.popoverMargin
+            FilterConditionList(lines: summary.details.lines, matching: summary.matching, total: summary.total)
+                .visualEffect { content, geometry in
+                    content.offset(x: max(0, geometry.size.width - available))
+                }
                 .padding(.top, Self.filterPopoverTop)
                 .padding(.trailing, size.width - right)
                 .frame(width: size.width, height: size.height, alignment: .topTrailing)
@@ -277,12 +205,15 @@ extension RootView {
     /// 按钮右边的工具宽度不变，所以按钮上的字变长变短时面板不动
     @ViewBuilder
     /// topOffset：面板整体往下挪了多少（全屏时让开菜单栏）
-    func filterPanel(size: CGSize, tier: TopBarTier, widths: TopBarWidths, topOffset: CGFloat = 0) -> some View {
-        let left = TopBarTier.popoverLeft(buttonRight: tier.filterButtonRight(width: size.width, widths: widths),
+    func filterPanel(size: CGSize, topOffset: CGFloat = 0) -> some View {
+        let toolbar = toolbarLayout(size)
+        let left = TopBarTier.popoverLeft(buttonRight: toolbar.filterRight,
                                           panelWidth: FilterPanel.width, layerWidth: size.width)
-        FilterPanel(filter: model.browseFilter, type: model.filter, facets: model.filterFacets,
-                    loadingRatings: !model.ratingsLoaded && model.browseFilter.rating.isActive,
-                    typeCounts: model.filteredCounts,
+        let filter = model.browseFilter
+        let facets = model.filterFacets
+        FilterPanel(filter: filter, type: model.filter, facets: facets,
+                    loadingRatings: !model.ratingsLoaded && filter.rating.isActive,
+                    typeCounts: facets.typeCounts,
                     onType: { model.setFilter($0) },
                     onRating: { model.setRatingCriterion($0) },
                     onComparison: { model.setRatingComparison($0) },
@@ -291,6 +222,8 @@ extension RootView {
                     onToggleNoColorTag: { model.toggleNoColorTagFilter() },
                     onToggleProtection: { model.toggleProtectionFilter() },
                     onClear: { model.clearFilterWithToast() },
+                    onClose: { model.closeFilterPanel() },
+                    tip: YilanPopover.tip(button: toolbar.filterRight - toolbar.filterWidth / 2, panelLeft: left),
                     canClear: model.canClearFilter,
                     // 面板最低到窗口底上面 12（UI-115，画板 548）：中间一块按头部、「排序」一行和底部量到的高让出来，最高 420（FL-31）
                     maxSectionsHeight: 420,
@@ -299,12 +232,11 @@ extension RootView {
                     captureProgress: model.captureProgress,
                     onCapture: { model.toggleCaptureValue($0) },
                     onCaptureMonth: { model.toggleCaptureMonth($0) },
-                    sort: model.sortOrder,
-                    onSort: { ContextMenuPresenter.show(model.sortMenuItems()) { model.perform($0) } },
-                    pairChips: pairChips)
+                    pairChips: pairChips(filter: filter, facets: facets))
             // 面板自己吃掉落在它身上的点击，不让下面“点面板外关闭”收到
             .onTapGesture {}
             .onHover { model.setHovering("filterPanel", $0) }
+            .onDisappear { model.setHovering("filterPanel", false) }
             .padding(.top, Self.filterPopoverTop)
             .padding(.leading, left)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -312,54 +244,13 @@ extension RootView {
             // 单独垫在下面的透明点击层会被这一层挡住，收不到点击
             .contentShape(Rectangle())
             .onTapGesture { model.closeFilterPanel() }
-            .transition(.opacity.combined(with: .offset(y: -6)))
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6)))
     }
 
     /// 筛选面板、条件列表离窗口顶（筛选按钮 31 高、在 56 里居中，下面再空 8）
-    static let filterPopoverTop: CGFloat = 52
+    static let filterPopoverTop: CGFloat = 56
     /// 筛选面板最低到窗口底上面这么多（UI-115）
     static let filterPanelBottomGap: CGFloat = 12
-
-    /// 隐藏的测量视图：量出各控件每种样子的宽度（文字随语言变化），供 TopBarTier 选档
-    func topBarMeasurer(window: CGFloat, layout: StageLayout) -> some View {
-        let sample = model.zoomState ?? ZoomState(percent: 100, isFit: true, canZoomIn: true, canZoomOut: false)
-        let total = max(model.items.count, 1)
-        return ZStack {
-            if let content = model.pathMenuContent {
-                FolderTitleButton(content: content, windowWidth: window, willOpen: { false }, onChoose: { _ in })
-                    .fixedSize().measure { barWidths.identity = $0 }
-            }
-            if let line = titleFileLine(layout, inline: window < FolderTitleButton.compactBelow) {
-                line.fixedSize().measure { barWidths.fileLine = $0 }
-            }
-            FilterButton(summary: model.filterSummary, mode: .full, open: false, canClear: model.canClearFilter) {}
-                .measure { barWidths.filterFull = $0 }
-            FilterButton(summary: model.filterSummary, mode: .count, open: false, canClear: model.canClearFilter) {}
-                .measure { barWidths.filterCount = $0 }
-            FilterButton(summary: model.filterSummary, mode: .icon, open: false, canClear: model.canClearFilter) {}
-                .measure { barWidths.filterIcon = $0 }
-            ZoomControl(state: sample, percentOnly: true, titleBar: true) { _ in }
-                .fixedSize().measure { barWidths.zoom = $0 }
-            CounterPill(index: total - 1, total: total, sortMark: model.sortMark)
-                .fixedSize().measure { barWidths.counter = $0 }
-            CounterPill(index: total - 1, total: total, short: true, sortMark: model.sortMark)
-                .fixedSize().measure { barWidths.counterShort = $0 }
-            toolGroup(zoomInMenu: false, grid: false)
-                .fixedSize().measure { barWidths.tools = $0 }
-            toolGroup(zoomInMenu: false, grid: false, compact: true)
-                .fixedSize().measure { barWidths.toolsCompact = $0 }
-            toolGroup(zoomInMenu: false, grid: true)
-                .fixedSize().measure { gridToolsWidth = $0 }
-            if let content = gridCounter {
-                GridCounterPill(content: content, sortMark: model.sortMark).fixedSize().measure { gridCounterWidth = $0 }
-                GridCounterPill(content: content, short: true, sortMark: model.sortMark).fixedSize().measure { gridCounterShortWidth = $0 }
-            }
-        }
-        .opacity(0)
-        .frame(width: 0, height: 0, alignment: .topLeading)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
 
     /// 相机预览图状态下缩放菜单最上面的小字（spec C1-10）
     var cameraPreviewZoomNote: String? {

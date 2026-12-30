@@ -177,7 +177,7 @@ struct SidebarDropRunTests {
         names.compactMap { n in m.allItems.first { $0.name == n } }
     }
 
-    @Test("松手直接移动（不弹确认）：列表里少了这几项；提示条 DR-T01 带“⌘Z 撤销”、4 秒；⌘Z 全部回到原处，内容和修改时间不变（DR-16、DR-19、DR-22、DR-27）")
+    @Test("松手直接移动（不弹确认）：列表里少了这几项；提示条 DR-T01 带“撤销 ⌘Z”、4 秒；⌘Z 全部回到原处，内容和修改时间不变（DR-16、DR-19、DR-22、DR-27）")
     func moveAndUndo() async throws {
         let (m, source) = try makeModel()
         let dest = try tempFolder("精修")
@@ -191,7 +191,7 @@ struct SidebarDropRunTests {
         #expect(m.items.map(\.name) == ["harbor_night.png", "IMG_2052.jpg"])
         #expect(m.toast?.text == String(localized: "已移动 \(2) 项到“\(dest.lastPathComponent)”"))
         #expect(m.toast?.action == .undo)
-        #expect(m.toast?.detail == String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"))
+        #expect(m.toast?.detail == String(localized: "撤销"))
         await m.undoLast()
         #expect(try T5.snapshot(source) == before)
         #expect(listing(dest).isEmpty && hiddenLeftovers(dest).isEmpty)

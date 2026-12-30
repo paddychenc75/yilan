@@ -6,10 +6,12 @@ import SwiftUI
 struct SegmentLabelStyle: ButtonStyle {
     let selected: Bool
     let hovering: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 选中块是玉青实底，字用深色
+    var filled = false
+    @ViewerReduceMotion private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
-        let color: Color = selected ? Look.segmentTextOn
+        let color: Color = selected ? (filled ? YilanColor.onPrimary : Look.segmentTextOn)
             : configuration.isPressed ? Look.segmentTextPress
             : hovering ? Look.segmentTextHover : Look.segmentTextIdle
         configuration.label
@@ -25,7 +27,7 @@ struct SegmentThumb<Thumb: View>: ViewModifier {
     let id: String
     let namespace: Namespace.ID
     @ViewBuilder let thumb: () -> Thumb
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewerReduceMotion private var reduceMotion
 
     func body(content: Content) -> some View {
         content.background {
@@ -134,6 +136,21 @@ struct ToolGroup: View {
     var compact = false
     /// 键盘按钮：打开快捷键速查（KE1）
     var onShortcuts: () -> Void = {}
+    var viewingModel: BrowserModel? = nil
+
+    /// 同一颗玻璃里的信息和更多沿用 34 × 32 热区，反馈只由按钮样式画一次。
+    @ViewBuilder var infoButton: some View {
+        let help = Shortcuts.help(String(localized: "信息", comment: "顶部栏 ⓘ 的悬停提示（KC-166）"), .info)
+        if compact && infoEnabled {
+            Button(action: onInfo) { ToolButtonLabel(symbol: "info.circle").glyph }
+                .buttonStyle(YilanItemStyle(selected: infoSelected, circular: true))
+                .accessibilityAddTraits(infoSelected ? .isSelected : [])
+                .help(Text(verbatim: help))
+        } else {
+            // 不可用时保留悬停提示，但不触发动作或高亮（UI-114）。
+            ToolButton(symbol: "info.circle", help: help, selected: infoSelected, unavailable: !infoEnabled, action: onInfo)
+        }
+    }
 
     var body: some View {
         HStack(spacing: TopBarTier.rightSpacing) {
@@ -147,8 +164,7 @@ struct ToolGroup: View {
                     .accessibilityLabel(Text("向左旋转"))
                 }
             }
-            ToolButton(symbol: "info.circle", help: Shortcuts.help(String(localized: "信息", comment: "顶部栏 ⓘ 的悬停提示（KC-166）"), .info), selected: infoSelected,
-                       unavailable: !infoEnabled, action: onInfo)
+            infoButton
                 .accessibilityLabel(Text("信息", comment: "顶部栏 ⓘ 的悬停提示（KC-166）"))
             // 快捷键速查（KE1）：看视频、打不开时也能点；窗口窄时从 ⋯ 菜单打开（KE2）
             if !compact {
@@ -162,7 +178,7 @@ struct ToolGroup: View {
                 }
                 if zoomInMenu {
                     // 打不开时没有比例可写，组名只写“缩放”（UI-110）
-                    Section(zoomState.map { String(localized: "缩放 · \(ZoomPercentLabel.text($0.percent))", comment: "⋯ 菜单里缩放组的标题；%@ 是当前比例") }
+                    Menu(zoomState.map { String(localized: "缩放 · \(ZoomPercentLabel.text($0.percent))", comment: "⋯ 菜单里缩放组的标题；%@ 是当前比例") }
                             ?? String(localized: "缩放")) {
                         ZoomMenuItems(state: zoomState, includeSteps: true, stepsFirst: true, enabled: zoomEnabled, onZoom: onZoom)
                     }
@@ -170,22 +186,40 @@ struct ToolGroup: View {
                 }
                 // 窗口窄时旋转收在最上面一组（UI-34，规格 7.15 第 3 项）
                 if compact && showsRotate {
+                    if let model = viewingModel {
+                        Button(String(localized: "向右旋转")) { model.rotate(1) }.disabled(!rotateEnabled)
+                    }
                     Button(String(localized: "向左旋转"), action: onRotate).disabled(!rotateEnabled)
+                    if let model = viewingModel {
+                        Button(model.fillMenuTitle) { model.toggleFillWindow() }.disabled(!model.canToggleFillWindow)
+                        Button(model.effectiveStripVisible ? String(localized: "隐藏缩略图栏") : String(localized: "显示缩略图栏")) {
+                            model.effectiveStripVisible.toggle()
+                        }
+                    }
+                    Divider()
+                }
+                if let model = viewingModel, model.hasOpenedFolder {
+                    Button(String(localized: "导出照片短片…"), action: model.openMovie)
+                        .disabled(model.batchRunning || model.movieRequest != nil)
                     Divider()
                 }
                 // 不加快捷键：菜单栏已经注册了 ⌫ 等快捷键，这里再注册会按一次执行两次
                 ForEach(Array(moreItems.enumerated()), id: \.offset) { _, entry in
                     if let action = entry.action {
-                        Button(entry.title) { onAction(action) }.disabled(!entry.enabled)
+                        let label = entry.shortcut.map { entry.title + "　" + PathMenu.describe($0) } ?? entry.title
+                        Button(label) { onAction(action) }.disabled(!entry.enabled)
                     } else {
                         Divider()
                     }
                 }
+                if viewingModel != nil {
+                    Button(String(localized: "设置…")) { SettingsWindow.shared.show() }
+                }
             } label: {
-                ToolButtonLabel(symbol: "ellipsis")
+                ToolButtonLabel(symbol: "ellipsis").glyph
                     .overlay(alignment: .topTrailing) {
                         if updateVersion != nil {
-                            // 直径 9，系统强调色，1pt 深色描边，距按钮上、右 3
+                            // 直径 9，玉青，1pt 深色描边，距按钮上、右 3
                             Circle().fill(Theme.accent).frame(width: 9, height: 9)
                                 .overlay(Circle().stroke(Color.black.opacity(0.5), lineWidth: 1))
                                 .padding(3)
@@ -194,20 +228,11 @@ struct ToolGroup: View {
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
-            .buttonStyle(.plain)
+            .buttonStyle(YilanItemStyle(circular: true))
             .fixedSize()
             .help("更多")
         }
         .frame(height: 32)
-    }
-}
-
-/// 工具栏的竖线（参数表 toolbarDivider：1 × 16，白 14%）
-struct ToolbarDivider: View {
-    var body: some View {
-        Rectangle().fill(Look.toolbarDivider)
-            .frame(width: Look.toolbarDividerSize.width, height: Look.toolbarDividerSize.height)
-            .accessibilityHidden(true)
     }
 }
 
@@ -243,11 +268,17 @@ struct ToolButton: View {
 /// 按下时的底（VP-02 fillPress）；灰的按钮没有（VP-53）
 struct ToolPressStyle: ButtonStyle {
     var dimmed = false
+    var capsule = false
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(RoundedRectangle(cornerRadius: ToolButtonLabel.radius, style: .continuous)
-                .fill(configuration.isPressed && !dimmed ? Look.fillPress : .clear))
+        let fill = configuration.isPressed && !dimmed ? Look.fillPress : Color.clear
+        configuration.label.background {
+            if capsule {
+                Capsule().fill(fill)
+            } else {
+                RoundedRectangle(cornerRadius: ToolButtonLabel.radius, style: .continuous).fill(fill)
+            }
+        }
     }
 }
 
@@ -268,15 +299,19 @@ struct ToolButtonLabel: View {
     /// SF Symbols 的字号：图形约 19 点高（设计稿图标 19 × 19）
     static let symbolSize: CGFloat = 16
 
-    var body: some View {
+    var glyph: some View {
         Image(systemName: symbol)
             .font(.system(size: Self.symbolSize, weight: .regular))
             .foregroundStyle(.white)
             .offset(opticalOffset)
             .frame(width: width, height: Self.height)
+            .contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+    }
+
+    var body: some View {
+        glyph
             .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
                 .fill(selected ? Look.fillOn : hovering && !dimmed ? Look.fillHover : .clear))
-            .contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
             .onHover { hovering = $0 }
     }
 }
@@ -385,7 +420,7 @@ struct SidebarToggleButton: View {
         Button { if enabled { action() } } label: {
             Image(systemName: shown ? "rectangle.leftthird.inset.filled" : "sidebar.left")
                 .font(.system(size: 17, weight: .regular))
-                .foregroundStyle(shown ? Color(red: 0xF5 / 255, green: 0xF6 / 255, blue: 0xF7 / 255) : .white)
+                .foregroundStyle(shown ? YilanColor.textPrimary : .white)
                 .frame(width: 22)
             .frame(minWidth: Self.size, minHeight: Self.height, maxHeight: Self.height)
             .background(RoundedRectangle(cornerRadius: ToolButtonLabel.radius, style: .continuous)

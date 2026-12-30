@@ -16,6 +16,8 @@ enum FrameVideo {
         var frameValue: Int64
         var timescale: Int32
         var frames: Int
+        /// 变帧率样片指定各帧间距，未指定时仍用统一帧长。
+        var durations: [Int64]? = nil
     }
 
     static let h264 = Spec(codec: .h264, fileType: .mov, ext: "mov", frameValue: 1, timescale: 30, frames: 45)
@@ -40,6 +42,7 @@ enum FrameVideo {
         writer.add(input)
         guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
         writer.startSession(atSourceTime: .zero)
+        var pts: Int64 = 0
         for i in 0..<spec.frames {
             while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
             guard let pool = adaptor.pixelBufferPool else { throw CocoaError(.fileWriteUnknown) }
@@ -52,11 +55,12 @@ enum FrameVideo {
             let level = UInt8(min(255, 20 + i * 5))
             memset(base, Int32(level), row * height)
             CVPixelBufferUnlockBaseAddress(buffer, [])
-            let time = CMTime(value: Int64(i) * spec.frameValue, timescale: spec.timescale)
+            let time = CMTime(value: pts, timescale: spec.timescale)
+            pts += spec.durations?[i] ?? spec.frameValue
             guard adaptor.append(buffer, withPresentationTime: time) else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
         }
         input.markAsFinished()
-        writer.endSession(atSourceTime: CMTime(value: Int64(spec.frames) * spec.frameValue, timescale: spec.timescale))
+        writer.endSession(atSourceTime: CMTime(value: pts, timescale: spec.timescale))
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
         return url
@@ -181,6 +185,60 @@ struct FrameStepTests {
         await step(ready, 1)
         #expect(ready.speed == 1.5 && ready.player.defaultRate == 1.5)
         ready.setSpeed(1)
+    }
+
+    @Test("FR6-04：选帧从原暂停时间开始，首尾不越界")
+    func startFromPause() async throws {
+        let (video, dir) = try await player(FrameVideo.ntsc)
+        defer { video.stop(); try? FileManager.default.removeItem(at: dir) }
+        let t = CMTime(value: 1001, timescale: 30000)
+        video.seekToFrame(t)
+        #expect(video.currentTime == t.seconds)
+        try #require(await T5.waitFor { abs(video.player.currentTime().seconds - t.seconds) < 0.00001 })
+        video.seekToFrame(.invalid)
+        #expect(video.currentTime == 0)
+        video.seekToFrame(CMTime(seconds: 3600, preferredTimescale: 1))
+        #expect(abs(video.currentTime - video.duration) < 0.000001)
+    }
+
+    @Test("FR6-05：变帧率按实际呈现顺序逐帧前后移动，取帧与播放器一致")
+    func variableTiming() async throws {
+        let durations: [Int64] = [40, 100, 20, 80, 40, 120, 60, 20, 100, 40]
+        let spec = FrameVideo.Spec(codec: .h264, fileType: .mov, ext: "mov", frameValue: 40,
+                                   timescale: 1000, frames: durations.count, durations: durations)
+        let (video, dir) = try await player(spec)
+        defer { video.stop(); try? FileManager.default.removeItem(at: dir) }
+        let url = try #require(video.item?.url)
+        await seekAndSettle(video, 0.115)
+        var i = 1
+        for direction in [1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1] {
+            i = min(durations.count-1, max(0, i + direction))
+            await step(video, direction)
+            let expected = Double(durations.prefix(i).reduce(0,+)) / 1000
+            let still = try await FrameGrabber.grab(url, at: video.player.currentTime())
+            #expect(abs(video.currentTime - expected) < 0.002, "第 \(i) 帧")
+            #expect(abs(still.seconds - expected) < 0.002)
+        }
+    }
+
+    @Test("FR6-04：按逐帧后立即拖动、播放时，旧的逐帧请求不应覆盖新操作")
+    func interruptStep() async throws {
+        let (video, dir) = try await player(FrameVideo.h264)
+        defer { video.stop(); try? FileManager.default.removeItem(at: dir) }
+        await seekAndSettle(video, 0.2)
+        video.stepFrame(-1)
+        video.stepFrame(1)
+        video.beginScrub()
+        video.endScrub(atFraction: 0.6)
+        #expect(!video.frameStepping && video.framePending == nil)
+        await video.waitForFrameSteps()
+        #expect(video.readout == nil)
+        #expect(abs(video.currentTime - 0.9) < 0.002)
+        video.stepFrame(1)
+        video.play()
+        await video.waitForFrameSteps()
+        #expect(video.isPlaying)
+        #expect(video.readout == nil)
     }
 
     @Test("VT-23：百分之一秒向下取；超过 1 小时带小时")

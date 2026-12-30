@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import Yilan
@@ -89,9 +90,9 @@ struct GridChromeTests {
         #expect(s.totalText.hasPrefix("合计") || !Locale.current.identifier.hasPrefix("zh"))
     }
 
-    @Test("空文件夹卡片只剩“打开其他文件夹”：不再有“显示文件夹边栏”，有子文件夹的文件夹显示格子、不出这张卡片（v0.8 GF-70、UI7）")
+    @Test("VA7：空目录与无可预览文件可区分，只有子目录时仍显示格子")
     @MainActor
-    func emptyFolderCardHasNoSidebarButton() throws {
+    func emptyFolderCardContents() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("empty-card-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root.appendingPathComponent(".hidden"), withIntermediateDirectories: true)
@@ -99,18 +100,125 @@ struct GridChromeTests {
         try Data("x".utf8).write(to: root.appendingPathComponent("notes.txt"))
         let model = BrowserModel(settings: T5.settings(), recents: RecentFolders(defaults: T5.suite().defaults))
         model.apply(try FolderScanner.open(root))
-        // 只有隐藏文件夹、包：按“什么都没有”处理（GF-71）
         #expect(model.subfolders.isEmpty && model.showsEmptyFolderCard)
+        #expect(model.hasOtherFiles)
+        #expect(model.pathMenuContent?.ancestors.first?.name != nil)
+        try FileManager.default.removeItem(at: root.appendingPathComponent("notes.txt"))
+        try FileManager.default.removeItem(at: root.appendingPathComponent("Tool.app"))
+        let refreshed = try FolderScanner.scanFolder(root)
+        model.applySync(refreshed.items, subfolders: refreshed.subfolders, hasOtherFiles: refreshed.hasOtherFiles)
+        #expect(!model.hasOtherFiles && model.showsEmptyFolderCard)
         try FileManager.default.createDirectory(at: root.appendingPathComponent("02 仪式"), withIntermediateDirectories: true)
         model.apply(try FolderScanner.open(root))
         #expect(model.subfolders.map(\.name) == ["02 仪式"])
         #expect(!model.showsEmptyFolderCard && model.showsOnlySubfolders)
-        _ = EmptyFolderCard(folderName: "婚礼", onOpen: {})
+        #expect(NSImage(named: "VacantFolder") != nil)
+    }
+
+    @Test("VA4-02：空状态返回父级网格，保留视图偏好，网格里按 ⌘↑ 也只定位原目录", arguments: ViewMode.allCases)
+    @MainActor
+    func emptyFolderBack(_ mode: ViewMode) async throws {
+        let parent = try GridFolderFixture.make(subfolders: ["1 初选"], photos: ["aurora.jpg"])
+        defer { GridFolderFixture.cleanup(parent) }
+        let child = parent.appendingPathComponent("2 精修", isDirectory: true)
+        try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
+        if mode == .grid { try Data("x".utf8).write(to: child.appendingPathComponent("notes.txt")) }
+        let settings = T5.settings()
+        settings.openFolderView = .last
+        settings.lastViewMode = mode
+        let model = BrowserModel(settings: settings, recents: RecentFolders(defaults: T5.suite().defaults))
+        model.open(child, asFolder: true)
+        await model.scanTask?.value
+        #expect(model.showsEmptyFolderCard && model.viewMode == mode)
+        model.returnFromEmptyFolder()
+        model.returnFromEmptyFolder()   // 重复点按仍然只回一层
+        await model.scanTask?.value
+        let target = try #require(model.subfolders.first { $0.name == "2 精修" })
+        #expect(model.isGrid && model.items.count == 1 && model.current == nil)
+        #expect(model.grid == GridSelectionState(focus: target.url))
+        #expect(model.gridScrollRequest?.url == target.url)
+        #expect(settings.viewModeForFolder == mode)
+
+        #expect(model.handleKey(try GridFolderFixture.key(KeyCode.space, [], " ")))
+        await model.scanTask?.value
+        #expect(model.grid == GridSelectionState(focus: target.url))
+        #expect(model.handleKey(try GridFolderFixture.key(KeyCode.returnKey, [], "\r")))
+        await model.scanTask?.value
+        #expect(model.showsEmptyFolderCard && model.folderURL == target.url)
+        model.returnFromEmptyFolder()
+        await model.scanTask?.value
+        #expect(model.grid == GridSelectionState(focus: target.url))
+        #expect(model.handleKey(try GridFolderFixture.key(KeyCode.down, .command)))
+        await model.scanTask?.value
+        #expect(model.showsEmptyFolderCard && model.folderURL == target.url)
+        #expect(model.handleKey(try GridFolderFixture.key(KeyCode.up, .command)))
+        await model.scanTask?.value
+        #expect(model.grid == GridSelectionState(focus: target.url))
+        #expect(model.gridScrollRequest?.url == target.url)
+        #expect(model.focusedFolderToEnter?.url == target.url)
+    }
+
+    @Test("VA4-02：原目录消失、取消选择或混选中取消该目录后，回车和 ⌘↓ 不误进目录")
+    @MainActor
+    func emptyFolderReturnFocusExpires() async throws {
+        let parent = try GridFolderFixture.make(subfolders: ["2 精修"], photos: ["aurora.jpg"])
+        defer { GridFolderFixture.cleanup(parent) }
+        let child = parent.appendingPathComponent("1 初选", isDirectory: true)
+        try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
+        let model = try GridFolderFixture.model(child)
+        let keys = [try GridFolderFixture.key(KeyCode.returnKey, [], "\r"),
+                    try GridFolderFixture.key(KeyCode.down, .command)]
+        @MainActor func checkNoOpen() async {
+            let previous = model.grid
+            for key in keys {
+                #expect(model.handleKey(key))
+                await model.scanTask?.value
+                #expect(model.isGrid && model.grid == previous)
+                #expect(model.folderURL?.standardizedFileURL.path == parent.standardizedFileURL.path)
+            }
+        }
+        model.returnFromEmptyFolder()
+        await model.scanTask?.value
+        let target = try #require(model.focusedFolderToEnter)
+        let photo = try #require(model.items.first?.url)
+        model.gridClick(target.url, command: false, shift: false)
+        model.deselectAllInGrid()
+        #expect(model.grid == GridSelectionState(focus: target.url))
+        await checkNoOpen()
+        model.gridClick(target.url, command: false, shift: false)
+        model.gridClick(photo, command: true, shift: false)
+        model.gridClick(target.url, command: true, shift: false)
+        #expect(model.grid.selection == [photo] && model.grid.focus == target.url)
+        await checkNoOpen()
+
+        model.enterFolder(target)
+        await model.scanTask?.value
+        model.returnFromEmptyFolder()
+        await model.scanTask?.value
+        #expect(model.focusedFolderToEnter?.url == target.url)
+        let neighbor = try #require(model.subfolders.first { $0.url != target.url })
+        model.syncSubfolders([neighbor])
+        #expect(model.grid.selection.isEmpty && model.grid.focus == neighbor.url)
+        await checkNoOpen()
+    }
+
+    @Test("VA4-02：返回时父级不显示原目录，保留空选区")
+    @MainActor
+    func emptyFolderBackWithoutTile() async throws {
+        let parent = try GridFolderFixture.make(subfolders: [], photos: ["aurora.jpg"])
+        defer { GridFolderFixture.cleanup(parent) }
+        let hidden = parent.appendingPathComponent(".hidden", isDirectory: true)
+        try FileManager.default.createDirectory(at: hidden, withIntermediateDirectories: true)
+        let model = try GridFolderFixture.model(hidden)
+        model.returnFromEmptyFolder()
+        await model.scanTask?.value
+        #expect(model.isGrid && model.items.count == 1 && model.subfolders.isEmpty)
+        #expect(model.grid == .empty && model.current == nil && model.gridScrollRequest == nil)
     }
 
     @Test("选中的格子只有一圈外框，文件名变亮、中等粗细；格子本身没有底色（UI-70、UI-74）")
     @MainActor
-    func selectedTileLook() {
+    func selectedTileLook() throws {
         let cell = GridCellView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
         let metrics = GridMetrics(size: .default, width: 1280)
         let item = MediaItem(url: URL(fileURLWithPath: "/tmp/g/a.jpg"), format: .standard, fileSize: 1, modificationDate: .now)
@@ -118,6 +226,14 @@ struct GridChromeTests {
         #expect(!cell.showsSelectionRing)
         cell.configure(item: item, metrics: metrics, selected: true, rating: 3, dimmed: false)
         #expect(cell.showsSelectionRing)
+        let layers = cell.layer?.sublayers?.compactMap { $0 as? CAShapeLayer } ?? []
+        let ring = try #require(layers.first { $0.lineWidth == Look.tileSelected.ringWidth && !$0.isHidden })
+        #expect(ring.strokeColor == NSColor(YilanColor.selectionRing).cgColor)
+        cell.setThumbnailHidden(true)
+        cell.layoutSubtreeIfNeeded()
+        #expect(ring.isHidden)
+        cell.setThumbnailHidden(false)
+        #expect(!ring.isHidden)
         #expect(cell.tileBackgroundIsClear)
         #expect(GridCellView.nameFont(selected: true).pointSize == 12)
         #expect(GridCellView.nameFont(selected: false).pointSize == 12)

@@ -9,10 +9,12 @@ struct BatchDeleteRequest: Equatable {
     /// 确认后执行的就是它
     let plan: OpPlan
     let scope: Scope
+    let skippedFolderNote: String?
 
-    init(plan: OpPlan, scope: Scope) {
+    init(plan: OpPlan, scope: Scope, skippedFolderNote: String? = nil) {
         self.plan = plan
         self.scope = scope
+        self.skippedFolderNote = skippedFolderNote
     }
 
     /// 真正会删的项（显示文件）
@@ -41,9 +43,6 @@ struct BatchDeleteRequest: Equatable {
         rawOnly ? String(localized: "只删除 RAW", comment: "菜单项（PR-177）") : String(localized: "移到废纸篓")
     }
 
-    /// 确认框宽度：批量只删除 RAW 宽 320（PR-194），其余同 0.6
-    var width: CGFloat { rawOnly ? 320 : 300 }
-
     /// 有受保护的被留下时，正文下面的说明（TX-N05；受保护的里面有视频时 TX-N10）
     var protectedNote: String? {
         guard !protectedItems.isEmpty else { return nil }
@@ -55,10 +54,11 @@ struct BatchDeleteRequest: Equatable {
 
     /// 说明块（PR-134）：受保护的 → 不是同一张照片所以拆开的 → 两个文件的 → 附带文件的（C18，PR-257）。图标、文字
     var notes: [(symbol: String, text: String)] {
-        if rawOnly {
-            return OpSummary.rawOnlyNotes(protected: plan.protected.count, split: plan.splitNow.count, others: plan.notApplicable.count)
-        }
         var notes: [(String, String)] = []
+        if let skippedFolderNote { notes.append(("folder", skippedFolderNote)) }
+        if rawOnly {
+            return notes + OpSummary.rawOnlyNotes(protected: plan.protected.count, split: plan.splitNow.count, others: plan.notApplicable.count)
+        }
         if let note = protectedNote { notes.append(("lock", note)) }
         if let note = OpSummary.splitNote(plan.splitNow.count) { notes.append(("rectangle.split.2x1", note)) }
         let pairs = plan.units.filter { $0.files.count > 1 }
@@ -79,7 +79,6 @@ struct BatchDeleteRequest: Equatable {
         return String(localized: "其中有 \(videos) 个视频。", comment: "批量删除确认框正文的前缀；%lld 是数量") + body
     }
 
-    static func == (a: BatchDeleteRequest, b: BatchDeleteRequest) -> Bool { a.plan == b.plan && a.scope == b.scope }
 }
 
 /// 已经处理了几个。单独放在一个对象里，只有进度条自己看它：
@@ -192,9 +191,10 @@ extension BrowserModel {
     func requestBatchDelete() {
         guard canBatchDelete else { return }
         let all = selectedItems
+        let folderNote = skippedFolderNote
         guard all.count > 1 else { return }
         if let plan = planUnitsIfReady(for: all, action: .trash) {
-            showBatchDeleteConfirm(plan)
+            showBatchDeleteConfirm(plan, folderNote: folderNote)
             return
         }
         trashBusy = true
@@ -203,12 +203,12 @@ extension BrowserModel {
             trashBusy = false
             // 核对中途按了 Esc：不弹确认框、不动文件、选中不变（PR-24）
             guard !plan.cancelled else { return }
-            showBatchDeleteConfirm(plan)
+            showBatchDeleteConfirm(plan, folderNote: folderNote)
         }
     }
 
     /// 按计划弹确认框。受保护的不删：确认框写明留下几项；全是受保护的时不弹框，直接说明（LK3，缩小后的范围）
-    private func showBatchDeleteConfirm(_ plan: OpPlan) {
+    private func showBatchDeleteConfirm(_ plan: OpPlan, folderNote: String?) {
         let kept = plan.protected
         guard !plan.units.isEmpty else {
             if !kept.isEmpty {
@@ -220,11 +220,11 @@ extension BrowserModel {
         }
         var scope = BatchDeleteRequest.Scope.some
         // 「全部」的写法只在这次要删的正好是眼前列表的全部时用（LK3-06）
-        if kept.isEmpty, plan.units.count == items.count {
+        if folderNote == nil, kept.isEmpty, plan.units.count == items.count {
             scope = browseFilter.isActive || filter != .all ? .wholeFilter : .wholeFolder
         }
         withAnimation(.easeOut(duration: 0.15)) {
-            pendingBatchDelete = BatchDeleteRequest(plan: plan, scope: scope)
+            pendingBatchDelete = BatchDeleteRequest(plan: plan, scope: scope, skippedFolderNote: folderNote)
         }
     }
 
@@ -353,18 +353,18 @@ extension BrowserModel {
         } else if !result.untouched.isEmpty {
             showToast(symbol: "stop.circle",
                       text: OpSummary.withCompanionIssues(String(localized: "已停止：\(moved.count) 项已移到废纸篓，\(result.untouched.count) 项没有移动", comment: "批量删除被停止后的提示条"), issues),
-                      detail: moved.isEmpty ? nil : String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
+                      detail: moved.isEmpty ? nil : String(localized: "撤销"),
                       action: moved.isEmpty ? nil : .undoDelete, duration: 4)
         } else if !moved.isEmpty, rawOnly {
             // 「已将 6 个 RAW 移到废纸篓，留下 6 个 JPEG」，有跳过接「，跳过 1 项」（PR-202）
             let text = OpSummary.rawOnlyDone(raws: moved.count, kept: moved.count, heif: moved.contains { PairSummary.isHEIF($0.shown) },
                                              skipped: plan.protected.count + plan.splitNow.count + plan.droppedOnRefresh.count)
             showToast(symbol: "trash", text: text,
-                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete, duration: 4)
+                      detail: String(localized: "撤销"), action: .undoDelete, duration: 4)
         } else if !moved.isEmpty {
             let files = moved.reduce(0) { $0 + $1.files.count }
             showToast(symbol: "trash", text: OpSummary.withCompanionIssues(OpSummary.trashed(units: moved.count, files: files, companions: extras, kept: kept), issues),
-                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete,
+                      detail: String(localized: "撤销"), action: .undoDelete,
                       tone: issues.isEmpty ? .normal : .warning, solid: !issues.isEmpty, duration: 4)
         }
     }
@@ -566,7 +566,9 @@ extension BrowserModel {
         guard canShowGridMenu, hasOpenedFolder else { return [] }
         let slideshow = slideshowMenuItem()
         var entries: [ContextMenuPresenter.Entry] = [
-            .init(title: String(localized: "全选"), shortcut: MenuShortcut(key: "a", command: true), enabled: !items.isEmpty) { [weak self] in self?.selectAllInGrid() },
+            .init(title: String(localized: "全选"), shortcut: MenuShortcut(key: "a", command: true), enabled: visiblePickCount > 0) { [weak self] in
+                self?.pickAllVisibleMedia()
+            },
             .separator,
             // 子菜单和筛选面板底部「排序」、菜单栏「显示 › 排序方式」是同一份（ST-17）
             .init(title: Self.sortMenuTitle, enabled: canChangeSort, submenu: sortMenuItems()) { [weak self] in self?.perform($0) },
@@ -673,7 +675,7 @@ extension BrowserModel {
         let rated = String(localized: "已给 \(shown) 项评 \(value) 星", comment: "批量评星后的提示条：项数、星级")
         let text = plan.splitNow.isEmpty ? rated : OpSummary.endSentence(rated + OpSummary.splitClause(plan.splitNow.count))   // 多句收尾（CW-33）
         showToast(symbol: "star", text: text,
-                  detail: changes.isEmpty ? nil : String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
+                  detail: changes.isEmpty ? nil : String(localized: "撤销"),
                   action: changes.isEmpty ? nil : .undo, duration: 4)
     }
 

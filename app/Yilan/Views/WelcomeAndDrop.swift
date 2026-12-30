@@ -2,151 +2,98 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 没有打开任何文件时（画板 551，UI-80 至 UI-83）：没有玻璃卡片，内容居中；底由 RootView+Cards 画（VP-36）。
-/// 从上到下：一览图标 100、标题、副标题、“打开…”（唯一的主按钮）和“快捷键”、最近打开（有记录时）、“设置默认打开方式”。
-/// compact：窗口矮于 550 时（style.css `#app.short`）图标 48、标题 18、最近打开每行 26
+/// 1064–1067。只有装饰随时间变化。打开、回车、拖放和最近目录从首帧即可使用。
 struct WelcomeCard: View {
     let recents: [RecentFolder]
     var compact = false
+    var dropping = false
     let onOpen: () -> Void
     let onOpenRecent: (RecentFolder) -> Void
     let onRemoveRecent: (RecentFolder) -> Void
-    /// “快捷键”按钮：打开快捷键速查表，和「帮助 › 快捷键」、按 ? 是同一张（2026-12-20 负责人定，取代原来写死按键的弹出列表）
-    let onShowShortcuts: () -> Void
 
-    /// 最近打开的列表宽 314（UI-82）
-    static let recentWidth: CGFloat = 314
+    @State private var start = ContinuousClock.now
+    @State private var finished = false
+    @ViewerReduceMotion private var reduced
+    static let duration = 1.25
 
     var body: some View {
-        VStack(spacing: compact ? 4 : 10) {
-            WelcomeIcon(size: compact ? 48 : 100)
-                .lookShadow([Look.welcomeIconShadow], in: Rectangle())
-            Text("欢迎使用一览")
-                .font(.system(size: compact ? 18 : 24, weight: .semibold))
-                .tracking(0.1)
-                .foregroundStyle(.white)
-                .padding(.top, compact ? 4 : 7)
-            Text("打开照片、视频或文件夹，开始浏览。", comment: "欢迎页副标题（UI-T16）")
-                .font(.system(size: 13.5))
-                .foregroundStyle(Look.welcomeSubtitle)
-                .multilineTextAlignment(.center)
-                .padding(.top, compact ? 0 : 3)
-            HStack(spacing: 6) {
-                Button(action: onOpen) {
-                    Label(String(localized: "打开", comment: "欢迎页主按钮（UI-T17）。按钮上不写省略号，免得看起来像字被截断（2026-12-19 负责人）"), systemImage: "folder")
-                }
-                .buttonStyle(PrimaryCapsuleButtonStyle(height: compact ? 32 : 36, minWidth: 125, horizontalPadding: 20))
-                .keyboardShortcut(.defaultAction)
-                Button(action: onShowShortcuts) {
-                    Label("快捷键", systemImage: "keyboard")
-                }
-                .buttonStyle(SecondaryButtonStyle(height: compact ? 32 : 36, minor: true))
-            }
-            .padding(.top, compact ? 6 : 14)
-            .padding(.bottom, compact ? 6 : 10)
-
-            if !recents.isEmpty {
-                RecentList(recents: recents, compact: compact, onOpen: onOpenRecent, onRemove: onRemoveRecent)
-                    .padding(.top, compact ? 0 : 8)
-            }
-
-            // 最下面一个链接：打开设置 › 文件格式（UI-83；一览不自己改默认打开方式，spec DF-10）
-            DefaultViewerLink()
-                .padding(.top, compact ? 2 : 15)
+        let still = finished || dropping || reduced
+        TimelineView(.animation(minimumInterval: 1 / 60, paused: still)) { _ in
+            let elapsed = start.duration(to: .now).components
+            let time = Double(elapsed.seconds) + Double(elapsed.attoseconds) * 1e-18
+            scene(time: still ? Self.duration : min(time, Self.duration))
         }
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, 32)
-        .padding(.vertical, 12)
+        .task(id: dropping || reduced) {
+            if !dropping && !reduced && !finished {
+                do { try await Task.sleep(until: start.advanced(by: .seconds(Self.duration)), clock: .continuous) }
+                catch { return }
+            }
+            finished = true
+        }
     }
-}
 
-/// 最近打开（UI-82，VP-38）：上沿一条 separator，标题“最近打开”，每行 45 高：文件夹图标、名字（中等）、
-/// 右边小字写上一级文件夹名、最右一个向右的箭头。不再有封面和“N 个文件”
-struct RecentList: View {
-    let recents: [RecentFolder]
-    var compact = false
-    let onOpen: (RecentFolder) -> Void
-    let onRemove: (RecentFolder) -> Void
-    @Environment(\.displayScale) private var displayScale
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Rectangle().fill(Look.separator).frame(height: Look.hairline(displayScale))
-            Text("最近打开")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Look.sectionHeader)
-                .padding(EdgeInsets(top: compact ? 6 : 16, leading: 10, bottom: compact ? 2 : 8, trailing: 10))
-                .accessibilityAddTraits(.isHeader)
-            ForEach(recents) { folder in
-                RecentRow(folder: folder, height: compact ? 26 : 45) { onOpen(folder) }
-                    .contextMenu {
-                        Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
-                        Button("从列表中移除") { onRemove(folder) }
+    func scene(time: Double) -> some View {
+        GeometryReader { geo in
+            ZStack {
+                WelcomeBackdrop()
+                WelcomeSheets(time: time, recents: !recents.isEmpty)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+                VStack(spacing: 0) {
+                    WelcomeMark(time: time, size: compact ? 72 : 102)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                    YilanWordmark(size: compact ? 22 : 28)
+                        .frame(height: compact ? 28 : 35)
+                        .accessibilityAddTraits(.isHeader)
+                        .foregroundStyle(Look.paper)
+                        .padding(.top, compact ? 9 : 13)
+                    Text("将照片、视频或文件夹拖到这里")
+                        .font(.system(size: compact ? 13 : 14))
+                        .foregroundStyle(Look.welcomeSubtitle)
+                        .padding(.top, compact ? 10 : 12)
+                    Button(action: onOpen) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "folder").font(.system(size: 16))
+                            Text("打开").fixedSize()
+                            Text(verbatim: "⌘O").font(.system(size: 11)).opacity(YilanColor.hintOpacity)
+                                .padding(.leading, 9).accessibilityHidden(true)
+                        }
                     }
-            }
-        }
-        .frame(width: WelcomeCard.recentWidth)
-        .multilineTextAlignment(.leading)
-    }
-}
-
-/// 最近打开的一行（UI-82）：高 45，左右 10，间隔 12；图标 22、#73B9EC；名字 13.5 中等；上一级 12 号；箭头 13
-struct RecentRow: View {
-    let folder: RecentFolder
-    var height: CGFloat = 45
-    let action: () -> Void
-    @State private var hovering = false
-
-    /// 右边小字：上一级文件夹的显示名（只看路径文字，不读盘）；盘根、/Volumes 下的盘没有上一级可写
-    static func parentName(of folder: RecentFolder) -> String? {
-        let parent = (folder.path as NSString).deletingLastPathComponent
-        guard !parent.isEmpty, parent != folder.path, parent != "/Volumes" else { return nil }
-        return FolderDisplayName.name(ofPath: parent)
-    }
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: "folder.fill")
-                    .font(.system(size: height < 30 ? 15 : 19))
-                    .foregroundStyle(Look.recentIcon)
-                    .frame(width: 22)
-                Text(verbatim: folder.name)
-                    .font(.system(size: 13.5, weight: .medium))
-                    .foregroundStyle(Look.recentName)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .layoutPriority(1)
-                Spacer(minLength: 8)
-                if let parent = Self.parentName(of: folder) {
-                    Text(verbatim: parent)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Look.recentDetail)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    .buttonStyle(YilanActionStyle(.primary, height: compact ? 35 : 38, minWidth: 146))
+                    .accessibilityLabel(Text("打开"))
+                    .keyboardShortcut(.defaultAction)
+                    .padding(.top, compact ? 20 : 26)
+                    if !recents.isEmpty {
+                        VStack(spacing: 0) {
+                            YilanDivider().padding(.bottom, compact ? 4 : 10)
+                            ForEach(recents) { folder in
+                                SidebarRecentRow(folder: folder, height: compact ? 28 : 35,
+                                                 onOpen: { onOpenRecent(folder) },
+                                                 onRemove: { onRemoveRecent(folder) })
+                            }
+                        }
+                        .frame(width: 300)
+                        .padding(.top, compact ? 16 : 26)
+                    }
                 }
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Look.recentChevron)
+                .position(x: geo.size.width / 2, y: geo.size.height * (compact ? 0.48 : 0.455))
             }
-            .padding(.horizontal, 10)
-            .frame(height: height)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? Look.recentHover : .clear))
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(folder.displayPath)
+        .clipped()
     }
 }
 
-/// 设计稿里的 App 图标（由设计稿 SVG 渲染的 PNG）
+/// 与系统及快捷键窗口共用应用图标，保留系统留白。
 struct WelcomeIcon: View {
     let size: CGFloat
 
     var body: some View {
-        if let image = NSImage(named: "WelcomeIcon") {
-            Image(nsImage: image).resizable().interpolation(.high).frame(width: size, height: size)
+        if let image = NSApp.applicationIconImage {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
         } else {
             StackedPhotosIcon()
         }
@@ -172,8 +119,8 @@ struct DropOverlay: View {
                     .foregroundStyle(.white)
                     .padding(.top, 8)
                 Text(summary.detail)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.text2)
+                    .font(.system(size: YilanMetrics.labelSize))
+                    .foregroundStyle(YilanColor.textSecondary)
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -204,7 +151,7 @@ struct FileDropDelegate: DropDelegate {
 
     func validateDrop(info: DropInfo) -> Bool {
         // 自己拖出去的文件不算「拖入打开」（spec X8-04）。v0.8：认拖动板上的内部标记（实验 X11），gridDragging 留着做双保险
-        guard BrowserModel.shared.gridDragging.isEmpty,
+        guard BrowserModel.shared.frameRequest == nil, BrowserModel.shared.gridDragging.isEmpty,
               NSPasteboard(name: .drag).types?.contains(.yilanInternalDrag) != true,
               // 拖的是文件夹格子（v0.8 GF-84）：不当成“拖进来一个文件夹去打开”
               NSPasteboard(name: .drag).types?.contains(.yilanFolderDrag) != true else { return false }
@@ -242,39 +189,5 @@ struct FileDropDelegate: DropDelegate {
             Task { @MainActor in onOpen(url) }
         }
         return true
-    }
-}
-
-/// 打开设置 › 文件格式（PD-18：v0.2 的「设为默认」按钮换成这个入口；v0.8 UI-83 字改成“设置默认打开方式”，次要的链接样子；2026-12-20 去掉省略号，UI-T20）
-struct DefaultViewerLink: View {
-    @State private var hovering = false
-
-    var body: some View {
-        Button { SettingsWindow.shared.show(pane: .formats) } label: {
-            Text("设置默认打开方式", comment: "欢迎页最下面的链接（UI-T20）")
-                .font(.system(size: 12))
-                .foregroundStyle(hovering ? Color.white : Look.cardLink)
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .pointerStyle(.link)
-    }
-}
-
-/// 蓝色强调按钮（设计稿 .btn.blue）
-struct AccentButtonStyle: ButtonStyle {
-    var height: CGFloat = 32
-    var fontSize: CGFloat = 13
-    var enabled = true
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: fontSize, weight: .medium))
-            .foregroundStyle(enabled ? .white : Theme.text2)
-            .padding(.horizontal, height < 30 ? 12 : 16)
-            .frame(height: height)
-            .background(Capsule().fill(enabled ? Theme.accent : Color.white.opacity(0.1)))  // LookUsage: 允许（设置窗口、更新提示用的旧按钮，这一轮没改）
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .contentShape(Capsule())
     }
 }

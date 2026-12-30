@@ -51,7 +51,7 @@ struct MenuStructureTests {
             "reveal", "copy/⌥copyPath", "—",
             "setWallpaper", "share", openWith, "—",
             // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：「显示信息」下面插入铺满窗口、幻灯片播放
-            "rotateLeft", "rotateRight", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
+            "rotateLeft", "rotateRight", "addFrame", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
             "copyTo", "moveTo", "—",
             rateMenu, "色点", "tagsPanel", "—",
             "trash",
@@ -74,7 +74,7 @@ struct MenuStructureTests {
             "reveal", "copy/⌥copyPath", "—",
             "setWallpaper", "share", openWith, "—",
             // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：「显示信息」下面插入铺满窗口、幻灯片播放
-            "rotateLeft", "rotateRight", "exportJPEG", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
+            "rotateLeft", "rotateRight", "addFrame", "exportJPEG", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
             "copyTo", "moveTo", "—",
             rateMenu, "色点", "tagsPanel", "—",
             "trash",
@@ -91,7 +91,7 @@ struct MenuStructureTests {
         #expect(tokens(items) == [
             "reveal", "copy/⌥copyPath", "—",
             "setWallpaper", "share", openWith, "—",
-            "rotateLeft", "rotateRight", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
+            "rotateLeft", "rotateRight", "addFrame", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
             "saveFrame", "copyFrame", "—",
             "copyTo", "moveTo", "—",
             rateMenu, "色点", "tagsPanel", "—",
@@ -112,20 +112,21 @@ struct MenuStructureTests {
             "reveal", "copy/⌥copyPath", "—",
             "setWallpaper", "share", openWith, "—",
             // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：单张时「显示信息」下面插入幻灯片播放
-            "toggleInfo", "toggleSlideshow", "—",
+            "addFrame", "toggleInfo", "toggleSlideshow", "—",
             "copyTo", "moveTo", "—",
             rateMenu, "色点", "tagsPanel", "—",
             "trash",
         ])
         m.gridClick(try #require(m.items.first { $0.name == "DSC_0001.x3f" }).url, command: false, shift: false)
-        #expect(tokens(designed(m, .gridItem)).prefix(9) == [
-            "reveal", "copy/⌥copyPath", "—", "setWallpaper", "share", openWith, "—", "exportJPEG", "toggleInfo",
+        #expect(tokens(designed(m, .gridItem)).prefix(10) == [
+            "reveal", "copy/⌥copyPath", "—", "setWallpaper", "share", openWith, "—", "addFrame", "exportJPEG", "toggleInfo",
         ])
         m.selectAllInGrid()
         let multi = designed(m, .gridItem)
         #expect(tokens(multi) == [
             "reveal", "copy/⌥copyPath", "—",
             "setWallpaper", "share", openWith, "—",
+            "addFrame", "—",
             "copyTo", "moveTo", "—",
             rateMenu, "色点", "tagsPanel", "—",
             "trash",
@@ -247,7 +248,7 @@ struct MenuStructureTests {
         #expect(tokens(m.fileMenu(.single)) == [
             "reveal", "copy/⌥copyPath", "—", "setWallpaper", "share", openWith, "—",
             // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：「显示信息」下面插入铺满窗口、幻灯片播放
-            "rotateLeft", "rotateRight", "toggleInfo", "toggleFill", "toggleSlideshow", "—", "copyTo", "moveTo", "—", rateMenu, "色点", "tagsPanel", "—", "trash",
+            "rotateLeft", "rotateRight", "addFrame", "toggleInfo", "toggleFill", "toggleSlideshow", "—", "copyTo", "moveTo", "—", rateMenu, "色点", "tagsPanel", "—", "trash",
         ])
         for context in [FileMenuContext.single, .more, .gridItem, .menuBarFile] {
             let t = tokens(m.fileMenu(context))
@@ -416,6 +417,8 @@ struct MenuSnapshotTests {
         await T5.waitFor { m.showingCameraPreview }
         dump("画廊 · RAW（相机预览图）", m, [.single, .more])
         await pick("river.mp4")
+        // 全量时机器忙，视频载入可能超过上面的 0.2 秒；能取画面了再拍菜单
+        await T5.waitFor { m.canGrabFrame }
         dump("画廊 · 视频", m, [.single, .more])
         await pick("broken.jpg")
         await T5.waitFor { m.failure != nil }
@@ -452,7 +455,10 @@ struct MenuSnapshotTests {
         let shared = BrowserModel.shared
         shared.closeFolder()
         shared.sidebar.overlayOpen = false
-        shared.sidebar.userWantsVisible = false
+        // VA3-18：无目录时只改欢迎页临时状态，保持原来的收起快照，不写浏览偏好。
+        let welcomeVisible = shared.sidebar.welcomeVisible
+        shared.sidebar.welcomeVisible = false
+        defer { shared.sidebar.welcomeVisible = welcomeVisible }
         // 视图模式不随关文件夹复原：前面的测试切到过图标视图，“显示”菜单的勾和 G 就落在另一项上（2026-12-21 晚又失败一次）
         shared.viewMode = .gallery
         let wasKey = shared.mainWindowIsKey

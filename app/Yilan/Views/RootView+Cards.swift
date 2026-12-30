@@ -19,8 +19,9 @@ extension RootView {
         let size = layout.size
         let width = gridWidth(size)
         return ZStack(alignment: .topLeading) {
-            GridCollection(model: model, items: model.items, folders: model.subfolders, noMatchRow: model.showsGridNoMatchRow,
-                           selection: model.grid.selection,
+            GridCollection(model: model, entries: model.gridEntries, noMatchRow: model.showsGridNoMatchRow,
+                           dateGrouping: model.dateGrouping, dateListVersion: model.itemsVersion,
+                           selection: model.grid.selection, picking: model.isPicking, focus: model.grid.focus,
                            ratings: model.displayRatings, size: model.gridSize,
                            viewport: CGSize(width: width, height: size.height),
                            sideMargin: DockGeometry.gridSideMargin(docked: layout.docked), scrollRequest: model.gridScrollRequest,
@@ -28,14 +29,7 @@ extension RootView {
                            previewSeen: model.cameraPreviewSeen, tags: model.displayTags,
                            protectedURLs: model.displayProtected, pairBadges: model.displayPairBadges)
                 .frame(width: width, height: size.height)
-            // 顶部和底部各一段渐暗（spec V1-09）。v0.8 第二轮底栏不带玻璃（UI-73）：底栏那一段（离底 12 + 高 40）铺实底，
-            // 格子滚到底栏后面时不透出来（设计稿里网格区域到底栏的线为止），实底上面再接一小段渐暗
-            VStack(spacing: 0) {
-                Look.gridFadeTop.frame(height: 74)
-                Spacer(minLength: 0)
-                if !model.hasOpenedFolder { Look.gridFadeBottom.frame(height: 86) }
-            }
-            .allowsHitTesting(false)
+            // 顶带随顶栏一起显示，这里只画底栏衬底，避免叠加两层渐变挡住玻璃下的缩略图。
             if model.hasOpenedFolder {
                 // v0.8 第二轮（UI-73）：不带玻璃，离窗口底 12。实底和底栏放在同一组里画：
                 // 单独放在网格上面的纯色层会被 AppKit 的网格盖住（只有和控件在一组时才画在网格上面）
@@ -45,11 +39,14 @@ extension RootView {
                         GridStage.color.frame(height: Look.gridBarBottom + GridInfoBar.height)
                     }
                     .allowsHitTesting(false)
-                    gridInfoBar
-                        .frame(width: layout.gridBarWidth)
+                    selectionBar(width: layout.gridBarWidth)
                         .padding(.bottom, Look.gridBarBottom)
                 }
                 .frame(width: size.width, height: size.height, alignment: .bottom)
+            } else {
+                Look.gridFadeBottom.frame(height: 86)
+                    .frame(width: size.width, height: size.height, alignment: .bottom)
+                    .allowsHitTesting(false)
             }
             // 按键评星的闪现：信息条上方（spec V4-04）
             StarBar(rating: model.ratingFlash?.value ?? model.currentRating ?? 0, enabled: true, flash: model.ratingFlash)
@@ -128,7 +125,8 @@ extension RootView {
                                     // 选了几项只在标题栏右边写一次（UI-71），面板里只写构成“4 张图片 · 1 个视频”
                                     lines: [s.composition],
                                     totalSize: s.sizeText,
-                                    onClose: { model.setInfoVisible(false) }, onReveal: { model.perform(.reveal) })
+                                    onClose: { model.setInfoVisible(false) }, onReveal: { model.perform(.reveal) },
+                                    frameTitle: model.frameActionTitle, onFrame: { model.perform(.addFrame) })
         }
         return GridSummaryPanel(title: model.folderURL.map { FolderDisplayName.name(of: $0) } ?? "", lines: [model.folderCountText],
                                 totalSize: GridSummary(model.allItems, size: model.entryBytes).sizeText,
@@ -153,7 +151,7 @@ extension RootView {
     /// 状态卡片（v0.8 第二轮 UI-80 至 UI-87）：都不带玻璃。欢迎页、空文件夹自己画底（VP-36，WelcomeBackdrop、VacantBackdrop），
     /// 底放在这一层最下面（zIndex −1），不盖住标题栏
     @ViewBuilder
-    func cards(_ size: CGSize, docked: Bool) -> some View {
+    func cards(_ size: CGSize, docked: Bool, dropping: Bool = false) -> some View {
         let short = size.height < Self.compactCardHeight
         let cardTop = short ? Self.shortCardTop : Self.dockedCardTop
         let cardBottom = short ? Self.shortCardBottom : Self.dockedCardBottom
@@ -168,8 +166,11 @@ extension RootView {
                 .frame(width: size.width, height: size.height)
                 .zIndex(-1)
             DockedCardLayout(top: cardTop, bottom: cardBottom) {
-                EmptyFolderCard(folderName: model.folderURL.map { FolderDisplayName.name(of: $0) } ?? "",
-                                onOpen: model.showOpenPanel)
+                EmptyFolderCard(parentName: model.pathMenuContent?.ancestors.first?.name,
+                                hasOtherFiles: model.hasOtherFiles, size: size,
+                                onBack: model.returnFromEmptyFolder, onOpen: model.showOpenPanel)
+                    .disabled(model.openingFolder != nil || !model.canSwitchFolder)
+                    .onHover { model.setHovering("card", $0) }
             }
         } else if model.showsEmptyFilterResult {
             DockedCardLayout(top: cardTop, bottom: cardBottom) {
@@ -177,19 +178,14 @@ extension RootView {
                     .onHover { model.setHovering("card", $0) }
             }
         } else if !model.hasOpenedFolder {
-            WelcomeBackdrop()
-                .frame(width: size.width, height: size.height)
-                .zIndex(-1)
-            DockedCardLayout(top: cardTop, bottom: cardBottom) {
-                WelcomeCard(
-                    recents: model.recents.existing(limit: 3),
-                    compact: size.height < Self.compactCardHeight,
-                    onOpen: model.showOpenPanel,
-                    onOpenRecent: { model.open($0.url) },
-                    onRemoveRecent: { model.recents.remove($0) },
-                    onShowShortcuts: { model.perform(.cheatSheet) }
-                )
-            }
+            WelcomeCard(
+                recents: model.sidebarPresentation.visible ? [] : model.recents.existing(limit: 3),
+                compact: size.height < Self.compactCardHeight, dropping: dropping,
+                onOpen: model.showOpenPanel,
+                onOpenRecent: { model.open($0.url) },
+                onRemoveRecent: { model.recents.remove($0) }
+            )
+            .frame(width: size.width, height: size.height)
         }
     }
 }

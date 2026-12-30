@@ -49,6 +49,46 @@ private func thumbCenter(of cell: GridCellView) -> NSPoint {
 @Suite("macOS 15 复查：图标视图里留着复用的旧格子（第 1、2 条）", .serialized)
 @MainActor
 struct GridStaleCellTests {
+    @Test("回网格等视口真正排好才定位，更新的请求或焦点能取消旧定位", arguments: ["current", "request", "focus"])
+    func restoreAfterLayout(_ change: String) async {
+        let model = BrowserModel(settings: T5.settings(), recents: RecentFolders(defaults: T5.suite().defaults))
+        let items = fakeItems(90, folder: "late-viewport")
+        let target = items[60].url
+        model.viewMode = .grid
+        model.grid = .single(target)
+        model.requestGridScroll(to: target)
+        let grid = GridCollection(model: model, entries: GridEntries(folders: [], items: items), selection: [target],
+                                  focus: target, ratings: [:], size: .default, viewport: CGSize(width: 1280, height: 800),
+                                  scrollRequest: model.gridScrollRequest)
+        let coordinator = grid.makeCoordinator()
+        let view = GridCollectionNSView()
+        view.collectionViewLayout = coordinator.layout
+        view.register(GridItem.self, forItemWithIdentifier: GridItem.identifier)
+        view.dataSource = coordinator
+        let scroll = GridScrollView()
+        scroll.documentView = view
+        coordinator.attach(view, scroll: scroll)
+        coordinator.update(grid)
+        // 旧实现在下一个主队列回合重试一次，此时网格仍未挂进窗口。
+        await withCheckedContinuation { c in DispatchQueue.main.async { c.resume() } }
+        if change == "request" { model.requestGridScroll(to: items[0].url) }
+        if change == "focus" { model.grid = .single(items[1].url) }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1280, height: 800),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { coordinator.detach(); window.close() }
+        window.contentView = scroll
+        scroll.layoutSubtreeIfNeeded()
+        let visible = scroll.contentView.bounds
+        #expect(visible.height > 0)
+        if change == "current" {
+            let frame = coordinator.layout.frame(at: 60)
+            #expect(visible.minY <= frame.minY && visible.maxY >= frame.maxY)
+        } else {
+            #expect(visible.minY == 0)
+        }
+    }
+
     @Test("藏起来的格子不接鼠标：hitTest 返回 nil；显示着的照常接")
     func hiddenCellIgnoresHits() throws {
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))

@@ -61,6 +61,8 @@ struct LocalizationTests {
         let path = try #require(Bundle.main.path(forResource: "en", ofType: "lproj"))
         let en = try #require(Bundle(path: path))
         #expect(en.localizedString(forKey: "通用", value: nil, table: nil) == "General")
+        #expect(en.localizedString(forKey: "toolbar.select", value: nil, table: nil) == "Select")
+        #expect(en.localizedString(forKey: "cheatSheet.group.selecting", value: nil, table: nil) == "Selecting")
         #expect(en.localizedString(forKey: "CFBundleDisplayName", value: nil, table: "InfoPlist") == "Yilan")
     }
 

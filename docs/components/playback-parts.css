@@ -1,0 +1,79 @@
+/* 控制条外壳不裁切指针时间或焦点环。图标槽与反馈层独立。 */
+.pbBar{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;position:relative;
+  padding:8px 11px;max-width:100%;min-height:46px;border-radius:25px;color:var(--textPrimary);
+  font-size:var(--yl-smallLabelSize);font-variant-numeric:tabular-nums;
+  background:linear-gradient(150deg,#35393bef,#222628ed);
+  box-shadow:inset 0 0 0 1px #ffffff20,inset 0 1px 1px #ffffff18,0 3px 9px #0003
+}
+.pbBar>button{position:relative;isolation:isolate;flex:none;width:27px;height:27px;padding:0;gap:0;border-radius:50%;color:#ffffffd4}
+.pbBar>button:before{
+  content:'';position:absolute;z-index:-1;inset:0;border-radius:100px;
+  transition:background-color var(--yl-feedbackDuration)
+}
+.pbBar>button:is(:hover,.simulated):enabled{color:white}
+.pbBar>button:is(:hover,.simulated):enabled:before{background:var(--feedback,#ffffff24)}
+.pbBar>button:enabled:active:before{background:var(--pressed)}
+.pbBar>button.pbOn:enabled{color:var(--selectionLabel)}
+.pbBar>button.pbOn:enabled:before{background:var(--selectionHover)}
+.pbBar>button svg{width:var(--yl-playbackIconSlot);height:var(--yl-playbackIconSlot);stroke-width:2}
+.pbVideo button:last-child svg{width:18px;height:18px}
+.pbVideo button:last-child:disabled{opacity:.32}
+.pbSeek{gap:12px;width:310px;padding-inline:16px}
+.pbSeek>span{color:#ffffffa0}
+.pbSeek output,.pbSeek>span{min-width:30px;text-align:center}
+.pbRail{position:relative;flex:1;min-width:24px;height:28px;display:flex;align-items:center}
+.pbRail input{position:absolute;z-index:1;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.pbRail i{
+  height:4px;width:100%;border-radius:4px;background:linear-gradient(to right,var(--control) var(--level),transparent var(--level)),
+    linear-gradient(to right,#ffffff73 var(--buffer,0%),transparent var(--buffer,0%)),#ffffff4f
+}
+.pbRail b{
+  position:absolute;left:var(--level);transform:translateX(-50%);width:12px;height:12px;
+  border-radius:50%;background:white;box-shadow:0 0 0 .5px #0003,0 1px 3px #0007
+}
+.pbRail input:is(:focus-visible,.keyFocus)~b{outline:2px solid var(--focus);outline-offset:2px}
+.pbTooltip{
+  position:absolute;top:calc(50% - 23px);translate:-50% -50%;pointer-events:none;visibility:hidden;
+  line-height:14px;padding:4px 9px;white-space:nowrap;border-radius:13px;background:#171819db;
+  box-shadow:inset 0 0 0 1px #ffffff26,0 3px 7px #0004;color:white
+}
+.pbRail:is(:hover,.pbReadout) .pbTooltip,.pbRail input:is(:active,:focus-visible,.simulated)~.pbTooltip{visibility:visible}
+.ovSample .pbSeek{padding-inline:9px;gap:8px;min-height:36px;padding-block:3px}
+.ovSample .pbTooltip{font-size:11px;padding:2px 6px;line-height:13px}
+.pbVolume{gap:3px}
+.pbVolume .pbRail{flex:none;width:64px;height:20px}
+.pbVolume .pbRail b{width:10px;height:10px;left:calc(5px + .84375 * var(--level))}
+.pbVolume output{min-width:35px;text-align:end;margin-left:5px;color:var(--textSecondary)}
+.pbSpeed>button{min-width:43px;font-size:var(--yl-captionSize);font-weight:600;border-radius:100px}
+.pbSpeedList{
+  position:fixed;inset:auto;margin:0;box-sizing:border-box;width:128px;padding:5px;border:none;
+  border-radius:14px;font:500 13px/1.25 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  font-variant-numeric:tabular-nums;color:white;background:linear-gradient(145deg,#383f40fa,#222628fa);
+  box-shadow:inset 0 0 0 1px #ffffff25,inset 0 1px 1px #ffffff17,0 8px 24px #0006
+}
+.pbSpeedList strong{display:block;padding:3px 9px 4px;color:var(--textSecondary);font-size:11px}
+.pbSpeedList button{display:flex;width:100%;height:26px;justify-content:flex-start;gap:6px;padding:0 7px;border-radius:9px}
+.pbSpeedList button:is(:hover,:focus-visible){background:var(--selectionHover)}
+.pbSpeedList button:focus-visible{outline-offset:-2px}
+.pbSpeedList svg{width:14px;height:14px;stroke-width:2.3}
+.pbSpeedList button[aria-checked=false] svg{visibility:hidden}
+.pbShow{--diameter:var(--yl-playbackHeight);gap:2px;padding:7px 8px}
+.pbShow.pbSmall{--diameter:var(--yl-row)}
+.pbShow>button{
+  width:var(--diameter);height:var(--yl-playbackHeight);border-radius:100px;
+  color:var(--textPrimary);white-space:nowrap;gap:6px;font-size:var(--yl-labelSize)
+}
+.pbShow>button:before{inset:var(--yl-itemInset)}
+.pbShow>button:not(.pbTitled):before{
+  width:calc(var(--diameter) - 2 * var(--yl-itemInset));height:calc(var(--diameter) - 2 * var(--yl-itemInset));
+  inset:0;margin:auto
+}
+.pbShow>button.pbTitled{width:auto;padding:0 12px}
+.pbShow>button:nth-child(2) svg,.pbShow>button:nth-child(3) svg{width:14px;height:14px;stroke-width:2.8}
+.pbShow>button:is(:hover,.simulated):enabled:before{background:var(--feedback,var(--hover))}
+.pbShow>button[aria-pressed=true]:enabled{color:var(--selectionLabel)}
+.pbShow>button[aria-pressed=true]:enabled:before{background:var(--selection)}
+.pbShow>button:enabled:active:before{background:var(--pressed)}
+@media(prefers-reduced-motion:reduce){.pbBar>button:before{transition:none}}
+.still .pbBar>button:before{transition:none}

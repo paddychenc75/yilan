@@ -87,6 +87,8 @@ enum ShortcutCatalog {
                 b.multi([.videoBack5, .videoForward5], id: "快退 / 快进 5 秒", title: text("cheatSheet.row.seek", "快退 / 快进 5 秒")),
                 b.multi([.videoFrameBack, .videoFrameForward], id: "后退 / 前进一帧", title: text("cheatSheet.row.frame", "后退 / 前进一帧")),
                 [b.row(.videoMute, id: "静音", title: text("cheatSheet.row.mute", "静音"))],
+                [b.row(.videoSaveFrame, id: "把当前画面存为图片", title: ShortcutAction.videoSaveFrame.name)],
+                [b.row(.videoCopyFrame, id: "拷贝当前画面", title: ShortcutAction.videoCopyFrame.name)],
             ].flatMap { $0 }),
             Section(id: "查看", title: text("cheatSheet.group.viewing", "查看"), rows: [
                 b.multi([.zoomFit, .zoomActual], id: "适应窗口 / 实际大小", title: text("cheatSheet.row.fitActual", "适应窗口 / 实际大小")),

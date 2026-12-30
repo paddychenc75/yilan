@@ -1,9 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// 幻灯片控制条（设计稿 v0.7 .slbar，画板 410、412、413；SL-84 至 SL-95；技术方案第三部分 3.4.9）：
-/// 高 46 的常规玻璃胶囊，宽度按内容。从左到右：上一张、暂停 / 继续、下一张、（轮到视频时）当前时间、进度条、总时长、
-/// 分隔线、「第几张 / 共几张」、分隔线、间隔按钮、退出。没有倍速、循环、音量、铺满（SL-87），照片上不显示倒计时（SL-95）
+/// 退出与位置、播放、画面、配声。窄窗优先保留进度条和上一项、下一项。
 struct SlideshowBar: View {
     let video: VideoPlayerController
     /// 轮到的是能播放的视频：多出时间和进度条（SL-86）
@@ -24,86 +22,174 @@ struct SlideshowBar: View {
     var onToggleLoop: @MainActor () -> Void = {}
     var onToggleShuffle: @MainActor () -> Void = {}
     var onClose: () -> Void = {}
+    var model: BrowserModel?
+    var availableWidth: CGFloat = .infinity
 
     /// 轮到视频时进度条的宽：设计稿 190；放不下时变短，最短 80（SL-130）
-    static let trackWidth: CGFloat = 190
-    static let minTrackWidth: CGFloat = 80
+    nonisolated static let height: CGFloat = 51
+    nonisolated static let trackWidth: CGFloat = 190
+    nonisolated static let minTrackWidth: CGFloat = 80
 
     @State private var menuOpen = false
+    @State private var choices = PresentationMenu()
+
+    /// 传入的是条本身的可用宽度。先收曲名和效果名，最后才收顺序和秒数。
+    struct Arrangement {
+        let narrow: Bool
+        let compactScore: Bool
+        let compactEffect: Bool
+        let compactOrder: Bool
+        let trackWidth: CGFloat
+        let trackInset: CGFloat
+
+        init(width: CGFloat, video: Bool, inlineTime: Bool = true) {
+            // 时间合入序号时，轨道两侧直接贴着分隔线。给圆点半径 6 点，再留 4 点空隙。
+            trackInset = video && inlineTime ? 10 : 0
+            let room = width - (video ? SlideshowBar.trackWidth + 10 + 2 * trackInset : 0)
+            narrow = room < 718
+            compactScore = room < 894
+            compactEffect = room < 644
+            compactOrder = room < 590
+            // 混合放映需要给四个菜单和长计数留足空间，进度条不能缩到 80 以下。
+            trackWidth = min(SlideshowBar.trackWidth, max(SlideshowBar.minTrackWidth, width - 508 - 2 * trackInset))
+        }
+    }
+
+    /// 混合放映多一条可拖动的进度条，留出完整的顺序名称和时间。
+    var showActionTitles: Bool { availableWidth >= (isVideo ? 1152 : 1056) }
 
     var body: some View {
-        HStack(spacing: 10) {
-            // 悬停提示按“上一个 / 下一个”“播放 / 暂停”现在的键拼（KC-165、v0.8 8.37 KO-17）
-            SlideshowRoundButton(symbol: "backward.end.fill", help: Shortcuts.help(String(localized: "上一张"), .goPrevious),
-                                 label: String(localized: "上一张"), action: onPrevious)
-            Button(action: onTogglePause) {
-                Image(systemName: paused ? "play.fill" : "pause.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 32, height: 32)
-                    .background(Circle().fill(Color.white.opacity(0.2)))
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .help(Shortcuts.help(paused ? String(localized: "slideshow.resume") : String(localized: "暂停"), .videoPlayPause))
-            .accessibilityLabel(paused ? String(localized: "slideshow.resume") : String(localized: "暂停"))
-            SlideshowRoundButton(symbol: "forward.end.fill", help: Shortcuts.help(String(localized: "下一张"), .goNext),
-                                 label: String(localized: "下一张"), action: onNext)
-            if isVideo {
-                SlideshowDivider()
-                Text(verbatim: Formatting.clock(video.currentTime))
-                    .font(Theme.mono(11.5))
-                    .foregroundStyle(.white)
-                    .monospacedDigit()
-                ScrubTrack(video: video, onHold: onHold)
-                    .frame(minWidth: Self.minTrackWidth, idealWidth: Self.trackWidth, maxWidth: Self.trackWidth)
-                Text(verbatim: Formatting.duration(video.duration))
-                    .font(Theme.mono(11.5))
-                    .foregroundStyle(Theme.text2)
-            }
-            SlideshowDivider()
-            HStack(spacing: 6) {
-                // 随机标记（设计稿 .v1shuf：14 × 14，图形 13，白色，和数字隔 6）
-                if shuffle {
-                    Image(systemName: "shuffle")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 14, height: 14)
-                        .accessibilityLabel(String(localized: "随机顺序"))
-                }
-                Text(verbatim: "\(position) / \(total)")
-                    .font(Theme.mono(11.5))
-                    .foregroundStyle(.white)
-                    .monospacedDigit()
-                    .accessibilityLabel(Text(verbatim: "\(position) / \(total)"))
-            }
-            .fixedSize()
-            SlideshowDivider()
-            // 间隔按钮：写「每张 3 秒」，点了弹出间隔菜单（SL-44、SL-97）；没有悬停提示（SL-94）
-            SlideshowIntervalButton(title: Self.intervalTitle(interval), open: menuOpen) { anchor in
-                menuOpen = true
-                onHold(.menu, true)
-                SlideshowIntervalMenu.popUp(above: anchor, interval: interval, loop: loop, shuffle: shuffle,
-                                            onInterval: onInterval, onToggleLoop: onToggleLoop,
-                                            onToggleShuffle: onToggleShuffle)
-                menuOpen = false
-                onHold(.menu, false)
-            }
-            SlideshowRoundButton(symbol: "xmark", size: 10, filled: true, help: String(localized: "退出幻灯片（Esc）"),
+        let layout = Arrangement(width: availableWidth - (model == nil ? 0 : 74), video: isVideo, inlineTime: model != nil)
+        let compact = model != nil && layout.narrow
+        HStack(spacing: layout.narrow ? 1 : 2) {
+            SlideshowRoundButton(symbol: "xmark", compact: compact, help: String(localized: "退出幻灯片（Esc）"),
                                  label: String(localized: "退出幻灯片"), action: onClose)
+            if let model {
+                Button(action: model.toggleInfo) {
+                    VStack(spacing: 1) {
+                        HStack(spacing: 5) {
+                            counter
+                            Image(systemName: "info.circle").font(.system(size: 11)).opacity(0.78)
+                        }
+                        if isVideo {
+                            Text(verbatim: "\(Formatting.clock(video.currentTime)) / \(Formatting.duration(video.duration))")
+                                .font(.system(size: YilanMetrics.captionSize)).monospacedDigit()
+                                .foregroundStyle(YilanColor.textSecondary)
+                        }
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(width: total > 99 || shuffle ? 102 : layout.narrow ? 86 : 95, height: YilanMetrics.playbackHeight)
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(YilanItemStyle())
+                .help(Shortcuts.help(String(localized: "信息"), .info))
+                .accessibilityLabel(Text("信息"))
+                .accessibilityValue(Text(verbatim: "\(position) / \(total)"))
+                let strip = model.effectiveStripVisible
+                let toggle = strip ? String(localized: "隐藏缩略图栏") : String(localized: "显示缩略图栏")
+                SlideshowRoundButton(symbol: "film", compact: compact, selected: strip,
+                                     title: showActionTitles ? String(localized: "缩略图") : nil,
+                                     help: Shortcuts.help(toggle, .viewStrip), label: toggle) {
+                    model.effectiveStripVisible.toggle()
+                }
+            } else {
+                counter.fixedSize()
+            }
+            SlideshowDivider(narrow: layout.narrow)
+            // 悬停提示按“上一个 / 下一个”“播放 / 暂停”现在的键拼（KC-165、v0.8 8.37 KO-17）
+            SlideshowRoundButton(symbol: "chevron.left", compact: compact, help: Shortcuts.help(String(localized: "上一张"), .goPrevious),
+                                 label: String(localized: "上一张"), action: onPrevious)
+                .disabled(total <= 1 || (position <= 1 && (!loop || shuffle)))
+            let pause = paused ? String(localized: "slideshow.resume") : String(localized: "暂停")
+            YilanPlayButton(playing: !paused, label: pause, help: Shortcuts.help(pause, .videoPlayPause), action: onTogglePause)
+            if isVideo && position == total && (!loop || total == 1) && model != nil {
+                SlideshowRoundButton(symbol: "stop.fill", compact: compact, help: String(localized: "结束放映"),
+                                     label: String(localized: "结束放映"), action: onClose)
+            } else {
+                let next = isVideo ? String(localized: "跳过视频") : String(localized: "下一张")
+                SlideshowRoundButton(symbol: isVideo ? "forward.end.fill" : "chevron.right", compact: compact,
+                                     help: Shortcuts.help(next, .goNext), label: next, action: onNext)
+                    .disabled(total <= 1 || (position == total && !loop && model != nil))
+            }
+            if isVideo {
+                SlideshowDivider(narrow: layout.narrow)
+                if model == nil {
+                    Text(verbatim: Formatting.clock(video.currentTime))
+                        .font(Theme.mono(11.5))
+                        .foregroundStyle(.white)
+                        .monospacedDigit()
+                }
+                ScrubTrack(video: video, onHold: onHold)
+                    .frame(minWidth: Self.minTrackWidth, idealWidth: layout.trackWidth, maxWidth: layout.trackWidth)
+                    .padding(.horizontal, layout.trackInset)
+                if model == nil {
+                    Text(verbatim: Formatting.duration(video.duration))
+                        .font(Theme.mono(11.5))
+                        .foregroundStyle(YilanColor.textSecondary)
+                }
+            }
+            SlideshowDivider(narrow: layout.narrow)
+            if let model {
+                let hasPhotos = model.slideshow?.hasPhotos != false
+                PresentationChoice(model: model, kind: .effect, compact: layout.compactEffect, above: true, narrow: layout.narrow, menu: choices)
+                PresentationChoice(model: model, kind: .order, compact: layout.compactOrder, above: true, narrow: layout.narrow, menu: choices)
+                PresentationChoice(model: model, kind: .interval, compact: layout.compactOrder, above: true, narrow: layout.narrow, menu: choices)
+                    .disabled(!hasPhotos)
+                SlideshowDivider(narrow: layout.narrow)
+                if hasPhotos {
+                    PresentationChoice(model: model, kind: .score, compact: layout.compactScore, above: true, narrow: layout.narrow, menu: choices)
+                }
+                let mute = video.isMuted ? String(localized: "取消静音") : String(localized: "静音")
+                SlideshowRoundButton(symbol: video.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", compact: compact, selected: video.isMuted,
+                                     help: Shortcuts.help(mute, .videoMute), label: mute) {
+                    video.toggleMute()
+                    model.syncPresentationSound()
+                }
+                let export = String(localized: "导出照片短片")
+                SlideshowRoundButton(symbol: "square.and.arrow.up", compact: compact,
+                                     title: showActionTitles ? String(localized: "导出") : nil,
+                                     help: export, label: export, action: model.openMovie)
+                    .disabled(!hasPhotos)
+            } else {
+                SlideshowIntervalButton(title: Self.intervalTitle(interval), open: menuOpen) { anchor in
+                    menuOpen = true
+                    onHold(.menu, true)
+                    SlideshowIntervalMenu.popUp(above: anchor, interval: interval, loop: loop, shuffle: shuffle,
+                                                onInterval: onInterval, onToggleLoop: onToggleLoop,
+                                                onToggleShuffle: onToggleShuffle)
+                    menuOpen = false
+                    onHold(.menu, false)
+                }
+            }
         }
-        .padding(.leading, 7)
-        .padding(.trailing, 8)
-        .frame(height: Theme.videoBarHeight)
+        .padding(.horizontal, layout.narrow ? 5 : 7)
+        .frame(height: Self.height)
+        .background(Color.black.opacity(0.14), in: Capsule())
         .regularGlass(Capsule())
         // 轮到视频时滚轮在控制条上调进度，边缘亮起，和视频控制条一样（TW-17、TW-25）；停止滚动 0.8 秒后熄灭
         .overlay {
-            Capsule().strokeBorder(Color.white.opacity(isVideo && video.wheelGlow ? 0.55 : 0), lineWidth: 1.5)
+            Capsule().strokeBorder(isVideo && video.wheelGlow ? Look.videoWheelGlow : .clear, lineWidth: 1.5)
                 .animation(.easeOut(duration: 0.2), value: video.wheelGlow)
                 .allowsHitTesting(false)
         }
         // 进度条的时间气泡画在玻璃和描边上面（同视频控制条）
         .scrubTooltipLayer()
+    }
+
+    private var counter: some View {
+        HStack(spacing: 6) {
+            if shuffle {
+                Image(systemName: "shuffle")
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(width: 14, height: 14)
+                    .accessibilityLabel(String(localized: "随机顺序"))
+            }
+            Text(verbatim: "\(position) / \(total)")
+                .font(.system(size: total > 99 ? 12 : 13, weight: .medium))
+                .monospacedDigit()
+        }
+        .foregroundStyle(.white)
     }
 
     /// 「每张 3 秒」
@@ -112,36 +198,57 @@ struct SlideshowBar: View {
     }
 }
 
-/// 上一张、下一张、退出（设计稿 .slbar .sb）：28 × 28 圆，图形白 86%；退出的底是白 10%
+/// SF Symbols 的字面高度不一，给图文动作和菜单相同的光学边界，保持原宽高比。
+struct PlaybackSymbol: View {
+    let name: String
+
+    var body: some View {
+        let navigation = name == "xmark" || name == "chevron.left" || name == "chevron.right"
+        Image(systemName: name)
+            .resizable()
+            .scaledToFit()
+            .fontWeight(navigation ? .semibold : .medium)
+            .frame(width: YilanMetrics.playbackIconSlot, height: navigation ? 11 : YilanMetrics.playbackGlyph)
+            .frame(width: YilanMetrics.playbackIconSlot, height: YilanMetrics.playbackIconSlot)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 放映条的辅助操作沿用主播放键的点击高度。
 private struct SlideshowRoundButton: View {
     let symbol: String
-    var size: CGFloat = 13
-    var filled = false
+    var compact = false
+    var selected = false
+    var title: String?
     let help: String
     let label: String
     let action: () -> Void
-    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: size, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(hovering ? 1 : 0.86))
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(Color.white.opacity(filled ? (hovering ? 0.18 : 0.1) : (hovering ? 0.12 : 0))))
-                .contentShape(Circle())
-                .onHover { hovering = $0 }
+            HStack(spacing: 6) {
+                PlaybackSymbol(name: symbol)
+                if let title {
+                    Text(verbatim: title).font(.system(size: YilanMetrics.labelSize, weight: .medium)).lineLimit(1)
+                }
+            }
+            .foregroundStyle(selected ? Look.jade : Look.paper)
+            .padding(.horizontal, title == nil ? 0 : 12)
+            .frame(minWidth: compact ? YilanMetrics.row : YilanMetrics.playbackHeight, minHeight: YilanMetrics.playbackHeight)
+            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(YilanItemStyle(selected: selected, circular: title == nil))
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .help(help)
         .accessibilityLabel(label)
     }
 }
 
-/// 分隔线（设计稿 .sv）：1 × 18，白 16%
 private struct SlideshowDivider: View {
+    let narrow: Bool
     var body: some View {
-        Rectangle().fill(Color.white.opacity(0.16)).frame(width: 1, height: 18)
+        YilanDivider(axis: .vertical, overPhoto: true)
+            .padding(.horizontal, narrow ? 1 : 4)
     }
 }
 
@@ -159,7 +266,7 @@ private struct SlideshowIntervalButton: View {
         } label: {
             HStack(spacing: 6) {
                 Text(verbatim: title)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: YilanMetrics.smallLabelSize, weight: .medium))
                     .foregroundStyle(.white)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 9, weight: .semibold))
@@ -168,7 +275,7 @@ private struct SlideshowIntervalButton: View {
             .padding(.leading, 11)
             .padding(.trailing, 8)
             .frame(height: 28)
-            .background(Capsule().fill(Color.white.opacity(open ? 0.26 : hovering ? 0.16 : 0.1)))
+            .background(Capsule().fill(open ? YilanColor.selectionHover : Color.white.opacity(hovering ? 0.16 : 0.1)))
             .contentShape(Capsule())
             .fixedSize()
             .background(MenuAnchorView { anchor = $0 })

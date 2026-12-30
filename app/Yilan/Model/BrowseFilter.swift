@@ -428,8 +428,8 @@ struct BrowseFilter: Equatable, Sendable {
         var f = self
         f.format.selected = keep(format.selected, here.formats.contains, all.formats.contains)
         f.format.pairKinds = keep(format.pairKinds, here.pairKinds.contains, all.pairKinds.contains)
-        f.captureDay.days = keep(captureDay.days, here.days.contains, all.days.contains)
-        f.captureDay.none = keepFlag(captureDay.none, here.noDay, all.noDay)
+        // VA5-04：日期限定观看范围，类型切换不能跨日。没有匹配时让对应类型计数为零。
+        // 其他分区继续沿用 FL-121 的暂时停用规则。
         f.camera.names = keep(camera.names, { table.cameraIDs[$0].map { here.cameras[$0] != nil } ?? false },
                               { table.cameraIDs[$0].map { all.cameras[$0] != nil } ?? false })
         f.camera.none = keepFlag(camera.none, here.noCamera, all.noCamera)

@@ -19,7 +19,7 @@ struct FileMenuTests {
         await T5.waitFor { model.displayed != nil }
         let menu = model.fileMenu(.single)
         // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：「显示信息」后面插入铺满窗口、幻灯片播放
-        #expect(menu.compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .rotateLeft, .rotateRight, .toggleInfo, .toggleFill, .toggleSlideshow, .copyTo, .moveTo, .tagsPanel, .trash])
+        #expect(menu.compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .rotateLeft, .rotateRight, .addFrame, .toggleInfo, .toggleFill, .toggleSlideshow, .copyTo, .moveTo, .tagsPanel, .trash])
         #expect(menu.first { $0.action == .copy }?.alternate
                 == FileMenuItem.Alternate(action: .copyPath, title: String(localized: "拷贝文件路径"), shortcut: MenuShortcut(key: "c", command: true, option: true)))
         #expect(menu.filter(\.isSeparator).count == 5)

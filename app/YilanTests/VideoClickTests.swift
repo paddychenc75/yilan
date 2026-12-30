@@ -140,6 +140,35 @@ struct VideoClickTests {
         #expect(picture() == rect)
     }
 
+    @Test("VA4-08：网格打开后连击落在视频留白，不放大也不吞掉下一次播放")
+    func gridClickContinuesOnVideoMargin() throws {
+        let (view, picture, toggles, _, zoom) = stage(context: video)
+        let rect = try #require(picture())
+        let margin = CGPoint(x: rect.minX - 20, y: rect.midY)
+        click(view, at: margin, clicks: 2)
+        click(view, at: margin, clicks: 3)
+        #expect(zoom()?.isFit == true && picture() == rect)
+        #expect(toggles() == 0)
+        click(view, at: CGPoint(x: rect.midX, y: rect.midY))
+        #expect(toggles() == 1)
+        click(view, at: margin)
+        click(view, at: margin, clicks: 2)
+        #expect(zoom()?.isFit == false)
+    }
+
+    @Test("VA4-08：只有第一下同样落在当前照片上，第二下才可缩放")
+    func gridClickContinuesOnPhoto() throws {
+        let (view, picture, _, _, zoom) = stage(context: .init())
+        let rect = try #require(picture())
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        click(view, at: center, clicks: 2)
+        #expect(zoom()?.isFit == true && picture() == rect)
+        click(view, at: center)
+        view.setContent(nil)
+        click(view, at: center, clicks: 2)
+        #expect(zoom() == nil)
+    }
+
     @Test("UI-123：看照片时单击画面不切换，双击照旧缩放")
     func viewPhotoUnchanged() throws {
         let (view, picture, toggles, _, zoom) = stage(context: StageClick.Context())
@@ -171,6 +200,25 @@ struct VideoClickTests {
         m.toggleVideoByClick()
         #expect(m.video.isPlaying == before)
         m.video.pause()
+    }
+
+    @Test("放映中点击中央播放键同步底栏，弹窗暂停不能被穿透")
+    func posterResumesPresentation() async throws {
+        let m = try model()
+        m.slideshowRuntime.clock.manual = 0
+        m.slideshowRuntime.sleepBlocker = FakeSleepBlocker()
+        defer { m.stopSlideshow(); m.video.stop() }
+        try #require(await T5.waitFor { m.video.isReady })
+        m.startPresentation()
+        try #require(await T5.waitFor { m.video.isPlaying })
+        m.setSlideshowPaused(true)
+        #expect(m.canResumeVideoFromPoster)
+        m.setSlideshowHold(.movie, true)
+        m.resumeVideoFromPoster()
+        #expect(m.slideshow?.userPaused == true && !m.video.isPlaying)
+        m.setSlideshowHold(.movie, false)
+        m.resumeVideoFromPoster()
+        #expect(m.slideshow?.looksPaused == false && m.video.isPlaying)
     }
 
     @Test("UI-123：切到照片后调用不播放（幻灯片、实况、编辑由上面的判定挡住）")

@@ -6,6 +6,52 @@ import Testing
 /// 大图区的布局数字（v0.7 VX-01 至 VX-04、VX-22、VX-67、VX-69、VX-89 至 VX-92；技术方案第二部分 3.2）
 @Suite("大图区布局：画面区、控制条位置和宽度、信息面板让位")
 struct StageLayoutTests {
+    @Test("VA2-24：放映时各特效的画框都不碰放映条，平时的位置不变")
+    func effectsClearSlideshowBar() {
+        for size in [CGSize(width: 640, height: 440), CGSize(width: 972, height: 686), CGSize(width: 1280, height: 800),
+                     CGSize(width: 1000, height: 1200), CGSize(width: 2560, height: 1080)] {
+            for mode in [StageMode.fill, .fullScreen] {
+                let layout = StageLayout(size: size, mode: mode, panelOpen: false, slideshowCount: 82)
+                let bar = layout.presentationBar(width: 600).minY
+                func bottom(_ effect: ViewingEffect, _ height: (CGSize) -> CGFloat) -> CGFloat {
+                    let area = layout.effectRect(effect, stripVisible: false)
+                    return area.midY + height(area.size) / 2
+                }
+                #expect(bottom(.projector) { let l = ProjectorLayout(size: $0); return l.gate.height + 2 * l.lip } <= bar - 16)
+                #expect(bottom(.camera) { CameraMechanism.body.height * CameraMechanism.scale(in: $0) } <= bar - 16)
+                #expect(bottom(.hall) { HallLayout(size: $0).frame.height } <= bar - 16)
+                #expect(bottom(.paper) { SuspendedLayout(size: $0).frame.height } < bar)
+                #expect(layout.effectRect(.plain, stripVisible: false) == layout.mediaRect(stripVisible: false))
+            }
+            let normal = StageLayout(size: size, mode: .normal, panelOpen: false)
+            #expect(normal.effectRect(.projector, stripVisible: true) == normal.mediaRect(stripVisible: true))
+        }
+    }
+
+    @Test("1077：放映信息浮层不缩小画面，不移动放映条和底片。普通铺满仍让位")
+    func slideshowPanel() {
+        for mode: StageMode in [.fill, .fullScreen] {
+            for width: CGFloat in [640, 652, 720, 971, 972, 1280, 1920] {
+                let size = CGSize(width: width, height: 800)
+                let open = StageLayout(size: size, mode: mode, panelOpen: true, slideshowCount: 48)
+                let closed = StageLayout(size: size, mode: mode, panelOpen: false, slideshowCount: 48)
+                #expect(!open.avoidsPanel)
+                #expect(open.mediaRect(stripVisible: true) == CGRect(origin: .zero, size: size))
+                #expect(pictureRect(open, pixel: video16x9) == pictureRect(closed, pixel: video16x9))
+                #expect(open.stageCenter(stripVisible: false, hasCurrent: true) == CGPoint(x: width / 2, y: 400))
+                #expect(open.barRegion.width == width && open.slideshowWidth == closed.slideshowWidth)
+                #expect(open.presentationStrip == closed.presentationStrip)
+                #expect(open.presentationBar(width: 600).midX == width / 2)
+                #expect(!open.showsRightPager(zoomed: false) && closed.showsRightPager(zoomed: false))
+                #expect(open.viewSwitchGalleryInsets(toGrid: true, fromFill: true, stripVisible: false).right == 0)
+            }
+        }
+        let narrow = StageLayout(size: CGSize(width: 640, height: 440), mode: .fill, panelOpen: true, slideshowCount: 1)
+        #expect(narrow.slideshowWidth == 608)
+        let ordinary = StageLayout(size: window, mode: .fill, panelOpen: true)
+        #expect(ordinary.avoidsPanel && ordinary.floatingBarCenterX == 434)
+    }
+
     private let window = CGSize(width: 1200, height: 800)
     private let video16x9 = CGSize(width: 3840, height: 2160)
 
@@ -161,6 +207,10 @@ struct StageLayoutTests {
         let withPanel = StageLayout(size: window, mode: .normal, panelOpen: true)
             .viewSwitchGalleryInsets(toGrid: true, fromFill: true, stripVisible: true)
         #expect(withPanel.right == 332)
+        let docked = StageLayout(size: CGSize(width: 968, height: 800), mode: .normal, panelOpen: false,
+                                 stageInset: 16, windowWidth: 1200)
+        #expect(docked.viewSwitchGalleryArea(toGrid: true, fromFill: true, stripVisible: true)
+                == CGRect(x: -232, y: 0, width: 1200, height: 800))
     }
 
     private func pictureRectFrom(_ insets: NSEdgeInsets) -> CGRect {
@@ -215,6 +265,37 @@ struct StageLayoutTests {
 /// （第三轮细节第 48–53 条）、环境光的摆放（UI-50）
 @Suite("大图区布局（第二轮界面）")
 struct StageLayoutRound2Tests {
+    @Test("1077：信息浮层仅遮住右侧面板范围，面板在放映条或底片上方留 12 点")
+    func slideshowPanelBounds() {
+        for mode: StageMode in [.fill, .fullScreen] {
+            for size in [CGSize(width: 640, height: 440), window] {
+                let layout = StageLayout(size: size, mode: mode, panelOpen: true, slideshowCount: 2)
+                let top = layout.panelTop(showsTopBar: false, menuBarHeight: 0)
+                #expect(top == (mode == .fullScreen ? 16 : (size.height < 550 ? 56 : 64)))
+                for strip in [false, true] {
+                    let chrome = layout.bottomChromeTop(isVideo: false, stripShown: strip, barBottom: 16)
+                    #expect(chrome == (strip ? 146 : 67))
+                    #expect(layout.bottomToastOffset(isVideo: true, stripVisible: strip, barBottom: 16) == chrome + 12)
+                    let panel = layout.panelBounds(top: top, chromeTop: chrome)
+                    #expect(panel.maxY == size.height - chrome - 12)
+                    #expect(panel.maxX == size.width - 16 && panel.width == 300)
+                    #expect(!panel.intersects(layout.presentationBar(width: 600)))
+                    if strip { #expect(!panel.intersects(layout.presentationStrip)) }
+                    func isStage(_ x: CGFloat, _ y: CGFloat) -> Bool {
+                        StageZones.isStage(x: x, yFromTop: y, size: size, mode: mode, stripShown: strip,
+                                           topShown: false, infoVisible: true, slideshowCount: 2, slideshowBarWidth: 600)
+                    }
+                    #expect(!isStage(panel.midX, panel.minY + 1))
+                    #expect(!isStage(panel.midX, panel.maxY - 1))
+                    #expect(isStage(panel.midX, panel.maxY + 1))
+                    #expect(isStage(panel.minX - 1, panel.midY))
+                    #expect(!isStage(size.width / 2 + 299, size.height - 30))
+                    #expect(isStage(size.width / 2 - 301, size.height - 30))
+                }
+            }
+        }
+    }
+
     private let window = CGSize(width: 1280, height: 800)
 
     @Test("照片区：上 64、左右 68（窗口 ≥ 900，UI-138）、下 132；矮于 550 时下 116；没有缩略图栏时下 24（UI-52）")
@@ -301,6 +382,19 @@ struct StageLayoutRound2Tests {
 @Suite("翻页键：右边的靠近范围和鼠标跟踪区")
 @MainActor
 struct PagerPeekTests {
+    @Test("缩略图栏展开时重新核对静止指针是否仍在翻页区")
+    func stripChangesPagerZone() {
+        let layout = StageLayout(size: CGSize(width: 752, height: 700), mode: .normal, panelOpen: false, stageInset: 16)
+        let left = StagePagers.Pager(x: 38, mode: .peek, enabled: true)
+        var inputs = StagePagers.PointerInputs(zone: layout.pagerZone(stripShown: false), left: left, right: nil, y: 350)
+        let point = CGPoint(x: 40, y: 660)
+        #expect(inputs.zone.side(of: point) == .left)
+        let previous = inputs
+        inputs.zone = layout.pagerZone(stripShown: true)
+        #expect(inputs != previous)
+        #expect(inputs.zone.side(of: point) == nil)
+    }
+
     @Test("984 宽停靠边栏：这一层 752 宽，右边 80 点内落在右侧，左边照旧")
     func dockedNarrow() {
         let l = StageLayout(size: CGSize(width: 984 - 232, height: 700), mode: .normal, panelOpen: false, stageInset: 16)
@@ -474,6 +568,22 @@ struct AmbientBackdropTests {
     private func contrast(_ a: [Double], _ b: [Double]) -> Double {
         let la = luminance(a), lb = luminance(b)
         return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+
+    @Test("VA5 网格滚过白色缩略图时，目录菜单展开仍有 4.5∶1 对比度；减少透明度时整个顶栏不透底")
+    func gridTitleContrast() {
+        let stops = Look.gridTopScrim(solid: false)
+        let solid = Look.gridTopScrim(solid: true)
+        // 白色缩略图上叠 #0E0F10 顶带，再叠菜单打开时的白色 14% 底。不依赖文字阴影。
+        for y: CGFloat in [10, 28, 46] {
+            let shade = Look.scrimOpacity(stops, at: y)
+            let behind = [14.0, 15, 16].map { ($0 * shade + 255 * (1 - shade)) * 0.86 + 255 * 0.14 }
+            #expect(contrast([255, 255, 255], behind) >= 4.5)
+            #expect(shade <= 0.75)
+            #expect(Look.scrimOpacity(solid, at: y) == 1)
+        }
+        #expect(Look.scrimOpacity(solid, at: Theme.titleBarHeight) == 1)
+        #expect(Look.scrimOpacity(stops, at: 74) == 0 && Look.scrimOpacity(solid, at: 74) == 0)
     }
 
     @Test("理论最差（纯白照片，氛围是线性 0.5 的灰）：标题栏字、信息行字后面仍 ≥ 4.5∶1（UI-136）")

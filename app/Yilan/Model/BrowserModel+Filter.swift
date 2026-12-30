@@ -35,10 +35,9 @@ extension BrowserModel {
     /// 当前类型、当前条件下的数量（面板 + 类型切换上的数字，一趟算出），按版本号、类型、条件缓存。
     /// 每个类型用它自己的 effective（暂时不起作用的值不算，FL-121）
     private func currentFacets() -> FilterFacets {
-        let table = factsTable()
         let revision = factsRevision
         if let cache = facetsCache, cache.revision == revision, cache.type == filter, cache.filter == chosenFilter { return cache.value }
-        let value = FilterFacets.compute(table: table, type: filter, chosen: chosenFilter)
+        let value = FilterFacets.compute(table: factsTable(), type: filter, chosen: chosenFilter)
         facetsCache = (revision, filter, chosenFilter, value)
         return value
     }
@@ -54,7 +53,13 @@ extension BrowserModel {
     var hasChosenFilter: Bool { chosenFilter.isActive }
 
     /// 顶部按钮的摘要和条件列表（按生效的那一份，FL-124）
-    var filterSummary: FilterSummary { FilterSummary.make(browseFilter, type: filter, table: factsTable(), pairPart: Self.pairSummaryPart) }
+    var filterSummary: FilterSummary {
+        // 无条件时不为顶栏建全目录事实表。单选类型仍有摘要（FB3），只需拍摄信息的显示名等才查表。
+        guard canClearFilter else { return FilterSummary() }
+        let effective = browseFilter
+        return FilterSummary.make(effective, type: filter, table: effective.hasCaptureCriteria ? factsTable() : .empty,
+                                  pairPart: Self.pairSummaryPart)
+    }
 
     /// 摘要、条件列表里「实况」「RAW + JPEG」两个胶囊的写法（PR-107）：「实况」在前；两个都选时用「、」连起来
     nonisolated static func pairSummaryPart(_ f: BrowseFilter) -> String? {
@@ -283,6 +288,7 @@ extension BrowserModel {
 
     /// 星级变化后更新结果：当前文件不再符合就暂留（spec F-01），其他文件按新星级进出结果
     func ratingsDidChange() {
+        defer { ratingOrderDidChange() }
         guard browseFilter.rating.isActive else { return }
         let cur = current
         if let cur, !matchesBrowseFilter(cur) { stickyURL = cur.url }
@@ -338,7 +344,7 @@ extension BrowserModel {
     /// 当前这一项在四个小漏斗上的状态。没有漏斗的不在里面：拍摄信息没读完（FL-101）、筛选面板里这个分区在当前类型下不出现
     /// （FL-99；正在按它筛选时分区保留，漏斗也保留，FL-100）、这一项没有这个值（FL-102）
     var funnels: [CaptureFacet: Funnel] {
-        guard captureComplete, let item = current else { return [:] }
+        guard captureComplete, let item = infoItem else { return [:] }
         let table = factsTable()
         guard let row = table.row(of: item) else { return [:] }
         let shot = table.facts[row].shot
@@ -377,7 +383,7 @@ extension BrowserModel {
     /// 点小漏斗（FL-94 至 FL-96）：可以点时把这个分区的选择整个换成这一张的值，其他分区不动；
     /// 已经只选了它时清空这个分区。当前这一张一定还在结果里，停在这一张
     func toggleFunnel(_ facet: CaptureFacet) {
-        guard let funnel = funnels[facet], let item = current else { return }
+        guard let funnel = funnels[facet], let item = infoItem else { return }
         let table = factsTable()
         guard let row = table.row(of: item) else { return }
         let shot = table.facts[row].shot

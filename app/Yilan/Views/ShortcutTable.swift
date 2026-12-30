@@ -323,13 +323,12 @@ struct ShortcutRowView: View {
     /// 上边画分隔线（不是一组的第一行，上一行下面也没有说明行）
     var separated = false
     @State private var hoveredCap: Int?
-    @State private var hoveringRestore = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 5) {
                 Text(verbatim: row.name)
-                    .font(.system(size: 13))
+                    .font(.system(size: YilanMetrics.labelSize))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .rowActions(row, recorder: recorder)
@@ -338,23 +337,21 @@ struct ShortcutRowView: View {
                     Button { recorder.restore(row.action) } label: {
                         Image(systemName: "arrow.uturn.backward")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(hoveringRestore ? Color.white : Theme.accent)
+                            .foregroundStyle(Theme.accent)
                             .frame(width: 22, height: 22)
-                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(hoveringRestore ? 0.12 : 0)))
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .onHover { hoveringRestore = $0 }
+                    .buttonStyle(YilanItemStyle(inset: 0, radius: 6))
                     .help(Text(verbatim: row.restoreHelp))
                     .accessibilityLabel(Text("改回默认", comment: "读屏：改回默认小箭头（KC-T36）"))
                 }
                 ForEach(row.caps) { cap in capView(cap) }
                 if row.recordButtons != nil {
                     Button { recorder.cancel() } label: { Text("取消") }
-                        .buttonStyle(MiniButtonStyle())
+                        .buttonStyle(YilanActionStyle.recording())
                     if row.recordButtons == true {
                         Button { recorder.removeKey() } label: { Text("删掉这个键", comment: "录键时的按钮（KC-T09）") }
-                            .buttonStyle(MiniButtonStyle(red: true))
+                            .buttonStyle(YilanActionStyle.recording(.destructive))
                     }
                 }
             }
@@ -368,7 +365,7 @@ struct ShortcutRowView: View {
     }
 
     /// 行之间的分隔线（设计稿 .row+.row：白 7%）
-    static var separator: some View { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
+    static var separator: some View { YilanDivider() }
 
     @ViewBuilder private func capView(_ cap: ShortcutTableModel.Cap) -> some View {
         let key = KeyCap(text: cap.text, style: cap.style, hovering: hoveredCap == cap.id && cap.recordable, minWidth: 24)
@@ -387,32 +384,24 @@ struct ShortcutRowView: View {
         }
     }
 
-    /// 行下面的一行说明（设计稿 .k8inl：上 6 左右 14 下 10，11.5pt，图标 14）
-    @ViewBuilder private func lineView(_ line: ShortcutTableModel.Line) -> some View {
-        HStack(alignment: .top, spacing: 8) {
+    /// 行下面的一行说明（VA5-96）
+    private func lineView(_ line: ShortcutTableModel.Line) -> some View {
+        Group {
             switch line {
-            case .hint:
-                Image(systemName: "keyboard").font(.system(size: 11)).foregroundStyle(Theme.text3).frame(width: 14, height: 16)
-                Text(verbatim: ShortcutTableModel.hintText)
-            case .rejected(let message):
-                Image(systemName: "nosign").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(hex: 0xFF6961)).frame(width: 14, height: 16)
-                Text(verbatim: message)
+            case .hint: YilanInlineNote(ShortcutTableModel.hintText, tone: .info(symbol: "keyboard"))
+            case .rejected(let message): YilanInlineNote(message, tone: .error)
             case .warning(let message):
-                Image(systemName: "exclamationmark.triangle").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(hex: 0xFFD60A)).frame(width: 14, height: 16)
-                Text(verbatim: message)
-                Spacer(minLength: 8)
-                HStack(spacing: 6) {
-                    Button { recorder.useAnyway() } label: { Text("仍然使用", comment: "系统键提示的按钮（KC-T15）") }
-                        .buttonStyle(MiniButtonStyle())
-                    Button { recorder.cancel() } label: { Text("取消") }
-                        .buttonStyle(MiniButtonStyle())
+                YilanInlineNote(message, tone: .warning) {
+                    Spacer(minLength: 8)
+                    HStack(spacing: 6) {
+                        Button { recorder.useAnyway() } label: { Text("仍然使用", comment: "系统键提示的按钮（KC-T15）") }
+                            .buttonStyle(YilanActionStyle.recording())
+                        Button { recorder.cancel() } label: { Text("取消") }
+                            .buttonStyle(YilanActionStyle.recording())
+                    }
                 }
             }
         }
-        .font(.system(size: 11.5))
-        .lineSpacing(11.5 * 0.5 - 2)
-        .foregroundStyle(Theme.text2)
-        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(EdgeInsets(top: 6, leading: 14, bottom: 10, trailing: 14))
     }
@@ -576,26 +565,9 @@ struct RowMenuCatcher: NSViewRepresentable {
     }
 }
 
-/// 录键时的小按钮（设计稿 .k8mini：高 22，圆角 6，左右 9，11.5pt 中等，白 12% 底；“删掉这个键”红字 #ff8a80）
-struct MiniButtonStyle: ButtonStyle {
-    var red = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 11.5, weight: .medium))
-            .foregroundStyle(red ? Color(hex: 0xFF8A80) : Color.white)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 9)
-            .frame(height: 22)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(configuration.isPressed ? 0.2 : 0.12)))
-            .contentShape(Rectangle())
-    }
-}
-
 // MARK: - 确认框
 
-/// 冲突、单行恢复、全部恢复的确认框（KC-58，画板 504、506）：宽 340，上面一览图标，标题 13.5pt，正文居中，
+/// 冲突、单行恢复、全部恢复的确认框（KC-58，画板 504、506）：左边键盘图标，右边标题和正文，
 /// 标题和正文里的键画成小键帽（高 18，11pt）。“取消”玻璃，确认蓝色；回车、Esc 由 `ShortcutRecorder.handle` 接
 struct ShortcutDialog: View {
     let text: ShortcutTableModel.DialogText
@@ -603,40 +575,28 @@ struct ShortcutDialog: View {
     let onConfirm: () -> Void
 
     var body: some View {
-        // 设计稿 .alert.k8a：图标和标题之间 8 + 6，标题行高 13.5 × 1.4，正文行高 12 × 1.55。
-        // 带键帽的那一行被 18 高的键帽撑高约 4 点，正文里有键帽时行距相应减掉，行与行的间隔仍和设计稿一样
+        // 带键帽的那一行被 18 高的键帽撑高约 4 点，不再另加行距
         let bodyHasCap = text.body.contains(ShortcutTableModel.capOpen)
-        VStack(spacing: 8) {
-            Image(nsImage: NSApp.applicationIconImage ?? NSImage())
-                .resizable()
-                .frame(width: 56, height: 56)
-                .padding(.bottom, 6)
-            MarkedKeycapText(source: text.title)
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, 1.5)
-            MarkedKeycapText(source: text.body)
-                .font(.system(size: 12))
-                .lineSpacing(bodyHasCap ? 0 : 12 * 0.55 - 2.3)
-                .padding(.vertical, 2)
-                .foregroundStyle(Theme.text2)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
-                Button(action: onCancel) { Text("取消") }
-                    .buttonStyle(AlertButtonStyle(destructive: false))
-                Button(action: onConfirm) { Text(verbatim: text.confirm) }
-                    .buttonStyle(AlertButtonStyle(destructive: false, accent: true))
+        VStack(alignment: .leading, spacing: 0) {
+            YilanDialogHead(.icon("keyboard")) {
+                MarkedKeycapText(source: text.title).yilanDialogTitle()
+                if bodyHasCap {
+                    MarkedKeycapText(source: text.body)
+                        .font(.system(size: YilanMetrics.smallLabelSize))
+                        .foregroundStyle(YilanColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    MarkedKeycapText(source: text.body).yilanDialogMessage()
+                }
             }
-            .padding(.top, 12)
+            YilanDialogActions {
+                Button(action: onCancel) { Text("取消") }
+                    .buttonStyle(YilanActionStyle.confirmation(.secondary))
+                Button(action: onConfirm) { Text(verbatim: text.confirm) }
+                    .buttonStyle(YilanActionStyle.confirmation(.primary))
+            }
         }
-        .padding(EdgeInsets(top: 22, leading: 20, bottom: 18, trailing: 20))
-        .frame(width: 340)
-        .thickGlass(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
+        .modifier(YilanDialogCard())
     }
 }
 

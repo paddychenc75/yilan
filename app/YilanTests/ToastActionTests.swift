@@ -63,6 +63,27 @@ struct ToastActionTests {
         #expect(nav.pane == .general)
     }
 
+    @Test("VA5-82：撤销写成“撤销 ⌘Z”，键盘焦点在按钮上时提示条不消失")
+    func focusHolds() async throws {
+        #expect(ToastAction.undo.shortcut == "⌘Z" && ToastAction.undoDelete.shortcut == "⌘Z" && ToastAction.undoExport.shortcut == "⌘Z")
+        #expect(ToastAction.openSettings.shortcut == nil && ToastAction.restoreFilter.shortcut == nil)
+        let m = model()
+        m.showToast(symbol: "trash", text: "t", action: .undo, duration: 0.2)
+        m.toastFocused = true
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(m.toast != nil)
+        m.toastFocused = false
+        #expect(await T5.waitFor { m.toast == nil })
+    }
+
+    @Test("VA5-82：带按钮的警告折成两行时高 50，按钮不被截掉")
+    func wrappedAction() {
+        let toast = Toast(symbol: "exclamationmark.triangle", text: String(repeating: "找不到常用文件夹，文件没有移动。", count: 3),
+                          detail: String(localized: "打开设置"), action: .openSettings, tone: .warning, solid: true, wraps: true, serial: 1)
+        let size = NSHostingController(rootView: ToastView(toast: toast)).sizeThatFits(in: CGSize(width: 440, height: 400))
+        #expect(size.height >= 46 && size.height <= 52 && size.width <= 440)
+    }
+
     // 阶段 5 设计稿对照（画板 450）：PR-145 最长的几条警告条放不下「窗口宽度减 32」时折成两行
     @Test("PR-145：英文受保护警告条在 700 宽（可用 668）折成两行；中文同宽、英文 1280 宽仍是一行 34 高")
     func longWarningWraps() {

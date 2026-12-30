@@ -7,7 +7,7 @@ import AVFoundation
 
 /// 存当前画面的状态（存在 BrowserModel.frameSave）
 struct FrameSaveState {
-    /// 正在存：两个菜单项变灰，一次只存一张（VT-34、VT-69）
+    /// 正在存或拷贝：两个菜单项变灰，避免连续取帧乱序写入（VT-34、VT-69）
     var busy = false
     /// 存不了时留着的那一帧，给警告条上的「拷贝当前画面」用（VT-48）；警告条消失时放掉
     var held: CGImage?
@@ -25,19 +25,21 @@ private enum FrameSaveOutcome: @unchecked Sendable {
 }
 
 extension BrowserModel {
-    /// 菜单里的两项（VT-31、VT-32）：大图视图里、当前是能播放的视频、不是合成的一项；只在大图右键和「⋯」里（VT-31 至 VT-33）。
-    /// 缩略图栏里别的视频的缩略图上没有（menuOnCurrent）。没有快捷键（VT-49）
+    /// 菜单里的两项（VT-31、VT-32）：大图视图里、当前是能播放的视频、不是合成的一项；大图右键和「⋯」共用，拷贝也在视频控制条（VT-31 至 VT-33）。
+    /// 缩略图栏里别的视频的缩略图上没有（menuOnCurrent）。两处都显示当前用户的快捷键。
     func frameMenuItems(_ context: FileMenuContext) -> [FileMenuItem] {
         switch context {
         case .single: guard frameSave.menuOnCurrent else { return [] }
         case .more: break
         case .gridItem, .menuBarFile, .menuBarView: return []
         }
-        guard !isGrid, let item = current, item.kind == .video, grouping.group(for: item) == nil else { return [] }
+        guard showsFrameActions else { return [] }
         let enabled = canGrabFrame
         return [
-            FileMenuItem(kind: .action(.saveFrame), title: String(localized: "把当前画面存为图片", comment: "视频右键、⋯ 菜单（VT-31）"), enabled: enabled),
-            FileMenuItem(kind: .action(.copyFrame), title: String(localized: "拷贝当前画面", comment: "视频右键、⋯ 菜单（VT-31）"), enabled: enabled),
+            FileMenuItem(kind: .action(.saveFrame), title: String(localized: "把当前画面存为图片", comment: "视频右键、⋯ 菜单（VT-31）"),
+                         shortcut: menuShortcut(.videoSaveFrame), enabled: enabled),
+            FileMenuItem(kind: .action(.copyFrame), title: String(localized: "拷贝当前画面", comment: "视频右键、⋯ 菜单（VT-31）"),
+                         shortcut: menuShortcut(.videoCopyFrame), enabled: enabled),
         ]
     }
 
@@ -50,14 +52,19 @@ extension BrowserModel {
         return fileMenu(.single)
     }
 
+    var showsFrameActions: Bool {
+        guard !isGrid, let item = current, item.kind == .video else { return false }
+        return grouping.group(for: item) == nil
+    }
+
     /// 两项可不可以用：不是出错卡片、第一帧出来了（播放项准备好）、上一张没在存（VT-34）
     var canGrabFrame: Bool {
-        guard let item = current, item.kind == .video, failure == nil, !frameSave.busy else { return false }
+        guard showsFrameActions, let item = current, failure == nil, !frameSave.busy else { return false }
         return video.item == item && video.isReady
     }
 
     /// 选下去那一刻播放器的时间（VT-35、VT-36）。只读，播放不停、进度不变（VT-37）
-    private var frameTime: CMTime? {
+    var frameTime: CMTime? {
         guard let playerItem = video.player.currentItem else { return nil }
         let time = playerItem.currentTime()
         return time.isValid && time.isNumeric ? time : nil
@@ -169,7 +176,7 @@ extension BrowserModel {
         hideToast()
         guard let image = frameSave.held else { return }
         frameSave.held = nil
-        putFrameOnPasteboard(image)
+        putFrameOnPasteboard(image, on: Self.framePasteboard ?? AppPasteboard.shared)
     }
 
     // MARK: - 拷贝
@@ -177,26 +184,32 @@ extension BrowserModel {
     /// 「拷贝当前画面」（VT-45 至 VT-47）：同一帧放进剪贴板，不产生文件。先取到帧再清剪贴板，取不到时剪贴板原样不动
     func copyCurrentFrame() {
         guard canGrabFrame, let item = current, let time = frameTime else { return }
+        let board = Self.framePasteboard ?? AppPasteboard.shared
+        let revision = board.changeCount
+        frameSave.busy = true
         Task {
+            defer { frameSave.busy = false }
             let box = await Task.detached(priority: .userInitiated) { () -> CGImageBox? in
                 guard let frame = try? await FrameGrabber.grab(item.url, at: time) else { return nil }
                 return CGImageBox(FrameGrabber.normalized(frame.image))
             }.value
-            guard let box else {
-                showToast(symbol: "exclamationmark.triangle", text: String(localized: "无法拷贝当前画面", comment: "拷贝当前画面失败（VT-47）"),
-                          tone: .warning, solid: true, duration: 4)
-                return
-            }
-            putFrameOnPasteboard(box.image)
+            // 解码期间如果有更新的拷贝操作，不覆盖用户刚拷贝的内容。
+            guard board.changeCount == revision else { return }
+            guard let box else { frameCopyFailed(); return }
+            putFrameOnPasteboard(box.image, on: board)
         }
     }
 
-    private func putFrameOnPasteboard(_ image: CGImage) {
+    private func frameCopyFailed() {
+        showToast(symbol: "exclamationmark.triangle", text: String(localized: "无法拷贝当前画面", comment: "拷贝当前画面失败（VT-47）"),
+                  tone: .warning, solid: true, duration: 4)
+    }
+
+    private func putFrameOnPasteboard(_ image: CGImage, on board: NSPasteboard) {
         // 原始分辨率：点数等于像素数
         let picture = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
-        let board = Self.framePasteboard ?? AppPasteboard.shared
         board.clearContents()
-        board.writeObjects([picture])
+        guard board.writeObjects([picture]) else { frameCopyFailed(); return }
         showToast(symbol: "doc.on.doc", text: String(localized: "已拷贝当前画面", comment: "拷贝当前画面后的底部提示条（VT-45）"),
                   bottom: true, duration: 2)
     }

@@ -73,7 +73,7 @@ extension BrowserModel {
             ? String(localized: "复制 \(count) 项到…", comment: "选择目标文件夹面板的标题；%lld 是数量")
             : String(localized: "移动 \(count) 项到…", comment: "选择目标文件夹面板的标题；%lld 是数量")
         panel.title = title
-        panel.message = title
+        panel.message = [title, skippedFolderNote].compactMap { $0 }.joined(separator: "\n")
         panel.prompt = mode == .copy ? String(localized: "复制到这里") : String(localized: "移动到这里")
         // 上次选的文件夹还在不在改在读盘队上查，点菜单不等它（v0.8 MN-30）：查到了面板换到那里；查不到（断开的 NAS 上）
         // 就不设，面板停在系统默认的位置。面板开着时主线程照样处理排进来的事，结果回来时面板已经关了就不管
@@ -433,13 +433,13 @@ extension BrowserModel {
         if !result.untouched.isEmpty {
             showToast(symbol: "stop.circle",
                       text: OpSummary.withCompanionIssues(String(localized: "已停止：\(moved.count) 项已移动，\(result.untouched.count) 项没有移动", comment: "移动到文件夹被停止后的提示条"), result.companionIssues),
-                      detail: moved.isEmpty ? nil : String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
+                      detail: moved.isEmpty ? nil : String(localized: "撤销"),
                       action: moved.isEmpty ? nil : .undo, duration: 4)
         } else if !moved.isEmpty {
             if plan.units.count == 1, let only = moved.first, plan.splitNow.contains(where: { $0.url == only.shown.url }) {
                 // 单项当场验不过：只移动了显示的那个，带撤销（PR-21、PR-22）
                 showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitOne(.move, name: only.shown.name),
-                          detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undo,
+                          detail: String(localized: "撤销"), action: .undo,
                           tone: .warning, solid: true, duration: 4)
                 return
             }
@@ -451,9 +451,9 @@ extension BrowserModel {
                                        split: plan.units.count > 1 ? plan.splitNow.count : 0, newFolder: finish.newFolder)
             // 最后接「· 那里现在有 N 项」（FV-67、FV-100、FV-103）
             let (body, note) = OpSummary.withCount(OpSummary.withCompanionIssues(text, issues), count: finish.count)
-            // 送到常用文件夹（设计稿 464）、用所选项新建文件夹（画板 526）的提示条「⌘Z 撤销」前面不画圆点；0.6 的「移动到文件夹…」照旧
+            // 送到常用文件夹（设计稿 464）、用所选项新建文件夹（画板 526）的提示条“撤销 ⌘Z”前面不画圆点；0.6 的「移动到文件夹…」照旧
             showToast(symbol: "folder", text: body,
-                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undo,
+                      detail: String(localized: "撤销"), action: .undo,
                       tone: issues.isEmpty ? .normal : .warning, solid: !issues.isEmpty, duration: 4,
                       dotless: origin == .favorite || origin == .newFolder, note: note)
         }

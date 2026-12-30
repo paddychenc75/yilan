@@ -81,7 +81,7 @@ struct FavoriteSlotMenuTests {
         #expect(m.favoriteSlotSubmenu(for: facts(url)).enabled)
     }
 
-    @Test("SP9、FV-91、FV-92：选“第 2 个” → 换成这个固定的文件夹，方式沿用、记着的名字保留；提示条带“⌘Z 撤销”；编辑菜单写“撤销“设为常用文件夹””")
+    @Test("SP9、FV-91、FV-92：选“第 2 个” → 换成这个固定的文件夹，方式沿用、记着的名字保留；提示条带“撤销 ⌘Z”；编辑菜单写“撤销“设为常用文件夹””")
     func replace() async throws {
         let m = try FV.model(try MetaFixtures.copy(["aurora.jpg"]), [FV.inside("精修", .copy), FV.beside("不要", .copy)])
         let target = try tmpDir("修图师-小王")
@@ -97,8 +97,8 @@ struct FavoriteSlotMenuTests {
         #expect(m.settings.favoriteFolders[0] == FV.inside("精修", .copy))
         #expect(m.toast?.text == String(localized: "第 \(2) 个常用文件夹改成了“\("修图师-小王")”"))
         #expect(m.toast?.action == .undo)
-        #expect(m.toast?.detail == String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"))
-        #expect(m.toast?.dotless == true)                 // 「⌘Z 撤销」前面不画圆点（画板 536）
+        #expect(m.toast?.detail == String(localized: "撤销"))
+        #expect(m.toast?.dotless == true)                 // “撤销 ⌘Z”前面不画圆点（画板 536）
         #expect(m.undoMenuTitle == String(localized: "撤销“设为常用文件夹”"))
         // 撤销：变回替换前的样子，提示条消失，不另出提示（FV-93）
         await m.undoLast()

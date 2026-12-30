@@ -119,7 +119,7 @@ struct StageModeTests {
         #expect(m.keymapStore.match(3, [])?.action == .fullScreen)
     }
 
-    @Test("VX-49：图标视图、编辑、全屏、确认框、幻灯片中不能开关；⇧F 没有反应")
+    @Test("VX-49、VA5-35：弹窗、全屏和放映中不能开关；网格 ⇧F 临览焦点项")
     func availability() async throws {
         let m = try model()
         #expect(m.canToggleFillWindow)
@@ -137,11 +137,25 @@ struct StageModeTests {
         #expect(m.handleKey(try key(3, "F", .shift)))
         #expect(!m.fillWindow)
         m.isFullScreen = false
-        // 图标视图：⇧F 被认领但没有反应（VX-59）
+        // VA4-14：网格本身没有铺满开关，⇧F 先临时打开焦点项。
         m.setViewMode(.grid)
-        #expect(!m.canToggleFillWindow)
+        m.beginPicking()
+        let first = m.itemURLs[0]
+        let focus = m.itemURLs[2]
+        m.changeVisiblePicks(Set(m.itemURLs.prefix(2)))
+        m.moveGridFocus(.single(focus))
+        let saved = m.grid
+        #expect(!m.canToggleFillWindow && saved.selection.contains(first))
         #expect(m.handleKey(try key(3, "F", .shift)))
-        #expect(!m.fillWindow)
+        #expect(m.fillWindow && !m.isGrid && m.current?.url == focus)
+        #expect(m.presentationSelection == saved.selection)
+        #expect(m.handleEscapeInGallery() && !m.fillWindow)
+        #expect(m.handleEscapeInGallery() && m.isGrid)
+        #expect(m.grid == saved && m.isPicking)
+        #expect(m.handleKey(try key(3, "f")))
+        #expect(!m.isGrid && m.current?.url == focus && m.previewSelection == saved)
+        m.returnToGrid()
+        #expect(m.grid == saved)
     }
 
     @Test("VX-50、VX-62、VX-96：全屏时按开关写菜单文字，进出全屏不改开关")

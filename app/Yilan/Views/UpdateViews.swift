@@ -11,54 +11,43 @@ struct UpdateNoticeCard: View {
 
     var body: some View {
         HStack(spacing: narrow ? 10 : 12) {
-            Image(systemName: "arrow.down.circle")
-                .font(.system(size: narrow ? 18 : 18, weight: .medium))
-                .foregroundStyle(Theme.Brand.jade)
-                .frame(width: narrow ? 26 : 34, height: narrow ? 26 : 34)
-                .background {
-                    if !narrow { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(0.12)) }
-                }
+            if narrow {
+                Image(systemName: "arrow.down.circle").font(.system(size: 18, weight: .medium)).foregroundStyle(YilanColor.link)
+                    .frame(width: 26, height: 26)
+            } else {
+                YilanNoticeIcon(symbol: "arrow.down.circle", tint: YilanColor.link)
+            }
             if narrow {
                 Text("有新版本 \(version)", comment: "新版本提示；%@ 是版本号，例如 v0.3.1")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: YilanMetrics.labelSize, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button(action: onOpen) { Text("更新说明") }.buttonStyle(AccentButtonStyle(height: 28, fontSize: 12))
+                Button(action: onOpen) { Text("更新说明") }
+                    .buttonStyle(YilanActionStyle(.primary, height: 28, horizontalPadding: 12, fontSize: 12))
             } else {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("有新版本 \(version)", comment: "新版本提示；%@ 是版本号，例如 v0.3.1")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: YilanMetrics.labelSize, weight: .semibold))
                         .foregroundStyle(.white)
                     Text("你正在使用 \(current)", comment: "新版本提示；%@ 是当前版本号")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.text2)
+                        .font(.system(size: YilanMetrics.smallLabelSize))
+                        .foregroundStyle(YilanColor.textSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Button(action: onOpen) { Text("查看更新说明") }.buttonStyle(AccentButtonStyle(height: 28, fontSize: 12))
+                Button(action: onOpen) { Text("查看更新说明") }
+                    .buttonStyle(YilanActionStyle(.primary, height: 28, horizontalPadding: 12, fontSize: 12))
             }
         }
         .padding(EdgeInsets(top: narrow ? 7 : 12, leading: narrow ? 10 : 14, bottom: narrow ? 7 : 12, trailing: narrow ? 40 : 44))
         .frame(width: narrow ? nil : 470)
         .frame(maxWidth: narrow ? 520 : nil)
-        .thickGlass(RoundedRectangle(cornerRadius: narrow ? 22 : 22, style: .continuous))
-        .overlay(alignment: .trailing) {
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(Theme.text2)
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(Color.white.opacity(0.1)))
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .padding(.trailing, 11)
-            .accessibilityLabel(Text("关闭"))
-        }
+        .modifier(YilanPopoverSurface())
+        .overlay(alignment: .trailing) { YilanCloseButton(action: onClose).padding(.trailing, 10) }
     }
 }
 
-/// 更新说明表单（设计稿 1.7）：宽 540，圆角 26，距窗口顶 40；背景压暗 38%
+/// 更新说明表单（设计稿 1.7）：宽 540，外壳同确认框，距窗口顶 40；背景压暗 38%
 struct UpdateSheet: View {
     let release: ReleaseInfo
     let current: String
@@ -85,13 +74,13 @@ struct UpdateSheet: View {
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(.white)
                     HStack(spacing: 8) {
-                        VersionChip(text: current)
-                        Text(verbatim: "→").font(.system(size: 12)).foregroundStyle(Theme.text3)
-                        VersionChip(text: version)
+                        YilanTag(text: current, size: .large)
+                        Text(verbatim: "→").font(.system(size: YilanMetrics.smallLabelSize)).foregroundStyle(YilanColor.textTertiary)
+                        YilanTag(text: version, size: .large)
                         if let date = release.published {
                             Text("\(UpdateDateText.day(date)) 发布", comment: "更新说明：发布日期；%@ 是日期")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Theme.text3)
+                                .font(.system(size: YilanMetrics.smallLabelSize))
+                                .foregroundStyle(YilanColor.textTertiary)
                         }
                     }
                 }
@@ -99,7 +88,7 @@ struct UpdateSheet: View {
             }
             .padding(EdgeInsets(top: 26, leading: 28, bottom: 18, trailing: 28))
 
-            ScrollView(.vertical) {
+            YilanScrollView {
                 ReleaseNotesView(text: ReleaseNotes.section(of: release.notes, language: language))
                     .padding(.horizontal, 28)
                     .padding(.vertical, 10)
@@ -116,32 +105,25 @@ struct UpdateSheet: View {
                 }
             }
 
-            Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
+            YilanDivider()
             HStack(spacing: 10) {
-                Button(action: onSkip) { Text("跳过这个版本").font(.system(size: 13)) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.text2)
+                Button(action: onSkip) {
+                    Text("跳过这个版本").font(.system(size: YilanMetrics.labelSize))
+                        .foregroundStyle(YilanColor.textSecondary)
+                        .padding(.horizontal, 10).frame(height: 32)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(YilanItemStyle(inset: 0))
                 Spacer()
-                Button(action: onLater) { Text("稍后") }.buttonStyle(GlassCapsuleButtonStyle())
-                Button(action: onDownload) { Text("前往下载") }.buttonStyle(AccentButtonStyle(height: 32, fontSize: 13))
+                Button(action: onLater) { Text("稍后") }
+                    .buttonStyle(YilanActionStyle(.secondary, height: 32, horizontalPadding: 16))
+                Button(action: onDownload) { Text("前往下载") }
+                    .buttonStyle(YilanActionStyle(.primary, height: 32, horizontalPadding: 16))
                     .keyboardShortcut(.defaultAction)
             }
             .padding(EdgeInsets(top: 14, leading: 26, bottom: 16, trailing: 26))
         }
-        .frame(width: 540)
-        .thickGlass(RoundedRectangle(cornerRadius: 26, style: .continuous))
-    }
-}
-
-private struct VersionChip: View {
-    let text: String
-    var body: some View {
-        Text(verbatim: text)
-            .font(Theme.mono(11.5, .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 7)
-            .frame(height: 20)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.12)))
+        .modifier(YilanDialogCard(width: 540, padding: 0))
     }
 }
 
@@ -163,7 +145,7 @@ struct ReleaseNotesView: View {
                 case .ordered(let n, let t):
                     listRow(marker: "\(n).", t)
                 case .paragraph(let t):
-                    Text(ReleaseNotes.inline(t)).font(.system(size: 13)).foregroundStyle(Theme.text2)
+                    Text(ReleaseNotes.inline(t)).font(.system(size: YilanMetrics.labelSize)).foregroundStyle(YilanColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -178,8 +160,8 @@ struct ReleaseNotesView: View {
 
     private func listRow(marker: String, _ t: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(verbatim: marker).font(.system(size: 13)).foregroundStyle(Theme.text2)
-            Text(ReleaseNotes.inline(t)).font(.system(size: 13)).foregroundStyle(Theme.text2)
+            Text(verbatim: marker).font(.system(size: YilanMetrics.labelSize)).foregroundStyle(YilanColor.textSecondary)
+            Text(ReleaseNotes.inline(t)).font(.system(size: YilanMetrics.labelSize)).foregroundStyle(YilanColor.textSecondary)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -190,14 +172,9 @@ struct ReleaseNotesView: View {
 /// 手动检查时的小条（设计稿 .chip，带转圈）
 struct UpdateCheckingChip: View {
     var body: some View {
-        HStack(spacing: 9) {
-            ProgressView().controlSize(.small).tint(.white)
-            Text("正在检查更新…").font(.system(size: 12, weight: .medium))
+        YilanToastBar {
+            YilanToastSpinner()
+            Text("正在检查更新…")
         }
-        .foregroundStyle(.white)
-        .padding(.leading, 10)
-        .padding(.trailing, 14)
-        .frame(height: 34)
-        .regularGlass(Capsule())
     }
 }

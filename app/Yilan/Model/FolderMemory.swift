@@ -2,7 +2,7 @@ import Foundation
 
 /// 一个文件夹记下的东西（v0.7 RM1、ST5；技术方案第五部分 3.5、第一部分 8.2）
 struct FolderRecord: Codable, Equatable, Sendable {
-    /// 这个文件夹自己的排序方式（B 的 ST5）；nil = 跟默认排序方式
+    /// 兼容旧版的目录排序记录。VA5 起只随浏览位置保留，列表不再读取它。
     var sort: ItemSortOrder?
     /// 上次离开时看的那个文件的文件名（不是完整路径，RM-20）
     var lastFile: String?
@@ -13,7 +13,7 @@ struct FolderRecord: Codable, Equatable, Sendable {
     var isEmpty: Bool { sort == nil && lastFile == nil }
 }
 
-/// 每个文件夹的「上次看到哪一张」和排序方式，存在一览自己的数据目录里的 folder-memory.json。
+/// 每个文件夹的「上次看到哪一张」和旧版排序记录，存在一览自己的数据目录里的 folder-memory.json。
 /// 不往用户的文件夹里写任何东西（RM-19、RM-30）。
 ///
 /// - 键是 `folder.standardizedFileURL.path`（和 RecentFolders 一样）。

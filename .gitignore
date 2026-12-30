@@ -18,8 +18,6 @@ build/
 
 # 其他
 *.xcodeproj/project.xcworkspace/xcuserdata/
-.claude/*
-!.claude/skills/
 
 # 需求、设计稿、规格、技术方案、调研：只保存在本机，不放进仓库
 /changes/
@@ -30,6 +28,9 @@ build/
 # 手动核对用的测试素材库（各版本共用，体积大）：只保存在本机，不放进仓库
 /test-assets/
 
-
-# .claude 目录（技能等助手配置）只在本机用，不放进仓库
+# 助手的技能、配置和输出：带本机路径，只留在本机
 .claude/
+/.agents/
+/.codex/
+/.mcp.json
+/Claude outputs/

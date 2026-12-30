@@ -47,6 +47,8 @@ final class UpdateChecker {
     @ObservationIgnored private var snoozedVersion: String?
     /// 这次运行里最近一次自动联网的时间（成功或失败都算）：失败后不会每次计时器到点都重试
     @ObservationIgnored private var lastAttempt: Date?
+    /// 只有仍然有效的自动请求可以更新缓存和界面。手动检查、查看说明和关闭偏好都会使它失效。
+    @ObservationIgnored private var automaticRequest: UUID?
     /// 后台周期检查的任务（应用开着、自动检查打开时才有）
     @ObservationIgnored private var periodicTask: Task<Void, Never>?
     /// 从睡眠醒来的通知
@@ -84,20 +86,39 @@ final class UpdateChecker {
         return release
     }
 
+    private var canCheckAutomatically: Bool {
+        Self.isAvailable && settings.autoCheckUpdates && !checking && sheetRelease == nil && automaticRequest == nil
+    }
+
+    private func beginAutomaticRequest(at date: Date) -> UUID {
+        let id = UUID()
+        automaticRequest = id
+        lastAttempt = date
+        return id
+    }
+
+    private func finishAutomaticRequest(_ id: UUID, result: ReleaseCheckResult) -> Bool {
+        guard automaticRequest == id else { return false }
+        automaticRequest = nil
+        guard canCheckAutomatically else { return false }
+        record(result)
+        return true
+    }
+
     // MARK: - 启动时
 
     /// 启动后自动检查（spec U1-01、U1-02、U2-03、U2-06）。
     /// deferNotice：这次启动已经显示了快捷键变化提示，新版本提醒顺延到下次启动
     func launchCheck(deferNotice: Bool) async {
-        guard Self.isAvailable, settings.autoCheckUpdates else { return }
+        guard canCheckAutomatically else { return }
         let started = now()
         let due = lastCheck.map { now().timeIntervalSince($0) >= Self.interval } ?? true
         if due {
-            lastAttempt = started
+            let id = beginAutomaticRequest(at: started)
             let result = await ReleaseClient.check(current: current, transport: transport)
-            record(result)
+            guard finishAutomaticRequest(id, result: result) else { return }
         }
-        guard settings.autoCheckUpdates, let release = remindable(cachedRelease) else { return }
+        guard let release = remindable(cachedRelease), release.version != snoozedVersion else { return }
         available = release
         // 只在启动时出提示：联网太慢、结果来时已经在看照片了，就只留 ⋯ 上的小点，不打断浏览
         if deferNotice { return }
@@ -154,23 +175,20 @@ final class UpdateChecker {
     /// 这次运行里离上次自动联网不到 1 小时也不联网（失败后别一直重试）。
     /// 发现新版本只出 ⋯ 上的小点和菜单项，不弹卡片、不弹表单
     func periodicCheck() async {
-        guard Self.isAvailable, settings.autoCheckUpdates, !checking else { return }
+        guard canCheckAutomatically else { return }
         let t = now()
         if let lastCheck, t.timeIntervalSince(lastCheck) < Self.periodicInterval { return }
         if let lastAttempt, t.timeIntervalSince(lastAttempt) < Self.interval { return }
-        lastAttempt = t
+        let id = beginAutomaticRequest(at: t)
         let result = await ReleaseClient.check(current: current, transport: transport)
-        record(result)
-        guard settings.autoCheckUpdates else { return }
-        guard let release = remindable(cachedRelease) else {
-            // 已是最新（比如新版本被撤回）、被跳过：收起小点
-            if case .failed = result { return }
-            if sheetRelease == nil && !noticeVisible { available = nil; dotVisible = false }
+        guard finishAutomaticRequest(id, result: result) else { return }
+        guard case .newer(let release) = result else { return }
+        guard remindable(release) != nil else {
+            clearReminder()
             return
         }
-        // 正在看提示卡片或说明表单：别打扰，内容换成新的就行
-        if noticeVisible || sheetRelease != nil { available = release; return }
         available = release
+        if noticeVisible { return }
         // 「稍后」过的同一个版本：这次运行不再出小点
         if release.version == snoozedVersion { return }
         dotVisible = true
@@ -189,10 +207,18 @@ final class UpdateChecker {
             markChecked()
         case .upToDate:
             cachedRelease = nil
+            clearReminder()
             markChecked()
         case .failed:
             break
         }
+    }
+
+    private func clearReminder() {
+        available = nil
+        sheetRelease = nil
+        noticeVisible = false
+        dotVisible = false
     }
 
     private func markChecked() {
@@ -204,6 +230,7 @@ final class UpdateChecker {
 
     func checkNow() async {
         guard !checking else { return }
+        automaticRequest = nil
         checking = true
         let result = await ReleaseClient.check(current: current, transport: transport)
         checking = false
@@ -212,8 +239,7 @@ final class UpdateChecker {
         case .newer(let release):
             // 手动检查不受“跳过”影响（PD-10）
             available = release
-            noticeVisible = false
-            sheetRelease = release
+            showNotes()
         case .upToDate:
             toast("checkmark", String(localized: "已是最新版本（\(current.display)）", comment: "手动检查更新：%@ 是当前版本号"), false)
         case .failed:
@@ -232,7 +258,9 @@ final class UpdateChecker {
     /// 打开更新说明（卡片按钮、⋯ 菜单、一览菜单）
     func showNotes() {
         guard let available else { return }
+        automaticRequest = nil
         noticeVisible = false
+        dotVisible = false
         sheetRelease = available
     }
 
@@ -265,6 +293,7 @@ final class UpdateChecker {
             return
         }
         stopPeriodicChecks()
+        automaticRequest = nil
         noticeVisible = false
         dotVisible = false
     }

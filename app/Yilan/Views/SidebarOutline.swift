@@ -3,9 +3,19 @@ import SwiftUI
 
 // 边栏本体：AppKit 的 NSOutlineView（source list 样式，访达边栏同一种）包一层放进 SwiftUI（技术方案第二部分做法 A2）。
 // 行用一览自己定的尺寸，不跟“系统设置 › 外观 › 边栏图标大小”变（SB-02）。
-// v0.8 第六部分起边栏只有一层（SB-224、SB-226）：所有行都在最上层，没有三角、没有缩进、不展开。
-// 一行从左到右（行背景左边算 0）：空 9、图标 18（当前行 20，左右各往外让 1）、空 9、名字、右边至少 8，再往右是推出按钮或警告图标。
-// 界面只把 SidebarList 拍平的行照着画；点一行打开交回 SidebarModel。这里不碰盘。
+// 根列表沿用原生收藏、推出、拖放和右键。仅展示已知的当前位置，点箭头才通过 SidebarExplorer 列子目录。
+
+extension SidebarList {
+    /// 打开的目录恰好在收藏目录下时原位展开一层。当前目录本身已在根列表中时不再重复显示。
+    var currentFavoriteChild: NodeID? {
+        guard let current, currentRow == nil else { return nil }
+        let parent = (current as NSString).deletingLastPathComponent
+        guard let root = roots.first(where: {
+            $0.group == .favorites && !$0.dimmed && $0.path == parent && note($0.nodeID) == nil
+        }) else { return nil }
+        return NodeID(root: root.id, path: current)
+    }
+}
 
 /// 列表里的一项（NSOutlineView 按对象身份认行，所以按键复用）
 final class SidebarItem: NSObject {
@@ -31,6 +41,7 @@ final class SidebarItem: NSObject {
 }
 
 struct SidebarOutline: NSViewRepresentable {
+    @AppStorage("AppleShowScrollBars") private var scrollerPreference: String?
     let sidebar: SidebarModel
     /// 行变了的次数（读它让 SwiftUI 在变的时候调 updateNSView）
     let revision: Int
@@ -47,6 +58,12 @@ struct SidebarOutline: NSViewRepresentable {
     var previewInsertion: Int?
     /// 右键菜单开着的那一行（VP-55）
     var menuTarget: NodeID?
+    var onExplore: ((NodeID) -> Void)?
+    var onVisit: ((URL) -> Void)?
+    var currentCount: Int = 0
+    var navigationOnly = false
+    /// 滚动区向右伸进侧栏边距的宽度：行仍留在边距以内，滚动条贴着侧栏的边
+    var scrollerEdge: CGFloat = 0
 
     func makeCoordinator() -> Coordinator { Coordinator(sidebar: sidebar) }
 
@@ -83,26 +100,35 @@ struct SidebarOutline: NSViewRepresentable {
         outline.menuForItem = { [weak coordinator = context.coordinator] item in coordinator?.menu(for: item) }
         outline.onDropLeft = { [weak coordinator = context.coordinator] in coordinator?.clearDropFeedback() }
         outline.onMenuTarget = { [weak sidebar] id in sidebar?.menuTarget = id }
+        context.coordinator.onExplore = onExplore
+        context.coordinator.onVisit = onVisit
+        context.coordinator.currentCount = currentCount
+        context.coordinator.navigationOnly = navigationOnly
         context.coordinator.outline = outline
 
         let scroll = NSScrollView()
         scroll.documentView = outline
         scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.hasHorizontalScroller = false     // 不横向滚动，放不下的名字从中间省略（SB-10）
-        scroll.autohidesScrollers = true
+        YilanScroller.configure(scroll, preference: scrollerPreference)
+        scroll.hasHorizontalScroller = false
         scroll.horizontalScrollElasticity = .none
         scroll.automaticallyAdjustsContentInsets = false
         // source list 在第一行上面自带 10 点空白（sourceListTopPadding）：外面的面板从上内边距里扣掉它。
         // 用负的上内边距抵掉不可靠：滚动位置会回到 0，空白又出来（合并通栏框架后实测第一行低了 10）
-        scroll.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+        YilanScroller.extend(scroll, edge: scrollerEdge)
         context.coordinator.reload()
+        context.coordinator.watchCurrent(in: scroll)
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
+        YilanScroller.extend(scroll, edge: scrollerEdge)
+        YilanScroller.compact(scroll, preference: scrollerPreference)
         let c = context.coordinator
         c.menuTarget = menuTarget
+        c.onExplore = onExplore
+        c.onVisit = onVisit
+        c.currentCount = currentCount
         let selectionMoved = c.keyboardSelection != keyboardSelection
         c.keyboardSelection = keyboardSelection
         c.keyboardFocus = keyboardFocus
@@ -112,7 +138,10 @@ struct SidebarOutline: NSViewRepresentable {
             c.lastWidth = sidebarWidth
             c.outline?.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<(c.outline?.numberOfRows ?? 0)))
         }
-        if c.lastRevision != revision { c.reload() } else { c.refreshRowStyles() }
+        if c.lastRevision != revision || c.navigationOnly != navigationOnly {
+            c.navigationOnly = navigationOnly
+            c.reload()
+        } else { c.refreshRowStyles() }
         if c.lastReveal != revealRevision {
             c.lastReveal = revealRevision
             c.revealCurrent()
@@ -132,6 +161,10 @@ struct SidebarOutline: NSViewRepresentable {
         var keyboardSelection: NodeID?
         var keyboardFocus = false
         var menuTarget: NodeID?
+        var onExplore: ((NodeID) -> Void)?
+        var currentCount = 0
+        var navigationOnly = false
+        var onVisit: ((URL) -> Void)?
         var menuFor: ((NodeID) -> NSMenu?)?
         private var items: [SidebarItem] = []
         private var cache: [SidebarItem.Key: SidebarItem] = [:]
@@ -148,10 +181,13 @@ struct SidebarOutline: NSViewRepresentable {
 
         // MARK: 照行重建
 
+        private var branchReveal = 0
+
         func reload() {
-            lastRevision = sidebar.revision
+            lastRevision = sidebar.revision &+ sidebar.explorer.treeRevision
             var newCache: [SidebarItem.Key: SidebarItem] = [:]
-            items = sidebar.list.rows().map { row in
+            let rows = sidebar.explorer.outlineRows(in: sidebar.list)
+            items = rows.map { row in
                 let key: SidebarItem.Key = switch row.kind {
                 case .header(let g): .header(g)
                 case .folder(let id): .folder(id)
@@ -166,6 +202,16 @@ struct SidebarOutline: NSViewRepresentable {
             guard let outline else { return }
             dropTargetRow = nil
             outline.reloadData()
+            let explorer = sidebar.explorer
+            if branchReveal != explorer.revealRevision, let branch = explorer.revealNode,
+               let i = rows.firstIndex(where: { $0.nodeID == branch }) {
+                if rows.indices.contains(i + 1), rows[i + 1].depth > rows[i].depth {
+                    outline.scrollRowToVisible(i + 1)
+                }
+                outline.scrollRowToVisible(i)
+            }
+            branchReveal = explorer.revealRevision
+            scheduleTrack()
             if let previewInsertion { showInsertion(at: previewInsertion) }
         }
 
@@ -178,9 +224,45 @@ struct SidebarOutline: NSViewRepresentable {
             }
         }
 
+        // MARK: 正在看的那一行还在不在眼前（VA3-26）
+
+        private var trackPending = false
+
+        func watchCurrent(in scroll: NSScrollView) {
+            scroll.contentView.postsBoundsChangedNotifications = true
+            scroll.contentView.postsFrameChangedNotifications = true
+            for name in [NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification] {
+                NotificationCenter.default.addObserver(self, selector: #selector(viewportChanged), name: name, object: scroll.contentView)
+            }
+            scheduleTrack()
+        }
+
+        @objc private func viewportChanged(_ notification: Notification) { scheduleTrack() }
+
+        /// 滚动和重建时一轮只算一次，也避开 SwiftUI 正在更新的时候改状态
+        private func scheduleTrack() {
+            guard !trackPending else { return }
+            trackPending = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                trackPending = false
+                trackCurrent()
+            }
+        }
+
+        private func trackCurrent() {
+            guard let outline, let clip = outline.enclosingScrollView?.contentView, clip.bounds.height > 0 else { return }
+            let row = items.first { $0.row.isCurrent }.map { outline.row(forItem: $0) }.flatMap { $0 >= 0 ? outline.rect(ofRow: $0) : nil }
+            let place = SidebarExplorer.CurrentPlace.of(row: row.map { $0.minY...$0.maxY }, visible: clip.bounds.minY...clip.bounds.maxY)
+            if sidebar.explorer.currentPlace != place { sidebar.explorer.currentPlace = place }
+            // 不在树里时按钮一直在底部，给最后一行留出滚到它上面的余地。其余情况滚过去它就消失了
+            let bottom = place == .missing && sidebar.list.current != nil && !navigationOnly ? SidebarReturnButton.reserve : 0
+            if let scroll = outline.enclosingScrollView, scroll.contentInsets.bottom != bottom { scroll.contentInsets.bottom = bottom }
+        }
+
         /// 滚到高亮的那一行（SB-228）；没有高亮的行时不滚
         func revealCurrent() {
-            guard let outline, let current = sidebar.list.currentRow, let item = cache[.folder(current)] else { return }
+            guard let outline, let item = items.first(where: { $0.row.isCurrent }) else { return }
             let row = outline.row(forItem: item)
             if row >= 0 { outline.scrollRowToVisible(row) }
         }
@@ -196,14 +278,18 @@ struct SidebarOutline: NSViewRepresentable {
 
         func clicked(_ item: SidebarItem) {
             guard let id = item.nodeID else { return }
-            sidebar.click(id)
+            if item.row.depth > 0 && item.row.isCurrent {
+                onVisit?(URL(fileURLWithPath: id.path, isDirectory: true))
+            } else {
+                sidebar.click(id)
+            }
         }
 
         // MARK: 右键（SB-159 至 SB-161、SB-244）
 
         /// 文件夹行（收藏、盘）才有菜单；组标题、说明行没有
         func menu(for item: SidebarItem) -> NSMenu? {
-            guard let id = item.nodeID else { return nil }
+            guard !navigationOnly, item.row.depth == 0, let id = item.nodeID else { return nil }
             return menuFor?(id)
         }
 
@@ -272,9 +358,25 @@ struct SidebarOutline: NSViewRepresentable {
                 return cell
             case .folder(let id):
                 let cell = outlineView.makeView(withIdentifier: SidebarFolderCell.identifier, owner: nil) as? SidebarFolderCell ?? SidebarFolderCell()
-                cell.configure(item.row, note: sidebar.list.note(id))
-                // 推出按钮：只在盘那一行（SB-151）；row.ejectable 已经算上了 BuildFeature.eject（SB-158）
-                cell.configureEject(mountPoint: item.row.ejectable && sidebar.isVolumeRow(id) ? id.root.key : nil, name: item.row.name)
+                let checking = sidebar.checkDisclosure(item.row, visible: { [weak outlineView, weak item] in
+                    guard let outlineView, let item else { return false }
+                    let index = outlineView.row(forItem: item)
+                    return index >= 0 && outlineView.rowView(atRow: index, makeIfNecessary: false) != nil
+                })
+                cell.configure(item.row, note: sidebar.list.note(id), checking: checking)
+                cell.onExplore = { [weak self] in
+                    guard let self, let row = cache[.folder(id)]?.row, !row.leaf, !row.dimmed,
+                          row.expanded || (!sidebar.explorer.isChecking(id.path) && !sidebar.explorer.isLeaf(id.path)) else { return }
+                    sidebar.leaveKeyboardFocus(openPending: false)
+                    if row.expanded { sidebar.collapseBranch(id) }
+                    else { onExplore?(id) }
+                }
+                cell.onRetry = { [weak self] in
+                    guard let self, cache[.folder(id)]?.row.failure != nil else { return }
+                    onExplore?(id)
+                }
+                let canEject = !navigationOnly && item.row.ejectable && sidebar.isVolumeRow(id)
+                cell.configureEject(mountPoint: canEject ? id.root.key : nil, name: item.row.name)
                 cell.onEject = { [weak self] mountPoint in self?.sidebar.ejectVolume?(mountPoint) }
                 style(nil, cell: cell, item: item)
                 return cell
@@ -294,13 +396,14 @@ struct SidebarOutline: NSViewRepresentable {
                 rowView.isMenuTarget = item.nodeID != nil && item.nodeID == menuTarget
             }
             (cell as? SidebarFolderCell)?.setFocused(focused)
+            (cell as? SidebarFolderCell)?.setCount(item.row.isCurrent ? currentCount : 0)
         }
 
         // MARK: 拖文件夹进“个人收藏”（SB-54 至 SB-57、GF-80 至 GF-85）
 
         /// 边栏里文件夹行拖出去：拖的是这个文件夹的路径（拖到“个人收藏”里就加进收藏，SB-55）
         func beginDrag(_ item: SidebarItem, event: NSEvent) {
-            guard let outline, let id = item.nodeID else { return }
+            guard !navigationOnly, let outline, let id = item.nodeID else { return }
             let row = outline.row(forItem: item)
             guard row >= 0 else { return }
             let url = NSURL(fileURLWithPath: id.path, isDirectory: true)
@@ -330,6 +433,7 @@ struct SidebarOutline: NSViewRepresentable {
         /// 一览自己拖出来的照片（带内部标记）：只接能放的文件夹行（DR-04 至 DR-06、DR-14），见 photoDropTarget；停多久都不展开（SB-241）
         func outlineView(_ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?,
                          proposedChildIndex index: Int) -> NSDragOperation {
+            guard !navigationOnly else { return [] }
             let point = outlineView.convert(info.draggingLocation, from: nil)
             if let paths = internalPaths(info) {
                 showInsertion(nil)
@@ -359,6 +463,7 @@ struct SidebarOutline: NSViewRepresentable {
         func outlineView(_ outlineView: NSOutlineView, acceptDrop info: NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
             let slot = favoriteSlot
             clearDropFeedback()
+            guard !navigationOnly else { return false }
             if let paths = internalPaths(info) {
                 guard let id = (item as? SidebarItem)?.nodeID, index == NSOutlineViewDropOnItemIndex,
                       sidebar.acceptsPhotoDrop(id) else { return false }
@@ -395,6 +500,9 @@ struct SidebarOutline: NSViewRepresentable {
                 switch item.key {
                 case .header(.favorites): headerBottom = rect.maxY
                 case .header(.locations): limit = rect.minY + SidebarHeaderCell.favoritesEndGap + SidebarHeaderCell.laterTop
+                case .folder where item.row.depth > 0:
+                    // 当前项属于上方收藏，不占用新的收藏插入位。
+                    if let last = rows.popLast() { rows.append(last.lowerBound...rect.maxY) }
                 case .folder(let id) where id.root.kind == .favorite && limit == nil: rows.append(rect.minY...rect.maxY)
                 case .note(let id) where id.root.kind == .favorite && limit == nil:
                     if let last = rows.popLast() { rows.append(last.lowerBound...rect.maxY) }
@@ -496,7 +604,7 @@ final class SidebarOutlineView: NSOutlineView {
         addSubview(insertionLine, positioned: .above, relativeTo: nil)
     }
 
-    /// 没有层级、没有三角（SB-224、SB-226）：每一格都从行背景的左边开始，图标、名字的位置由格子自己摆
+    /// 每一格都从行背景的左边开始，箭头、图标、名字和计数的位置由格子自己摆。
     override func frameOfOutlineCell(atRow row: Int) -> NSRect { .zero }
 
     override func frameOfCell(atColumn column: Int, row: Int) -> NSRect {
@@ -507,6 +615,16 @@ final class SidebarOutlineView: NSOutlineView {
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         let row = self.row(at: p)
+        // 收展与重试是独立点击区域，不能触发文件夹打开。
+        if row >= 0, let cell = view(atColumn: 0, row: row, makeIfNecessary: false),
+           cell is SidebarFolderCell {
+            for button in cell.subviews.compactMap({ $0 as? NSButton }) where !button.isHidden && button.isEnabled {
+                if button.frame.contains(cell.convert(event.locationInWindow, from: nil)) {
+                    button.mouseDown(with: event)
+                    return
+                }
+            }
+        }
         // 组标题、说明行：什么都不做
         guard row >= 0, let item = item(atRow: row) as? SidebarItem, item.nodeID != nil else { return }
         // ⌃点按：和右键一样弹菜单，不打开（SB-160）
@@ -652,10 +770,10 @@ final class SidebarRowView: NSTableRowView {
     var isMenuTarget = false { didSet { if oldValue != isMenuTarget { needsDisplay = true } } }
 
     static let radius: CGFloat = 8
-    /// 当前文件夹那一行再悬停：白 0x23（设计稿 .fr8.cur:hover）
-    static let currentHoverFill = NSColor.white.withAlphaComponent(0x23 / 255)
+    static let currentHoverFill = NSColor(YilanColor.selectionHover)
 
     override func drawBackground(in dirtyRect: NSRect) {
+        // 层级由格子的缩进和箭头表达，背景只负责整行交互状态。
         let path = NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius)
         let fill: NSColor? = if isFocused {
             NSColor(Look.accentFill)
@@ -708,7 +826,7 @@ final class SidebarRowView: NSTableRowView {
         ring.withAlphaComponent(0.25).setFill()
         glow.fill()
         let body = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
-        NSColor.controlAccentColor.withAlphaComponent(0.32).setFill()
+        NSColor(YilanColor.control).withAlphaComponent(0.32).setFill()
         body.fill()
         let inner = NSBezierPath(roundedRect: rect.insetBy(dx: 0.75, dy: 0.75), xRadius: radius - 0.75, yRadius: radius - 0.75)
         inner.lineWidth = 1.5
@@ -771,7 +889,7 @@ final class SidebarHeaderCell: NSTableCellView {
 
 /// 文件夹行（SB-226，UI-43，VP-15、VP-16）：图标 18（#C2C5C9；当前文件夹 20、实心、accentTint，左右各往外让 1）、
 /// 名字 13.5 号常规（当前文件夹半粗、白；从中间省略，SB-10；悬停全名，SB-11）、右边的小锁 / 警告和推出按钮。
-/// 变淡的行字 #989A9E、图标 #8D9094（VP-20）。格子左边就是行背景的左边：图标在 +9，名字在 +36；名字右边离行背景右边至少 8
+/// 常规列图标在缩进后 +9，名字在 +36，右边留 8。窄栏遇常驻滚动条时收紧图文与行尾间隙。
 final class SidebarFolderCell: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("sidebar.folder")
     static let iconLeading: CGFloat = 9
@@ -784,6 +902,10 @@ final class SidebarFolderCell: NSTableCellView {
     /// 文字框自带左右各 2 点的留白（实测：字比框的左边靠右 2 点），框往左挪 2，字才落在设计稿的位置
     static let textFieldInset: CGFloat = 2
 
+    private let disclosure = NSButton()
+    private var depth = 0
+    private let count = NSTextField(labelWithString: "")
+    var onExplore: (() -> Void)?
     private let icon = NSImageView()
     private let name = NSTextField(labelWithString: "")
     private let accessory = NSImageView()
@@ -791,6 +913,9 @@ final class SidebarFolderCell: NSTableCellView {
     private let eject = SidebarEjectButton()
     private var dimmed = false
     private var current = false
+    private let progress = NSProgressIndicator()
+    private let retry = NSButton()
+    var onRetry: (() -> Void)?
     private var focused = false
     private var dropTarget = false
     private var symbol = "folder"
@@ -801,6 +926,33 @@ final class SidebarFolderCell: NSTableCellView {
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
+        disclosure.title = ""
+        disclosure.isBordered = false
+        disclosure.bezelStyle = .regularSquare
+        disclosure.imagePosition = .imageOnly
+        disclosure.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .medium))
+        disclosure.contentTintColor = NSColor(Look.sectionHeader)
+        disclosure.target = self
+        disclosure.action = #selector(openBranch)
+        progress.style = .spinning
+        progress.controlSize = .small
+        progress.isDisplayedWhenStopped = false
+        progress.setAccessibilityLabel(String(localized: "sidebar.note.loading", defaultValue: "正在读取…"))
+        addSubview(progress)
+        addSubview(disclosure)
+        retry.isBordered = false
+        retry.bezelStyle = .regularSquare
+        retry.title = ""
+        retry.imagePosition = .imageOnly
+        retry.isHidden = true
+        retry.target = self
+        retry.action = #selector(retryListing)
+        addSubview(retry)
+        count.isHidden = true
+        count.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .regular)
+        count.textColor = .secondaryLabelColor
+        addSubview(count)
         icon.imageScaling = .scaleProportionallyDown
         name.font = Self.font
         name.lineBreakMode = .byTruncatingMiddle
@@ -824,26 +976,60 @@ final class SidebarFolderCell: NSTableCellView {
     override func layout() {
         super.layout()
         let h = bounds.height
-        // 当前行的图标 20，左右各往外让 1，名字不错位（UI-42）
-        let side = current ? Self.currentIconSize : Self.iconSize
-        let iconX = Self.iconLeading - (side - Self.iconSize) / 2
-        icon.frame = NSRect(x: iconX, y: (h - side) / 2, width: side, height: side)
-        // 右边一组（设计稿 .fr8 .aux）：小锁 / 警告、推出按钮，之间空 4，离行背景右边 8
-        var auxLeft = bounds.width - Self.trailing
+        // 最窄面板 180，扣掉内边距还剩 160。按真实行宽适配，勿再扣一遍滚动条。
+        let compact = bounds.width < 160
+        let nameLeading = compact ? Self.nameLeading - 4 : Self.nameLeading
+        var auxLeft = bounds.width - (compact ? Self.trailing - 2 : Self.trailing)
         if !eject.isHidden {
             auxLeft -= SidebarEjectButton.side
             eject.frame = NSRect(x: auxLeft, y: (h - SidebarEjectButton.side) / 2, width: SidebarEjectButton.side, height: SidebarEjectButton.side)
+        }
+        if !retry.isHidden {
+            auxLeft -= 22
+            retry.frame = NSRect(x: auxLeft, y: 0, width: 22, height: h)
         }
         if !accessory.isHidden {
             let side: CGFloat = 13
             auxLeft -= (eject.isHidden ? 0 : 4) + side
             accessory.frame = NSRect(x: auxLeft, y: (h - side) / 2, width: side, height: side)
         }
-        let hasAux = !eject.isHidden || !accessory.isHidden
-        let nameRight = hasAux ? auxLeft - 8 : bounds.width - Self.trailing
+        if !count.isHidden {
+            let size = count.intrinsicContentSize
+            auxLeft -= size.width + (eject.isHidden && accessory.isHidden ? 0 : 4)
+            count.frame = NSRect(x: auxLeft, y: ((h - size.height) / 2).rounded(), width: size.width, height: size.height)
+        }
+        let hasAux = !count.isHidden || !eject.isHidden || !accessory.isHidden || !retry.isHidden
+        let nameRight = hasAux ? auxLeft - (compact ? 4 : 8) : auxLeft
+        // 窄栏发生权限错误、计数很长时，优先保证可读的文件夹名。
+        let nameBudget = max(0, nameRight - 14 - nameLeading - 44)
+        let indent = 14 + min(SidebarIndent.offset(depth: depth, width: bounds.width), nameBudget)
+        disclosure.frame = NSRect(x: indent - 14, y: 0, width: 21, height: h)
+        progress.frame = NSRect(x: (disclosure.frame.midX - 6).rounded(), y: (h - 12) / 2, width: 12, height: 12)
+        let side = current ? Self.currentIconSize : Self.iconSize
+        let iconX = indent + Self.iconLeading - (side - Self.iconSize) / 2
+        icon.frame = NSRect(x: iconX, y: (h - side) / 2, width: side, height: side)
         let nameHeight = ceil(name.intrinsicContentSize.height)
-        let nameX = Self.nameLeading - Self.textFieldInset
+        let nameX = indent + nameLeading - Self.textFieldInset
         name.frame = NSRect(x: nameX, y: ((h - nameHeight) / 2).rounded(), width: max(0, nameRight + Self.textFieldInset - nameX), height: nameHeight)
+    }
+
+    @objc private func openBranch() { onExplore?() }
+    @objc private func retryListing() { onRetry?() }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        progress.stopAnimation(nil)
+        onExplore = nil
+        onRetry = nil
+        retry.isHidden = true
+    }
+
+    func setCount(_ value: Int) {
+        let text = value > 0 ? Formatting.count(value) : ""
+        guard count.stringValue != text else { return }
+        count.stringValue = text
+        count.isHidden = text.isEmpty
+        needsLayout = true
     }
 
     @objc private func ejectClicked() {
@@ -870,7 +1056,26 @@ final class SidebarFolderCell: NSTableCellView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    func configure(_ row: SidebarRow, note: SidebarNote?) {
+    func configure(_ row: SidebarRow, note: SidebarNote?, checking: Bool = false) {
+        depth = row.depth
+        let hint = row.expanded ? String(localized: "收起") : String(localized: "查看“\(row.name)”的子文件夹")
+        disclosure.image = row.reading ? nil : NSImage(systemSymbolName: row.expanded ? "chevron.down" : "chevron.right", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .medium))
+        disclosure.isHidden = row.leaf || checking
+        disclosure.isEnabled = !disclosure.isHidden && !row.dimmed
+        disclosure.toolTip = disclosure.isHidden ? nil : hint
+        disclosure.setAccessibilityLabel(disclosure.toolTip)
+        if row.reading { progress.startAnimation(nil) }
+        else { progress.stopAnimation(nil) }
+
+        retry.isHidden = row.failure == nil
+        retry.isEnabled = !retry.isHidden
+        retry.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
+        let cause = row.failure == .denied ? String(localized: "没有权限") : String(localized: "无法读取子文件夹")
+        retry.toolTip = retry.isHidden ? nil : cause + " · " + String(localized: "重试")
+        retry.setAccessibilityLabel(retry.toolTip)
+        setAccessibilityHelp(retry.toolTip ?? (row.leaf ? String(localized: "没有子文件夹") : nil))
         symbol = row.symbol ?? "folder"
         name.stringValue = row.name
         // 悬停：全名（SB-15）；收藏里没连上的网络位置是“点一下连接…”（SB-T17，FT24）
@@ -880,7 +1085,7 @@ final class SidebarFolderCell: NSTableCellView {
         current = row.isCurrent
         applyIcon()
         // 右边：没有权限的小锁（SB-97）、连不上的警告（SB-110）
-        switch note {
+        switch row.failure ?? note {
         case .denied: accessory.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)
         case .unreachable: accessory.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
         default: accessory.image = nil
@@ -897,21 +1102,18 @@ final class SidebarFolderCell: NSTableCellView {
         applyColors()
     }
 
-    /// 图标：当前文件夹用实心的那一个（有 .fill 时），20 点；其余 18 点（UI-42、UI-43）
+    /// VA3：同级使用同一尺寸的线性图标，当前位置以整行底色和字重指示。
     private func applyIcon() {
-        let filled = symbol + ".fill"
-        let name = current && NSImage(systemSymbolName: filled, accessibilityDescription: nil) != nil ? filled : symbol
-        let size: CGFloat = current ? 16.5 : 15
-        icon.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: size, weight: .regular))
+        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 15, weight: .regular))
         icon.image?.isTemplate = true
         self.name.font = current ? Self.currentFont : Self.font
     }
 
-    /// 颜色：键盘选中、拖放落点都白；当前文件夹名字白、图标 accentTint；其余名字 #E0E0E2、图标 #C2C5C9；变淡的行 VP-20
+    /// 颜色：键盘选中、拖放落点都白；当前文件夹名字和图标都白；其余名字 #E0E0E2、图标 #C2C5C9；变淡的行 VP-20
     private func applyColors() {
         let strong = focused || dropTarget
-        icon.contentTintColor = strong ? .white : current ? NSColor(Look.accentTint)
+        icon.contentTintColor = strong ? .white : current ? NSColor(YilanColor.selectionLabel)
             : dimmed ? Look.sidebarOfflineIcon : Look.sidebarRowIcon
         name.textColor = strong || current ? .white : dimmed ? Look.sidebarOfflineText : Look.sidebarRowText
         accessory.contentTintColor = strong ? .white : NSColor.white.withAlphaComponent(0.42)
@@ -1015,7 +1217,7 @@ final class SidebarNoteCell: NSTableCellView {
         link.target = self
         link.action = #selector(openSettings)
         link.attributedTitle = NSAttributedString(string: String(localized: "sidebar.note.openSettings", defaultValue: "打开系统设置", comment: "边栏没有权限的说明行里的链接（SB-T14）"),
-                                                  attributes: [.font: Self.font, .foregroundColor: NSColor.controlAccentColor])
+                                                  attributes: [.font: Self.font, .foregroundColor: NSColor(YilanColor.control)])
         addSubview(label)
         addSubview(spinner)
         addSubview(link)

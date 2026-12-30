@@ -1,7 +1,7 @@
 import AppKit
 
 // 图标视图里的文件夹格子（v0.8 第六部分 FT25 至 FT27、FT29 至 FT32，技术方案 1、3.3 至 3.8）。
-// 文件夹不变成 MediaItem：items、allItems 仍然只有照片和视频，图标视图把 subfolders 和 items 拼起来显示，文件夹在前。
+// 文件夹不变成 MediaItem：items、allItems 仍然只有照片和视频，只有网格混排，未分组时仍文件夹在前。
 // 选中集合 grid.selection 里文件夹和照片混在一起；对照片做的事一律经 selectedItems（只挑 items 里的），所以自然跳过文件夹。
 // 文件夹格子只能进去、加进收藏、在访达中显示、拷贝路径、在里面新建文件夹：没有任何删除、移动、改名的入口（GF-140、GF-141）。
 
@@ -18,49 +18,135 @@ enum GridEntry: Equatable, Sendable {
     }
 }
 
-/// 图标视图的数据源：文件夹在前、照片在后（GF-05）。格子的位置（entry 下标）和照片的位置（items 下标）之间一律经它换算，
-/// 免得有文件夹时打开、删除、评星打到别的照片上（技术方案第 5 节“索引换算错”）
+/// 混排只改变格子到原始数组的映射，绝不向 items、放映或批量文件操作注入文件夹。
 struct GridEntries: Equatable, Sendable {
     let folders: [Subfolder]
     let items: [MediaItem]
+    let groups: [MediaDateSection]
+    // 原始序号先是所有文件夹，再是全部媒体。不分组时直接用原始序号。
+    private let order: [Int]?
+    private let orderedURLs: [URL]?
 
     var count: Int { folders.count + items.count }
     var isEmpty: Bool { count == 0 }
 
-    /// 第 index 格
+    init(folders: [Subfolder], items: [MediaItem], rule: GroupRule = .init(),
+         capture: [URL: CaptureRecord] = [:], sort: ItemSortOrder = .nameAscending,
+         ratings: [URL: Int] = [:], zone: TimeZone = .autoupdatingCurrent) {
+        // 不分组仍保留目录优先。只改变网格使用的副本，侧栏目录树继续按显示名称排列。
+        if rule.unit == .none, sort.key.isTime {
+            self.folders = folders.sorted { a, b in
+                let lhs = sort.key.folderDate(a), rhs = sort.key.folderDate(b)
+                if let lhs, let rhs, lhs != rhs { return sort.ascending ? lhs < rhs : lhs > rhs }
+                if (lhs == nil) != (rhs == nil) { return rhs == nil }
+                return FolderScanner.naturalLess(a.url.lastPathComponent, b.url.lastPathComponent)
+            }
+        } else {
+            self.folders = folders
+        }
+        self.items = items
+        guard rule.unit != .none, !folders.isEmpty else {
+            order = nil
+            orderedURLs = nil
+            groups = rule.sections(items, capture: capture, zone: zone)
+            return
+        }
+
+        // 分组只看所选日期，组内先后只看排序（VA5-108）。文件日期按绝对时间比较，夏令时切换时也和媒体排序一致。
+        let base = folders.count
+        let stamps = folders.map { rule.date.stamp($0, zone: zone) } + items.map { rule.date.stamp($0, capture: capture, zone: zone) }
+        let keys = rule.keys(stamps)
+        func clock(_ date: Date) -> Double { CaptureReader.wallClock(of: date, zone: zone) }
+        func url(_ i: Int) -> URL { i < base ? folders[i].url : items[i - base].url }
+        func rank(_ i: Int) -> Double? {
+            switch sort.key {
+            case .name: return nil
+            case .added, .created, .modified:
+                let date = i < base ? sort.key.folderDate(folders[i]) : sort.key.fileDate(of: items[i - base])
+                return date?.timeIntervalSince1970
+            case .rating:
+                return i < base ? 0 : Double(ratings[items[i - base].url] ?? 0)
+            case .captureTime:
+                if i < base { return sort.key.folderDate(folders[i]).map(clock) }
+                return capture[items[i - base].url]?.wallClock ?? clock(items[i - base].modificationDate)
+            }
+        }
+        let ranks = (0..<keys.count).map(rank)
+        func before(_ a: Int, _ b: Int) -> Bool {
+            if keys[a] != keys[b] { return rule.precedes(keys[a], keys[b]) }
+            if sort.key != .name {
+                let lhs = ranks[a], rhs = ranks[b]
+                if let lhs, let rhs, lhs != rhs { return sort.ascending ? lhs < rhs : lhs > rhs }
+                if (lhs == nil) != (rhs == nil) { return rhs == nil }
+            }
+            let left = url(a).lastPathComponent, right = url(b).lastPathComponent
+            return sort.key == .name && !sort.ascending
+                ? FolderScanner.naturalLess(right, left) : FolderScanner.naturalLess(left, right)
+        }
+
+        // 媒体已按同样的规则排好，只排目录再线性归并，保留媒体之间的相对顺序。
+        var merged: [Int] = []
+        let end = base + items.count
+        merged.reserveCapacity(end)
+        var next = base
+        for folder in folders.indices.sorted(by: before) {
+            while next < end && before(next, folder) {
+                merged.append(next)
+                next += 1
+            }
+            merged.append(folder)
+        }
+        merged.append(contentsOf: next..<end)
+        order = merged
+        orderedURLs = merged.map(url)
+        groups = rule.sections(merged.map { stamps[$0] }, keys: merged.map { keys[$0] })
+    }
+
     func entry(at index: Int) -> GridEntry? {
-        guard index >= 0 else { return nil }
-        if index < folders.count { return .folder(folders[index]) }
-        let i = index - folders.count
-        return i < items.count ? .item(items[i]) : nil
+        guard (0..<count).contains(index) else { return nil }
+        let raw = order?[index] ?? index
+        return raw < folders.count ? .folder(folders[raw]) : .item(items[raw - folders.count])
     }
 
-    /// 第 index 格是照片时，它在 items 里的下标；是文件夹或越界时 nil
     func itemIndex(forEntry index: Int) -> Int? {
-        let i = index - folders.count
-        return index >= 0 && i >= 0 && i < items.count ? i : nil
+        guard (0..<count).contains(index) else { return nil }
+        let item = (order?[index] ?? index) - folders.count
+        return item >= 0 ? item : nil
     }
 
-    /// items 里第 index 张在第几格
     func entryIndex(forItem index: Int) -> Int? {
-        index >= 0 && index < items.count ? index + folders.count : nil
+        guard items.indices.contains(index) else { return nil }
+        let raw = index + folders.count
+        if let order { return order.firstIndex(of: raw) }
+        return raw
     }
 
-    /// 这个 URL 在第几格（文件夹或照片）
     func index(of url: URL) -> Int? {
+        if let orderedURLs { return orderedURLs.firstIndex(of: url) }
         if let i = folders.firstIndex(where: { $0.url == url }) { return i }
         return items.firstIndex { $0.url == url }.map { $0 + folders.count }
     }
 
-    /// 全部格子的 URL，按格子的顺序（GridSelection 的方向键、⇧ 点按按这一串走，GF-49）
-    var urls: [URL] { folders.map(\.url) + items.map(\.url) }
+    var urls: [URL] { orderedURLs ?? (folders.map(\.url) + items.map(\.url)) }
 }
 
 extension BrowserModel {
-    /// 图标视图的数据源：文件夹在前、照片在后
-    var gridEntries: GridEntries { GridEntries(folders: subfolders, items: items) }
-    /// 图标视图全部格子的 URL，文件夹在前
-    var gridEntryURLs: [URL] { subfolders.isEmpty ? itemURLs : subfolders.map(\.url) + itemURLs }
+    /// 同一份顺序供渲染、键盘和日期跳转使用。目录或媒体变化时清除，点选和滚动不重新排版。
+    var gridEntries: GridEntries {
+        let folders = subfolders, media = items
+        guard dateGrouping != .none || (!folders.isEmpty && listSortOrder.key.isTime) else {
+            return GridEntries(folders: folders, items: media)
+        }
+        let rule = groupRule
+        if let cached = groupedGridCache, cached.rule == rule, cached.sort == listSortOrder { return cached.entries }
+        let result = GridEntries(folders: folders, items: media, rule: rule, capture: captureRecords,
+                                 sort: listSortOrder,
+                                 ratings: listSortOrder.key == .rating ? displayRatings : [:])
+        groupedGridCache = (rule, listSortOrder, result)
+        return result
+    }
+
+    var gridEntryURLs: [URL] { subfolders.isEmpty ? itemURLs : gridEntries.urls }
 
     /// 这个 URL 是不是一个文件夹格子
     func isFolderEntry(_ url: URL) -> Bool { subfolderURLs.contains(url) }
@@ -69,13 +155,26 @@ extension BrowserModel {
     var selectedFolders: [Subfolder] {
         let selection = grid.selection
         guard !subfolders.isEmpty, !selection.isEmpty else { return [] }
-        return subfolders.filter { selection.contains($0.url) }
+        if dateGrouping != .none {
+            let entries = gridEntries
+            return (0..<entries.count).compactMap { index in
+                guard case .folder(let folder)? = entries.entry(at: index), selection.contains(folder.url) else { return nil }
+                return folder
+            }
+        }
+        return gridEntries.folders.filter { selection.contains($0.url) }
     }
 
     /// 选中了几个文件夹格子（选中集合里只会有眼前的格子，列表一变就收拾过）
     var selectedFolderCount: Int {
         guard isGrid, !subfolders.isEmpty else { return 0 }
         return grid.selection.count - selectedItems.count
+    }
+
+    /// 媒体操作的确认框区分“选了多少格”和“将处理多少项”。
+    var skippedFolderNote: String? {
+        let count = selectedFolderCount
+        return count > 0 ? String(localized: "跳过 \(count) 个文件夹") : nil
     }
 
     /// 只选了文件夹格子、一张照片都没选（GF-29：信息按钮灰、I 没有反应）
@@ -100,7 +199,8 @@ extension BrowserModel {
     /// subfolders 的 didSet：选中集合跟着收拾（被删、被挪走的去掉，改名的跟过去），只剩子文件夹时换成图标视图
     func subfoldersDidChange(old: [Subfolder]) {
         if isGrid {
-            grid = GridSelection.reconcile(grid, items: gridEntryURLs, oldItems: old.map(\.url) + itemURLs, renamed: gridPendingRenames)
+            let previous = gridKnownURLs.isEmpty ? old.map(\.url) + itemURLs : gridKnownURLs
+            grid = GridSelection.reconcile(grid, items: gridEntryURLs, oldItems: previous, renamed: gridPendingRenames)
             gridPendingRenames = [:]
             gridKnownURLs = gridEntryURLs
             syncCurrentToGrid()
@@ -110,7 +210,9 @@ extension BrowserModel {
 
     /// 同步读到的子文件夹（applySync）：nil = 这次没读子文件夹，不动。按文件编号认出改名的，选中跟过去（GF-101）
     func syncSubfolders(_ fresh: [Subfolder]?) {
-        guard let fresh, fresh != subfolders else { return }
+        guard let fresh else { return }
+        if let folderURL { sidebar.explorer.recordSubfolders(in: folderURL, entries: fresh, roots: sidebar.list.roots) }
+        guard fresh != subfolders else { return }
         let oldByID = Dictionary(subfolders.compactMap { f in f.fileID.map { ($0, f.url) } }, uniquingKeysWith: { a, _ in a })
         let freshURLs = Set(fresh.map(\.url))
         for folder in fresh {
@@ -128,7 +230,9 @@ extension BrowserModel {
         guard let folder = folderURL, url.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path else { return }
         let standard = url.standardizedFileURL
         guard !subfolders.contains(where: { $0.url.standardizedFileURL == standard }) else { return }
-        let entry = Subfolder(url: URL(fileURLWithPath: standard.path, isDirectory: true), fileID: created.fileID)
+        let entry = Subfolder(url: URL(fileURLWithPath: standard.path, isDirectory: true), fileID: created.fileID,
+                              creationDate: created.creationDate, modificationDate: created.modificationDate,
+                              addedDate: created.addedDate)
         subfolders = FolderIO.sortSubfolders(subfolders + [entry])
     }
 
@@ -165,9 +269,10 @@ extension BrowserModel {
         open(folder.url, asFolder: true, via: .descend)
     }
 
-    /// 回车、⌘↓ 要进的文件夹：焦点在选中的文件夹格子上时是它（GF-38、GF-39）
+    /// 回车、⌘↓ 进入焦点所在的已选文件夹（GF-38、GF-39），或空状态返回时刚定位的原目录（VA4-02）。
     var focusedFolderToEnter: Subfolder? {
-        guard let focus = grid.focus, grid.selection.contains(focus), isFolderEntry(focus) else { return nil }
+        guard isGrid, let focus = grid.focus, isFolderEntry(focus),
+              grid.selection.contains(focus) || (grid.selection.isEmpty && focus == returnedFolderFocus) else { return nil }
         return subfolders.first { $0.url == focus }
     }
 

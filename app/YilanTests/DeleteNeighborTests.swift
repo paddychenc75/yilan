@@ -139,7 +139,16 @@ struct DeleteNeighborTests {
             // 换到画廊视图再撤销：显示放回的三张里在列表中最前的那一张（before[2]），不是名称最前的
             m.setViewMode(.gallery)
             await m.undoLast()
-            #expect(m.items == before)
+            // 跨目录移回时，文件的加入时间由文件系统重新给出。文件身份、创建日期和顺序仍需完全恢复。
+            let restored = try before.enumerated().map { index, old in
+                guard [2, 5, 7].contains(index) else { return old }
+                let url = URL(fileURLWithPath: old.url.path)
+                let values = try url.resourceValues(forKeys: [.addedToDirectoryDateKey])
+                return MediaItem(url: old.url, format: old.format, fileSize: old.fileSize,
+                                 modificationDate: old.modificationDate, fileID: old.fileID,
+                                 creationDate: old.creationDate, addedDate: values.directoryAddedDate)
+            }
+            #expect(m.items == restored)
             #expect(m.current?.url == before[2].url, "\(order.key)：撤销后应显示 \(before[2].name)，实际 \(m.current?.name ?? "nil")")
         }
         // 合成开着

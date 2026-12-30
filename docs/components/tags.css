@@ -1,0 +1,36 @@
+/* 访达色属于文件信息。主题切换只影响操作反馈和键盘焦点。 */
+.tagPanel{width:344px;padding:11px 16px 13px}
+.tagPanel>.row{font-size:12px;gap:8px;padding-bottom:7px;border-bottom:1px solid var(--line)}
+.tagInfo,.tagSample,.tagItems,.tagPalette,.tagCapsule,.tagDots{display:flex;align-items:center}
+.tagInfo{margin-top:10px;align-items:flex-start}
+.tagInfo>span:first-child{flex:none;width:46px;color:var(--textSecondary);line-height:22px;font-size:12.5px}
+.tagItems{gap:6px;flex-wrap:wrap;min-height:22px}
+.tagSample{gap:5px}
+.tagSample .tagItems{justify-content:center}
+.tagPalette{height:22px;gap:10px}
+button[data-tag-reset]{color:var(--textSecondary);font-size:12px;gap:4px}
+.tagSample [data-tag-reset]{width:26px;padding:0;flex:none}
+.tagSample [data-tag-reset].simulated{background:var(--feedback)}
+.tagSample [data-tag-reset].keyFocus{outline:2px solid var(--focus);outline-offset:1px}
+[data-tag-reset] svg{width:14px;height:14px}
+.tagCapsule{height:22px;padding-inline:8px;background:rgb(255 255 255 / .09);color:white;font-size:11.5px;font-weight:500;white-space:nowrap;border-radius:11px}
+.tagMark{flex:none;width:9px;height:9px;border-radius:50%;background:var(--tag-color,transparent)}
+.tagMark:not([data-color]){border:1px solid rgb(255 255 255 / .7)}
+.tagCapsule .tagMark{margin-right:6px}
+.tagCapsule:has(:disabled){opacity:.5}
+.tagCapsule [data-tag-remove]{width:0;height:13px;opacity:0;pointer-events:none;border-radius:50%;background:rgb(255 255 255 / .22);color:rgb(255 255 255 / .9)}
+.tagCapsule [data-tag-remove] svg{width:11px;height:11px;stroke-width:3}
+.tagCapsule:is(:hover,:focus-within):has(button:enabled),.ovCards:not([data-state=disabled]) .tagCapsule:has(.simulated){
+  padding-right:4px;background:rgb(255 255 255 / .16)
+}
+.tagCapsule:is(:hover,:focus-within) [data-tag-remove]:enabled,
+.ovCards:not([data-state=disabled]) [data-tag-remove].simulated{opacity:1;width:13px;margin-left:6px;pointer-events:auto}
+.tagCapsule [data-tag-remove]:active,.ovCards[data-state=pressed] [data-tag-remove].simulated{background:rgb(255 255 255 / .4)}
+.tagCapsule [data-tag-remove]:is(:focus-visible,.keyFocus){outline:2px solid var(--focus);outline-offset:1px}
+.tagDots .tagMark{width:12px;height:12px;border:1px solid #0006;background-clip:padding-box}
+.tagDots .tagMark+.tagMark{margin-left:-4px}
+.tagDots .tagMark:first-child{z-index:2}
+.tagDots .tagMark:nth-child(2){z-index:1}
+.prints .tagDots{position:absolute;top:3px;right:7px;transform:rotate(-3deg);filter:drop-shadow(0 .5px 1px #0006)}
+.prints .tagDots .tagMark{width:11px;height:11px;border:1.5px solid rgb(10 10 12 / .85)}
+.prints .tagDots .tagMark+.tagMark{margin-left:-6px}

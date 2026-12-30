@@ -41,33 +41,27 @@ struct CameraPreviewPopover: View {
             HStack(spacing: 6) {
                 Image(systemName: "eye").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.previewTag)
                     .frame(width: 16)
-                Text("正在显示相机预览图").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                Text("正在显示相机预览图").yilanPopoverTitle()
             }
             Text(verbatim: content.body)
-                .font(.system(size: 12))
+                .font(.system(size: YilanMetrics.smallLabelSize))
                 .lineSpacing(12 * 0.6 - 2)
-                .foregroundStyle(.white.opacity(0.78))
+                .foregroundStyle(YilanColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             if content.showsExport {
                 Button(action: onExport) {
                     HStack(spacing: 8) {
-                        Text("导出为 JPEG").font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
-                        Text(verbatim: "⇧⌘E").font(.system(size: 11)).foregroundStyle(Theme.text2)
+                        Text("导出为 JPEG")
+                        Text(verbatim: "⇧⌘E").font(.system(size: 11)).foregroundStyle(YilanColor.textSecondary)
                     }
-                    .padding(.horizontal, 11)
-                    .frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(.white.opacity(0.12)))
-                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
-                    .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(YilanActionStyle.hint(.secondary))
                 .disabled(!content.canExport)
-                .opacity(content.canExport ? 1 : 0.4)
                 .padding(.top, 2)
             }
         }
         .padding(EdgeInsets(top: 13, leading: 15, bottom: 14, trailing: 15))
         .frame(width: english ? 340 : 320, alignment: .leading)
-        .environment(\.colorScheme, .dark)
+        .modifier(YilanPopoverBackdrop())
     }
 }

@@ -27,7 +27,37 @@ enum ThumbnailCacheKey {
     }
 }
 
-/// 一张缩略图（不可变）
+/// 仅为网格留白取相邻边缘的颜色。把两条窄边各采成一行或一列，让图层插值平滑铺开。
+/// 不改变 ThumbnailStore 中的原图，滚动、悬停和选择时也不跑实时模糊。
+struct GridEdgeSamples {
+    // 行宽按 16 字节对齐。左右两列各 12 × 16 字节，上下两行各 1 × 80 字节。
+    static let reservedBytes = 2 * 12 * 16
+    let leading: CGImage
+    let trailing: CGImage
+
+    init?(image: CGImage, horizontalBands: Bool) {
+        let w = image.width, h = image.height
+        let bandWidth = horizontalBands ? w : max(1, w / 18)
+        let bandHeight = horizontalBands ? max(1, h / 18) : h
+        let width = horizontalBands ? 18 : 1, height = horizontalBands ? 1 : 12
+        let rowBytes = (width * 4 + 15) / 16 * 16
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: rowBytes, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.interpolationQuality = .medium
+        context.setBlendMode(.copy)
+        func sample(x: Int, y: Int) -> CGImage? {
+            guard let edge = image.cropping(to: CGRect(x: x, y: y, width: bandWidth, height: bandHeight)) else { return nil }
+            context.draw(edge, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return context.makeImage()
+        }
+        guard let first = sample(x: 0, y: 0), let last = sample(x: w - bandWidth, y: h - bandHeight) else { return nil }
+        leading = first
+        trailing = last
+    }
+}
+
+/// 一张缩略图。原始内容不可变，只有网格的派生色带由主线程按需生成。
 final class Thumbnail: @unchecked Sendable {
     let image: CGImage?
     /// 视频时长（秒）
@@ -41,6 +71,17 @@ final class Thumbnail: @unchecked Sendable {
         self.image = image
         self.duration = duration
         self.isCameraPreview = isCameraPreview
+    }
+
+    // 只留最近一个方向的两条小位图，随缩略图一起淘汰。上面裁出的原图切片不保留。
+    @MainActor private var cachedEdges: (horizontal: Bool, samples: GridEdgeSamples)?
+
+    @MainActor
+    func gridEdges(horizontalBands: Bool) -> GridEdgeSamples? {
+        if let cachedEdges, cachedEdges.horizontal == horizontalBands { return cachedEdges.samples }
+        guard let image, let samples = GridEdgeSamples(image: image, horizontalBands: horizontalBands) else { return nil }
+        cachedEdges = (horizontalBands, samples)
+        return samples
     }
 }
 
@@ -92,7 +133,15 @@ enum ThumbnailGenerator {
     static let largeMaxPixel = 640
 
     static let directory: URL = {
-        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let base: URL
+        if AppDefaults.isTestHost {
+            // 脚本为每轮分配独立目录。直接从 Xcode 测试也不能回退到用户缓存。
+            let scratch = ProcessInfo.processInfo.environment["YILAN_TEST_CACHE"]
+            base = scratch.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
+                ?? FileManager.default.temporaryDirectory.appendingPathComponent("yilan-tests-" + UUID().uuidString)
+        } else {
+            base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        }
         let dir = base.appendingPathComponent("com.yilan.viewer/thumbs", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
@@ -236,7 +285,11 @@ enum ThumbnailGenerator {
     private static let cameraPreviewMark = "yilan-camera-preview"
 
     static func readCache(_ url: URL) -> Thumbnail? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        // 未命中是正常路径。一次读到完整快照后再解码，避免抢读正在替换的文件。
+        guard let data = try? Data(contentsOf: url),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetType(source) as String? == UTType.jpeg.identifier,
+              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
               let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
         else { return nil }
         var duration: Double?
@@ -257,8 +310,8 @@ enum ThumbnailGenerator {
     }
 
     static func writeCache(_ url: URL, image: CGImage, duration: Double?, cameraPreview: Bool = false) {
-        let tmp = url.appendingPathExtension("tmp")
-        guard let dest = CGImageDestinationCreateWithURL(tmp as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return }
+        let bytes = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(bytes, UTType.jpeg.identifier as CFString, 1, nil) else { return }
         var props: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.82]
         if let duration {
             props[kCGImagePropertyTIFFDictionary] = [kCGImagePropertyTIFFImageDescription: "\(durationPrefix)\(duration)"]
@@ -266,12 +319,9 @@ enum ThumbnailGenerator {
             props[kCGImagePropertyTIFFDictionary] = [kCGImagePropertyTIFFImageDescription: cameraPreviewMark]
         }
         CGImageDestinationAddImage(dest, image, props as CFDictionary)
-        if CGImageDestinationFinalize(dest) {
-            // 先写临时文件再改名，避免读到写了一半的缓存
-            _ = try? FileManager.default.replaceItemAt(url, withItemAt: tmp)
-            if !FileManager.default.fileExists(atPath: url.path) { try? FileManager.default.moveItem(at: tmp, to: url) }
-        }
-        try? FileManager.default.removeItem(at: tmp)
+        guard CGImageDestinationFinalize(dest) else { return }
+        // 网格、侧栏和底片可能同时请求同一张图。原子写入为每次提交使用独立临时文件。
+        try? (bytes as Data).write(to: url, options: .atomic)
     }
 }
 
@@ -341,10 +391,14 @@ final class ThumbnailStore {
     private var keys: Set<URL> = []
     private var inFlight: [URL: Request] = [:]
     private let limiter = AsyncLimiter(limit: max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
+    typealias Generator = @Sendable (MediaItem, Int) async -> Thumbnail
+    private let generate: Generator
 
     /// 320px 的缩略图约 0.3 MB；成本上限 250 MB（F2-06：原来是 400 MB）
-    init(maxPixel: Int = ThumbnailGenerator.maxPixel, countLimit: Int = 3000, costLimit: Int = 250 * 1024 * 1024) {
+    init(maxPixel: Int = ThumbnailGenerator.maxPixel, countLimit: Int = 3000, costLimit: Int = 250 * 1024 * 1024,
+         generate: @escaping Generator = { await ThumbnailGenerator.thumbnail(for: $0, maxPixel: $1) }) {
         self.maxPixel = maxPixel
+        self.generate = generate
         memory.countLimit = countLimit
         memory.totalCostLimit = costLimit
     }
@@ -357,7 +411,11 @@ final class ThumbnailStore {
 
     /// 这些文件变了：内存里的缩略图删掉（磁盘缓存按修改时间、大小区分，变了自然用不上）
     func forget(_ urls: Set<URL>) {
-        for url in urls { memory.removeObject(forKey: url as NSURL) }
+        for url in urls {
+            // 旧请求仍可回应已在等待的格子，但不再复用或写回。
+            inFlight[url] = nil
+            memory.removeObject(forKey: url as NSURL)
+        }
         keys.subtract(urls)
     }
 
@@ -374,12 +432,14 @@ final class ThumbnailStore {
 
     /// 内存紧张：清空内存缓存（磁盘缓存还在，需要时很快能读回来）
     func trimMemory() {
+        inFlight.removeAll()
         memory.removeAllObjects()
         keys.removeAll()
     }
 
     /// 换文件夹后只留这个文件夹里的缩略图（实验 X12 的退路）：别的文件夹的从内存里清掉，磁盘缓存不动
     func retainOnly(folder: String) {
+        inFlight = inFlight.filter { $0.key.deletingLastPathComponent().standardizedFileURL.path == folder }
         let drop = keys.filter { $0.deletingLastPathComponent().standardizedFileURL.path != folder }
         for url in drop { memory.removeObject(forKey: url as NSURL) }
         keys.subtract(drop)
@@ -403,13 +463,14 @@ final class ThumbnailStore {
             } else {
                 let limiter = self.limiter
                 let maxPixel = self.maxPixel
+                let generate = self.generate
                 let task = Task.detached(priority: .utility) { () -> Thumbnail? in
                     await limiter.acquire()
                     if Task.isCancelled {
                         await limiter.release()
                         return nil
                     }
-                    let result = await ThumbnailGenerator.thumbnail(for: item, maxPixel: maxPixel)
+                    let result = await generate(item, maxPixel)
                     await limiter.release()
                     return Task.isCancelled && result.failed ? nil : result
                 }
@@ -427,13 +488,18 @@ final class ThumbnailStore {
                     if request.cancelled >= request.waiters { request.task.cancel() }
                 }
             }
-            if inFlight[item.url] === request { inFlight[item.url] = nil }
-            if let result {
-                let cost = result.image.map { $0.bytesPerRow * $0.height } ?? 1
-                memory.setObject(Entry(result, version), forKey: item.url as NSURL, cost: cost)
-                keys.insert(item.url)
-                return result
+            // 等待期间可能已经换过文件或释放了缓存。只有当前请求的首个完成者可以写回。
+            if inFlight[item.url] === request {
+                inFlight[item.url] = nil
+                if let result {
+                    // 采样发生在格子首次排版，写入缓存时先为两条色带预留像素成本。
+                    let cost = result.image.map { $0.bytesPerRow * $0.height + GridEdgeSamples.reservedBytes } ?? 1
+                    memory.setObject(Entry(result, version), forKey: item.url as NSURL, cost: cost)
+                    keys.insert(item.url)
+                }
             }
+            if Task.isCancelled { return nil }
+            if let result { return result }
         }
         return nil
     }

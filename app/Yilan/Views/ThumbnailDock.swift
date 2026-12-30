@@ -7,8 +7,10 @@ struct ThumbnailDock: View {
     let current: MediaItem?
     let meta: DockMeta
     let width: CGFloat
+    var metaInset: CGFloat = 0
     /// 窗口矮于 550（UI-53、UI-54、UI-55）
     var short = false
+    var presentation = false
     /// 文件夹里刚出现的文件：高亮 2 秒
     var fresh: Set<URL> = []
     /// 星级（左上角角标，spec R3-01）
@@ -38,10 +40,13 @@ struct ThumbnailDock: View {
     var onDragOut: ((Int) -> Void)? = nil
 
     var body: some View {
-        let metrics = StripMetrics.make(short: short)
+        let metrics = presentation ? StripMetrics.presentation : StripMetrics.make(short: short)
         VStack(spacing: 0) {
             // v0.8 SP11：信息行不再有能点的星（SP-28、SP-34）
-            MetaLine(meta: meta, compact: short, previewPopover: previewPopover, tagsPanel: tagsPanel, onPeek: onPeek)
+            if !presentation {
+                MetaLine(meta: meta, compact: short, previewPopover: previewPopover, tagsPanel: tagsPanel, onPeek: onPeek)
+                    .padding(.horizontal, min(metaInset, max(0, (width - 115) / 2)))
+            }
             ThumbnailStrip(items: items, current: current, metrics: metrics, fresh: fresh, ratings: ratings, previewSeen: previewSeen,
                            tags: tags, protectedURLs: protectedURLs, pairBadges: pairBadges, onSelect: onSelect, onContext: onContext,
                            onScrollView: onStripScrollView, onScroller: onStripScroller, onDragOut: onDragOut)
@@ -64,6 +69,10 @@ struct StripMetrics: Equatable {
     var sidePadding: CGFloat = 6
     var bottomPadding: CGFloat = 4
 
+    /// 放映底片等宽，不因翻片改变进度条上方的命中位置。
+    static let presentation = StripMetrics(thumb: CGSize(width: 67, height: 45), selected: CGSize(width: 67, height: 45),
+                                           selectedMargin: 0, spacing: 7, railHeight: 67, metaHeight: 0,
+                                           dockHeight: 67, sidePadding: 11, bottomPadding: 0)
     static let regular = StripMetrics(thumb: CGSize(width: 78, height: 52), selected: CGSize(width: 90, height: 60),
                                       spacing: 11, railHeight: 72, metaHeight: 40, dockHeight: 116)
     static let short = StripMetrics(thumb: CGSize(width: 66, height: 44), selected: CGSize(width: 78, height: 52),
@@ -71,15 +80,34 @@ struct StripMetrics: Equatable {
 
     static func make(short: Bool) -> StripMetrics { short ? .short : .regular }
 
+    /// 把选中格额外的宽度分摊到整行两端，前后邻格各让出一半。间距也放进格内，
+    /// 让 LazyHStack 始终按相同的步长估算，筛选从一张恢复到上千张时也不会偏一格间距。
+    private var halfExtra: CGFloat { (selectedSlot - thumb.width) / 2 }
+
+    func stripPadding(selected: Int?) -> CGFloat {
+        sidePadding - spacing / 2 + (selected == nil ? 0 : halfExtra)
+    }
+
+    func stripInsets(for index: Int, selected: Int?) -> EdgeInsets {
+        let gap = spacing / 2
+        let start = selected.map { index <= $0 ? -halfExtra : halfExtra } ?? 0
+        let end = selected.map { index >= $0 ? -halfExtra : halfExtra } ?? 0
+        return EdgeInsets(top: 0, leading: gap + start, bottom: 0, trailing: gap + end)
+    }
+
+    /// ScrollPosition 的 x 从逻辑起点算，系统负责镜像，无需按 ID 让 SwiftUI 遍历整条。
+    func centeredOffset(index: Int, count: Int, width: CGFloat) -> CGFloat {
+        let total = sidePadding * 2 + selectedSlot + CGFloat(count - 1) * (thumb.width + spacing)
+        return min(max(0, centerX(of: index, selected: index) - width / 2), max(0, total - width))
+    }
+
     /// 当前那一格在条里占的宽（含左右多留的 3）
     var selectedSlot: CGFloat { selected.width + 2 * selectedMargin }
 
     /// 第 index 格的中心离条内容左边多远：当前那格变宽以后，后面的格子都往后挪（技术方案第五部分 3.7）
     func centerX(of index: Int, selected current: Int?) -> CGFloat {
-        var x = sidePadding
-        for i in 0..<index {
-            x += (i == current ? selectedSlot : thumb.width) + spacing
-        }
+        var x = sidePadding + CGFloat(index) * (thumb.width + spacing)
+        if let current, current < index { x += selectedSlot - thumb.width }
         return x + (index == current ? selectedSlot : thumb.width) / 2
     }
 
@@ -154,22 +182,11 @@ struct PeekChip: View {
     }
 
     var label: some View {
-        HStack(spacing: 5) {
-            Text(state == .loading ? String(localized: "正在载入 RAW…", comment: "信息行文件名后的小标：临时查看 RAW、RAW 还没解出来（PR-228）")
-                                   : String(localized: "正在看 RAW", comment: "信息行文件名后的小标：正在临时查看 RAW（PR-229）"))
-            if state == .viewing {
-                Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).opacity(Look.peekChipGlyphOpacity)
-            }
-        }
-        .font(.system(size: 10.5, weight: .semibold))
-        .foregroundStyle(state == .loading ? Theme.text2 : .white)
-        .lineLimit(1)
-        .padding(.horizontal, 6)
-        .frame(height: 16)
-        .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
-            .fill(.white.opacity(state == .loading ? 0.1 : hovered ? 0.38 : 0.22)))
-        .contentShape(Rectangle())
-        .fixedSize()
+        let loading = state == .loading
+        return YilanTag(text: loading ? String(localized: "正在载入 RAW…", comment: "信息行文件名后的小标：临时查看 RAW、RAW 还没解出来（PR-228）")
+                                      : String(localized: "正在看 RAW", comment: "信息行文件名后的小标：正在临时查看 RAW（PR-229）"),
+                        fill: .white.opacity(loading ? 0.1 : hovered ? 0.38 : 0.22),
+                        textColor: loading ? YilanColor.textSecondary : nil, closes: !loading)
     }
 }
 
@@ -212,25 +229,14 @@ struct InfoRowTagDots: View {
     }
 }
 
-/// 「相机预览图」小标签（设计稿第 07 章）：高 16、圆角 5、黄字、黄 16% 底。
-/// 可以点时（PV2，设计稿 341）：悬停底加深到 28% 并加 1pt 黄描边，气泡打开时底 34%
+/// “相机预览图”小标签。可以点时（PV2，设计稿 341）悬停底加深到 28% 并加 1pt 黄描边，气泡打开时底 34%
 struct PreviewTag: View {
     let text: String
     var fill: Double = 0.16
     var stroke = false
 
     var body: some View {
-        Text(text)
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(Theme.previewTag)
-            .lineLimit(1)
-            .padding(.horizontal, 6)
-            .frame(height: 16)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Theme.yellow.opacity(fill)))
-            .overlay {
-                if stroke { RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Look.previewTagStroke, lineWidth: 1) }
-            }
-            .fixedSize()
+        YilanTag(text: text, tone: .warning, fill: Theme.yellow.opacity(fill), stroke: stroke ? Look.previewTagStroke : nil)
     }
 }
 
@@ -338,8 +344,7 @@ struct MetaLine: View {
                         }
                     }
                     if showsRight {
-                        Rectangle().fill(Look.metaDivider)
-                            .frame(width: Look.hairline(displayScale), height: Look.metaDividerHeight)
+                        YilanDivider(axis: .vertical)
                         HStack(spacing: 0) {
                             if layout.showDims { dimsView.fixedSize() }
                             if layout.showDims, showsTrailing { Text(verbatim: Look.metaSeparator).fixedSize() }
@@ -451,6 +456,7 @@ struct ThumbnailStrip: View {
     /// 缩略图条的滚动位置（绑在 ScrollView 上，跟着居中、触控板滚动一起变）。滚轮横滚经由它，不在 SwiftUI 背后直接改 NSClipView：
     /// 否则 macOS 15 上缩略图条一刷新，就把位置拉回 SwiftUI 记着的地方（滚轮滚缩略图栏时来回抽搐，TW-06）
     @State private var position = ScrollPosition()
+    @State private var stripViewport = StripViewport()
     /// 两端渐隐的宽（还能往那边滚多少，最多 40）
     @State private var fadeLeading: CGFloat = 0
     @State private var fadeTrailing: CGFloat = 0
@@ -461,100 +467,110 @@ struct ThumbnailStrip: View {
     @State private var pressedIndex: Int?
     /// 排好版后再对准一次的那件事（v0.8.1）：换了一张、滚轮滚了就取消，不和它们抢
     @State private var settling: Task<Void, Never>?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewerReduceMotion private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: metrics.spacing) {
-                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                            // 被两端渐隐区遮住的格子不画星级角标（spec R3-03）
-                            ThumbnailCell(item: item, selected: item == current, metrics: metrics, fresh: fresh.contains(item.url),
-                                          rating: ratings[item.url] ?? 0,
-                                          badgeZone: fadeLeading...max(fadeLeading, geo.size.width - fadeTrailing),
-                                          previewSeen: previewSeen.contains(item.url),
-                                          tagColors: FinderTags.dotColors(tags[item.url] ?? []),
-                                          locked: protectedURLs.contains(item.url), pairBadge: pairBadges[item.url],
-                                          tipHidden: tipsHidden, pressed: pressedIndex == index)
-                                .id(item.id)
-                                .onTapGesture { onSelect(index) }
-                                // 按下缩到 97%（UI-55）：和点按同一层、同时识别，不挡点按和拖出
-                                .simultaneousGesture(DragGesture(minimumDistance: 0)
-                                    .onChanged { _ in if pressedIndex != index { pressedIndex = index } }
-                                    .onEnded { _ in pressedIndex = nil })
-                                .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in onDragOut?(index) },
-                                                     including: onDragOut == nil ? .subviews : .all)
-                                .onRightClick { onContext(index) }
-                        }
+            let currentIndex = current.flatMap { items.firstIndex(of: $0) }
+            let target = currentIndex.map { metrics.centeredOffset(index: $0, count: items.count, width: geo.size.width) }
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        // 被两端渐隐区遮住的格子不画星级角标（spec R3-03）
+                        ThumbnailCell(item: item, selected: item == current, metrics: metrics, fresh: fresh.contains(item.url),
+                                      rating: ratings[item.url] ?? 0,
+                                      badgeZone: fadeLeading...max(fadeLeading, geo.size.width - fadeTrailing),
+                                      previewSeen: previewSeen.contains(item.url),
+                                      tagColors: FinderTags.dotColors(tags[item.url] ?? []),
+                                      locked: protectedURLs.contains(item.url), pairBadge: pairBadges[item.url],
+                                      tipHidden: tipsHidden, pressed: pressedIndex == index)
+                            .onTapGesture { onSelect(index) }
+                            // 按下缩到 97%（UI-55）：和点按同一层、同时识别，不挡点按和拖出
+                            .simultaneousGesture(DragGesture(minimumDistance: 0)
+                                .onChanged { _ in if pressedIndex != index { pressedIndex = index } }
+                                .onEnded { _ in pressedIndex = nil })
+                            .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in onDragOut?(index) },
+                                                 including: onDragOut == nil ? .subviews : .all)
+                            .onRightClick { onContext(index) }
+                            .padding(metrics.stripInsets(for: index, selected: currentIndex))
                     }
-                    .padding(.horizontal, metrics.sidePadding)
-                    .frame(height: metrics.railHeight - metrics.bottomPadding)
-                    .padding(.bottom, metrics.bottomPadding)
-                    // 数量少时整体居中
-                    .frame(minWidth: geo.size.width)
-                    .background(EnclosingScrollViewFinder(found: onScrollView))
                 }
-                .scrollIndicators(.never)
-                .coordinateSpace(name: ThumbnailStrip.space)
-                .onScrollGeometryChange(for: [CGFloat].self) { g in
-                    [StripMetrics.fade(g.contentOffset.x), StripMetrics.fade(g.contentSize.width - g.containerSize.width - g.contentOffset.x)]
-                } action: { _, edges in
-                    fadeLeading = edges[0]
-                    fadeTrailing = edges[1]
-                }
-                .scrollPosition($position)
-                // 挂在不跟着滚的 ScrollView 上：鼠标不动时这里的位置不变，只有真的移动了才算
-                .onContinuousHover(coordinateSpace: .local) { phase in
-                    switch phase {
-                    case .active(let p): tipGate.gate.mouseMoved(to: p)
-                    case .ended: tipGate.gate.mouseMoved(to: nil)
-                    }
-                    if tipsHidden != tipGate.gate.hidden { tipsHidden = tipGate.gate.hidden }
-                }
-                .onAppear {
-                    recentre(proxy)
-                    onScroller { x, animated in scrollTo(x: x, animated: animated) }
-                }
-                .onChange(of: current) {
-                    tipGate.gate.stripRecentred()
-                    tipsHidden = true
-                    settling?.cancel()
-                    scroll(proxy, animated: true)
-                }
-                .onChange(of: items) {
-                    tipGate.gate.stripRecentred()
-                    tipsHidden = true
-                    recentre(proxy)
-                }
-                // 窗口变窄、开关边栏：当前这张不能留在看不见的地方（v0.8.1）
-                .onChange(of: geo.size.width) { recentre(proxy) }
+                .id(metrics.thumb.width)
+                .padding(.horizontal, metrics.stripPadding(selected: currentIndex))
+                .filmstripRow(metrics)
+                // 数量少时整体居中
+                .frame(minWidth: geo.size.width)
+                .background(EnclosingScrollViewFinder(found: onScrollView))
             }
+            .scrollIndicators(.never)
+            .coordinateSpace(name: ThumbnailStrip.space)
+            .onScrollGeometryChange(for: [CGFloat].self) { g in
+                [g.contentOffset.x, g.contentSize.width, g.containerSize.width]
+            } action: { _, edges in
+                let offset = edges[0]
+                fadeLeading = StripMetrics.fade(offset)
+                fadeTrailing = StripMetrics.fade(edges[1] - edges[2] - offset)
+                stripViewport.bounds = FilmstripBounds(offset: offset, width: edges[2], content: edges[1])
+            }
+            .scrollPosition($position)
+            // 挂在不跟着滚的 ScrollView 上：鼠标不动时这里的位置不变，只有真的移动了才算
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                switch phase {
+                case .active(let p): tipGate.gate.mouseMoved(to: p)
+                case .ended: tipGate.gate.mouseMoved(to: nil)
+                }
+                if tipsHidden != tipGate.gate.hidden { tipsHidden = tipGate.gate.hidden }
+            }
+            .onAppear {
+                recentre(target)
+                onScroller { x, animated in scrollTo(x: x, animated: animated) }
+            }
+            .onChange(of: current) {
+                tipGate.gate.stripRecentred()
+                tipsHidden = true
+                settling?.cancel()
+                scroll(target, animated: true)
+            }
+            .onChange(of: items) {
+                tipGate.gate.stripRecentred()
+                tipsHidden = true
+                recentre(target)
+            }
+            // 窗口变窄、开关边栏：当前这张不能留在看不见的地方（v0.8.1）
+            .onChange(of: geo.size.width) { recentre(target) }
+            .onChange(of: metrics) { recentre(target) }
             .mask(edgeMask)
+            .onHover { stripViewport.hovering = $0 }
+            .overlay(alignment: .bottom) {
+                StripLocator(viewport: stripViewport, metrics: metrics, count: items.count,
+                             currentIndex: currentIndex,
+                             jump: { scrollTo(x: $0, animated: false) },
+                             home: { recentre(target) })
+            }
         }
     }
 
     nonisolated static let space = "thumbnailStrip"
 
-    private func scroll(_ proxy: ScrollViewProxy, animated: Bool) {
-        guard let id = current?.id else { return }
+    private func scroll(_ target: CGFloat?, animated: Bool) {
+        guard let target else { return }
         if animated && !reduceMotion {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { proxy.scrollTo(id, anchor: .center) }
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { position.scrollTo(x: target) }
         } else {
-            proxy.scrollTo(id, anchor: .center)
+            position.scrollTo(x: target)
         }
     }
 
     /// 不带动画地把当前这张放到中间。格子是滚到才排的，列表一下子变长（清除筛选）时第一次只按估的位置滚，
     /// 会停在离得很远的地方；等附近的格子排好，再对准两次（v0.8.1）
-    private func recentre(_ proxy: ScrollViewProxy) {
-        scroll(proxy, animated: false)
+    private func recentre(_ target: CGFloat?) {
+        scroll(target, animated: false)
         settling?.cancel()
         settling = Task { @MainActor in
             for wait in [30, 120] {
                 try? await Task.sleep(for: .milliseconds(wait))
                 if Task.isCancelled { return }
-                scroll(proxy, animated: false)
+                scroll(target, animated: false)
             }
         }
     }
@@ -616,6 +632,7 @@ struct StripTipGate: Equatable {
 /// 一个缩略图格子（UI-55、VP-29）：78 × 52，圆角 6，内圈 1 像素白 14%，没选中的 83%；
 /// 当前那张 90 × 60，外面先一圈 2 点深色、再一圈 2 点白（参数表 thumbSelected）；悬停上移 2，按下缩到 97%
 struct ThumbnailCell: View {
+    @ViewerReduceMotion private var reduceMotion
     let item: MediaItem
     let selected: Bool
     var metrics: StripMetrics = .regular
@@ -743,17 +760,17 @@ struct ThumbnailCell: View {
             if typeBadge == .cameraPreview { PreviewBadge().padding(4) }
         }
         // 悬停上移 2、按下缩到 97%（当前那张不动）
-        .offset(y: hovering && !selected ? -Look.thumbHoverLift : 0)
-        .scaleEffect(pressed ? Look.thumbPressScale : 1)
+        .offset(y: !reduceMotion && hovering && !selected ? -Look.thumbHoverLift : 0)
+        .scaleEffect(!reduceMotion && pressed ? Look.thumbPressScale : 1)
         .padding(.horizontal, selected ? metrics.selectedMargin : 0)
         .onGeometryChange(for: Bool.self) { proxy in
             let f = proxy.frame(in: .named(ThumbnailStrip.space))
             return f.minX >= badgeZone.lowerBound - 0.5 && f.maxX <= badgeZone.upperBound + 0.5
         } action: { fullyVisible = $0 }
         .zIndex(selected ? 1 : 0)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: selected)
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: selected)
         .animation(.easeOut(duration: 0.17), value: hovering)
-        .animation(.easeOut(duration: 0.12), value: pressed)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: pressed)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         // 路径不变、内容变了（修改时间或大小变了）也重新取；取到之前先留着旧图，不闪占位格
@@ -923,5 +940,119 @@ struct MetaLineView: View {
     var body: some View {
         MetaLine(meta: content.meta, compact: content.compact, previewPopover: previewPopover, tagsPanel: tagsPanel, onPeek: onPeek)
             .frame(width: content.maxWidth)
+    }
+}
+
+// VA2-12～14：定位条只移动底片，不经过换图与文件拖出路径。
+struct FilmstripBounds: Equatable {
+    var offset: CGFloat = 0
+    var width: CGFloat = 0
+    var content: CGFloat = 0
+    var canScroll: Bool { width > 0 && content > width + 1 }
+    var maximum: CGFloat { max(0, content - width) }
+
+    func location(_ fraction: CGFloat) -> CGFloat {
+        min(max(0, content * fraction - width / 2), maximum)
+    }
+
+    func outside(_ center: CGFloat) -> Bool {
+        canScroll && (center < offset || center > offset + width)
+    }
+}
+
+private extension View {
+    /// 底部留白不计入居中高度。缩略图与找回按钮共用同一条轴线，独立于定位刻度。
+    func filmstripRow(_ metrics: StripMetrics) -> some View {
+        frame(height: metrics.railHeight - metrics.bottomPadding)
+            .padding(.bottom, metrics.bottomPadding)
+    }
+}
+
+@Observable final class StripViewport {
+    var bounds = FilmstripBounds()
+    var hovering = false
+}
+
+struct StripLocator: View {
+    let viewport: StripViewport
+    let metrics: StripMetrics
+    let count: Int
+    let currentIndex: Int?
+    let jump: (CGFloat) -> Void
+    let home: () -> Void
+    @FocusState private var focused: Bool
+    @State private var pointed: CGFloat?
+
+    @ViewBuilder var body: some View {
+        let bounds = viewport.bounds
+        if bounds.canScroll, count > 1, let index = currentIndex {
+            let center = metrics.centerX(of: index, selected: index)
+            GeometryReader { geo in
+                let span = max(1, geo.size.width - 30)
+                Canvas { context, size in
+                    let ticks = min(count - 1, max(5, Int(span / 40) * 5))
+                    for tick in 0...ticks {
+                        let f = CGFloat(tick) / CGFloat(ticks)
+                        let height: CGFloat = tick.isMultiple(of: 5) ? 5 : 3
+                        let rect = CGRect(x: 15 + f * span, y: (size.height - height) / 2, width: 1, height: height)
+                        context.fill(Path(rect), with: .color(.white.opacity(bounds.outside(f * bounds.content) ? 0.28 : 0.85)))
+                    }
+                    let current = 15 + span * CGFloat(index) / CGFloat(count - 1)
+                    context.fill(Path(CGRect(x: current - 1, y: 3, width: 2, height: 7)),
+                                 with: .color(Color(red: 1, green: 0.88, blue: 0.66)))
+                    if let pointed {
+                        let rect = CGRect(x: 14 + span * pointed, y: 2, width: 2, height: 9)
+                        context.fill(Path(rect), with: .color(.white))
+                    }
+                }
+                .opacity(focused || pointed != nil || viewport.hovering ? 1 : 0)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                    let fraction = max(0, min(1, (drag.location.x - 15) / span))
+                    pointed = fraction
+                    jump(bounds.location(fraction))
+                }.onEnded { _ in pointed = nil })
+                .onContinuousHover { phase in
+                    if case .active(let point) = phase { pointed = max(0, min(1, (point.x - 15) / span)) }
+                    else { pointed = nil }
+                }
+                .focusable()
+                .focused($focused)
+                .onKeyPress(.leftArrow) { jump(max(0, bounds.offset - metrics.thumb.width - metrics.spacing)); return .handled }
+                .onKeyPress(.rightArrow) { jump(min(bounds.maximum, bounds.offset + metrics.thumb.width + metrics.spacing)); return .handled }
+                .onKeyPress(.return) { home(); return .handled }
+                .accessibilityLabel(Text("浏览底片"))
+                .accessibilityValue(Text(verbatim: "\(Int((bounds.offset / bounds.maximum * 100).rounded()))%"))
+                .accessibilityAdjustableAction { direction in
+                    let delta = direction == .increment ? bounds.width : -bounds.width
+                    jump(min(bounds.maximum, max(0, bounds.offset + delta)))
+                }
+                if let pointed {
+                    ScrubTooltip(text: "\(1 + Int((pointed * CGFloat(count - 1)).rounded())) / \(count)")
+                        .position(x: max(50, min(geo.size.width - 50, 15 + span * pointed)), y: -18)
+                        .allowsHitTesting(false)
+                }
+            }
+            .frame(height: 13)
+            .offset(y: 5)
+            .frame(height: metrics.railHeight, alignment: .bottom)
+            .overlay(alignment: center < bounds.offset ? .leading : .trailing) {
+                if pointed == nil && bounds.outside(center) {
+                    Button(action: home) {
+                        HStack(spacing: 4) {
+                            if center < bounds.offset { Image(systemName: "chevron.left") }
+                            Text("回到第 \(index + 1) 张")
+                            if center > bounds.offset { Image(systemName: "chevron.right") }
+                        }
+                        .font(.system(size: YilanMetrics.smallLabelSize, weight: .medium))
+                        .padding(.horizontal, 10).frame(height: 29)
+                        .background(.black.opacity(0.82), in: Capsule())
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.24)))
+                    }
+                    .buttonStyle(.plain)
+                    .filmstripRow(metrics)
+                }
+            }
+        }
     }
 }

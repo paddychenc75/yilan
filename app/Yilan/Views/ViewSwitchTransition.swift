@@ -27,6 +27,8 @@ struct ViewSwitchTransition {
     /// 回图标视图时画廊那一端是不是铺满的（VX-88）：按 G 的同一刻铺满开关已经关掉，
     /// 起点要按铺满时的画面区算，不能按平时的布局算
     var fromFill = false
+    var sourceInset: CGFloat = 0
+    var returnAnchor: (url: URL, minY: CGFloat, scrollY: CGFloat)?
     /// 过渡图已经飞到终点
     var landed = false
 
@@ -65,10 +67,17 @@ enum ViewSwitchGeometry {
 
     /// 刚切到图标视图时，第 index 张的缩略图会落在哪。网格每次切换都是新建的，从顶端开始，
     /// 然后按 reveal 的规则滚到这一张完整可见（spec SEL-03）
-    static func predictedGridRect(index: Int, count: Int, metrics: GridMetrics, viewportHeight: CGFloat, aspect: CGFloat) -> CGRect {
+    static func predictedGridRect(index: Int, count: Int, metrics: GridMetrics, viewportHeight: CGFloat, aspect: CGFloat,
+                                  anchor: (index: Int, minY: CGFloat, scrollY: CGFloat)? = nil) -> CGRect {
         let cell = metrics.cellFrame(at: index)
-        let offset = GridMetrics.revealOffset(for: cell, current: 0, viewportHeight: viewportHeight,
-                                              contentHeight: metrics.contentHeight(count: count)) ?? 0
+        let height = metrics.contentHeight(count: count)
+        let offset: CGFloat
+        if let anchor {
+            offset = GridMetrics.anchoredOffset(anchorBefore: anchor.minY, anchorAfter: metrics.cellFrame(at: anchor.index).minY,
+                                                current: anchor.scrollY, viewportHeight: viewportHeight, contentHeight: height)
+        } else {
+            offset = GridMetrics.revealOffset(for: cell, current: 0, viewportHeight: viewportHeight, contentHeight: height) ?? 0
+        }
         return metrics.thumbnailRect(aspect: aspect).offsetBy(dx: cell.minX, dy: cell.minY - offset)
     }
 
@@ -120,10 +129,10 @@ struct ViewSwitchOverlay: View {
 extension BrowserModel {
     /// 切换前拍下过渡动画要的东西；不满足条件（见下）就返回 nil，这次只淡入淡出。
     /// 只读已经在内存里的东西（缓存的缩略图、正显示的画面），不触发任何解码
-    func makeViewSwitch(to mode: ViewMode, target url: URL?) -> ViewSwitchTransition? {
+    func makeViewSwitch(to mode: ViewMode, target url: URL?, returningFromShow: Bool = false) -> ViewSwitchTransition? {
         // 上一次的动画还没收尾（连续快速按 G）：这次只淡入淡出，不叠两张过渡图
         guard viewSwitch == nil else { return nil }
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
+        guard !settings.reducesMotion else { return nil }
         guard let url, let item = items.first(where: { $0.url == url }) else { return nil }
         // 网格那一端要知道缩略图的比例才排得出位置；缓存里没有缩略图就不做
         let thumb = ThumbnailStore.large.cached(item)?.image ?? ThumbnailStore.shared.cached(item)?.image
@@ -134,19 +143,20 @@ extension BrowserModel {
         switch mode {
         case .grid:
             // 全屏会先退出全屏（窗口大小在变），放大、转过、出错时画面和缩略图对不上：都只淡入淡出
-            guard !isFullScreen, failure == nil, stageRotation == 0, zoomState?.isFit != false,
+            guard dateGrouping == .none, !isFullScreen, failure == nil, stageRotation == 0, zoomState?.isFit != false,
                   displayedItem?.url == url, current?.url == url else { return nil }
+            let sourceMode: StageMode = returningFromShow ? .fill : stageMode
             if let d = displayed {
                 // 铺满时画面按一边贴边放大着（VX-22），起点按同一规则算
                 return ViewSwitchTransition(serial: serial, url: url, toGrid: true, image: d.image, thumbnailAspect: aspect,
                                             galleryPixelSize: displayedPixelSize,
-                                            galleryAllowsUpscale: Self.fitsUpscaled(mode: stageMode, kind: item.kind),
-                                            gridSourceRect: nil, fromFill: stageMode == .fill)
+                                            galleryAllowsUpscale: Self.fitsUpscaled(mode: sourceMode, kind: item.kind),
+                                            gridSourceRect: nil, fromFill: sourceMode == .fill, returnAnchor: gridReturnAnchor)
             }
             if let p = placeholder {
                 return ViewSwitchTransition(serial: serial, url: url, toGrid: true, image: p, thumbnailAspect: aspect,
                                             galleryPixelSize: CGSize(width: p.width, height: p.height), galleryAllowsUpscale: true,
-                                            gridSourceRect: nil, fromFill: stageMode == .fill)
+                                            gridSourceRect: nil, fromFill: sourceMode == .fill, returnAnchor: gridReturnAnchor)
             }
             return nil
         case .gallery:
@@ -162,7 +172,7 @@ extension BrowserModel {
             return ViewSwitchTransition(serial: serial, url: url, toGrid: false, image: thumb, thumbnailAspect: aspect,
                                         galleryPixelSize: pixel,
                                         galleryAllowsUpscale: Self.fitsUpscaled(mode: landing, kind: item.kind),
-                                        gridSourceRect: source)
+                                        gridSourceRect: source, sourceInset: sidebarInset)
         }
     }
 

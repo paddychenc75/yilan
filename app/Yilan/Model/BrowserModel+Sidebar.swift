@@ -29,13 +29,15 @@ extension BrowserModel {
 
     /// “显示 › 边栏”、⌃⌘S、边栏按钮能不能用（SB-33 至 SB-35、SB-191）
     var canToggleSidebar: Bool {
-        !sidebarSuppressed && pendingDelete == nil && !batchModalOpen && UpdateChecker.shared.sheetRelease == nil && mainWindowIsKey
+        frameSidebarEnabled && !sidebarSuppressed && pendingDelete == nil && !batchModalOpen
+            && UpdateChecker.shared.sheetRelease == nil && mainWindowIsKey
     }
 
     /// 这一刻边栏的输入（窗口宽、用户的选择、信息面板……）
     var sidebarInput: SidebarLayout.Input {
         SidebarLayout.Input(windowWidth: sidebar.windowWidth, width: sidebar.width, userWantsVisible: sidebar.userWantsVisible,
-                            infoPanelOpen: infoPanelShown, suppressed: sidebarSuppressed, overlayRequested: sidebar.overlayOpen)
+                            infoPanelOpen: infoPanelShown, suppressed: sidebarSuppressed, overlayRequested: sidebar.overlayOpen,
+                            welcomeVisible: hasOpenedFolder ? nil : sidebar.welcomeVisible)
     }
 
     /// 显示或隐藏边栏（v0.8 第二轮 UI-02、UI-03、UI-06，技术方案第五部分 3.1）：
@@ -53,7 +55,11 @@ extension BrowserModel {
             sidebar.overlayOpen = true
             return
         }
-        sidebar.userWantsVisible = p.state != .docked
+        if hasOpenedFolder {
+            sidebar.userWantsVisible = !p.docked
+        } else {
+            sidebar.welcomeVisible = !p.docked
+        }
         // 边栏收起了：键盘焦点回到图片
         if !sidebarPresentation.visible { sidebar.leaveKeyboardFocus(openPending: false) }
     }
@@ -88,9 +94,9 @@ extension BrowserModel {
         if !sidebarPresentation.visible { sidebar.leaveKeyboardFocus(openPending: false) }
     }
 
-    /// 现在能不能换文件夹（做法 A9）：批量操作、确认框、正在删除时不能
+    /// 常规导航和新建目录共用。编辑相框时只允许从侧栏或打开面板提出切换请求。
     var canSwitchFolder: Bool {
-        !batchRunning && !batchModalOpen && pendingDelete == nil && !trashBusy && !pairCheckRunning && mainWindowIsKey
+        frameRequest == nil && canOpenFromOutside && mainWindowIsKey
     }
 
     /// 从边栏点文件夹时不能换（GO-62、GO-64）：批量进行中出深色警告条；其余（框开着）点不到，什么都不做。
@@ -106,12 +112,13 @@ extension BrowserModel {
             showToast(symbol: "exclamationmark.triangle", text: text, tone: .warning, solid: true, duration: 4)
             return true
         }
-        return !canSwitchFolder
+        return !canOpenFromOutside || !mainWindowIsKey
     }
 
     /// 边栏和看图区的接线（BrowserModel.init 里调一次）
     func wireSidebar() {
         sidebar.openFolder = { [weak self] url in self?.open(url, asFolder: true, via: .sidebar) }
+        sidebar.navigationOnly = { [weak self] in self?.frameRequest != nil }
         sidebar.switchBlocked = { [weak self] in self?.sidebarSwitchBlocked() ?? true }
         sidebar.closeOverlayNow = { [weak self] in self?.closeSidebarOverlay() }
         sidebar.dropPhotos = { [weak self] paths, folder, mode in self?.dropPhotos(paths, to: folder, mode: mode) }
@@ -156,9 +163,37 @@ extension BrowserModel {
     /// 找上一个 / 下一个文件夹时读过了上一级，接着就要打开 target（GO-27）。边栏不列任何层，用不上（SB-236）
     func sidebarSiblingsListed(target: URL, parent: URL, folders: [Subfolder]) {}
 
-    /// 一览自己建好了一个文件夹（新建文件夹、用所选项新建、送到常用文件夹时自动建）。边栏不展开、不插行（NF-24 改，见规格 8.20）
-    func sidebarFolderCreated(_ url: URL) {}
+    /// 同步已经展开的行，不自动探查父目录。
+    func sidebarFolderCreated(_ url: URL) { sidebar.explorer.folderChanged(url, created: true) }
 
-    /// 一览自己删掉了刚建、已经空了的文件夹（NF-45、FV-62）。边栏没有这一行，什么都不做
-    func sidebarFolderRemoved(_ url: URL) {}
+    func sidebarFolderRemoved(_ url: URL) { sidebar.explorer.folderChanged(url, created: false) }
+}
+
+extension BrowserModel {
+    func exploreSidebar(_ url: URL, root: SidebarRootID? = nil) {
+        guard !sidebarSwitchBlocked() else { return }
+        sidebar.leaveKeyboardFocus(openPending: false)
+        let source = root ?? sidebar.explorer.outlineRows(in: sidebar.list).first {
+            $0.isKeyboardSelectable && $0.nodeID?.path == url.path
+        }?.nodeID?.root
+        sidebar.explorer.expand(url, root: source, using: folderNavIO)
+    }
+
+    /// 选择搜索或探查结果和访问历史时，仍走原有的打开、错误处理、临时边栏恢复路径。
+    func visitSidebarFolder(_ url: URL) {
+        guard !sidebarSwitchBlocked() else { return }
+        sidebar.leaveKeyboardFocus(openPending: false)
+        if frameRequest != nil {
+            open(url, asFolder: true, via: .sidebar)
+        } else if sidebar.list.isCurrentPath(url.path) {
+            sidebar.explorer.didOpen(url)
+            sidebar.revealCurrentRow()
+            closeSidebarOverlay()
+        } else if let root = sidebar.list.roots.first(where: { $0.path == url.path }) {
+            sidebar.click(root.nodeID)
+        } else {
+            sidebar.closeOverlayOnOpen = sidebar.overlayOpen ? VolumeTable.normalized(url.standardizedFileURL.path) : nil
+            open(url, asFolder: true, via: .sidebar)
+        }
+    }
 }

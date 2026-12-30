@@ -68,18 +68,21 @@ struct SidebarIO: Sendable {
 @MainActor
 @Observable
 final class SidebarModel {
+    let explorer = SidebarExplorer()
+
     // MARK: 开关、宽度
 
     /// 用户的选择（存设置，不含自动收起，SB-23、SB-43）
     var userWantsVisible: Bool {
         didSet { if oldValue != userWantsVisible { store.visible = userWantsVisible } }
     }
+    /// VA3-18：欢迎页默认展开，手动收起只影响本次欢迎，不写进用户设置。
+    var welcomeVisible = true
     /// 边栏这一列的宽度（180–360）。拖动中只改这里，松手时 commitWidth() 存（SB-07、SB-09）
     var width: CGFloat
     /// 窄窗里临时浮出（SB-45 至 SB-48，v0.8 第二轮 UI-03）
     var overlayOpen = false
     /// 浮出的边栏里点了（或回车打开了）这个文件夹：打开成功才收回（UI-04、UI-05 ②、SB-234）。打开失败、换了别的时清掉。
-    /// 键盘 ↑ ↓ 停下 0.5 秒打开的不记，所以不收回（UI-05 ①）
     @ObservationIgnored var closeOverlayOnOpen: String?
     /// 窗口内容区的宽度（RootView 报上来，自动收起按它算）
     var windowWidth: CGFloat = 1280
@@ -87,8 +90,6 @@ final class SidebarModel {
     var keyboardFocus = false
     /// 焦点在边栏时键盘选中的那一行（SB-16：强调色底）
     var keyboardSelection: NodeID?
-    /// 键盘选中后还在等 0.5 秒才打开的那一行（SB-134）
-    @ObservationIgnored private(set) var pendingKeyOpen: NodeID?
     /// 鼠标在边栏玻璃里（第一轮 SB-207 用；第二轮起三角不再跟它变，一层边栏没有三角，留着给外壳报）
     var pointerInGlass = false
     /// 截图用（`--shot-sidebar-drop=folder-between:N` / `folder-below`，画板 560）：摆成有一个文件夹拖到个人收藏的这个落点
@@ -127,11 +128,10 @@ final class SidebarModel {
     @ObservationIgnored let home: String
     /// “正在读取…”出现前等多久（SB-237，第四部分第 10 条决定）
     @ObservationIgnored var noteDelay: Duration = .milliseconds(200)
-    /// 键盘停下多久才打开选中的文件夹（SB-134，“约 0.5 秒”；测试里改短）
-    @ObservationIgnored var keyOpenDelay: Duration = .milliseconds(500)
-    @ObservationIgnored private var keyOpenTask: Task<Void, Never>?
     /// 打开一个文件夹（BrowserModel 接上：open(url, asFolder: true, via: .sidebar)）
     @ObservationIgnored var openFolder: ((URL) -> Void)?
+    /// 编辑相框时侧栏只用于查找和切换目录，禁用拖放、整理和推出。
+    @ObservationIgnored var navigationOnly: () -> Bool = { false }
     /// 现在不能换文件夹时返回 true，并自己出提示（BrowserModel 接上，GO-62）
     @ObservationIgnored var switchBlocked: (() -> Bool)?
     /// 收回浮出的边栏、焦点回到图片（BrowserModel 接上 closeSidebarOverlay，UI-05 ②）
@@ -245,6 +245,7 @@ final class SidebarModel {
                         symbol: v.symbol, dimmed: unreachableVolumes.contains(v.mountPoint),
                         ejectable: v.ejectable && BuildFeature.eject.isBuilt)
         }
+        explorer.reconcile(old: list.roots, new: roots)
         list.setRoots(roots)
         bump()
     }
@@ -276,14 +277,21 @@ final class SidebarModel {
 
     // MARK: - 当前文件夹和高亮（SB-227、SB-228、SB-235、SB-236）
 
-    /// 换了当前文件夹（任何方式打开的都走这里）；回到欢迎页传 nil。只记路径，不碰盘、不展开、不读（SB-236）。
-    /// 正好是某一项时那一行高亮，并滚到看得见；不是就没有高亮的行，边栏不滚
+    /// 打开目录后，把根行、收藏下已知的当前子目录或探查分支中的高亮滚到可见处，不额外读盘。
     func currentFolderDidChange(_ url: URL?) {
         let path = url.map { VolumeTable.normalized($0.standardizedFileURL.path) }
         guard path != list.current else { return }
+        if path == nil {
+            // 回到欢迎页时，浏览时的悬浮边栏、待打开行和键盘焦点不应延续。
+            welcomeVisible = true
+            overlayOpen = false
+            closeOverlayOnOpen = nil
+            leaveKeyboardFocus(openPending: false)
+        }
         list.setCurrent(path)
+        explorer.didOpen(url)
         bump()
-        if list.currentRow != nil { revealRevision += 1 }
+        if list.currentRow != nil || list.currentFavoriteChild != nil || !explorer.levels.isEmpty { revealRevision += 1 }
     }
 
     /// 把高亮的那一行滚到看得见（路径菜单里“显示边栏”打开边栏时，SB-235）
@@ -293,7 +301,7 @@ final class SidebarModel {
 
     /// BrowserModel.open 开始读一个文件夹时调（经 BrowserModel.sidebarOpenBegan）。
     /// 上一次的“正在读取…”撤掉（被这一次顶掉了，SB-237）；是从边栏某一行点开的、文件夹在“位置”列出的卷上，
-    /// 0.2 秒还没完就在那一行下面出“正在读取…”（FT8、SB-246）。启动盘上的不出：那里 0.2 秒还没读完基本只会是系统在问权限，
+    /// 0.2 秒还没完就在那一行箭头处显示进度（FT8、SB-246）。启动盘上的不出：那里 0.2 秒还没读完基本只会是系统在问权限，
     /// 说明行多余（SB-245）；卷列表还没读到时也按启动盘处理（SB-247）
     func openBegan(_ url: URL) {
         let path = VolumeTable.normalized(url.standardizedFileURL.path)
@@ -314,6 +322,18 @@ final class SidebarModel {
         }
     }
 
+    /// 立即撤掉在途的标记。读盘任务退出时仍由 openEnded 结清次数，不会覆盖随后打开的同一路径。
+    func cancelActiveOpen() -> Bool {
+        guard let active = activeOpen else { return false }
+        activeOpen = nil
+        closeOverlayOnOpen = nil
+        if let row = active.row, list.notes[row] == .loading {
+            list.notes[row] = nil
+            bump()
+        }
+        return true
+    }
+
     /// BrowserModel.open 结束时调一次（成功、读不了、被新的打开顶掉都调，经 BrowserModel.sidebarOpenEnded）。
     /// 从边栏点开的那一行设回平时或对应的说明（SB-232、SB-237、SB-238）；成功时连不上的盘、找不到的收藏恢复（SB-62、SB-112）
     func openEnded(_ url: URL, outcome: SidebarOpenOutcome) {
@@ -327,9 +347,7 @@ final class SidebarModel {
         if outcome == .cancelled {
             // 同一路径还有更新的一次在途：等它的结果
             guard left <= 0 else { return }
-            activeOpen = nil
-            if let row = active.row, list.notes[row] == .loading { list.notes[row] = nil }
-            bump()
+            _ = cancelActiveOpen()
             return
         }
         activeOpen = nil
@@ -345,7 +363,7 @@ final class SidebarModel {
             if let row = active.row { list.notes[row] = .unreachable }
         case .missing:
             // 找不到：只有收藏本身才在边栏里变淡、说明（SB-62）；别的照 0.7 出“无法打开”
-            if let row = active.row, row.root.kind == .favorite {
+            if let row = active.row, row.root.kind == .favorite, list.root(row.root)?.nodeID == row {
                 list.notes[row] = .missing
                 missingFavorites.insert(row.root.key)
                 rebuildRoots()
@@ -409,14 +427,21 @@ final class SidebarModel {
     /// 点了一行。焦点不进边栏（SB-82）；双击也只打开一次（第二下点的是当前文件夹，什么都不发生，SB-85）
     func click(_ id: NodeID) { activate(id, closeOverlay: true) }
 
-    /// 打开一行：点了它，或键盘停在它上面 0.5 秒（SB-134）、回车。
-    /// closeOverlay：浮出时打开成功就收回（鼠标点、回车，SB-234）；键盘 ↑ ↓ 停下打开的不收（UI-05 ①）
+    /// 只有单击或明确确认才会打开。浮出时成功打开后再收回。
     private func activate(_ id: NodeID, closeOverlay: Bool) {
-        guard let root = list.root(id.root) else { return }
+        // 从查找或最近打开探查时没有收藏根。只允许仍在屏幕列表中的临时行响应延迟打开。
+        let root = list.root(id.root)
+        guard root?.nodeID == id || keyboardRows.contains(where: { $0.nodeID == id }) else { return }
+        // FR1-08：编辑中先提出请求，连离线收藏的重新连接也要等确认后再做。
+        if navigationOnly() {
+            guard switchBlocked?() != true else { return }
+            openFolder?(URL(fileURLWithPath: id.path, isDirectory: true))
+            return
+        }
         // 点当前已经打开的那一行：什么都不发生（SB-84、SB-231）
         if list.isCurrentPath(id.path) { return }
         // 变淡的收藏、所在的盘没接上：不碰盘，下面说明；收藏里没连上的网络位置交给系统去连（SB-62、SB-146、SB-150）
-        if root.dimmed, id.root.kind == .favorite, volumesKnown, id.path.hasPrefix("/Volumes/"),
+        if root?.dimmed == true, id.root.kind == .favorite, volumesKnown, id.path.hasPrefix("/Volumes/"),
            VolumeTable.mountPoint(for: id.path, in: volumes.map(\.mountPoint)) == nil {
             let fav = favorites.first { $0.id == id.root.key }
             if BuildFeature.reconnect.isBuilt, let fav, let server = fav.server {
@@ -598,43 +623,37 @@ final class SidebarModel {
 
     // MARK: - 键盘（做法 A11，SB-233）
 
+    private var keyboardRows: [SidebarRow] {
+        // 即使没有主动探查，收藏下也可能插入了当前子目录。
+        return explorer.outlineRows(in: list).filter(\.isKeyboardSelectable)
+    }
+
     /// ⇥ / ⇧⇥ 进入边栏：选中行落在高亮的那一行，没有高亮的行时落在第一行（SB-233）
     func enterKeyboardFocus() {
-        cancelKeyOpen()
-        let ids = list.keyboardRows().compactMap(\.nodeID)
-        keyboardSelection = list.currentRow ?? ids.first
+        let rows = keyboardRows
+        keyboardSelection = rows.first(where: \.isCurrent)?.nodeID ?? rows.first?.nodeID
         keyboardFocus = true
     }
 
-    /// 回到图片（SB-131、SB-137、SB-138、SB-143）：强调色的选中行消失。openPending：还在等 0.5 秒的那一行立即打开（回车、⇥），
-    /// 否则不打开（Esc、点了右边）
-    func leaveKeyboardFocus(openPending: Bool) {
-        let pending = pendingKeyOpen
-        cancelKeyOpen()
-        guard keyboardFocus || keyboardSelection != nil else { return }
+    /// 方向键只移动焦点。回车才走打开流程，Tab 和 Esc 不会打开刚经过的目录。
+    func leaveKeyboardFocus(openPending _: Bool) {
         keyboardFocus = false
         keyboardSelection = nil
-        if openPending, let pending { activate(pending, closeOverlay: false) }
     }
 
-    /// 回车（SB-137、SB-233，v0.8 第二轮 UI-05 ②）：回到图片；还在等 0.5 秒的那一行立即打开。
-    /// 浮出时：打开成功后收回；选中的就是已经打开的文件夹时直接收回
     func confirmKeyboardSelection() {
-        let pending = pendingKeyOpen
-        let selected = keyboardSelection
-        cancelKeyOpen()
-        keyboardFocus = false
-        keyboardSelection = nil
-        if let pending {
-            activate(pending, closeOverlay: true)
-        } else if overlayOpen, let selected, list.isCurrentPath(selected.path) {
-            closeOverlayNow?()
+        let id = keyboardSelection
+        leaveKeyboardFocus(openPending: false)
+        guard let id, keyboardRows.contains(where: { $0.nodeID == id }) else { return }
+        if list.isCurrentPath(id.path) {
+            if overlayOpen { closeOverlayNow?() }
+        } else {
+            activate(id, closeOverlay: true)
         }
     }
 
-    /// ↑ ↓（SB-134、SB-135、SB-233）：移到上 / 下一行，跳过组标题和说明行，到头不动；停下 0.5 秒才打开，连按时中间的不开
     func moveKeyboardSelection(down: Bool) {
-        let ids = list.keyboardRows().compactMap(\.nodeID)
+        let ids = keyboardRows.compactMap(\.nodeID)
         guard !ids.isEmpty else { return }
         let next: Int
         if let selected = keyboardSelection, let index = ids.firstIndex(of: selected) {
@@ -644,26 +663,45 @@ final class SidebarModel {
             next = down ? 0 : ids.count - 1
         }
         keyboardSelection = ids[next]
-        scheduleKeyOpen(ids[next])
     }
 
-    private func scheduleKeyOpen(_ id: NodeID) {
-        keyOpenTask?.cancel()
-        pendingKeyOpen = id
-        let delay = keyOpenDelay
-        keyOpenTask = Task { [weak self] in
-            try? await Task.sleep(for: delay)
-            guard !Task.isCancelled, let self, self.pendingKeyOpen == id else { return }
-            self.pendingKeyOpen = nil
-            self.keyOpenTask = nil
-            self.activate(id, closeOverlay: false)
+    /// → 展开或进入首个子项，← 收起或退到可见父项。焦点不跨到别的收藏。
+    func navigateBranch(right: Bool, using io: FolderNavIO) {
+        let rows = keyboardRows
+        guard let id = keyboardSelection, let index = rows.firstIndex(where: { $0.nodeID == id }) else { return }
+        let row = rows[index]
+        if right {
+            guard !row.dimmed && !row.leaf && !explorer.isChecking(id.path) else { return }
+            if !row.expanded || row.failure != nil {
+                guard switchBlocked?() != true else { return }
+                explorer.expand(URL(fileURLWithPath: id.path, isDirectory: true), root: id.root, using: io)
+            } else if rows.indices.contains(index + 1), rows[index + 1].depth > row.depth {
+                keyboardSelection = rows[index + 1].nodeID
+            }
+        } else if row.expanded {
+            collapseBranch(id)
+        } else if let parent = rows[..<index].last(where: { $0.depth < row.depth && $0.nodeID?.root == id.root }) {
+            keyboardSelection = parent.nodeID
         }
     }
 
-    private func cancelKeyOpen() {
-        keyOpenTask?.cancel()
-        keyOpenTask = nil
-        pendingKeyOpen = nil
+    func collapseBranch(_ id: NodeID) {
+        if list.root(id.root)?.nodeID == id, list.currentFavoriteChild?.root == id.root {
+            explorer.folded = list.currentFavoriteChild
+        }
+        explorer.collapse(id)
+    }
+
+    /// 只在已经点开并读成功的同一权限范围内探测。收藏根、未授权位置和网络卷保留手动入口。
+    func checkDisclosure(_ row: SidebarRow, visible: @escaping @MainActor () -> Bool,
+                         probe: @escaping @Sendable (URL) -> Bool? = { FolderIO.containsSubfolder($0) }) -> Bool {
+        guard case .folder(let id) = row.kind, row.depth > 0, !row.expanded, !row.leaf,
+              !row.dimmed, !row.reading, row.failure == nil, list.note(id) == nil else { return false }
+        let parent = (id.path as NSString).deletingLastPathComponent
+        let scope = ProtectedLocations.protection(of: id.path, home: home, volumes: volumes)
+        guard scope != .network, scope != .appData, scope != .cloud,
+              scope == ProtectedLocations.protection(of: parent, home: home, volumes: volumes) else { return false }
+        return explorer.checkDisclosure(id, parent: parent, visible: visible, probe: probe)
     }
 
     // MARK: - 右键菜单用的已知状态（做法 A12）
@@ -705,7 +743,7 @@ final class SidebarModel {
     /// 当前文件夹自己、只读的盘和上面的文件夹、知道不能写的、连不上 / 找不到 / 没有权限的、变淡的、
     /// 这个版本的一览还没成功读过的受保护位置不接；能不能写还不知道的先接（DR-06）。停多久都不展开（SB-241）
     func acceptsPhotoDrop(_ id: NodeID) -> Bool {
-        guard BuildFeature.dragToSidebar.isBuilt, let root = list.root(id.root) else { return false }
+        guard !navigationOnly(), BuildFeature.dragToSidebar.isBuilt, let root = list.root(id.root) else { return false }
         if list.isCurrentPath(id.path) || root.dimmed { return false }
         let f = facts(for: id)
         if f.volumeReadOnly || f.writable == false || f.unreachable || f.missing || f.denied { return false }
@@ -749,6 +787,7 @@ final class SidebarModel {
 
     /// 重新列卷、检查收藏在不在、看连不上的网络盘回来了没有（只看盘的根在不在）。不读任何文件夹里面：边栏本来就没有读过的层
     func refresh() {
+        explorer.invalidateLeaves()
         refreshVolumes()
         checkFavorites()
         for mountPoint in unreachableVolumes {
@@ -778,4 +817,372 @@ final class SidebarModel {
     }
 
     private func bump() { revision &+= 1 }
+}
+
+/// VA3-20：每个已展开目录独立读取。按根和路径区分同名位置，收起只取消该分支。
+@MainActor
+@Observable
+final class SidebarExplorer {
+    struct Level {
+        let id: NodeID
+        var content: ListOutcome?
+        var showProgress = false
+        var url: URL { URL(fileURLWithPath: id.path, isDirectory: true) }
+    }
+
+    /// 正在看的文件夹那一行现在在哪：看得见、滚到上面或下面去了、目录树里没有（上级收起等）
+    enum CurrentPlace: Equatable {
+        case visible, above, below, missing
+
+        static func of(row: ClosedRange<CGFloat>?, visible: ClosedRange<CGFloat>) -> Self {
+            guard let row else { return .missing }
+            let middle = (row.lowerBound + row.upperBound) / 2
+            return middle < visible.lowerBound ? .above : middle > visible.upperBound ? .below : .visible
+        }
+    }
+
+    var query = ""
+    var recent = false
+    var editing = false
+    var currentPlace = CurrentPlace.visible
+    private(set) var treeRevision = 0
+    private(set) var revealNode: NodeID?
+    private(set) var revealRevision = 0
+    /// 顺序用于 Esc 和路径条，列表顺序始终由真实父子关系决定。
+    private var order: [NodeID] = []
+    private var branches: [NodeID: Level] = [:]
+    private var leaves = Set<String>()
+    @ObservationIgnored private var checked = Set<String>()
+    @ObservationIgnored private var checks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var updateChecks: Task<Void, Never>?
+    private var temporary: NodeID?
+    var folded: NodeID? { didSet { if folded != oldValue { treeRevision &+= 1 } } }
+    @ObservationIgnored private var loading: [NodeID: Task<Void, Never>] = [:]
+
+    var searching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var showingOverlay: Bool { searching || recent }
+    var active: NodeID? { order.last }
+    var levels: [Level] {
+        guard let active else { return [] }
+        return order.compactMap { item in
+            guard item.root == active.root, SidebarList.isInside(active.path, item.path) else { return nil }
+            return branches[item]
+        }
+    }
+
+    func dismissOverlay() {
+        query = ""
+        recent = false
+        editing = false
+    }
+
+    func isLeaf(_ path: String) -> Bool { leaves.contains(path) }
+    func isChecking(_ path: String) -> Bool { checks[path] != nil }
+
+    /// 仅对已经显示的子行发请求，滚动经过的行不碰盘。未完成时暂不显示可点的箭头。
+    fileprivate func checkDisclosure(_ id: NodeID, parent: String, visible: @escaping @MainActor () -> Bool,
+                                     probe: @escaping @Sendable (URL) -> Bool?) -> Bool {
+        let path = id.path
+        guard case .listed = branches[NodeID(root: id.root, path: parent)]?.content,
+              branches[id] == nil, !leaves.contains(path), !checked.contains(path) else { return false }
+        if isChecking(path) { return true }
+        checks[path] = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(40))
+            guard !Task.isCancelled else { return }
+            guard visible() else { self?.checks[path] = nil; return }
+            let url = URL(fileURLWithPath: path, isDirectory: true)
+            let result = await DiskQueues.shared.run(for: url, priority: .utility) { probe(url) }
+            guard !Task.isCancelled, let self else { return }
+            self.checks[path] = nil
+            self.checked.insert(path)
+            if result == false { self.leaves.insert(path) }
+            // 多行同时读完只重绘一次，避免重复构造整个目录树。
+            if self.updateChecks == nil {
+                self.updateChecks = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(25))
+                    self?.updateChecks = nil
+                    self?.treeRevision &+= 1
+                }
+            }
+        }
+        return true
+    }
+
+    private func cancelChecks(under parent: String) {
+        for path in checks.keys where SidebarList.isInside(path, parent) {
+            checks.removeValue(forKey: path)?.cancel()
+        }
+    }
+
+    /// 直接复用主区的成功扫描；读不了目录而只打开单个文件时不得推断为叶节点。
+    func recordSubfolders(in folder: URL, entries: [Subfolder], roots: [SidebarRoot]) {
+        let path = folder.standardizedFileURL.path
+        let pending = checks.removeValue(forKey: path)
+        pending?.cancel()
+        checked.insert(path)
+        let wasLeaf = leaves.contains(path)
+        if entries.isEmpty { leaves.insert(path) } else { leaves.remove(path) }
+        // 直接打开收藏下的子目录再展开它时，父行只借用已知路径，还没有自己的 Level。
+        // 主区读到父目录后补齐同级。插到子分支之前，保留当前探查位置和 Esc 的收起次序。
+        for root in roots where root.path == path && !root.dimmed && branches[root.nodeID] == nil {
+            guard let first = order.firstIndex(where: { isDirectChild($0, of: root.nodeID) }) else { continue }
+            order.insert(root.nodeID, at: first)
+            branches[root.nodeID] = Level(id: root.nodeID)
+        }
+        for id in order where id.path == path {
+            if entries.isEmpty { collapse(id); continue }
+            guard branches[id]?.content != .listed(entries) else { continue }
+            // 同一目录较早发起的探查可能还没返回，不能再覆盖成功扫描或把它变回错误行。
+            loading.removeValue(forKey: id)?.cancel()
+            let expanded = order.filter { isDirectChild($0, of: id) }
+            if !expanded.isEmpty {
+                let children = Set(entries.map { $0.url.path })
+                for child in expanded where !children.contains(child.path) { collapse(child) }
+            }
+            branches[id] = Level(id: id, content: .listed(entries))
+            treeRevision &+= 1
+        }
+        if pending != nil || wasLeaf != entries.isEmpty { treeRevision &+= 1 }
+    }
+
+    private func isDirectChild(_ child: NodeID, of parent: NodeID) -> Bool {
+        child.root == parent.root && child != parent &&
+            (child.path as NSString).deletingLastPathComponent == parent.path
+    }
+
+    func locate(in list: SidebarList) {
+        folded = nil
+        guard let current = list.current, !outlineRows(in: list).contains(where: \.isCurrent) else { return }
+        if let temporary { collapse(temporary) }
+        temporary = NodeID(root: SidebarRootID(kind: .favorite, key: "preview:" + current), path: current)
+        treeRevision &+= 1
+    }
+
+    func expand(_ url: URL, root: SidebarRootID? = nil, using io: FolderNavIO) {
+        let path = VolumeTable.normalized(url.standardizedFileURL.path)
+        let parent = (path as NSString).deletingLastPathComponent
+        let source = root ?? order.last(where: { $0.path == parent || $0.path == path })?.root
+        let id = NodeID(root: source ?? SidebarRootID(kind: .favorite, key: "preview:" + path), path: path)
+        dismissOverlay()
+        if source == nil {
+            if let temporary { collapse(temporary) }
+            temporary = id
+        }
+        if folded?.root == id.root { folded = nil }
+        checks.removeValue(forKey: path)?.cancel()
+        leaves.remove(path)
+        if branches[id] != nil { collapse(id) }
+        order.append(id)
+        branches[id] = Level(id: id)
+        revealNode = id
+        revealRevision &+= 1
+        treeRevision &+= 1
+        loading[id] = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            let progress = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(200))
+                guard !Task.isCancelled, let self, self.branches[id]?.content == nil,
+                      self.loading[id] != nil else { return }
+                self.branches[id]?.showProgress = true
+                self.treeRevision &+= 1
+            }
+            defer { progress.cancel() }
+            let children = await DiskQueues.shared.run(for: url) { io.listSubfolders(url) }
+            guard !Task.isCancelled, let self, self.branches[id] != nil else { return }
+            self.loading[id] = nil
+            if case .listed(let entries) = children, entries.isEmpty {
+                self.leaves.insert(path)
+                self.collapse(id)
+            } else {
+                if case .listed = children { self.checked.insert(path) }
+                self.branches[id]?.showProgress = false
+                self.branches[id]?.content = children
+                if self.revealNode == id { self.revealRevision &+= 1 }
+                self.treeRevision &+= 1
+            }
+        }
+    }
+
+    /// 仅移除指定分支，不动兄弟目录的缓存和在途读取。
+    func collapse(_ id: NodeID) {
+        cancelChecks(under: id.path)
+        let removed = order.filter { $0.root == id.root && SidebarList.isInside($0.path, id.path) }
+        for key in removed {
+            loading.removeValue(forKey: key)?.cancel()
+            branches[key] = nil
+        }
+        order.removeAll { branches[$0] == nil }
+        if let revealNode, removed.contains(revealNode) { self.revealNode = nil }
+        if !removed.isEmpty { treeRevision &+= 1 }
+    }
+
+    func collapse() {
+        checks.values.forEach { $0.cancel() }
+        checks.removeAll()
+        loading.values.forEach { $0.cancel() }
+        loading.removeAll()
+        branches.removeAll()
+        order.removeAll()
+        temporary = nil
+        revealNode = nil
+        dismissOverlay()
+        treeRevision &+= 1
+    }
+
+    func didOpen(_ url: URL?) {
+        folded = nil
+        revealNode = nil
+        dismissOverlay()
+        guard let path = url?.standardizedFileURL.path else { collapse(); return }
+        if let temporary, !SidebarList.isInside(path, temporary.path) {
+            collapse(temporary)
+            self.temporary = nil
+            treeRevision &+= 1
+        }
+    }
+
+    /// 收藏被移除、根目录改名、卷卸载时，过期结果不得变成临时目录。
+    func reconcile(old: [SidebarRoot], new: [SidebarRoot]) {
+        for root in old where !new.contains(where: { $0.nodeID == root.nodeID && !$0.dimmed }) {
+            collapse(root.nodeID)
+            leaves = leaves.filter { !SidebarList.isInside($0, root.path) }
+            checked = checked.filter { !SidebarList.isInside($0, root.path) }
+        }
+    }
+
+    func invalidateLeaves() {
+        guard !leaves.isEmpty || !checked.isEmpty || !checks.isEmpty else { return }
+        checks.values.forEach { $0.cancel() }
+        checks.removeAll()
+        checked.removeAll()
+        leaves.removeAll()
+        treeRevision &+= 1
+    }
+
+    /// 在应用里新建或撤销的目录更新已展开父项，不额外访问磁盘。
+    func folderChanged(_ url: URL, created: Bool) {
+        let path = url.standardizedFileURL.path
+        let parent = (path as NSString).deletingLastPathComponent
+        checks.removeValue(forKey: parent)?.cancel()
+        checked.remove(parent)
+        leaves.remove(parent)
+        if !created {
+            cancelChecks(under: path)
+            checked = checked.filter { !SidebarList.isInside($0, path) }
+            leaves = leaves.filter { !SidebarList.isInside($0, path) }
+            for id in order where id.path == path { collapse(id) }
+        }
+        for id in order where id.path == parent {
+            guard case .listed(var entries) = branches[id]?.content else { collapse(id); continue }
+            entries.removeAll { $0.url.path == path }
+            if created { entries.append(Subfolder(url: url, fileID: nil)) }
+            if entries.isEmpty {
+                leaves.insert(parent)
+                collapse(id)
+            } else {
+                branches[id]?.content = .listed(FolderIO.sortSubfolders(entries))
+            }
+        }
+        treeRevision &+= 1
+    }
+
+    func escape() -> Bool {
+        if !query.isEmpty || editing { query = ""; editing = false; return true }
+        if recent { recent = false; return true }
+        if let active {
+            collapse(active)
+            revealNode = active
+            revealRevision &+= 1
+            if temporary == active { temporary = nil }
+            return true
+        }
+        if temporary != nil { temporary = nil; treeRevision &+= 1; return true }
+        return false
+    }
+
+    /// 搜索来源严格限于已有目录。通过规范化路径去重，同名不同路径仍独立显示。
+    func results(roots: [SidebarRoot], visits: [RecentFolder], current: URL?, children: [Subfolder]) -> [URL] {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return [] }
+        var seen = Set<String>()
+        var matches: [URL] = []
+        func consider(_ url: URL, name: String? = nil) {
+            let path = VolumeTable.normalized(url.standardizedFileURL.path)
+            guard seen.insert(path).inserted else { return }
+            if path.localizedCaseInsensitiveContains(text)
+                || (path as NSString).abbreviatingWithTildeInPath.localizedCaseInsensitiveContains(text)
+                || (name ?? FolderDisplayName.name(of: url)).localizedCaseInsensitiveContains(text) {
+                matches.append(url)
+            }
+        }
+        for root in roots { consider(URL(fileURLWithPath: root.path, isDirectory: true), name: root.name) }
+        for recent in visits { consider(recent.url) }
+        if let current { consider(current) }
+        for child in children { consider(child.url) }
+        for id in order {
+            guard let level = branches[id] else { continue }
+            consider(level.url)
+            if case .listed(let children) = level.content {
+                for child in children { consider(child.url) }
+            }
+        }
+        return matches
+    }
+}
+
+extension SidebarExplorer {
+    /// 祖先、同级和子级原位排列。当前目录有多个别名时先高亮收藏根，再考虑展开的子项。
+    func outlineRows(in list: SidebarList) -> [SidebarRow] {
+        let favorite = list.currentFavoriteChild
+        var rows: [SidebarRow] = []
+        var highlighted = list.currentRow != nil
+
+        func append(_ source: SidebarRow) {
+            if case .note(_, .loading) = source.kind { return }
+            guard case .folder(let id) = source.kind else { rows.append(source); return }
+            var row = source
+            let branch = branches[id]
+            let child = row.depth == 0 ? favorite : nil
+            // 直接在收藏下展示的当前子项没有读取过父目录。继续深入后仍需保留这个真实祖先。
+            var known: [NodeID] = []
+            if row.depth == 0, branch == nil {
+                known = order.filter { isDirectChild($0, of: id) }
+                if let child, child.root == id.root, child != folded, !known.contains(child) { known.append(child) }
+            }
+            row.expanded = branch != nil || !known.isEmpty
+            row.leaf = leaves.contains(id.path) && !row.expanded
+            row.reading = branch?.showProgress == true || list.note(id) == .loading
+            if case .failed(let reason) = branch?.content {
+                row.failure = reason == .denied ? .denied : .unreachable
+            }
+            if !highlighted, list.isCurrentPath(id.path) {
+                row.isCurrent = true
+                highlighted = true
+            }
+            rows.append(row)
+            if row.depth > 0, let note = list.note(id), note != .loading {
+                rows.append(SidebarRow(kind: .note(id, note), depth: row.depth + 1))
+            }
+            func subfolder(_ url: URL) {
+                let child = NodeID(root: id.root, path: url.path)
+                append(SidebarRow(kind: .folder(child), name: FolderDisplayName.name(of: url),
+                                  symbol: "folder", hint: url.path, depth: row.depth + 1))
+            }
+            if case .listed(let entries) = branch?.content {
+                for entry in entries { subfolder(entry.url) }
+            } else {
+                for child in known { subfolder(URL(fileURLWithPath: child.path, isDirectory: true)) }
+            }
+        }
+
+        for row in list.rows() {
+            append(row)
+            if row.kind == .header(.favorites), let temporary {
+                let url = URL(fileURLWithPath: temporary.path, isDirectory: true)
+                append(SidebarRow(kind: .folder(temporary), name: FolderDisplayName.name(of: url),
+                                  symbol: "folder", hint: url.path, depth: 1))
+            }
+        }
+        return rows
+    }
 }

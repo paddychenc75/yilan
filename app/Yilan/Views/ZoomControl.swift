@@ -11,6 +11,7 @@ struct ZoomControl: View {
     /// 放大、缩小在它的菜单里
     var titleBar = false
     let onZoom: (ZoomCommand.Action) -> Void
+    @State private var showingOptions = false
 
     var body: some View {
         if titleBar { titleBarBody } else { capsuleBody }
@@ -42,22 +43,21 @@ struct ZoomControl: View {
             if !percentOnly {
                 ZoomStepButton(symbol: "minus", enabled: state.canZoomOut, help: Shortcuts.help(String(localized: "缩小"), .zoomOut)) { onZoom(.zoomOut) }
             }
-            Menu {
-                if let note {
-                    Section(note) { ZoomMenuItems(state: state, includeSteps: percentOnly, onZoom: onZoom) }
-                } else {
-                    ZoomMenuItems(state: state, includeSteps: percentOnly, onZoom: onZoom)
-                }
-            } label: {
-                ZoomPercentLabel(percent: state.percent, minWidth: percentOnly ? 58 : 62)
+            Button { showingOptions.toggle() } label: {
+                ZoomPercentLabel(percent: state.percent, minWidth: percentOnly ? 58 : 62, fit: state.isFit)
             }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .buttonStyle(.plain)
+            .buttonStyle(YilanItemStyle(inset: 0))
             .fixedSize()
             .help(Text("缩放比例"))
             .accessibilityLabel(Text("缩放比例"))
             .accessibilityValue(Text(verbatim: ZoomPercentLabel.text(state.percent)))
+            .popover(isPresented: $showingOptions, arrowEdge: .bottom) {
+                PhotoZoomOptions(state: state, note: note, showSteps: percentOnly) { action in
+                    showingOptions = false
+                    onZoom(action)
+                }
+                .modifier(YilanPopoverBackdrop())
+            }
             if !percentOnly {
                 ZoomStepButton(symbol: "plus", enabled: state.canZoomIn, help: Shortcuts.help(String(localized: "放大"), .zoomIn)) { onZoom(.zoomIn) }
             }
@@ -65,6 +65,52 @@ struct ZoomControl: View {
         .padding(.horizontal, 4)
         .frame(height: 36)
         .regularGlass(Capsule())
+    }
+}
+
+private struct PhotoZoomOptions: View {
+    let state: ZoomState
+    let note: String?
+    let showSteps: Bool
+    let onZoom: (ZoomCommand.Action) -> Void
+    @Bindable private var settings = AppSettings.shared
+
+    var body: some View {
+        VStack(spacing: YilanOptionLayout.spacing) {
+            if let note { Text(verbatim: note).font(.system(size: YilanMetrics.captionSize)).foregroundStyle(YilanColor.textSecondary).padding(6) }
+            row(String(localized: "适应窗口"), .fit, state.fitPercent ?? (state.isFit ? state.percent : nil), .zoomFit)
+            row(String(localized: "实际大小"), .actualSize, 100, .zoomActual)
+            row(String(localized: "两倍大小"), .percent200, 200)
+            separator
+            if showSteps {
+                row(String(localized: "放大"), .zoomIn, nil, .zoomIn).disabled(!state.canZoomIn)
+                row(String(localized: "缩小"), .zoomOut, nil, .zoomOut).disabled(!state.canZoomOut)
+                separator
+            }
+            HStack {
+                Text("缩放步长").accessibilityHidden(true)
+                Spacer(minLength: 6)
+                YilanCompactMenu(label: String(localized: "缩放步长"), selection: $settings.photoZoomStep,
+                                 options: PhotoZoomStep.allCases.map { ($0, $0.title) })
+            }
+            .padding(.leading, YilanChoiceLabel.leading).padding(.trailing, YilanChoiceLabel.trailing)
+            .frame(height: YilanMetrics.action)
+        }
+        .font(.system(size: YilanMetrics.labelSize, weight: .medium))
+        .padding(YilanOptionLayout.inset)
+        .frame(minWidth: 256)
+        .fixedSize()
+    }
+
+    private var separator: some View {
+        YilanDivider().padding(.horizontal, YilanChoiceLabel.leading).frame(height: YilanOptionLayout.separatorHeight)
+    }
+
+    private func row(_ title: String, _ action: ZoomCommand.Action, _ amount: Int?, _ shortcut: ShortcutAction? = nil) -> some View {
+        let store = KeymapStore.shared
+        return YilanChoiceRow(title: title, value: amount.map(ZoomPercentLabel.text),
+                              shortcut: shortcut.flatMap { store.keymap.primaryKey(for: $0)?.label(in: store.layout) } ?? "",
+                              selected: action == .fit ? state.isFit : !state.isFit && amount == state.percent) { onZoom(action) }
     }
 }
 
@@ -151,14 +197,15 @@ struct ZoomMenuItems: View {
     /// 灰的（看视频、打不开时收在 ⋯ 菜单里，UI-110）：每一项都不能点
     var enabled = true
     let onZoom: (ZoomCommand.Action) -> Void
+    @Bindable private var settings = AppSettings.shared
 
     var body: some View {
         if includeSteps && stepsFirst { steps }
-        check(Text("适应窗口"), on: state?.isFit == true) { onZoom(.fit) }
-            .keyboardShortcut("9")
+        check(fitTitle, on: state?.isFit == true) { onZoom(.fit) }
+            .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .zoomFit))
             .disabled(!enabled)
         check(Text("实际大小（100%）"), on: state.map { !$0.isFit && $0.percent == 100 } ?? false) { onZoom(.actualSize) }
-            .keyboardShortcut("0")
+            .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .zoomActual))
             .disabled(!enabled)
         check(Text(verbatim: "200%"), on: state.map { !$0.isFit && $0.percent == 200 } ?? false) { onZoom(.percent200) }
             .disabled(!enabled)
@@ -166,14 +213,24 @@ struct ZoomMenuItems: View {
             Divider()
             steps
         }
+        if enabled {
+            Divider()
+            YilanMenuPicker(String(localized: "缩放步长"), options: PhotoZoomStep.allCases,
+                            selection: $settings.photoZoomStep, inline: false) { String(localized: $0.title) }
+        }
+    }
+
+    private var fitTitle: Text {
+        guard let fit = state?.fitPercent else { return Text("适应窗口") }
+        return Text("适应窗口（\(ZoomPercentLabel.text(fit))）")
     }
 
     @ViewBuilder private var steps: some View {
         Button("放大") { onZoom(.zoomIn) }
-            .keyboardShortcut("+")
+            .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .zoomIn))
             .disabled(!enabled || !(state?.canZoomIn ?? false))
         Button("缩小") { onZoom(.zoomOut) }
-            .keyboardShortcut("-")
+            .keyboardShortcut(KeymapStore.shared.keymap.keyboardShortcut(for: .zoomOut))
             .disabled(!enabled || !(state?.canZoomOut ?? false))
     }
 
@@ -186,7 +243,7 @@ struct ZoomMenuItems: View {
 struct ZoomPercentLabel: View {
     let percent: Int
     let minWidth: CGFloat
-    @State private var hovering = false
+    var fit = false
 
     static func text(_ percent: Int) -> String {
         (Double(percent) / 100).formatted(.percent.precision(.fractionLength(0)))
@@ -194,9 +251,10 @@ struct ZoomPercentLabel: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(verbatim: Self.text(percent)).font(Theme.mono(12))
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.system(size: 8, weight: .semibold))
+            if fit { Text("适应").font(.system(size: YilanMetrics.labelSize, weight: .medium)) }
+            else { Text(verbatim: Self.text(percent)).font(Theme.mono(12)) }
+            Image(systemName: "chevron.down")
+                .font(.system(size: 9, weight: .semibold))
                 .opacity(0.6)
         }
         .foregroundStyle(.white)
@@ -204,19 +262,16 @@ struct ZoomPercentLabel: View {
         .padding(.trailing, 8)
         .frame(minWidth: minWidth)
         .frame(height: 28)
-        .background(Capsule().fill(Color.white.opacity(hovering ? 0.16 : 0)))
         .contentShape(Capsule())
-        .onHover { hovering = $0 }
     }
 }
 
-/// − / + 按钮：30 × 28，悬停白 16%，按下白 28% 并缩到 0.94，不可用 30%
+/// − / + 按钮：30 × 28，悬停、按下和不可用的样子同其他图标按钮
 struct ZoomStepButton: View {
     let symbol: String
     let enabled: Bool
     let help: String
     let action: () -> Void
-    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
@@ -224,21 +279,10 @@ struct ZoomStepButton: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 30, height: 28)
-                .background(Capsule().fill(Color.white.opacity(hovering && enabled ? 0.16 : 0)))
                 .contentShape(Capsule())
         }
-        .buttonStyle(ZoomStepStyle())
-        .onHover { hovering = $0 }
+        .buttonStyle(YilanItemStyle(inset: 0))
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.3)
         .help(Text(verbatim: help))
-    }
-}
-
-private struct ZoomStepStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(Capsule().fill(Color.white.opacity(configuration.isPressed ? 0.12 : 0)))
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
     }
 }

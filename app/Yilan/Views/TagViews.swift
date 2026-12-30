@@ -64,22 +64,15 @@ struct TagCapsule: View {
     var body: some View {
         HStack(spacing: 6) {
             TagMark(color: tag.color, size: 9)
-            Text(verbatim: tag.name).font(.system(size: 11.5, weight: .medium)).foregroundStyle(.white).lineLimit(1)
+            Text(verbatim: tag.name).font(.system(size: YilanMetrics.captionSize, weight: .medium)).foregroundStyle(.white).lineLimit(1)
             if hovering, let onRemove {
-                Button(action: onRemove) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 7, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.9))
-                        .frame(width: 13, height: 13)
-                        .background(Circle().fill(Color.white.opacity(0.22)))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .help(Text("移除标签“\(tag.name)”", comment: "右键菜单：悬停在已有的色点上（TX-M07）"))
+                YilanClearButton(label: String(localized: "移除标签“\(tag.name)”", comment: "右键菜单：悬停在已有的色点上（TX-M07）"),
+                                 size: 14, hit: CGSize(width: 18, height: 22), action: onRemove)
+                    .padding(.leading, -2)
             }
         }
         .padding(.leading, 8)
-        .padding(.trailing, hovering && onRemove != nil ? 4 : 8)
+        .padding(.trailing, hovering && onRemove != nil ? 2 : 8)
         .frame(height: 22)
         .background(Capsule().fill(Color.white.opacity(hovering && onRemove != nil ? 0.16 : 0.09)))
         .fixedSize()
@@ -118,29 +111,30 @@ struct TagsPanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("标签").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text3)
+                Text("标签").yilanPopoverTitle()
                 Spacer()
                 if let n = hook.applied {
-                    Text("已有 \(n) 个", comment: "「标签…」面板标题右边（TX-G28）").font(.system(size: 11)).foregroundStyle(Theme.text3)
+                    Text("已有 \(n) 个", comment: "「标签…」面板标题右边（TX-G28）").font(.system(size: YilanMetrics.smallLabelSize)).foregroundStyle(YilanColor.textSecondary)
                 }
             }
             .padding(.horizontal, 8)
+            .padding(.bottom, 2)
             let colors = hook.rows.filter { $0.color != nil && $0.shortcut != nil }
             let others = hook.rows.filter { $0.shortcut == nil }
             VStack(spacing: 0) { ForEach(colors) { row($0) } }
             if !others.isEmpty {
-                Divider().padding(.vertical, 3)
+                YilanDivider().padding(.vertical, 3)
                 VStack(spacing: 0) { ForEach(others) { row($0) } }
             }
-            Divider().padding(.vertical, 3)
+            YilanDivider().padding(.vertical, 3)
             Text("新建标签、改名字和颜色，请在访达里做。", comment: "「标签…」面板底部（TX-G29）")
-                .font(.system(size: 11)).foregroundStyle(Theme.text3)
+                .font(.system(size: 11)).foregroundStyle(YilanColor.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 8)
         }
         .padding(EdgeInsets(top: 12, leading: 8, bottom: 12, trailing: 8))
         .frame(width: 244, alignment: .leading)
-        .environment(\.colorScheme, .dark)
+        .modifier(YilanPopoverBackdrop())
     }
 
     private func row(_ r: BrowserModel.TagsPanelRow) -> some View {
@@ -150,63 +144,29 @@ struct TagsPanelView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(r.mark == .none ? Color.white.opacity(0.5) : Theme.accent)
                 TagMark(color: r.color, size: 9)
-                Text(verbatim: r.name).font(.system(size: 13)).foregroundStyle(.white).lineLimit(1)
+                Text(verbatim: r.name).font(.system(size: YilanMetrics.labelSize)).foregroundStyle(.white).lineLimit(1)
                 Spacer(minLength: 8)
                 if let key = r.keyText {
-                    Text(verbatim: key).font(.system(size: 11)).foregroundStyle(Theme.text3)
+                    Text(verbatim: key).font(.system(size: 11)).foregroundStyle(YilanColor.textTertiary)
                 }
             }
             .padding(.horizontal, 8)
             .frame(height: 26)
             .contentShape(Rectangle())
         }
-        .buttonStyle(TagsPanelRowStyle())
+        .buttonStyle(YilanItemStyle(inset: 0, radius: 6))
         .accessibilityAddTraits(r.mark == .all ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
-/// 面板里的一行：悬停时浅底
-private struct TagsPanelRowStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        RowHover { configuration.label.opacity(configuration.isPressed ? 0.7 : 1) }
-    }
-
-    private struct RowHover<Content: View>: View {
-        @ViewBuilder let content: Content
-        @State private var hovering = false
-        var body: some View {
-            content
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(hovering ? 0.1 : 0)))
-                .onHover { hovering = $0 }
-        }
     }
 }
 
 /// 有颜色的是实心色点，没颜色的是空心圆圈
 struct TagMark: View {
-    enum Style: Equatable {
-        case tag
-        /// 筛选面板的「没有颜色标签」（v0.8 SP-01）：空心圆圈，1.5 描边白 55%，选中时白 90%
-        case noColorTag(selected: Bool)
-    }
-
     let color: TagColor?
     var size: CGFloat = 10
-    /// 选中的筛选胶囊上：色点外加一圈白边（设计稿 324）
-    var ring = false
-    var style: Style = .tag
 
     var body: some View {
-        if case .noColorTag(let selected) = style {
-            Circle().strokeBorder(Color.white.opacity(selected ? 0.9 : 0.55), lineWidth: 1.5).frame(width: size, height: size)
-                .overlay { if ring { Circle().strokeBorder(.white, lineWidth: 1.5).padding(-2) } }
-        } else if let color {
-            Circle().fill(color.color).frame(width: size, height: size)
-                .overlay { if ring { Circle().strokeBorder(.white, lineWidth: 1.5).padding(-2) } }
-        } else {
-            Circle().strokeBorder(Color.white.opacity(0.7), lineWidth: 1).frame(width: size, height: size)
-                .overlay { if ring { Circle().strokeBorder(.white, lineWidth: 1.5).padding(-2) } }
-        }
+        if let color { Circle().fill(color.color).frame(width: size, height: size) }
+        else { Circle().strokeBorder(Color.white.opacity(0.7), lineWidth: 1).frame(width: size, height: size) }
     }
 }
 
@@ -392,7 +352,7 @@ struct TagFlashView: View {
     let flash: TagFlash
 
     var body: some View {
-        HStack(spacing: 12) {
+        YilanToastBar {
             HStack(spacing: 8) {
                 ForEach(TagColor.displayOrder, id: \.self) { color in
                     let on = flash.present.contains(color)
@@ -405,11 +365,8 @@ struct TagFlashView: View {
                     .shadow(color: pressed ? color.color.opacity(0.9) : .clear, radius: pressed ? 6 : 0)
                 }
             }
-            Text(verbatim: flash.text).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+            Text(verbatim: flash.text).padding(.leading, 4)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 34)
-        .thickGlass(Capsule())
         .fixedSize()
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)

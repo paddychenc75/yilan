@@ -50,8 +50,19 @@ extension BrowserModel {
     /// 给当前文件打星（键盘 1–5 / 0、点五星、菜单）
     /// invertAdvance：按住 ⇧ 加评星键（v0.8 KC10）：这一次和“评星后自动跳到下一张”的设置反过来（KC-172、KC-173）
     func rateCurrent(_ value: Int, fromKeyboard: Bool, invertAdvance: Bool = false) {
+        guard let current else { return }
+        rateItem(current, value: value, fromKeyboard: fromKeyboard, invertAdvance: invertAdvance)
+    }
+
+    /// 临时信息卡不移动网格焦点，也不触发「评星后自动下一张」。
+    func rateInfoItem(_ item: MediaItem, value: Int, fromKeyboard: Bool = false) {
+        guard infoVisible, infoItem == item, !batchRunning, !batchModalOpen else { return }
+        rateItem(item, value: value, fromKeyboard: fromKeyboard, invertAdvance: false, allowAdvance: false)
+    }
+
+    private func rateItem(_ item: MediaItem, value: Int, fromKeyboard: Bool, invertAdvance: Bool, allowAdvance: Bool = true) {
         // 视频和照片走同一条路（v0.7 VR-02）：星级写进视频旁边的「完整文件名.xmp」，不碰视频文件
-        guard let item = current, RatingFileIO.isRatable(item), pendingDelete == nil else { return }
+        guard RatingFileIO.isRatable(item), pendingDelete == nil else { return }
         dismissHint(.shortcutsChanged)
         guard failure == nil else {
             showRatingProblem(String(localized: "无法评星：文件无法读取"))
@@ -77,7 +88,7 @@ extension BrowserModel {
         // 打星后自动下一张（spec R8-02）：只限键盘，相同数字也跳。先写再跳，写入针对跳之前那一项。
         // 按住 ⇧ 时反过来（KC-172、KC-173）；幻灯片进行中按 ⇧ 只评星，下一张由幻灯片自己换（KC-183）
         let advance = settings.autoAdvanceAfterRating != invertAdvance && !(invertAdvance && slideshow != nil)
-        if fromKeyboard, advance, canGoNext {
+        if fromKeyboard, allowAdvance, advance, canGoNext {
             next()
             // 自动跳（0.3 R8-02）闪的是新那一张自己的星级；按住 ⇧ 跳的闪刚评的星级（KC-176，画板 511）
             flash(invertAdvance ? value : nil)
@@ -199,7 +210,7 @@ extension BrowserModel {
                 restoreOther()
                 writeItemRating(value, shown: item, files: [item], recordUndo: recordUndo, refresh: true, op: recordUndo ? op : nil)
                 showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitRated(name: item.name),
-                          detail: recordUndo ? String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接") : nil,
+                          detail: recordUndo ? String(localized: "撤销") : nil,
                           action: recordUndo ? .undo : nil, tone: .warning, solid: true, duration: 4)
                 return
             }
@@ -454,6 +465,7 @@ extension BrowserModel {
                 applyLoaded(results)
             }
             ratingsLoaded = true
+            if sortOrder.key == .rating { rebuildList(keeping: current) }
         }
     }
 

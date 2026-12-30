@@ -24,17 +24,17 @@ struct ShortcutsPane: View {
                     .frame(height: 28)
                 // 2026-12-20 画板 567 改了这句（KC-218、KC-T54）
                 Text(verbatim: ShortcutTableModel.headerText)
-                    .font(.system(size: 12))
+                    .font(.system(size: YilanMetrics.smallLabelSize))
                     .lineSpacing(12 * 0.5 - 2.3)
                     .padding(.vertical, (12 * 0.5 - 2.3) / 2)
-                    .foregroundStyle(Theme.text3)
+                    .foregroundStyle(YilanColor.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 28)
             .padding(.top, 21)   // 量过：SwiftUI 的标题字形比网页里低 1 点，顶部少空 1 点后和设计稿对齐
             .padding(.bottom, 2)
             ScrollViewReader { proxy in
-            ScrollView {
+            YilanScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(ShortcutTableModel.groups(keymap, layout: store.layout, phase: recorder.phase, notice: recorder.notice)) { group in
                         section(group.title) {
@@ -50,8 +50,8 @@ struct ShortcutsPane: View {
                         ForEach(Array(ShortcutTableModel.unchangeable.enumerated()), id: \.offset) { index, row in
                             HStack(spacing: 5) {
                                 Text(verbatim: row.name)
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(Theme.text3)
+                                    .font(.system(size: YilanMetrics.labelSize))
+                                    .foregroundStyle(YilanColor.textTertiary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 ForEach(row.keys, id: \.self) { key in
                                     KeyCap(text: key, style: .fixed, minWidth: 24)
@@ -95,7 +95,7 @@ struct ShortcutsPane: View {
             // 设计稿 .k8g .mhead：11pt，一行高 16
             Text(verbatim: title)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.text3)
+                .foregroundStyle(YilanColor.textTertiary)
                 .frame(height: 16)
                 .padding(.horizontal, 4)
             // 设计稿 .grp：1 点的边框在行外面，行之间的分隔线由各行自己画
@@ -111,12 +111,12 @@ struct ShortcutsPane: View {
             let n = keymap.changedCount
             if n > 0 {
                 Text("改过 \(n) 个键", comment: "设置 › 快捷键页底部（KC-T28）")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Theme.text3)
+                    .font(.system(size: YilanMetrics.captionSize))
+                    .foregroundStyle(YilanColor.textTertiary)
             }
             Spacer(minLength: 0)
             Button { recorder.askRestoreAll() } label: { Text("全部恢复默认", comment: "设置 › 快捷键页底部按钮（KC-T29）") }
-                .buttonStyle(GrayButtonStyle(height: 26, fontSize: 12, enabled: keymap.hasChanges))
+                .buttonStyle(YilanActionStyle.settings())
                 .disabled(!keymap.hasChanges)
         }
         .padding(.top, 4)
@@ -131,9 +131,7 @@ struct ShortcutDialogLayer: View {
     var body: some View {
         if let text {
             ZStack {
-                Color.black.opacity(0.38).ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture {}
+                YilanDim().ignoresSafeArea()
                 ShortcutDialog(text: text, onCancel: { recorder.cancelDialog() }, onConfirm: { recorder.confirm() })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)   // 在整个设置窗口居中（画板 504、506）
             }

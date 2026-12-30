@@ -1,7 +1,7 @@
 import AppKit
 
 // 边栏的键盘、从边栏点开文件夹读不了（v0.8 第六部分第 0 步从 BrowserModel+FolderNav 挪过来，技术方案 10.1）。
-// 一层边栏（SB-233）：⇥ 进，↑ ↓ 走，回车开，→ ← 和 ⌘↓ 什么都不做。
+// VA3-20：⇥ 进入或退出，↑ ↓ 移动，→ ← 收展，回车打开。
 
 extension BrowserModel {
     /// 从边栏点的文件夹读不了（没有权限、连不上、找不到）：右边保持原样（SB-88、SB-89、SB-62）。
@@ -29,9 +29,9 @@ extension BrowserModel {
         guard sidebarHasKeyboardFocus else { return nil }
         let mods = chord.mods
         switch chord.key {
-        // ⇥、⇧⇥：回到图片；还在等 0.5 秒的那一行立即打开，浮出的边栏不收回（SB-131、UI-05 ④）
+        // ⇥、⇧⇥：回到图片，不打开刚经过的目录。
         case .code(KeyCode.tab) where mods.subtracting(.shift).isEmpty:
-            if !isRepeat { sidebar.leaveKeyboardFocus(openPending: true) }
+            if !isRepeat { sidebar.leaveKeyboardFocus(openPending: false) }
             return true
         // 回车：同上，浮出时打开成功才收回；已经打开着的直接收回（SB-137、UI-05 ②）
         case .code(KeyCode.returnKey) where mods.isEmpty,
@@ -43,16 +43,17 @@ extension BrowserModel {
             cancelFolderSearch()
             sidebar.leaveKeyboardFocus(openPending: false)
             return true
-        // ↑ ↓：换选中的行，停下 0.5 秒才打开（SB-134、SB-135）
+        // ↑ ↓：只移动焦点，不触发系统授权或打断勾选。
         case .code(KeyCode.up) where mods.isEmpty:
             sidebar.moveKeyboardSelection(down: false)
             return true
         case .code(KeyCode.down) where mods.isEmpty:
             sidebar.moveKeyboardSelection(down: true)
             return true
-        // → ←：什么都不做，不展开、不收起、不翻照片（SB-233）；⌘↓ 也没有反应（不进图标视图的“进入文件夹”）
-        case .code(KeyCode.right) where mods.isEmpty, .code(KeyCode.left) where mods.isEmpty,
-             .code(KeyCode.down) where mods == [.command]:
+        case .code(KeyCode.right) where mods.isEmpty, .code(KeyCode.left) where mods.isEmpty:
+            if !isRepeat { sidebar.navigateBranch(right: chord.key == .code(KeyCode.right), using: folderNavIO) }
+            return true
+        case .code(KeyCode.down) where mods == [.command]:
             return true
         // ⇧⌘R：显示边栏里选中的文件夹（SB-142）。“在访达中显示”这一项欢迎页上是灰的，键在这里认领
         case .char("r") where mods == [.command, .shift]:

@@ -250,7 +250,7 @@ extension BrowserModel {
             if !multi, failures.isEmpty, let split = plan.splitNow.first {
                 // 单项当场验不过：只改了显示的那个，带撤销（PR-21、PR-22）
                 showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitTagged(name: split.name),
-                          detail: written.isEmpty ? nil : String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
+                          detail: written.isEmpty ? nil : String(localized: "撤销"),
                           action: written.isEmpty ? nil : .undo, tone: .warning, solid: true, duration: 4)
                 return
             }
@@ -289,7 +289,7 @@ extension BrowserModel {
             showTagProblem(failures.first ?? .refused(EIO))   // 全部写不进（TG7-04）
             return
         }
-        let undo = String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接")
+        let undo = String(localized: "撤销")
         if !failures.isEmpty {
             // 一部分写不进（TG7-03）；混有受保护的也接上后半句
             showToast(symbol: "exclamationmark.triangle",
@@ -343,6 +343,18 @@ extension BrowserModel {
     /// ⌃1–⌃7、⌃0（TG8-01 至 TG8-03）：主窗口在前、没有确认框和批量操作、筛选面板没开、有作用对象
     func tagShortcut(_ digit: Int) {
         guard mainWindowIsKey, !filterPanelOpen else { return }
+        // 右键标签面板展示的是另一张时，快捷键也只修改面板上的这一张。
+        if let scope = gridTagsPanel {
+            guard tagsPanelOpen else { closeTagsPanel(); return }
+            withGridMenuTarget(scope.target) { applyTagShortcut(digit) }
+        } else if let item = gridInfoTarget, infoVisible, isGrid, !tagsPanelOpen {
+            withGridMenuTarget(item) { applyTagShortcut(digit) }
+        } else {
+            applyTagShortcut(digit)
+        }
+    }
+
+    private func applyTagShortcut(_ digit: Int) {
         // 作用对象全是受保护的：不改标签、不闪现，出警告条（LK7-01、LK7-04）
         if tagTargetsAllProtected, pendingDelete == nil, !batchRunning, !batchModalOpen {
             // 「受保护所以没做」统一用黄色小锁；三角留给真正的失败（同删除被拒绝）

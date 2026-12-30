@@ -252,6 +252,17 @@ struct FrameGrabberTests {
 
 @Suite("存当前画面：取帧（A11）", .serialized)
 struct FrameGrabTests {
+    @Test("FR6-04：拖至视频末尾取最后一帧，不退到倒数第二帧")
+    func finalFrame() async throws {
+        let dir = try tmpFolder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = try await FrameVideo.make(FrameVideo.h264, in: dir)
+        let last = try await FrameGrabber.grab(url, at: CMTime(value: 44, timescale: 30))
+        let end = try await FrameGrabber.grab(url, at: CMTime(value: 45, timescale: 30))
+        #expect(abs(end.seconds - last.seconds) < 0.001)
+        #expect(FrameComposition.sample(end.image) == FrameComposition.sample(last.image))
+    }
+
     @Test("VT-35：零容差取到请求的那一帧，原始尺寸")
     func exactFrame() async throws {
         let dir = try tmpFolder()
@@ -489,6 +500,56 @@ struct FrameSaveModelTests {
         #expect(m.toast?.action == .restoreFilter)
     }
 
+    @Test("VA5、VA6：快捷键取当前静帧，按住不重复；改键与清空同步到两个菜单")
+    func frameShortcuts() async throws {
+        let (m, dir, video) = try await setUp()
+        let board = NSPasteboard(name: .init("frame-keys-\(UUID().uuidString)"))
+        BrowserModel.framePasteboard = board
+        defer { BrowserModel.framePasteboard = nil; board.releaseGlobally(); m.video.stop(); try? FileManager.default.removeItem(at: dir) }
+        let layout = try #require(KeyLayout.load(id: "com.apple.keylayout.ABC"))
+        m.keymapStore = KeymapStore(keymap: .standard, layout: layout)
+        func key(_ code: UInt16, repeated: Bool = false) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.shift, .command], timestamp: 0,
+                                          windowNumber: 0, context: nil, characters: layout.char(code),
+                                          charactersIgnoringModifiers: layout.char(code), isARepeat: repeated, keyCode: code))
+        }
+        await seek(m, 2)
+        #expect(m.handleKey(try key(1, repeated: true)))
+        #expect(!m.frameSave.busy)
+        #expect(m.handleKey(try key(1)))
+        #expect(m.frameSave.busy)
+        #expect(!m.isShortcutEnabled(.videoCopyFrame))
+        try #require(await T5.waitFor { !m.frameSave.busy })
+        guard case .showFile(let saved)? = m.toast?.action else { Issue.record("存帧未成功"); return }
+        #expect(saved.deletingLastPathComponent() == video.deletingLastPathComponent())
+        #expect(m.current?.url == video)
+        let listing = try everything(dir)
+        #expect(m.handleKey(try key(8)))
+        #expect(!m.isShortcutEnabled(.videoSaveFrame))
+        #expect(m.frameMenuItems(.more).allSatisfy { !$0.enabled })
+        try #require(await T5.waitFor { NSImage(pasteboard: board) != nil })
+        #expect(try everything(dir) == listing)
+        // 同一主线程上紧接着一次拷贝，必定先于后台取帧结果写回。
+        #expect(m.handleKey(try key(8)))
+        board.clearContents()
+        board.setString("较新的内容", forType: .string)
+        try #require(await T5.waitFor { !m.frameSave.busy })
+        #expect(board.string(forType: .string) == "较新的内容")
+        let remap = Keymap(overrides: [.videoSaveFrame: [], .videoCopyFrame: [.char("k", 40, [.shift, .command])]])
+        m.keymapStore = KeymapStore(keymap: remap, layout: layout)
+        #expect(m.shortcutMatch(try key(8)) == nil)
+        #expect(m.shortcutMatch(try key(40))?.action == .videoCopyFrame)
+        for context in [FileMenuContext.single, .more] {
+            let items = m.frameMenuItems(context)
+            try #require(items.count == 2)
+            #expect(items[0].shortcut == nil)
+            #expect(items[1].shortcut == MenuShortcut(key: "k", command: true, shift: true))
+        }
+        m.setViewMode(.grid)
+        #expect(!m.isShortcutEnabled(.videoCopyFrame))
+        #expect(!m.isShortcutEnabled(.videoSaveFrame))
+    }
+
     @Test("VT-31 至 VT-34：菜单两项只在视频的大图右键和「⋯」里；别的缩略图、图标视图、菜单栏没有；存的时候是灰的")
     func menuEntries() async throws {
         let (m, dir, _) = try await setUp()
@@ -499,8 +560,11 @@ struct FrameSaveModelTests {
         let enabled = m.frameMenuItems(.single).map(\.enabled)
         #expect(enabled == [true, true])
         #expect(m.frameMenuItems(.single).map(\.title) == [String(localized: "把当前画面存为图片"), String(localized: "拷贝当前画面")])
-        // 没有快捷键（VT-49）
-        #expect(m.frameMenuItems(.single).allSatisfy { $0.shortcut == nil })
+        for context in [FileMenuContext.single, .more] {
+            #expect(m.frameMenuItems(context).map(\.shortcut) == [
+                m.menuShortcut(.videoSaveFrame), m.menuShortcut(.videoCopyFrame)
+            ])
+        }
         #expect(m.frameMenuItems(.menuBarFile).isEmpty)
         #expect(m.frameMenuItems(.menuBarView).isEmpty)
         #expect(m.frameMenuItems(.gridItem).isEmpty)
@@ -516,7 +580,7 @@ struct FrameSaveModelTests {
         #expect(m.frameMenuItems(.more).isEmpty)
     }
 
-    @Test("VT-31、VT-32、MN-22：大图右键里在「幻灯片播放」那组下面单独一组；「⋯」里单独一组排在「移到废纸篓」上面；都没有快捷键")
+    @Test("VT-31、VT-32、MN-22：大图右键里在「幻灯片播放」那组下面单独一组；「⋯」里单独一组排在「移到废纸篓」上面；两个菜单键位一致")
     func menuPlacement() async throws {
         let (m, dir, _) = try await setUp()
         defer { m.video.stop(); try? FileManager.default.removeItem(at: dir) }
@@ -527,11 +591,14 @@ struct FrameSaveModelTests {
         #expect(single[save + 1].action == .copyFrame)
         #expect(single[save + 2].isSeparator)
         #expect(single[save + 3].action == .copyTo)
-        #expect(single[save].shortcut == nil && single[save + 1].shortcut == nil)
+        #expect(single[save].shortcut == m.menuShortcut(.videoSaveFrame))
+        #expect(single[save + 1].shortcut == m.menuShortcut(.videoCopyFrame))
         let more = m.fileMenu(.more)
         let moreSave = try #require(more.firstIndex { $0.action == .saveFrame })
         #expect(more[moreSave - 1].isSeparator)
         #expect(more[moreSave + 1].action == .copyFrame)
+        #expect(more[moreSave].shortcut == single[save].shortcut)
+        #expect(more[moreSave + 1].shortcut == single[save + 1].shortcut)
         #expect(more[moreSave + 2].isSeparator)
         #expect(more[moreSave + 3].action == .trash)
         // 「⋯」其余各项和照片时相同（0.6 不变）

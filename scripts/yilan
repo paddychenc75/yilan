@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""一览工作流。只在 start 创建本机交接单，其他文档由各阶段的负责人维护。"""
+import argparse
+import hashlib
+import json
+import plistlib
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+VERSION = r"v?[0-9]+\.[0-9]+(?:\.[0-9]+)?"
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+
+def changes():
+    # worktree 不复制私有材料。Git 列表第一项是主工作区。
+    main = git("worktree", "list", "--porcelain", "-z").split("\0", 1)[0]
+    return Path(main.removeprefix("worktree ")) / "changes"
+
+
+def versions(value):
+    if not re.fullmatch(VERSION, value):
+        raise ValueError("请给出版本号，如 v0.9 或 0.9.1")
+    full = value.lstrip("v")
+    if full.count(".") == 1:
+        full += ".0"
+    return "v" + full.removesuffix(".0"), full
+
+
+def archive_record(base, folder):
+    index = base / "README.md"
+    if index.is_file():
+        for line in index.read_text().splitlines():
+            if line.startswith(f"| {folder} |"):
+                return line.rstrip(" |").rsplit("|", 1)[-1].strip()
+    return ""
+
+
+def start(value):
+    folder, full = versions(value)
+    base = changes()
+    if base.parent != ROOT:
+        raise ValueError(f"请在主工作区建立版本记录：{base.parent}")
+    if archive_record(base, folder) or git("tag", "--list", "v" + full):
+        raise ValueError("已有版本记录或标签，请核对 status，不能重开归档版本")
+    path = base / folder
+    if path.exists() or path.is_symlink() or (base / ("v" + full)).exists():
+        raise ValueError(f"版本目录已存在，请直接查看：{path}")
+    ignored = subprocess.run(["git", "check-ignore", "-q", "--", f"changes/{folder}/status.md"], cwd=ROOT)
+    if base.is_symlink() or ignored.returncode:
+        raise ValueError("请先核对 changes/ 的本机路径和 Git 忽略规则")
+    path.mkdir(parents=True)
+    with (path / "status.md").open("x") as f:
+        f.write(f"""# {folder} 当前进度
+
+- 本次范围和下一步待填
+- 待负责人决定的事项待核对
+
+| 环节 | 当前结论 | 依据（日期、范围、原话或记录链接） |
+| --- | --- | --- |
+| PRD | 待确认 | |
+| 设计 | 待确认 | |
+| 规格自查 | 待核对 | |
+| 技术评审 | 待核对 | |
+| 开发授权 | 待核对 | |
+| 验收 | 未记录 | |
+| 发布授权 {full} | 待核对 | |
+
+## 本轮证据
+
+- 测试提交、范围、结果和日志待记录
+- 真机、最低系统、未测原因和待补画板待记录
+- 候选包的源码提交、构建号和 SHA-256 待记录
+""")
+    print(path / "status.md")
+
+
+def revision():
+    head = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD"],
+                          cwd=ROOT, text=True, stdout=subprocess.PIPE)
+    return head.stdout.strip() or "尚无提交"
+
+
+def status(value):
+    branch = git("branch", "--show-current")
+    state = git("status", "--short", "--branch").splitlines()
+    print(state[0], revision()[:12], f"（{len(state)-1} 项工作区变化）")
+    base = changes()
+    print("本机材料", base)
+    if base.parent != ROOT:
+        print("主工作区技能", base.parent / ".claude/skills")
+    if not value:
+        active = sorted(p.parent.name for p in base.glob("v*/status.md")
+                        if not archive_record(base, p.parent.name))
+        if active:
+            print("尚未归档", "、".join(active))
+        if re.fullmatch(VERSION, branch) and not (active and archive_record(base, versions(branch)[0])):
+            value = branch
+        elif len(active) == 1:
+            value = active[0]
+        else:
+            print("请用 scripts/yilan status <版本> 指定目标")
+            return
+    folder, full = versions(value)
+    path = base / folder
+    print("目标版本", folder, "发布号", full)
+    if re.fullmatch(VERSION, branch) and versions(branch)[0] != folder:
+        print(f"注意：当前分支 {branch} 与目标版本 {folder} 不同，请核对代码基线。")
+    record = archive_record(base, folder)
+    if record:
+        print(folder, "归档记录", record)
+    if git("tag", "--list", "v" + full):
+        print(f"已存在本机标签 v{full}，请勿重复打标")
+    for item in ("prd.md", "design/index.html", "design/shots", "spec.md", "tech-design.md"):
+        src = path / item
+        if item == "design/shots":
+            print(item, len(list(src.glob("*.png"))), "张 PNG")
+        else:
+            print(item, "有内容" if src.is_file() and src.stat().st_size else "缺失或为空")
+    if not record:
+        sheet = path / "status.md"
+        print(sheet.read_text() if sheet.is_file() else "未找到交接单，需核对已有确认记录")
+    print("文件和标签不能证明验收通过或负责人授权。")
+
+
+def checklist(value):
+    folder, _ = versions(value)
+    path = changes() / folder / "prd.md"
+    rows = []
+    for number, line in enumerate(path.read_text().splitlines(), 1):
+        match = re.match(r"^\s*- \[[ xX]\]\s+(.+)", line)
+        if match:
+            item = match[1].replace("|", r"\|")
+            rows.append(f"| {number} | {item} | 未测 | | |")
+    if not rows:
+        raise ValueError(f"{path} 没有找到 Markdown 验收复选框")
+    print(f"# {folder} PRD 验收（{len(rows)} 项）\n")
+    print("请核对需求修订、测试提交和系统版本。另按规格和设计稿逐项核对。\n")
+    print("| PRD 行号 | 验收项 | 结论 | 规格 / 画板 | 证据或未测原因 |")
+    print("| --- | --- | --- | --- | --- |")
+    print("\n".join(rows))
+
+
+def report_totals(log):
+    # 宿主重启后 Swift Testing 只打印最后一段，Xcode 的报告才有整轮统计。
+    report = None
+    with open(log, errors="replace") as lines:
+        for line in lines:
+            if line.startswith("Test session results,"):
+                report = Path(next(lines, "").strip())
+    if not report or report.suffix != ".xcresult" or not report.is_dir() or not shutil.which("xcrun"):
+        return
+    print("Xcode 报告", report)
+    result = subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "summary",
+                             "--path", report], capture_output=True, text=True)
+    if result.returncode:
+        return
+    data = json.loads(result.stdout)
+    print(f"整轮共 {data['totalTestCount']} 项，通过 {data['passedTests']}，"
+          f"跳过 {data['skippedTests']}，失败 {data['failedTests']}")
+    for item in data.get("testFailures", [])[:10]:
+        print("失败用例", item.get("testIdentifierString", item.get("testName")))
+
+
+def run_tests(args):
+    timeout = shutil.which("timeout") or shutil.which("gtimeout")
+    if not timeout:
+        raise ValueError("需要 timeout 或 gtimeout 来限制测试时长")
+    with tempfile.NamedTemporaryFile(prefix="yilan-test-", suffix=".log", dir="/tmp", mode="w",
+                                     delete=False) as log:
+        print("测试日志", log.name, flush=True)
+        command = [timeout, "900", "scripts/run-tests.sh", *args]
+        print("提交", revision(), "参数", shlex.join(args) or "默认全量", file=log)
+        print(git("status", "--short", "--", "app", "scripts"), file=log, flush=True)
+        result = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+    summary = subprocess.run(["scripts/test-summary.sh", log.name], cwd=ROOT)
+    try:
+        report_totals(log.name)
+    except (OSError, ValueError, KeyError):
+        print("无法读取整轮统计，请核对 Xcode 报告", file=sys.stderr)
+    if not result.returncode and summary.returncode:
+        raise ValueError(f"测试结果不完整，请检查筛选条件和日志 {log.name}")
+    if result.returncode:
+        reason = "等待或测试超时" if result.returncode == 124 else "测试失败"
+        print(f"{reason}，详见 {log.name}", file=sys.stderr)
+    return result.returncode
+
+
+def check_notes(full, draft):
+    path = ROOT / "docs/release-notes" / f"{full}.md"
+    body = path.read_text()
+    sections = re.split(r"^## (.+)$", body, flags=re.M)
+    if sections[1::2] != ["中文", "English", "安装 / Install"] or sections[0].strip():
+        raise ValueError("更新说明必须依次且仅有「中文」「English」「安装 / Install」三段")
+    if re.search(r"!\[|^\s*\||<[a-zA-Z/][^>]*>|^# ", body, re.M):
+        raise ValueError("更新说明不能包含图片、表格、HTML 或一级标题")
+
+    def groups(text, names):
+        parts = re.split(r"^### (.+)$", text, flags=re.M)
+        titles = parts[1::2]
+        if not titles or parts[0].strip() or titles != [n for n in names if n in titles]:
+            raise ValueError(f"请核对小标题和顺序：{titles}")
+        counts = []
+        for title, block in zip(titles, parts[2::2]):
+            lines = [line for line in block.splitlines() if line.strip()]
+            if not lines or not all(re.match(r"^- \*\*.+?\*\*.+", line) for line in lines):
+                raise ValueError(f"「{title}」应逐行列出带加粗短名的条目，空组请删除")
+            counts.append((names.index(title), len(lines)))
+        return counts
+
+    zh = groups(sections[2], ["新功能", "改进", "修复", "升级须知"])
+    en = groups(sections[4], ["New", "Improved", "Fixed", "Upgrade notes"])
+    if zh != en:
+        raise ValueError("中英文分组或各组条数不一致")
+    placeholder = "<发布脚本输出的值>"
+    # 旧版只有 ZIP，保留原来的单行格式。双包各标明文件类型，不按出现顺序猜测。
+    rows = re.findall(r"^\*\*(?:(ZIP|DMG) )?SHA-256\*\*: `([^`\n]+)`$", sections[6], re.M)
+    if (sorted(kind for kind, value in rows) not in ([""], ["DMG", "ZIP"])
+            or len(rows) != body.count("SHA-256**")):
+        raise ValueError("安装段应有一行 SHA-256，双包需各一行 ZIP SHA-256 和 DMG SHA-256")
+    for kind, value in rows:
+        if not (draft and value == placeholder) and not re.fullmatch("[a-fA-F0-9]{64}", value):
+            raise ValueError("请填入 64 位十六进制 SHA-256")
+    if placeholder in body and not draft:
+        raise ValueError("正式更新说明中仍有 SHA-256 占位符")
+    print("草稿格式通过" if draft else "更新说明格式通过", path)
+    hashes = {kind or "ZIP": value.lower() for kind, value in rows}
+    return hashes["ZIP"], hashes.get("DMG")
+
+
+def verify(full, digest, dmg_digest, tested, tested_dmg):
+    config = (ROOT / "app/project.yml").read_text()
+    project = (ROOT / "app/Yilan.xcodeproj/project.pbxproj").read_text()
+    package = ROOT / "dist" / f"Yilan-{full}.zip"
+    with package.open("rb") as f:
+        sha = hashlib.sha256()
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            sha.update(chunk)
+        if sha.hexdigest() != digest:
+            raise ValueError("本机 zip 的 SHA-256 与更新说明不匹配")
+        with zipfile.ZipFile(f) as z:
+            info = plistlib.loads(z.read("Yilan.app/Contents/Info.plist"))
+            z.getinfo("Yilan.app/Contents/MacOS/Yilan")
+    if info.get("CFBundleIdentifier") != "com.yilan.viewer" or info.get("CFBundleShortVersionString") != full:
+        raise ValueError("包内应用标识或版本不匹配")
+    build = info.get("CFBundleVersion")
+    if not isinstance(build, str) or not build.isdecimal():
+        raise ValueError("包内构建号无效")
+    for key, expected in [("MARKETING_VERSION", full), ("CURRENT_PROJECT_VERSION", build)]:
+        values = re.findall(rf'^\s*{key}: *"([^"]+)"', config, re.M)
+        generated = re.findall(rf"^\s*{key} = ([^;]+);", project, re.M)
+        if values != [expected] or set(generated) != {expected}:
+            raise ValueError(f"请核对 project.yml、生成工程和包内的 {key}")
+    image = package.with_suffix(".dmg")
+    if tested_dmg and not (tested and dmg_digest):
+        raise ValueError("--tested-dmg 仅用于同时指定 --tested 的双包实测记录")
+    if not dmg_digest and image.exists():
+        raise ValueError("本机另有同版本 DMG，请在安装段分别注明 ZIP 和 DMG 的 SHA-256")
+    if dmg_digest:
+        if tested and (tested_dmg or "").lower() != dmg_digest:
+            raise ValueError("请用 --tested-dmg 提供匹配的 DMG 实测 SHA-256")
+        sys.dont_write_bytecode = True
+        from release_package import digest as file_digest, verify_dmg
+        if file_digest(image) != dmg_digest:
+            raise ValueError("本机 DMG 的 SHA-256 与更新说明不匹配")
+        with tempfile.TemporaryDirectory(suffix=".noindex") as tmp:
+            subprocess.run(["ditto", "-x", "-k", package, tmp], check=True)
+            verify_dmg(image, Path(tmp) / "Yilan.app")
+        print(f"DMG SHA-256 {dmg_digest}")
+    print(f"版本 {full}，构建 {build}，ZIP SHA-256 {digest}")
+    if tested:
+        commit, tested_sha = tested
+        if tested_sha.lower() != digest:
+            raise ValueError("当前包与实测包 SHA-256 不同，请重新核对和补测")
+        if not re.fullmatch("[0-9a-fA-F]{7,40}", commit):
+            raise ValueError("请提供实测提交的 Git 哈希")
+        source = git("rev-parse", "--verify", commit + "^{commit}")
+        inputs = ["--", "app", "scripts/release.sh"]
+        if dmg_digest:
+            inputs.append("scripts/release_package.py")
+        if git("status", "--porcelain", *inputs) or git("diff", "--name-only", source, "HEAD", *inputs):
+            raise ValueError("应用或打包脚本已变动，请核对实测提交和工作区")
+        print("实测包摘要和构建输入与记录相符，仍需核对验收结论和发布授权。")
+    else:
+        print("本机包与更新说明匹配。仍需核对源码提交、实测记录和发布授权。")
+
+
+def main():
+    if sys.argv[1:2] == ["test"] and sys.argv[2:] not in (["--help"], ["-h"]):
+        return run_tests(sys.argv[2:])
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("status", help="查看工作区、本机材料和交接单").add_argument("version", nargs="?")
+    commands.add_parser("start", help="为新版本创建本机交接单").add_argument("version")
+    commands.add_parser("checklist", help="只读提取 PRD 复选框，输出验收表草稿").add_argument("version")
+    commands.add_parser("test", help="跑测试并摘出结果，可直接追加 xcodebuild 参数",
+                        description="默认跑全量。局部示例：scripts/yilan test -only-testing:YilanTests/LocalizationTests")
+    notes = commands.add_parser("notes", help="检查双语更新说明")
+    notes.add_argument("version")
+    notes.add_argument("--draft", action="store_true", help="允许模板中的 SHA-256 占位符")
+    package = commands.add_parser("verify", help="只读核对工程、更新说明与本机 ZIP、DMG",
+                                  description="安装段双包分别使用 **ZIP SHA-256** 和 **DMG SHA-256**，旧版 ZIP 沿用 **SHA-256**。")
+    package.add_argument("version")
+    package.add_argument("--tested", nargs=2, metavar=("COMMIT", "ZIP_SHA256"),
+                         help="对照实测提交和 ZIP 的完整校验值，双包需同时指定 --tested-dmg")
+    package.add_argument("--tested-dmg", metavar="DMG_SHA256", help="同时核对 DMG 的实测完整校验值")
+    args = parser.parse_args()
+    if args.action == "start":
+        start(args.version)
+    elif args.action == "status":
+        status(args.version)
+    elif args.action == "checklist":
+        checklist(args.version)
+    else:
+        _, full = versions(args.version)
+        digest, dmg_digest = check_notes(full, args.action == "notes" and args.draft)
+        if args.action == "verify":
+            verify(full, digest, dmg_digest, args.tested, args.tested_dmg)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (ValueError, OSError, KeyError, subprocess.CalledProcessError,
+            zipfile.BadZipFile, plistlib.InvalidFileException) as error:
+        sys.exit(f"检查未完成：{error}")

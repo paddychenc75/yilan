@@ -142,7 +142,8 @@ struct PreviewPopoverTests {
         let m = try await model(try folderWithFakeRaw(), first: "DSC_0001.x3f")
         let full = m.cameraPreviewPopoverContent
         #expect(full.showsExport && full.canExport)
-        #expect(full.body.contains(String(localized: "导出为 JPEG")) || full.body.contains("JPEG"))
+        // 文案写清三件事：为什么是预览图、哪些操作照常、以后会怎样
+        #expect(full.body == String(localized: "macOS 还不支持这台相机的 RAW，这里先显示相机自带的预览图。翻看、评星、导出都照常，系统支持后会自动换成原片。"))
     }
 
     @Test("点气泡里的「导出为 JPEG」：和 ⇧⌘E 一样开始导出，同时关掉气泡；导出期间按钮置灰（PV2-03）")

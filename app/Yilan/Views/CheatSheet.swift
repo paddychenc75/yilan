@@ -78,7 +78,7 @@ struct CheatSheetLayer: View {
     @State private var bodyHeight: CGFloat?
     /// 表头、最下面一行的实际高度（算中间最多能有多高）
     @State private var headerHeight: CGFloat = 22
-    @State private var footerHeight: CGFloat = 25
+    @State private var footerHeight: CGFloat = 28
     /// 卡片的实际高度（算让开红绿灯要往下挪多少）
     @State private var cardHeight: CGFloat?
     /// 中间那一块下面还有没滚出来的内容：底边渐隐，代替系统滚动条（2026-12-21 晚负责人说滚动条要优化）
@@ -100,6 +100,8 @@ struct CheatSheetLayer: View {
     private var card: some View {
         let compact = CheatSheetLayout.compact(width: size.width)
         let columnWidth = CheatSheetLayout.columnWidth(width: size.width)
+        // 三栏时让常用窗口尽量一屏看完，矮窗和两栏保留紧凑行距。
+        let roomy = size.width >= CheatSheetLayout.threeColumnWidth && CheatSheetLayout.maxCardHeight(size: size) >= 700
         let sections = Dictionary(ShortcutCatalog.current.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let spacing: CGFloat = compact ? 10 : 14
         let top: CGFloat = compact ? 16 : 20, bottom: CGFloat = compact ? 12 : 14
@@ -108,11 +110,11 @@ struct CheatSheetLayer: View {
         return VStack(alignment: .leading, spacing: spacing) {
             header
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
-            ScrollView(.vertical) {
+            YilanScrollView {
                 HStack(alignment: .top, spacing: CheatSheetLayout.columnSpacing) {
                     ForEach(CheatSheetLayout.columns(width: size.width), id: \.self) { column in
-                        VStack(alignment: .leading, spacing: 14) {
-                            ForEach(column.compactMap { sections[$0] }) { CheatSheetGroup(section: $0) }
+                        VStack(alignment: .leading, spacing: roomy ? 20 : 16) {
+                            ForEach(column.compactMap { sections[$0] }) { CheatSheetGroup(section: $0, roomy: roomy) }
                         }
                         .frame(width: columnWidth, alignment: .topLeading)
                     }
@@ -122,7 +124,6 @@ struct CheatSheetLayer: View {
             // 不出系统滚动条：鼠标用户（滚动条“始终显示”）看到的是一条贴着第三栏的粗槽，很占眼。
             // 放不下时底边 28 点渐隐，提示还能往下滚；滚到底渐隐消失
             .scrollIndicators(.never)
-            .scrollBounceBehavior(.basedOnSize)
             .onScrollGeometryChange(for: Bool.self) { g in
                 g.contentSize.height - g.contentOffset.y - g.containerSize.height > 1
             } action: { _, more in moreBelow = more }
@@ -153,8 +154,8 @@ struct CheatSheetLayer: View {
         let key = store.keymap.primaryKey(for: .cheatSheet)
         return HStack(spacing: 12) {
             Text("快捷键")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(YilanColor.textPrimary)
             Spacer(minLength: 0)
             HStack(spacing: 6) {
                 Text(LocalizedStringResource("cheatSheet.press", defaultValue: "按", comment: "速查表表头右边「按 ? 或 Esc 关闭」的第一段，后面是 ? 的键帽（KH-T02）"))
@@ -165,62 +166,71 @@ struct CheatSheetLayer: View {
                 KeyCap(key: .text("Esc"))
                 Text(LocalizedStringResource("cheatSheet.toClose", defaultValue: "关闭", comment: "速查表表头右边「按 ? 或 Esc 关闭」的最后一段，前面是 Esc 的键帽（KH-T02）"))
             }
-            .font(.system(size: 11.5))
-            .foregroundStyle(Theme.text3)
+            .font(.system(size: YilanMetrics.smallLabelSize))
+            .foregroundStyle(YilanColor.textSecondary)
             .fixedSize()
         }
     }
 
     /// 最下面一行（KC-163）：一个都没改过时也这样写
     private var footer: some View {
-        Text("蓝色的是改过的键。在“设置 › 快捷键”里可以改。", comment: "速查表最下面一行（KC-T40）")
-            .font(.system(size: 11))
-            .foregroundStyle(Theme.text3)
-            .fixedSize(horizontal: false, vertical: true)
-            // 设计稿 .mz-sf：11pt 一行高 16（网页里中文的行高），上面空 10
-            .frame(maxWidth: .infinity, minHeight: 16, alignment: .leading)
-            .padding(.top, 10)
-            .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1) }
+        HStack(spacing: 7) {
+            Circle().fill(KeyCap.changedText).frame(width: 7, height: 7).accessibilityHidden(true)
+            Text("玉青色表示自定义快捷键，可在“设置 › 快捷键”中修改。", comment: "速查表最下面一行（KC-T40）")
+                .font(.system(size: YilanMetrics.smallLabelSize))
+                .foregroundStyle(YilanColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
+        .padding(.top, 10)
+        .overlay(alignment: .top) { YilanDivider() }
     }
 }
 
 /// 一组：小标题 + 各行。行不能点、没有悬停效果（KH-10）
 private struct CheatSheetGroup: View {
     let section: ShortcutCatalog.Section
+    let roomy: Bool
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: section.title)
-                .font(.system(size: 10.5, weight: .semibold))
-                .tracking(0.6)
-                .foregroundStyle(Theme.text3)
-                .frame(height: 15)   // 设计稿 .mz-kg h6：10.5pt 一行高 15
-                .padding(.bottom, 3)
+                .font(.system(size: YilanMetrics.smallLabelSize, weight: .semibold))
+                .foregroundStyle(YilanColor.selectionLabel)
+                .frame(minHeight: 17)
+                .padding(.bottom, 4)
             ForEach(Array(section.rows.enumerated()), id: \.offset) { index, row in
-                HStack(spacing: 12) {
-                    // 说明太长时折成两行，键帽不折（KH-10）
-                    Text(verbatim: row.title)
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(Color.white.opacity(0.92))
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    CatalogKeyCaps(items: row.items)
-                        .fixedSize()
+                // 颜色顺序占整栏宽，英文也能读完。键帽只对齐动作首行。
+                let lines = row.title.split(separator: "\n", maxSplits: 1)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(verbatim: lines.first.map(String.init) ?? row.title)
+                            .font(.system(size: YilanMetrics.labelSize))
+                            .foregroundStyle(YilanColor.textPrimary)
+                            .lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        CatalogKeyCaps(items: row.items)
+                            .fixedSize()
+                    }
+                    if lines.count == 2 {
+                        Text(verbatim: String(lines[1]))
+                            .font(.system(size: YilanMetrics.captionSize))
+                            .foregroundStyle(YilanColor.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                // 设计稿 .mz-kr：上 3 下 3、键帽 22，上面的分隔线另占 1 点（第二行起每行 29 高）
-                .padding(.top, index > 0 ? 4 : 3)
-                .padding(.bottom, 3)
-                .frame(minHeight: index > 0 ? 29 : 28)
+                .padding(.vertical, roomy ? 5 : 4)
                 .overlay(alignment: .top) {
-                    if index > 0 { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
+                    if index > 0 { YilanDivider() }
                 }
             }
         }
     }
 }
 
-/// 速查表一行右边的键帽（间距 4，范围里的“–”白 44% 11pt）
+/// 速查表一行右边的键帽。单字母和方向键等宽，组合键按内容扩展。
 struct CatalogKeyCaps: View {
     let items: [ShortcutCatalog.Item]
 
@@ -229,9 +239,9 @@ struct CatalogKeyCaps: View {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 switch item {
                 case .dash:
-                    Text(verbatim: "–").font(.system(size: 11)).foregroundStyle(Theme.text3)
+                    Text(verbatim: "–").font(.system(size: YilanMetrics.smallLabelSize)).foregroundStyle(YilanColor.textSecondary)
                 case .cap(let text, let style):
-                    KeyCap(text: text, style: style == .changed ? .changed : style == .unset ? .unset : .normal)
+                    KeyCap(text: text, style: style == .changed ? .changed : style == .unset ? .unset : .normal, minWidth: 24)
                 }
             }
         }

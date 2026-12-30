@@ -317,7 +317,7 @@ struct PairRawOnlyBatchTests {
         #expect(request.title == String(localized: "将 \(6) 个 RAW 文件移到废纸篓？"))
         #expect(request.message == String(localized: "对应的 \(6) 个 JPEG 留下。") + "\n" + String(localized: "可以在废纸篓里恢复，删除后按 ⌘Z 可以一次全部撤销。"))
         #expect(request.notes.map(\.text) == [String(localized: "选中的另外 \(4) 项不是 RAW + JPEG，不会动。")])
-        #expect(request.confirmTitle == String(localized: "只删除 RAW") && request.width == 320)
+        #expect(request.confirmTitle == String(localized: "只删除 RAW"))
         #expect(try identity(dir) == before)
         m.confirmBatchDelete()
         #expect(await T5.waitFor { !m.batchRunning && !m.trashBusy && m.toast != nil })

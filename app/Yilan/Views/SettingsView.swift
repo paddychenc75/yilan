@@ -32,7 +32,7 @@ struct SettingsView: View {
         var color: Color {
             switch self {
             case .general: Color(hex: 0x8E8E93)
-            case .browsing: Color(hex: 0x0A84FF)
+            case .browsing: YilanColor.control
             case .video: Color(hex: 0xFF9F0A)
             case .formats: Color(hex: 0x30D158)
             case .cache: Color(hex: 0xBF5AF2)
@@ -52,6 +52,7 @@ struct SettingsView: View {
     /// 文件格式页内容的实际高度（含上下内边距），量出来之前按 860
     @MainActor static var formatsHeight: CGFloat = 860
 
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Bindable var settings: AppSettings
     @Bindable var language: LanguageSettings
     // 截图时可以用 `--shot-settings=general` 直接打开某一页
@@ -74,9 +75,7 @@ struct SettingsView: View {
             .padding(.leading, 236)
             sidebar
             if let plan = handlers.pendingPlan {
-                Color.black.opacity(0.38).ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture {}
+                YilanDim().ignoresSafeArea()
                 FormatsPlanSheet(plan: plan, model: handlers)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.leading, 236)
@@ -97,6 +96,7 @@ struct SettingsView: View {
         .background(Color(hex: 0x1E1E21))
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
+        .environment(\.viewerReduceMotion, settings.reduceMotion)
     }
 
     // MARK: - 侧边栏（距窗口 8，宽 212，圆角 14）
@@ -109,18 +109,8 @@ struct SettingsView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
             Color.clear.frame(height: 12).padding(.bottom, 18)   // 红绿灯（由窗口摆放到这里）
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 12))
-                TextField("搜索", text: $search)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12.5))
-                    .focused($searchFocused)
-            }
-            .foregroundStyle(Theme.text3)
-            .padding(.horizontal, 9)
-            .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.07)))
-            .padding(.bottom, 10)
+            YilanSearchField(text: $search, prompt: String(localized: "搜索"), placement: .settings($searchFocused))
+                .padding(.bottom, 10)
             ForEach(visiblePanes) { item in
                 Button {
                     // 点的就是现在这一页时 pane 不变，也要取消录键（v0.8.1 BF5）
@@ -130,19 +120,18 @@ struct SettingsView: View {
                     HStack(spacing: 9) {
                         Image(systemName: item.symbol)
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(item == .browsing ? YilanColor.onPrimary : .white)
                             .frame(width: 20, height: 20)
                             .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(item.color))
-                        Text(item.title).font(.system(size: 13)).foregroundStyle(.white)
+                        Text(item.title).font(.system(size: YilanMetrics.labelSize)).foregroundStyle(.white)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8)
                     .frame(height: 30)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.white.opacity(pane == item ? 0.12 : 0)))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(YilanItemStyle(selected: pane == item, inset: 0, radius: 8))
+                .accessibilityAddTraits(pane == item ? .isSelected : [])
             }
             Spacer(minLength: 0)
         }
@@ -162,7 +151,7 @@ struct SettingsView: View {
 
     private var content: some View {
         ScrollViewReader { proxy in
-        ScrollView {
+        YilanScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text(pane.title)
                     .font(.system(size: 20, weight: .bold))
@@ -204,7 +193,7 @@ struct SettingsView: View {
         guard let target = nav.scrollTarget, pane == .browsing else { return }
         // 等这一页排好再滚
         DispatchQueue.main.async {
-            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .top) }
+            withAnimation(settings.reducesMotion(system: systemReduceMotion) ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .top) }
             nav.scrollTarget = nil
         }
     }
@@ -218,31 +207,16 @@ struct SettingsView: View {
         FavoriteFoldersSettings(settings: settings, browser: BrowserModel.shared)
         if UpdateChecker.isAvailable {
             SettingsGroup {
-                SettingsRow("自动检查更新", note: "一览只在检查更新时联网，不会上传任何信息。") {
-                    SettingsSwitch(isOn: Binding(get: { settings.autoCheckUpdates }, set: {
-                        settings.autoCheckUpdates = $0
-                        updater.autoCheckChanged()
-                    }))
+                SettingsRow("自动检查更新", note: "一览只在检查更新时联网，不会上传任何信息。",
+                            isOn: Binding(get: { settings.autoCheckUpdates }, set: {
+                                settings.autoCheckUpdates = $0
+                                updater.autoCheckChanged()
+                            }))
+                SettingsRow("上次检查：\(UpdateDateText.lastChecked(updater.lastCheck))") {
+                    Button("立即检查") { Task { await updater.checkNow() } }
+                        .buttonStyle(YilanActionStyle.settings())
+                        .disabled(updater.checking)
                 }
-                HStack(spacing: 12) {
-                    Text("上次检查：\(UpdateDateText.lastChecked(updater.lastCheck))", comment: "设置：上次检查更新的时间")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    // 设计稿 .btn.g：高 26，字 12 的玻璃小按钮
-                    Button { Task { await updater.checkNow() } } label: {
-                        Text("立即检查").font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
-                            .padding(.horizontal, 12).frame(height: 26)
-                            .background(Capsule().fill(Color.white.opacity(0.14)))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(updater.checking)
-                    .opacity(updater.checking ? 0.5 : 1)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .frame(minHeight: 40)
             }
         }
     }
@@ -250,7 +224,7 @@ struct SettingsView: View {
     private var languageGroup: some View {
         SettingsGroup {
             SettingsRow("语言", note: "跟随系统时：系统语言是中文或英文就用它，否则用英文。") {
-                SettingsMenu(selection: $language.choice,
+                YilanCompactMenu(label: String(localized: "语言"), selection: $language.choice,
                              options: AppLanguage.allCases.map { ($0, $0.title) })
             }
             if language.needsRelaunch {
@@ -259,11 +233,11 @@ struct SettingsView: View {
                         .font(.system(size: 14))
                         .foregroundStyle(Theme.accent)
                     Text("重新打开一览后生效")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(Theme.text2)
+                        .font(.system(size: YilanMetrics.compactLabelSize))
+                        .foregroundStyle(YilanColor.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button("立即重新打开") { LanguageSettings.relaunch() }
-                        .buttonStyle(AccentButtonStyle(height: 26, fontSize: 12))
+                        .buttonStyle(YilanActionStyle.settings(.accent))
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
@@ -276,82 +250,85 @@ struct SettingsView: View {
     private var browsingPane: some View {
         SettingsGroup {
             SettingsRow("启动时") {
-                SettingsMenu(selection: $settings.reopenLastFolder,
+                YilanCompactMenu(label: String(localized: "启动时"), selection: $settings.reopenLastFolder,
                              options: [(true, "打开上次的文件夹"), (false, "显示欢迎界面")])
             }
             // 打开文件夹时用哪种视图（spec V6-02）
             SettingsRow("打开文件夹时用", note: "从访达双击一张图片打开时，始终先显示这张大图。") {
-                SettingsMenu(selection: $settings.openFolderView,
+                YilanCompactMenu(label: String(localized: "打开文件夹时用"), selection: $settings.openFolderView,
                              options: [(.last, "上次的视图"), (.gallery, "画廊视图"), (.grid, "图标视图")])
             }
             SettingsRow("默认显示") {
-                SettingsMenu(selection: $settings.startFilter,
+                YilanCompactMenu(label: String(localized: "默认显示"), selection: $settings.startFilter,
                              options: AppSettings.StartFilter.allCases.map { ($0, $0.title) })
             }
             // 默认排序方式（v0.7 ST-29、ST-30）：方式和方向两个弹出菜单，换方式时方向回到起始方向
-            SettingsRow("默认排序方式", isNew: true, note: "没有单独改过排序的文件夹用它；在某个文件夹里改了排序，只有那个文件夹记住。按名称排时数字按大小排：img2 在 img10 前面。") {
+            SettingsRow("默认排序方式", isNew: true, note: "所有文件夹共用上次选择的排序和分组。首次使用或恢复默认排序时按这里的设置排列，分组保持不变。按名称排序时，img2 在 img10 前面。") {
                 HStack(spacing: 8) {
-                    SettingsMenu(selection: defaultSortBinding(\.key), options: SortKey.allCases.map { ($0, $0.resource) })
-                    SettingsMenu(selection: defaultSortBinding(\.ascending),
+                    YilanCompactMenu(label: String(localized: "默认排序方式"), selection: defaultSortBinding(\.key), options: SortKey.allCases.map { ($0, $0.resource) })
+                    YilanCompactMenu(label: String(localized: "排序方向"), selection: defaultSortBinding(\.ascending),
                                  options: [true, false].map { ($0, Self.directionResource(key: settings.defaultSort.key, ascending: $0)) })
                 }
             }
             SettingsRow("到达最后一个时") {
-                SettingsSegmented(selection: $settings.wrapAround, options: [(false, "停止"), (true, "循环到第一个")])
+                YilanCompactSegments(label: String(localized: "到达最后一个时"), selection: $settings.wrapAround, options: [(false, "停止"), (true, "循环到第一个")])
             }
         }
         SettingsGroup {
             SettingsRow("鼠标滚轮", note: "按住 ⌃ 时执行另一种操作。") {
-                SettingsSegmented(selection: $settings.scrollZooms, options: [(false, "切换图片"), (true, "缩放")])
+                YilanCompactSegments(label: String(localized: "鼠标滚轮"), selection: $settings.scrollZooms, options: [(false, "切换图片"), (true, "缩放")])
+            }
+            SettingsRow("缩放步长") {
+                YilanCompactMenu(label: String(localized: "缩放步长"), selection: $settings.photoZoomStep, options: PhotoZoomStep.allCases.map { ($0, $0.title) })
             }
             SettingsRow("双击图片") {
-                SettingsMenu(selection: .constant(0), options: [(0, "在适应窗口和 100% 之间切换")])
+                YilanCompactMenu(label: String(localized: "双击图片"), selection: .constant(0), options: [(0, "在适应窗口和 100% 之间切换")])
             }
             // 切换图片时保持放大（v0.7 ZM-21；v0.8 去掉过，v0.8.2 按用户反馈恢复）
-            SettingsRow("切换图片时保持放大", note: "放大着切到另一张时，沿用同样的比例和位置，方便比较连拍的几张。双击图片回到适应窗口。") {
-                SettingsSwitch(isOn: $settings.keepZoom)
-            }
+            SettingsRow("切换图片时保持放大", note: "放大着切到另一张时，沿用同样的比例和位置，方便比较连拍的几张。双击图片回到适应窗口。",
+                        isOn: $settings.keepZoom)
         }
         pairGroup
         SettingsGroup {
-            SettingsRow("评星时在画面上闪现星级", note: "按 0–5 评星后，画面上闪现约 1 秒星级。关掉后只在缩略图角上的星级小标里显示；铺满窗口时照样闪现。") {
-                SettingsSwitch(isOn: $settings.flashRatingOnStage)
-            }
+            SettingsRow("评星时在画面上闪现星级", note: "按 0–5 评星后，画面上闪现约 1 秒星级。关掉后只在缩略图角上的星级小标里显示；铺满窗口时照样闪现。",
+                        isOn: $settings.flashRatingOnStage)
             // 做了 KC10 时说明加上 ⇧ 的用法（KC-185）
             SettingsRow("评星后自动跳到下一张", note: BuildFeature.shiftRateAdvance.isBuilt
-                        ? "按 0–5 评星后自动换到下一张。按住 ⇧ 再按评星键，只这一次反过来。" : "打开后，按 0–5 评星会立刻显示下一张。") {
-                SettingsSwitch(isOn: $settings.autoAdvanceAfterRating)
-            }
+                        ? "按 0–5 评星后自动换到下一张。按住 ⇧ 再按评星键，只这一次反过来。" : "打开后，按 0–5 评星会立刻显示下一张。",
+                        isOn: $settings.autoAdvanceAfterRating)
         }
         ratingStorageGroup
         SettingsGroup {
-            SettingsRow("自动隐藏控件", note: "鼠标静止一段时间后，只显示图片。") {
-                SettingsSwitch(isOn: $settings.autoHideControls)
-            }
+            SettingsRow("自动隐藏控件", note: "鼠标静止一段时间后，只显示图片。",
+                        isOn: $settings.autoHideControls)
             SettingsRow("隐藏延迟") {
                 HStack(spacing: 10) {
                     // 不用 step（会画刻度），在这里取整到整秒
-                    Slider(value: Binding(get: { settings.hideDelay },
-                                          set: { settings.hideDelay = $0.rounded() }),
-                           in: AppSettings.hideDelayRange)
+                    YilanSlider("隐藏延迟", value: Binding(get: { settings.hideDelay },
+                                                       set: { settings.hideDelay = $0.rounded() }),
+                                in: AppSettings.hideDelayRange)
                         .controlSize(.small)
                         .frame(width: 150)
                     Text("\(Int(settings.hideDelay)) 秒", comment: "隐藏延迟的秒数")
                         .font(Theme.mono(12))
-                        .foregroundStyle(Theme.text2)
+                        .foregroundStyle(YilanColor.textSecondary)
                         .frame(width: 32, alignment: .trailing)
                 }
                 .disabled(!settings.autoHideControls)
                 .opacity(settings.autoHideControls ? 1 : 0.45)
             }
-            SettingsRow("环境光背景", note: "用当前图片的颜色铺满窗口背景。") {
-                SettingsSwitch(isOn: $settings.ambientBackground)
-            }
+            SettingsRow("环境光背景", note: "用当前图片的颜色铺满窗口背景。",
+                        isOn: $settings.ambientBackground)
+            SettingsRow("减弱动态效果", note: systemReduceMotion
+                        ? "已跟随系统开启。关闭系统设置后将恢复你在一览的选择。"
+                        : "减少切换照片和打开面板时的移动与缩放。",
+                        isOn: systemReduceMotion ? .constant(true) : $settings.reduceMotion)
+                .disabled(systemReduceMotion)
+                .opacity(systemReduceMotion ? 0.65 : 1)
         }
         SettingsGroup {
-            SettingsRow("删除前确认", note: "关闭后按 ⌫ 直接移到废纸篓，可以按 ⌘Z 撤销。一次删除多张时始终会确认。") {
-                SettingsSwitch(isOn: $settings.confirmBeforeDelete)
-            }
+            SettingsRow("删除前确认", note: "关闭后按 ⌫ 直接移到废纸篓，可以按 ⌘Z 撤销。一次删除多张时始终会确认。",
+                        isOn: $settings.confirmBeforeDelete)
         }
         defaultViewerGroup
     }
@@ -362,22 +339,19 @@ struct SettingsView: View {
             HStack(spacing: 8) {
                 Text("同名文件")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.text3)
+                    .foregroundStyle(YilanColor.textTertiary)
                 SettingsNewTag()
             }
             .padding(.horizontal, 4)
             SettingsGroup {
                 SettingsRow("同名的 RAW 和 JPEG 合成一项",
-                            note: "同一个文件夹里文件名、拍摄时间、相机都相同的一个 RAW 和一个 JPEG（或 HEIF）显示成一项，删除、移动时两个文件一起走。") {
-                    SettingsSwitch(isOn: pairBinding(\.pairRawJPEG))
-                }
-                SettingsRow("实况照片合成一项", note: "照片和它的那段小视频显示成一张照片，角上有“实况”标记，点一下可以播放。") {
-                    SettingsSwitch(isOn: pairBinding(\.pairLivePhoto))
-                }
+                            note: "同一个文件夹里文件名、拍摄时间、相机都相同的一个 RAW 和一个 JPEG（或 HEIF）显示成一项，删除、移动时两个文件一起走。",
+                            isOn: pairBinding(\.pairRawJPEG))
+                SettingsRow("实况照片合成一项", note: "照片和它的那段小视频显示成一张照片，角上有“实况”标记，点一下可以播放。",
+                            isOn: pairBinding(\.pairLivePhoto))
                 SettingsRow("相机的附带文件跟着视频走",
-                            note: "删除、移动视频时，带上相机放在旁边的同名小文件（大疆的 .LRF，GoPro 的 .LRV 和 .THM）。复制时不带。") {
-                    SettingsSwitch(isOn: pairBinding(\.moveCompanions))
-                }
+                            note: "删除、移动视频时，带上相机放在旁边的同名小文件（大疆的 .LRF，GoPro 的 .LRV 和 .THM）。复制时不带。",
+                            isOn: pairBinding(\.moveCompanions))
             }
         }
         .id(SettingsNavigation.pairSection)
@@ -400,6 +374,8 @@ struct SettingsView: View {
         switch (key, ascending) {
         case (.name, true): LocalizedStringResource("sort.dir.ascending", defaultValue: "升序", comment: "排序方向（按名称）")
         case (.name, false): LocalizedStringResource("sort.dir.descending", defaultValue: "降序", comment: "排序方向（按名称）")
+        case (.rating, true): LocalizedStringResource("低星在前")
+        case (.rating, false): LocalizedStringResource("高星在前")
         case (_, true): LocalizedStringResource("sort.dir.oldest", defaultValue: "最早的在前", comment: "排序方向（按时间）")
         case (_, false): LocalizedStringResource("sort.dir.newest", defaultValue: "最新的在前", comment: "排序方向（按时间）")
         }
@@ -418,19 +394,19 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("星级保存到哪里")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.text3)
+                .foregroundStyle(YilanColor.textTertiary)
                 .padding(.horizontal, 4)
             SettingsGroup {
-                SettingsRadioRow(title: "旁边的 .xmp 小文件（不修改原图）",
+                YilanRadioRow(title: "旁边的 .xmp 小文件（不修改原图）",
                                  note: "原图一个字节都不动；换到别的软件时要连同 .xmp 一起带走。用小文件时，Lightroom、Bridge 和 Windows 不会显示 JPEG 这类图片的星级。",
                                  selected: settings.ratingStorage == .sidecar) { settings.ratingStorage = .sidecar }
-                SettingsRadioRow(title: "写入图片文件内部",
+                YilanRadioRow(title: "写入图片文件内部",
                                  note: "想在 Lightroom、Bridge、Windows 里看到 JPEG、HEIF、TIFF、PNG 的星级时选这项；只对这四种格式生效，只写附加信息，不重新压缩画面。",
                                  selected: settings.ratingStorage == .embedded) { settings.ratingStorage = .embedded }
             }
             Text("RAW（ARW、CR3、NEF 等）不能写入文件内部，始终使用旁边的 .xmp。")
-                .font(.system(size: 11.5))
-                .foregroundStyle(Theme.text3)
+                .font(.system(size: YilanMetrics.captionSize))
+                .foregroundStyle(YilanColor.textTertiary)
                 .padding(.horizontal, 4)
         }
     }
@@ -439,7 +415,7 @@ struct SettingsView: View {
         SettingsGroup {
             SettingsRow("默认打开方式", note: "按格式选择哪些文件双击后用一览打开。") {
                 Button("在“文件格式”里设置") { pane = .formats }
-                    .buttonStyle(GrayButtonStyle())
+                    .buttonStyle(YilanActionStyle.settings())
             }
         }
     }
@@ -453,12 +429,10 @@ struct SettingsView: View {
 
     private var videoPane: some View {
         SettingsGroup {
-            SettingsRow("自动播放", note: Self.autoplayNote) {
-                SettingsSwitch(isOn: $settings.autoplayVideo)
-            }
-            SettingsRow("播完后循环", note: "播到结尾后从头再播；也可以点控制条上的循环按钮。") {
-                SettingsSwitch(isOn: $settings.loopVideo)
-            }
+            SettingsRow("自动播放", note: Self.autoplayNote,
+                        isOn: $settings.autoplayVideo)
+            SettingsRow("播完后循环", note: "播到结尾后从头再播；也可以点控制条上的循环按钮。",
+                        isOn: $settings.loopVideo)
         }
     }
 
@@ -468,8 +442,8 @@ struct SettingsView: View {
 
     private var placeholder: some View {
         Text("这一页的选项会在后续版本加入。")
-            .font(.system(size: 13))
-            .foregroundStyle(Theme.text3)
+            .font(.system(size: YilanMetrics.labelSize))
+            .foregroundStyle(YilanColor.textTertiary)
     }
 }
 
@@ -514,115 +488,6 @@ struct FlowLayout: Layout {
     }
 }
 
-/// 设计稿 .pop：高 24 的弹出菜单（圆角 7，白 10% 底，上下箭头）
-struct SettingsMenu<Value: Hashable>: View {
-    @Binding var selection: Value
-    let options: [(Value, LocalizedStringResource)]
-
-    var body: some View {
-        Menu {
-            // 用内嵌的 Picker 画选项：系统菜单自己在选中的那一项前面打勾、留出勾的一栏（设计稿 533 点开位置的种类）。
-            // 原来的 Label + checkmark 图标在 macOS 26 的菜单里不显示，选中的那一项看不出来
-            Picker(selection: $selection) {
-                ForEach(options, id: \.0) { value, title in
-                    Text(title).tag(value)
-                }
-            } label: {
-                EmptyView()
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
-        } label: {
-            HStack(spacing: 8) {
-                selectedTitle
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.white)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(Theme.text2)
-            }
-            .padding(.leading, 10)
-            .padding(.trailing, 6)
-            .frame(height: 24)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.1)))
-            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
-            .contentShape(Rectangle())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .disabled(options.count < 2)
-    }
-
-    private var selectedTitle: Text {
-        options.first { $0.0 == selection }.map { Text($0.1) } ?? Text(verbatim: "")
-    }
-}
-
-/// 设计稿 .sseg：小分段（圆角 7，白 8% 底，选中白 22%）
-struct SettingsSegmented<Value: Hashable>: View {
-    @Binding var selection: Value
-    let options: [(Value, LocalizedStringResource)]
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(options, id: \.0) { value, title in
-                Button { selection = value } label: {
-                    Text(title)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 3)
-                        .background {
-                            if value == selection {
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(Color.white.opacity(0.22))
-                                    .shadow(color: .black.opacity(0.3), radius: 1, y: 1)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.08)))
-    }
-}
-
-/// 单选的一行（设计稿 .rd：16 的圆圈，选中时强调色实心 + 白点）
-struct SettingsRadioRow: View {
-    let title: LocalizedStringKey
-    let note: LocalizedStringKey
-    let selected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(alignment: .top, spacing: 10) {
-                Circle()
-                    .fill(selected ? Theme.accent : Color.white.opacity(0.08))
-                    .overlay(Circle().strokeBorder(Color.white.opacity(selected ? 0 : 0.25), lineWidth: 1))
-                    .overlay(Circle().fill(.white).frame(width: 6, height: 6).opacity(selected ? 1 : 0))
-                    .frame(width: 16, height: 16)
-                    .padding(.top, 1)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 13)).foregroundStyle(.white)
-                    Text(note).font(.system(size: 11.5)).foregroundStyle(Theme.text3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
 /// 设置窗口当前显示哪一页（“查看快捷键”等地方可以直接跳到某一页）
 @MainActor
 @Observable
@@ -635,37 +500,10 @@ final class SettingsNavigation {
     static let pairSection = "pairs"
 }
 
-/// 这一版新增的设置项后面的「新」（设计稿 .newdot：9.5 粗体，圆角 4，左右 5，粉字粉底）
+/// 这一版新增的设置项后面的“新”
 struct SettingsNewTag: View {
     var body: some View {
-        Text("新", comment: "设置里这一版新增的项后面的小标记（英文 New）")
-            .font(.system(size: 9.5, weight: .semibold))
-            .foregroundStyle(Color(hex: 0xFF8AD0))
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color(red: 1, green: 45 / 255, blue: 146 / 255).opacity(0.18)))
-            .fixedSize()
-    }
-}
-
-/// 设计稿 .tg：38 × 22 的开关，打开时蓝色
-struct SettingsSwitch: View {
-    @Binding var isOn: Bool
-
-    var body: some View {
-        Button { withAnimation(.easeOut(duration: 0.15)) { isOn.toggle() } } label: {
-            Capsule()
-                .fill(isOn ? Theme.accent : Color.white.opacity(0.18))
-                .frame(width: 38, height: 22)
-                .overlay(alignment: isOn ? .trailing : .leading) {
-                    Circle().fill(.white).frame(width: 18, height: 18)
-                        .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
-                        .padding(2)
-                }
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(.isToggle)
-        .accessibilityValue(isOn ? "开" : "关")
+        YilanTag(text: String(localized: "新", comment: "设置里这一版新增的项后面的小标记（英文 New）"), tone: .new)
     }
 }
 
@@ -677,12 +515,6 @@ extension View {
     }
 }
 
-extension Color {
-    init(hex: UInt32) {
-        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
-    }
-}
-
 /// 设置里的一组，行之间有分隔线
 struct SettingsGroup<Content: View>: View {
     @ViewBuilder let content: Content
@@ -691,7 +523,7 @@ struct SettingsGroup<Content: View>: View {
         VStack(spacing: 0) {
             Group(subviews: content) { rows in
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    if index > 0 { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
+                    if index > 0 { YilanDivider() }
                     row
                 }
             }
@@ -719,11 +551,11 @@ struct SettingsRow<Control: View>: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
-                    Text(title).font(.system(size: 13)).foregroundStyle(.white)
+                    Text(title).font(.system(size: YilanMetrics.labelSize)).foregroundStyle(.white)
                     if isNew { SettingsNewTag() }
                 }
                 if let note {
-                    Text(note).font(.system(size: 11.5)).foregroundStyle(Theme.text3)
+                    Text(note).font(.system(size: YilanMetrics.captionSize)).foregroundStyle(YilanColor.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -733,6 +565,13 @@ struct SettingsRow<Control: View>: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .frame(minHeight: 40)
+    }
+}
+
+extension SettingsRow where Control == YilanSwitch {
+    init(_ title: LocalizedStringKey, isNew: Bool = false, note: LocalizedStringKey? = nil,
+         isOn: Binding<Bool>) {
+        self.init(title, isNew: isNew, note: note) { YilanSwitch(title: title, isOn: isOn) }
     }
 }
 
@@ -777,7 +616,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             w.isReleasedWhenClosed = false
             w.tabbingMode = .disallowed
             // SwiftUI 视图套一层普通 NSView：窗口大小由这里定，SwiftUI 不会再按“内容区 + 标题栏”把窗口撑高
-            let hosting = NSHostingView(rootView: SettingsView(settings: AppSettings.shared, language: LanguageSettings.shared))
+            let hosting = NSHostingView(rootView: SettingsView(settings: AppSettings.shared, language: LanguageSettings.shared).tint(YilanColor.control))
             hosting.sizingOptions = []
             let container = NSView(frame: NSRect(origin: .zero, size: size))
             hosting.frame = container.bounds

@@ -357,7 +357,7 @@ struct MenuTotalTableTests {
             #expect(menuTokens(items) == [
                 "reveal", "copy/⌥copyPath", "—",
                 "setWallpaper", "share", "▸" + String(localized: "打开方式"), "—",
-                "rotateLeft", "rotateRight", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
+                "rotateLeft", "rotateRight", "addFrame", "toggleInfo", "toggleFill", "toggleSlideshow", "—",
             ] + frameGroup + [
                 "copyTo", "moveTo", "—",
                 rateMenu, "色点", "tagsPanel", "—",
@@ -402,7 +402,7 @@ struct MenuTotalTableTests {
         #expect(menuTokens(m.fileMenu(.gridItem)) == [
             "reveal", "copy/⌥copyPath", "—",
             "setWallpaper", "share", "▸" + String(localized: "打开方式"), "—",
-            "toggleInfo", "toggleSlideshow", "—",
+            "addFrame", "toggleInfo", "toggleSlideshow", "—",
             "copyTo", "moveTo", "—",
             rateMenu, "色点", "tagsPanel", "—",
             "trash",
@@ -439,7 +439,10 @@ struct MenuTotalTableTests {
         let clear = try item("清除筛选")
         #expect(clear.keyEquivalent == "f" && clear.keyEquivalentModifierMask == [.command, .option])
         let sort = try item("排序方式")
-        #expect(sort.submenu?.items.filter { !$0.isSeparatorItem }.count == 5)
+        let sortTitles = try #require(sort.submenu?.items).filter { !$0.isSeparatorItem }.map(\.title)
+        let keys: [SortKey] = [.name, .captureTime, .added, .created, .modified, .rating]
+        let directions = [true, false].map { BrowserModel.directionTitle(.init(key: model.sortOrder.key, ascending: $0)) }
+        #expect(sortTitles == keys.map(\.title) + directions)
         let fill = try #require(visible.first { $0.title == String(localized: "铺满窗口") || $0.title == String(localized: "退出铺满窗口") })
         #expect(fill.keyEquivalent == "f" && fill.keyEquivalentModifierMask == [.shift])
         let show = try #require(visible.first { $0.title == String(localized: "幻灯片播放") || $0.title == String(localized: "退出幻灯片") })

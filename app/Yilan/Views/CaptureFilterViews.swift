@@ -29,16 +29,9 @@ struct CaptureFilterGroup: View {
         let partitions = CapturePanel.partitions(values, effective: filter)
         if progress != nil || !partitions.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("拍摄信息", comment: "筛选面板：一组的小标题（英文全大写显示）")
-                        .textCase(.uppercase)
-                        .font(.system(size: 10.5, weight: .semibold)).tracking(0.63).foregroundStyle(Theme.text3)
-                    Spacer()
-                    if progress == nil, filter.activeCaptureKinds > 0 {
-                        Text("\(filter.activeCaptureKinds) 项生效", comment: "筛选面板「拍摄信息」小标题右边：生效的分区数")
-                            .font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.text2)
-                    }
-                }
+                YilanPopoverSection(title: Text("拍摄信息", comment: "筛选面板：一组的小标题"),
+                                    value: progress == nil && filter.activeCaptureKinds > 0
+                                        ? Text("\(filter.activeCaptureKinds) 项生效", comment: "筛选面板「拍摄信息」小标题右边：生效的分区数") : nil)
                 VStack(spacing: 0) {
                     if let progress {
                         CaptureLoadingRow(progress: progress)
@@ -71,7 +64,7 @@ struct CaptureFilterGroup: View {
         pendingScroll = open
     }
 
-    private var divider: some View { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
+    private var divider: some View { YilanDivider() }
 
     @ViewBuilder
     private func partition(_ p: CapturePartition) -> some View {
@@ -97,33 +90,30 @@ struct CaptureRowHeader: View {
     let value: String?
     let open: Bool
     let action: () -> Void
-    @State private var hover = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Text(verbatim: title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white)
+                Text(verbatim: title).font(.system(size: YilanMetrics.compactLabelSize, weight: .medium)).foregroundStyle(.white)
                 Spacer(minLength: 8)
                 Group {
-                    if let value { Text(verbatim: value).fontWeight(.medium).foregroundStyle(.white) } else { Text("不限").foregroundStyle(Theme.text3) }
+                    if let value { Text(verbatim: value).fontWeight(.medium).foregroundStyle(YilanColor.link) } else { Text("不限").foregroundStyle(YilanColor.textSecondary) }
                 }
-                .font(.system(size: 12))
+                .font(.system(size: YilanMetrics.smallLabelSize))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(open ? Color.white : Theme.text3)
+                    .foregroundStyle(open ? Color.white : YilanColor.textTertiary)
                     .rotationEffect(.degrees(open ? 90 : 0))
                     .frame(width: 11, height: 11)
             }
             .padding(.leading, 11)
             .padding(.trailing, 9)
             .frame(height: 31)
-            .background(hover ? Color.white.opacity(0.07) : .clear)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .buttonStyle(YilanItemStyle(inset: 0, radius: 0))
         .accessibilityValue(Text(verbatim: value ?? String(localized: "不限")))
     }
 }
@@ -134,18 +124,11 @@ struct CaptureLoadingRow: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            Text("正在读取拍摄信息…", comment: "筛选面板：拍摄信息还没读完").font(.system(size: 12)).foregroundStyle(Theme.text2)
+            Text("正在读取拍摄信息…", comment: "筛选面板：拍摄信息还没读完").font(.system(size: YilanMetrics.smallLabelSize)).foregroundStyle(YilanColor.textSecondary)
                 .lineLimit(1).fixedSize()
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.12))
-                    Capsule().fill(Color.white.opacity(0.6))
-                        .frame(width: geo.size.width * CGFloat(progress.done) / CGFloat(max(progress.total, 1)))
-                }
-            }
-            .frame(height: 3)
+            YilanProgressBar(value: Double(progress.done), total: Double(progress.total))
             Text(verbatim: "\(Formatting.count(progress.done)) / \(Formatting.count(progress.total))")
-                .font(Theme.mono(10.5)).foregroundStyle(Theme.text3).fixedSize()
+                .font(Theme.mono(10.5)).foregroundStyle(YilanColor.textTertiary).fixedSize()
         }
         .padding(.horizontal, 11)
         .frame(height: 31)
@@ -317,7 +300,7 @@ struct CaptureListRow: View {
                 Button(action: onDisclosure) {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(Theme.text3)
+                        .foregroundStyle(YilanColor.textTertiary)
                         .rotationEffect(.degrees(disclosure ? 90 : 0))
                         .frame(width: 10, height: 14)
                         .contentShape(Rectangle())
@@ -328,12 +311,12 @@ struct CaptureListRow: View {
             Button(action: disclosure == nil ? action : onDisclosure) {
                 HStack(spacing: 8) {
                     Text(verbatim: title)
-                        .font(.system(size: 12))
-                        .foregroundStyle(dimTitle ? Theme.text2 : .white)
+                        .font(.system(size: YilanMetrics.smallLabelSize))
+                        .foregroundStyle(dimTitle ? YilanColor.textSecondary : .white)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 8)
-                    Text(verbatim: Formatting.count(count)).font(Theme.mono(10.5)).foregroundStyle(Theme.text3).fixedSize()
+                    Text(verbatim: Formatting.count(count)).font(Theme.mono(10.5)).foregroundStyle(YilanColor.textTertiary).fixedSize()
                 }
                 .contentShape(Rectangle())
             }
@@ -361,7 +344,7 @@ struct CaptureCheckbox: View {
             if check != .none {
                 Image(systemName: check == .all ? "checkmark" : "minus")
                     .font(.system(size: 8, weight: .heavy))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(YilanColor.onPrimary)
             }
         }
         .frame(width: 14, height: 14)
@@ -369,7 +352,7 @@ struct CaptureCheckbox: View {
     }
 }
 
-/// 「还有 N 项」/「收起」（FL-50、FL-51）：蓝色，前面一个小箭头
+/// 「还有 N 项」/「收起」（FL-50、FL-51）：玉青，前面一个小箭头
 struct CaptureMoreRow: View {
     let more: Int
     let action: () -> Void
@@ -382,13 +365,13 @@ struct CaptureMoreRow: View {
                     .frame(width: 14)
                 Text(more > 0 ? String(localized: "还有 \(more) 项", comment: "筛选面板：相机、镜头长列表没列出来的个数")
                      : String(localized: "收起", comment: "筛选面板：相机、镜头长列表展开后"))
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: YilanMetrics.smallLabelSize, weight: .medium))
                 Spacer()
             }
             .foregroundStyle(Theme.link)
             .frame(height: 27)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(YilanItemStyle(inset: 0, radius: YilanMetrics.compactMenuRadius))
     }
 }

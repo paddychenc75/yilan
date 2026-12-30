@@ -32,6 +32,24 @@ struct CaptureFilterModelTests {
         return (m, dir)
     }
 
+    @Test("VA5-04：日期限制双向保持，没有同日结果时切类型不得借用其他日期")
+    func captureDateConstrainsBothMediaKinds() async throws {
+        let reader = NamedCaptureReader(["a.jpg": cfRecord(day: 10), "b.mov": cfRecord(day: 11)])
+        let (m, dir) = try await model(["a.jpg", "b.mov"], reader)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        m.toggleCaptureValue(.day(10))
+        #expect(m.filteredCounts[.videos] == 0)
+        m.setFilter(.videos)
+        #expect(m.items.map(\.name) == ["a.jpg"] && m.browseFilter.captureDay.days == [10])
+        m.clearBrowseFilter()
+        m.toggleCaptureValue(.day(11))
+        #expect(m.filteredCounts[.images] == 0)
+        m.setFilter(.images)
+        #expect(m.items.map(\.name) == ["b.mov"] && m.browseFilter.captureDay.days == [11])
+        m.clearBrowseFilter()
+        #expect(m.items.count == 2 && !m.canClearFilter)
+    }
+
     @Test("FL-121、FL-125、FL-129：选长焦和 MOV → 切到视频暂时不起作用 → 切回全部恢复；清除一起清")
     func dormantAcrossTypeSwitch() async throws {
         let reader = NamedCaptureReader(["a.jpg": cfRecord(focal: 300), "b.jpg": cfRecord(focal: 50),

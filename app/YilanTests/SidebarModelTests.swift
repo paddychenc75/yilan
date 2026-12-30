@@ -282,7 +282,7 @@ struct SidebarModelTests {
         #expect(m.closeOverlayOnOpen == "/Users/t/Pictures")
     }
 
-    @Test("没浮出时点文件夹不记（UI-04）；键盘 ↑ ↓ 停下打开的不记，回车才记（UI-05）")
+    @Test("没浮出时点文件夹不记（UI-04）；键盘 ↑ ↓ 移动不记，回车才记（UI-05）")
     func closeMarker() {
         let (m, _) = makeSidebar(FakeSidebarDisk())
         m.openFolder = { _ in }
@@ -416,7 +416,7 @@ struct SidebarModelTests {
         #expect(again.width == 300)
     }
 
-    @Test("当前文件夹正好是某一项才高亮；在某一项里面不高亮、不展开；回到欢迎页没有高亮（SB-227、SB-228、SB-236、SB-78）")
+    @Test("VA3-09：收藏下直接子项在可见树中高亮并定位，不改根列表，回到欢迎页取消高亮")
     func currentFolder() {
         let (m, _) = makeSidebar(FakeSidebarDisk())
         let reveal = m.revealRevision
@@ -424,10 +424,12 @@ struct SidebarModelTests {
         #expect(m.list.current == "/Users/t/Pictures/2026 秋")
         #expect(!m.list.rows().contains { $0.isCurrent })
         #expect(m.list.rows().count == 7)   // 两个组标题、默认四项、启动盘
-        #expect(m.revealRevision == reveal)   // 没有高亮的行：边栏不滚
+        let current = m.explorer.outlineRows(in: m.list).filter(\.isCurrent)
+        #expect(current.count == 1 && current.first?.nodeID?.path == m.list.current)
+        #expect(m.revealRevision == reveal + 1)
         m.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Pictures/"))
         #expect(names(m).contains("图片[*]"))
-        #expect(m.revealRevision == reveal + 1)
+        #expect(m.revealRevision == reveal + 2)
         m.currentFolderDidChange(nil)
         #expect(!m.list.rows().contains { $0.isCurrent })
     }

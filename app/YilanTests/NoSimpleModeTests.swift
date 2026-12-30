@@ -356,7 +356,7 @@ struct NoSimpleModeKeyTests {
     static let currentKeys: [String] = [
         AppSettings.Key.loopVideo, AppSettings.Key.autoplayVideo, AppSettings.Key.rememberFilter, AppSettings.Key.wrapAround,
         AppSettings.Key.reopenLastFolder, AppSettings.Key.startFilter, AppSettings.Key.autoHideControls, AppSettings.Key.hideDelay,
-        AppSettings.Key.ambientBackground, AppSettings.Key.scrollZooms, AppSettings.Key.confirmBeforeDelete,
+        AppSettings.Key.ambientBackground, AppSettings.Key.reduceMotion, AppSettings.Key.scrollZooms, AppSettings.Key.photoZoomStep, AppSettings.Key.confirmBeforeDelete,
         AppSettings.Key.autoAdvanceAfterRating, AppSettings.Key.flashRatingOnStage, AppSettings.Key.autoCheckUpdates,
         AppSettings.Key.ratingStorage, AppSettings.Key.lastLaunchedVersion, AppSettings.Key.didShowSidecarHint,
         AppSettings.Key.didShowVideoSidecarHint,
@@ -364,7 +364,8 @@ struct NoSimpleModeKeyTests {
         AppSettings.Key.gridSize, AppSettings.Key.lastTransferFolder, AppSettings.Key.fillWindow, AppSettings.Key.didShowFillHint,
         AppSettings.Key.pairRawJPEG, AppSettings.Key.pairLivePhoto, AppSettings.Key.moveCompanions, AppSettings.Key.keepZoom,
         AppSettings.Key.didShowPairHintRaw, AppSettings.Key.didShowPairHintLive,
-        AppSettings.Key.defaultSort, AppSettings.Key.slideshowInterval, AppSettings.Key.slideshowLoop,
+        AppSettings.Key.defaultSort, AppSettings.Key.sortOverride, AppSettings.Key.dateGrouping, AppSettings.Key.groupDate, AppSettings.Key.groupsNewestFirst,
+        AppSettings.Key.slideshowInterval, AppSettings.Key.slideshowLoop, AppSettings.Key.presentationSound, AppSettings.Key.presentationMusic,
         AppSettings.Key.slideshowShuffle, AppSettings.Key.favoriteFolders,
         AppSettings.Key.favoriteFolders2, AppSettings.Key.shortcutOverrides,
         // v0.8 边栏

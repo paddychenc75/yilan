@@ -3,7 +3,7 @@ import Foundation
 
 /// 换图保持放大带过去的东西（v0.7 ZM，技术方案第五部分 3.4；v0.8 去掉过，v0.8.2 按用户反馈恢复）
 struct ZoomCarry: Equatable, Sendable {
-    /// 每个原图像素多少点；1 = 100%
+    /// 每个原图像素对应的屏幕像素数，1 = 100%
     var scale: CGFloat
     /// 画面区中心对着照片上的哪个点，横、纵各 0…1（按显示方向，ZM-04）
     var anchor: CGPoint

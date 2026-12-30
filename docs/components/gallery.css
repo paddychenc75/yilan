@@ -1,0 +1,249 @@
+:root{--edge:inset 0 1px .5px #ffffff20,inset 0 0 0 .75px #ffffff14;--flow:cubic-bezier(.2,.76,.23,1)}
+body{background:#101213;-webkit-font-smoothing:antialiased;font-weight:400}
+header strong{letter-spacing:.04em}
+header img{object-fit:cover}
+.nativeGallery{color:var(--jade);font-size:12.5px}
+header>a:hover,footer a:hover{text-decoration:underline}
+button:focus-visible,a:focus-visible,input:focus-visible,.nativeScroll:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.ghost:enabled:active{background:var(--pressed)}
+.ghost.close svg{width:14px;height:14px}
+/* 组件目录独立滚动。固定查找与偏好，长用法和替换约定在内容区阅读。 */
+.lib{background:#16191a;grid-template-rows:minmax(0,1fr)}
+.lib aside,.libbody{min-height:0}
+.lib aside{padding:14px 12px 12px;background:linear-gradient(135deg,#232829,#1c2021)}
+.lib aside .search{margin:0 0 4px}
+.lib .search{background:#0004;box-shadow:inset 0 0 0 1px #ffffff29}
+.lib .search input:focus-visible{outline:none}
+.lib .search button{width:24px;height:24px;border-radius:50%;margin-right:-5px}
+.lib .search button:enabled:hover{color:#fff;background:var(--hover)}
+#result{position:relative;overflow:auto;min-height:0;overscroll-behavior:contain}
+#result.moreBelow:not(:focus-within){mask-image:linear-gradient(black calc(100% - 10px),transparent)}
+#result .section{padding:13px 9px 5px}
+.librow{height:36px;margin:1px 0;color:#d5dfdb}
+.librow.on{background:var(--chosen);color:var(--jade)}
+.librow:not(.on) svg.sm{visibility:hidden}
+.librow svg{color:#aebcb8}
+.librow.on svg{color:var(--jade)}
+.librow:focus-visible{outline-offset:-2px}
+.lib aside>.line{margin:8px 0}
+#reduce{display:flex;align-items:center;cursor:pointer;font-size:12.5px}
+.libbody{padding:24px 36px 20px;min-width:0;overflow:auto;overscroll-behavior:contain}
+.libbody h2{font-size:24px;margin-bottom:3px}
+.libbody h3{margin:14px 0 8px}
+.tech{color:var(--jade);font:13px ui-monospace,Menlo,monospace}
+.guide small{margin-left:9px;font-weight:400}
+.guide>div{padding:15px 0 12px}
+.demoCode{padding:13px 16px;align-items:flex-start}
+.demoCode pre{line-height:1.6}
+#copyCode{border-radius:5px;font-size:12px;height:22px}
+#copyCode:hover{color:white}
+.studio{isolation:isolate;display:flex;position:relative;align-items:center;height:211px;border-radius:16px;overflow:hidden;margin:15px 0 1px;background:radial-gradient(ellipse at 30% 15%,#518074,#244d47 46%,#172e2c 86%);box-shadow:var(--edge)}
+.studio:before,.studio:after{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none}
+.studio:before{background:url('photos/09-lake-night.jpg') center 52%/cover;opacity:.21;mix-blend-mode:luminosity}
+.studio:after{border:1px solid #d1ffeb40;transform:rotate(-12deg);border-radius:50%;inset:59% -8% -148% -19%;background:linear-gradient(170deg,#baf5e118,#15383322 30%);box-shadow:0 -12px #5f99931a,0 -13px #ceffef14}
+.studio[data-bg="1"],.studio.lightOff{background:#151919}
+.studio[data-bg="2"]{background:#dce4df}
+:is(.studio[data-bg]:not([data-bg="0"]),.studio.lightOff):before,:is(.studio[data-bg]:not([data-bg="0"]),.studio.lightOff):after{display:none}
+.studio[data-bg="2"] .yhTitle,.studio[data-bg="2"] .announce{color:#1c2524}
+.yhStudio:has(.yhTitle) .yhHero .yhCover{pointer-events:auto}
+.still .yhStudio:has(.yhHero .yhCover:hover) .yhCover{filter:brightness(1.08)}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.still) .yhStudio:has(.yhHero .yhCover:hover) .yhCover img{transition-duration:var(--yl-coverExpandDuration)}
+  body:not(.still) .yhStudio:has(.yhHero .yhCover:hover) .yhRear{transform:translate(calc(var(--side) * 8em),-1em) rotate(calc(var(--side) * 15deg)) scale(.94)}
+  body:not(.still) .yhStudio:has(.yhHero .yhCover:hover) .yhFront{transform:translateY(-1em) scale(1.04)}
+  body:not(.still) .yhStudio:has(.yhHero .yhCover:hover) .emptyCover{filter:brightness(1.08)}
+}
+.dock .pane,.dock .glass{color:var(--paper)}
+.dock{width:56%;margin-left:39%;display:flex;align-items:center;justify-content:center;gap:10px;position:relative}
+.prints{position:absolute;left:19%;top:48%;transform:translate(-50%,-50%);width:160px;height:110px;pointer-events:none}
+.prints img{position:absolute;inset:0;width:100%;height:100%;border-radius:6px;object-fit:cover;border:4px solid #faf8f1;box-shadow:0 6px 22px #001a1855;transition:transform .24s var(--flow),filter .24s;transform:rotate(-3deg) translate(4px,-3px)}
+.prints img:first-child{transform:translate(-41px,8px) rotate(-14deg);filter:brightness(.79)}
+.prints img:nth-child(2){transform:translate(37px,11px) rotate(10deg);filter:brightness(.92)}
+.unfold img:first-child{transform:translate(-59px,11px) rotate(-19deg)}
+.unfold img:nth-child(2){transform:translate(54px,15px) rotate(14deg)}
+.unfold img:last-child,.prints img.current{z-index:1;transform:translate(1px,-6px) rotate(0) scale(1.12);filter:none}
+.prints:has(.current:not(:last-child)) img:last-child:not(.current){transform:translate(-3px,10px) rotate(6deg)}
+.prints[data-effect="1"] img:first-child,.prints[data-effect="2"] img:first-child{transform:translateX(-71px) perspective(290px) rotateY(48deg) scale(.77)}
+.prints[data-effect="1"] img:nth-child(2),.prints[data-effect="2"] img:nth-child(2){transform:translateX(71px) perspective(290px) rotateY(-48deg) scale(.77)}
+.prints[data-effect] img:last-child{transform:none}
+.prints[data-effect="2"]:before{content:'';position:absolute;top:-60px;left:28px;right:28px;height:68px;border-inline:1px solid #fff9}
+.prints:is([data-effect="0"],[data-effect="3"],[data-effect="4"],.stripOff) img:not(:last-child){opacity:0}
+.prints[data-effect="3"]{box-shadow:0 0 0 7px #171917,0 0 0 9px #646762,0 0 0 21px #272723;border-radius:7px}
+.prints[data-effect="4"] img:last-child{box-shadow:0 0 0 7px #121416,0 5px 46px #f8ba56a8}
+.prints.framed img:last-child{border-width:8px 8px 18px;border-radius:1px}
+.prints[data-caption]:not([data-caption=""]):after{position:absolute;content:attr(data-caption);bottom:10px;left:8px;padding:3px 5px;color:white;background:#0009;font:10px ui-monospace,monospace;border-radius:4px;transform:rotate(-3deg)}
+#backdrop{position:absolute;bottom:12px;right:13px;color:#f2f5f3;padding:5px 8px;border-radius:7px;background:#09171988;font-size:11px}
+#backdrop:hover{background:#091719b3}
+#backdrop svg{width:14px;height:14px}
+.announce{position:absolute;bottom:14px;left:40%;width:54%;text-align:center;font-size:12px;color:#d2e7e1;pointer-events:none}
+.lib .pane{border-radius:18px;background:linear-gradient(145deg,#343939f0,#25292af0);box-shadow:inset 0 0 0 .9px #ffffff29,0 10px 28px #0509085c}
+.lib .glass{background:linear-gradient(150deg,#394342e0,#202726f5);padding-inline:4px;gap:0}
+/* 独立图标沿用工具条高度，四周等距，焦点环跟随圆形外框。 */
+.lib .glass:has(>button.icon:only-child){aspect-ratio:1;padding-inline:0;justify-content:center;border-radius:50%}
+.glass button{height:var(--yl-row);min-width:var(--yl-row);gap:6px;padding:0 10px;position:relative;background:none;box-shadow:none;isolation:isolate}
+.glass button:before{position:absolute;content:'';inset:var(--yl-itemInset);border-radius:18px;z-index:-1;transition:background var(--yl-feedbackDuration)}
+.glass button:hover:enabled:before,.st1 .glass button:before{background:var(--hover)}
+.glass button:is(.active,[aria-pressed=true],[aria-expanded=true]){color:var(--jade)}
+.glass button:enabled:not(:active):is(.active,[aria-pressed=true],[aria-expanded=true]):before{background:var(--chosen);box-shadow:inset 0 0 0 1px #ffffff24}
+.glass button:active:enabled:before,.st2 .glass button:before{background:var(--pressed);box-shadow:none;transition:none}
+.glass button{border-radius:999px}
+.glass button:focus-visible{outline-offset:-2px}
+.glass button:not(.icon) svg:not(.sm){height:18px;width:18px}
+.glass button.icon{width:var(--yl-row);flex:none;padding:0;border-radius:50%}
+.lib .glass button.icon svg{width:var(--yl-iconSize);height:var(--yl-iconSize)}
+.lib .glass button svg.sm{width:10.5px;height:10.5px}
+.lib .fx-menu{position:absolute;right:calc(50% + 142px);top:50%;transform:translateY(-50%);width:145px;padding:7px;z-index:3;border-radius:15px}
+.lib .fx-menu button{height:34px;width:100%;justify-content:space-between;padding:0 10px;border-radius:10px;outline-offset:-2px}
+.lib .fx-menu button svg{width:16px;height:16px;visibility:hidden}
+.lib .fx-menu button[aria-checked=true] svg{visibility:visible}
+.lib .fx-menu button:enabled:hover,.lib .pick:enabled:hover,.st1 .pick{background:var(--hover)}
+.lib .fx-menu button[aria-checked=true],.lib .pick.chosen{color:var(--jade);background:var(--chosen);box-shadow:inset 0 0 0 1px #ffffff26}
+.lib .fx-menu button:enabled:active,.lib .pick:enabled:active{background:var(--pressed);box-shadow:none}
+.studio:has(.dock .sortPane){height:auto;min-height:211px;padding-block:16px}
+.lib .sortPane{padding:8px;width:220px}
+.lib .pick{width:100%;height:var(--yl-action);display:flex;justify-content:start;border-radius:var(--yl-choiceRadius);padding:0 var(--yl-choiceInset);gap:var(--yl-choiceGap)}
+.lib .pick:not(.chosen) svg{visibility:hidden}
+/* 外框按行居中，紧凑模式省去行上下的 4pt。 */
+.segs{isolation:isolate;position:relative;height:32px;gap:0;justify-content:center;align-items:center;border-radius:6px;width:100%;color:var(--paper);font-size:13px}
+.segs.compact{height:24px}
+.segs:before{content:"";position:absolute;z-index:-1;inset:calc(50% - 12px) 0;background:#333637;border-radius:6px}
+.dock .segs{width:252px}
+.segs button{flex:1 1 0;height:24px;padding:0 6px;border-radius:6px;white-space:nowrap;outline-offset:-1px}
+.segs button:enabled:not(.sel):hover{background:var(--hover)}
+.segs button.sel{background:#515455}
+.segs button:enabled:active{background-color:#646867}
+.segs button+button:not(.sel){position:relative}
+.segs button:not(.sel)+button:not(.sel):before{content:'';position:absolute;left:0;height:12px;width:1px;background:#ffffff32}
+.lib .preferences,.lib .prefsPanel{width:232px}
+.lib .prefsPanel{border-radius:var(--yl-panelRadius)}
+.lib .prefsPanel .line{margin:5px 0}
+.lib .prefsPanel .paneTitle{height:24px;margin:0}
+.lib .prefsPanel .paneTitle b{font-size:13px}
+.lib .captions{display:flex;gap:20px;padding:12px 20px}
+.lib .opt{min-height:var(--yl-row);display:flex;align-items:center;cursor:pointer;gap:8px}
+.lib .opt.tick{gap:5px}
+.lib .opt.lever{justify-content:space-between;gap:10px;flex-direction:row-reverse}
+.lib .opt input,#reduce input{margin:0;cursor:pointer;flex:none}
+.lib input[type=checkbox]{width:16px;height:16px;border-radius:4px}
+.lib input[switch]{width:44px;height:20px;border-radius:10px}
+.lib input[type=checkbox],.controlPanel input,.controlPanel progress{accent-color:var(--controlTint)}
+@media(forced-colors:none){
+  /* 只校准浏览器绘制的外观，键盘、标签和混合值仍由 input 处理。 */
+  .lib .tick input{appearance:none;position:relative;background:#494d4c;box-shadow:inset 0 0 0 .75px #ffffff14}
+  .lib .tick input:is(:checked,:indeterminate){background:var(--accent)}
+  .lib .tick input:is(:checked,:indeterminate)::before{content:"";position:absolute;inset:0;background:var(--controlMark);clip-path:polygon(17% 54%,26% 45%,43% 62%,75% 19%,85% 27%,45% 82%)}
+  .lib .tick input:indeterminate::before{inset:7px 3px;clip-path:none;border-radius:1px}
+  .lib .tick:hover input:enabled{filter:brightness(1.14)}
+  .lib .tick:active input:enabled{filter:brightness(.84)}
+  .lib .tick input:disabled{background-color:#474b4a}
+  .switchFallback .lib input[switch]{position:relative;appearance:none;background-color:#494c4c;box-shadow:inset 0 0 0 .75px #ffffff15;transition:background-color .14s}
+  .switchFallback .lib input[switch]:before{content:"";position:absolute;left:2px;top:2px;width:26px;height:16px;border-radius:9px;background:white;box-shadow:0 1px 2px #0004;transition:transform .14s}
+  .switchFallback .lib input[switch]:checked{background-color:var(--accent)}
+  .switchFallback .lib input[switch]:disabled{background-color:#474b4a}
+  .switchFallback .lib input[switch]:checked:before{transform:translateX(14px)}
+  .switchFallback .lib input[switch]:enabled:hover{filter:brightness(1.12)}
+  .switchFallback .lib input[switch]:enabled:active{filter:brightness(.86)}
+}
+.lib .findPane{width:244px;padding:12px;height:158px}
+.lib .findPane .search{margin:0;padding-right:7px}
+.lib #matches{margin-top:6px}
+.lib #matches .cell{padding-left:8px;gap:9px}
+.lib #matches .cell:hover{background:none}
+.lib .scrollPanel{padding:12px;width:238px}
+.nativeScroll{overflow:auto;overscroll-behavior:contain;height:128px;border-radius:6px;text-align:left;scroll-behavior:auto}
+.nativeScroll>div{height:32px;display:flex;align-items:center;gap:8px;padding:0 9px}
+.nativeScroll svg{color:#cdd4d0;width:16px}
+.variations{display:flex;gap:10px;align-items:start}
+.swatch{display:grid;justify-items:center;gap:7px;min-width:0;flex:1}
+.swatch small{font-size:11.5px;white-space:nowrap}
+.statebox{display:flex;align-items:center;justify-content:center;min-height:48px;width:100%;padding-inline:5px}
+.statebox>.pick,.statebox>.search,.statebox>.segs{width:100%;max-width:146px;min-width:0}
+.statebox>.search{margin:0}
+.lib .search input{font-size:var(--yl-labelSize)}
+.lib .findPane .search>svg{width:14px;height:14px}
+.lib .findPane .search input{height:16px;line-height:16px;width:0}
+.lib .findPane .search button svg,.statebox .search svg.sm{width:13px;height:13px;padding:2.5px;background:currentColor;border-radius:50%;stroke:#222626;stroke-width:3}
+.statebox .search svg{width:14px;height:14px}
+.statebox>.opt{width:max-content}
+.variations[data-kind="8"] .statebox{min-height:95px}
+.statebox>.miniPanel{width:100%;max-width:174px;padding:14px;border-radius:22px}
+.statebox .miniPanel .paneTitle{height:24px;margin:0;font-size:13px}
+.statebox .miniPanel .line{margin:5px 0}
+.statebox .glass:has(.keyFocus){box-shadow:none}
+.st2 .miniPanel{background:#212426;box-shadow:inset 0 0 0 1px #fff5}
+.variations[data-kind="7"] :is(.st1,.st2) .search{color:var(--paper)}
+.lib .search>svg{color:var(--muted)}
+.statebox .caret{height:15px;width:1px;background:var(--focus);margin-left:-5px}
+/* 焦点跟随实际轮廓，沿用 YilanFieldSurface 的 3 pt 外圈。 */
+.lib{--ring:color-mix(in srgb,var(--focus) 80%,transparent);--field-ring:color-mix(in srgb,var(--focus) 65%,transparent)}
+.lib :is(.pick,.opt input,.close,.glass button,.segs button):is(:focus-visible,.keyFocus){
+  outline:3px solid var(--ring);outline-offset:0
+}
+.lib .glass button:is(:focus-visible,.keyFocus){outline-offset:-1px}
+.lib .segs button:is(:focus-visible,.keyFocus){position:relative;z-index:1}
+.lib .search:is(:focus-within,.keyFocus){outline:var(--yl-fieldFocusWidth) solid var(--field-ring);outline-offset:0}
+@media(prefers-contrast:more){.lib{--ring:var(--focus);--field-ring:var(--focus)}}
+@media(forced-colors:active){.lib{--ring:Highlight;--field-ring:Highlight}}
+.variations[data-kind="7"] .st4 .statebox,.statebox .opt:has(input:disabled){opacity:.55}
+.statebox>.nativeScroll{background:#ffffff07;border:1px solid var(--line);border-radius:9px;height:66px;width:100%;max-width:244px}
+.still *,.still :before,.still :after{transition:none!important;animation:none!important}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+@media(prefers-contrast:more){.pane,.glass{background:#1b2323;outline:1px solid #fffc}.librow.on{outline:1px solid var(--jade)}}
+
+/* 调节与反馈均保留原生控件。减弱动态时保留任务名和读屏提示。 */
+.lib .controlPanel{width:292px;padding:16px 18px;color:var(--textPrimary)}
+.controlPanel .row{height:26px;font-weight:500}
+.controlPanel output{font-variant-numeric:tabular-nums;color:var(--selectionLabel)}
+
+.controlPanel input[type=range],.controlPanel progress{display:block;width:100%;height:16px;margin:5px 0 0}
+.controlPanel progress{height:20px}
+.controlPanel input[type=range]{margin-top:2px}
+@media(forced-colors:none){
+  /* 保留原生 range 的指针、键盘与读屏行为。进度未知时使用独立的忙碌图形。 */
+  .controlPanel input[type=range]{appearance:none;background:transparent;border-radius:8px}
+  .controlPanel input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,var(--accent) var(--level),#ffffff30 var(--level))}
+  .controlPanel input[type=range]::-webkit-slider-thumb{appearance:none;width:20px;height:16px;border-radius:9px;margin-top:-5px;background:white;box-shadow:0 1px 2px #0004}
+  .controlPanel input[type=range]:enabled:active::-webkit-slider-thumb{background:#dfe3e2}
+  .controlPanel input[type=range]:disabled{opacity:.45}
+  .controlPanel progress{appearance:none;background:transparent}
+  .controlPanel progress::-webkit-progress-bar{background:#ffffff2b;border-radius:2px}
+  .controlPanel progress::-webkit-progress-value{background:var(--accent);border-radius:2px}
+  .controlPanel progress[value]{height:4px;margin-block:13px 8px;border-radius:2px}
+  .controlPanel progress:not([value]){width:18px;height:18px;margin:6px auto 1px;clip-path:circle();background:conic-gradient(from 60deg,transparent,var(--control));mask-image:radial-gradient(circle,transparent 5px,black 6px);animation:spin 1s linear infinite}
+  .controlPanel progress:not([value])::-webkit-progress-bar{background:transparent}
+}
+.controlPanel input[type=range]:enabled,.controlPanel label:has(input:enabled){cursor:pointer}
+.controlPanel .formatRadio,.controlPanel .formatRadio label,.controlPanel .filename,.controlPanel .advance{display:flex;align-items:center}
+.controlPanel .formatRadio{gap:14px}.controlPanel .formatRadio label{gap:6px;height:26px}
+.controlPanel input[type=radio]{width:15px;height:15px;margin:0}
+#contractToggle:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.controlPanel .filename{border-top:1px solid var(--line);margin-top:11px;padding-top:12px;gap:8px}
+.controlPanel .filename output,.controlPanel .filename svg{color:var(--textSecondary)}
+.controlPanel:has(:disabled:is(input,.formatMenu)) :is(.row,.filename){opacity:.6}
+.controlPanel .advance{gap:10px;justify-content:flex-end;margin-top:10px}
+.controlPanel .advance button{font-size:13px;min-height:34px}
+.controlPanel .advance button:first-child{margin-right:auto;color:var(--textSecondary)}
+.controlPanel .advance svg{width:14px;height:14px}
+.controlModes{gap:8px;flex-wrap:wrap}
+.controlModes button{height:32px;min-width:116px;padding:0 21px;position:relative;border-radius:8px;font-size:12.5px;color:var(--textSecondary);background:var(--hover)}
+.controlModes button svg{width:14px;height:14px;visibility:hidden;position:absolute;left:7px}
+.controlModes button:hover{background:var(--pressed)}
+.controlModes button[aria-pressed=true]{background:var(--selection);color:var(--selectionLabel)}
+.controlModes button[aria-pressed=true] svg{visibility:visible}
+.controlModes button[aria-pressed=true]:hover{background:var(--selectionHover)}
+@media(prefers-contrast:more){.controlModes button[aria-pressed=true]{outline:1px solid currentColor}}
+
+#contractToggle{font:500 12.5px -apple-system,system-ui,sans-serif;color:var(--selectionLabel);padding:5px 8px;border-radius:6px;gap:6px}
+#contractToggle:hover,#contractToggle[aria-expanded=true]{background:var(--selection)}
+#contractToggle svg{width:12px;height:12px}#contractToggle[aria-expanded=true] svg{transform:rotate(180deg)}
+.contract{padding:12px 16px;margin-top:8px;background:var(--surfaceSidebar);border:1px solid var(--line);border-radius:11px}
+.contract dl{display:grid;grid-template-columns:72px 1fr;gap:6px;line-height:1.6;font-size:13px;margin:0}
+.contract dt{color:var(--selectionLabel)}.contract dd{margin:0;color:var(--textPrimary)}
+.contractlinks{display:flex;align-items:center;gap:18px;margin:10px 0 0 78px}
+.contractlinks a{color:var(--textSecondary);font-size:12px}.contractlinks a:hover{color:var(--selectionLabel)}
+@media(forced-colors:none){
+  :root[data-theme=jade] .segs button.sel:enabled{background:var(--controlTint);color:var(--controlMark)}
+  :root[data-theme=jade] .segs button.sel:enabled:active{filter:brightness(.9)}
+}
+body{margin:0;overflow-y:hidden;background:var(--surfaceCanvas)}main{margin:0 auto;box-shadow:inset 0 0 0 1px var(--line)}.libbody .pagerLink{color:var(--link);padding:5px 8px;border-radius:7px;margin-right:12px}
+.libbody .pagerLink:hover{background:var(--hover)}

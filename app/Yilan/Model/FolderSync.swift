@@ -9,6 +9,8 @@ struct FolderDiff: Equatable {
     var removed: [MediaItem] = []
     /// 同一路径，内容变了（新版本）
     var modified: [MediaItem] = []
+    /// 只有创建时间或添加时间变化。需要重排和更新信息面板，不清图片缓存、不重读星级。
+    var dateChanges: Set<URL> = []
     /// 改名：旧 → 新（同一个文件编号）
     var renamed: [MediaItem: MediaItem] = [:]
 
@@ -17,9 +19,15 @@ struct FolderDiff: Equatable {
         let newByPath = Dictionary(new.map { ($0.url.path, $0) }, uniquingKeysWith: { a, _ in a })
         var gone = old.filter { newByPath[$0.url.path] == nil }
         var appeared = new.filter { oldByPath[$0.url.path] == nil }
-        modified = new.filter { n in
-            guard let o = oldByPath[n.url.path] else { return false }
-            return o.modificationDate != n.modificationDate || o.fileSize != n.fileSize
+        for n in new {
+            guard let o = oldByPath[n.url.path] else { continue }
+            // 同名替换可能连大小和修改时间都保留。两次都取得文件编号时先核对身份。
+            let replaced = o.fileID != nil && n.fileID != nil && o.fileID != n.fileID
+            if replaced || o.modificationDate != n.modificationDate || o.fileSize != n.fileSize {
+                modified.append(n)
+            } else if o.creationDate != n.creationDate || o.addedDate != n.addedDate {
+                dateChanges.insert(n.url)
+            }
         }
         for g in gone {
             guard let id = g.fileID, let i = appeared.firstIndex(where: { $0.fileID == id }) else { continue }
@@ -30,9 +38,9 @@ struct FolderDiff: Equatable {
         removed = gone
     }
 
-    var isEmpty: Bool { added.isEmpty && removed.isEmpty && modified.isEmpty && renamed.isEmpty }
+    var isEmpty: Bool { added.isEmpty && removed.isEmpty && modified.isEmpty && renamed.isEmpty && dateChanges.isEmpty }
 
-    /// 所有受影响的路径（清缓存用）
+    /// 文件内容或路径受影响的条目（清图片缓存用）
     var changedURLs: Set<URL> {
         var urls = Set((added + removed + modified).map(\.url))
         for (from, to) in renamed { urls.insert(from.url); urls.insert(to.url) }
@@ -61,14 +69,13 @@ enum SyncSelection {
 struct FolderEvents: Equatable {
     /// 有文件新增、删除、改名、内容变了（或者看不出来）：照旧整个重扫
     var contentChanged = false
-    /// 只是扩展属性 / 属性信息变了的文件（真实路径）：只重读它们的标签（以后还有锁定），不当成内容变化
-    var attributeOnly: Set<String> = []
+    /// 需要重读标签、锁定状态的文件（真实路径）。可能同时需要重扫目录。
+    var attributePaths: Set<String> = []
 
-    var isEmpty: Bool { !contentChanged && attributeOnly.isEmpty }
+    var isEmpty: Bool { !contentChanged && attributePaths.isEmpty }
 
     /// 按事件标志分类（实验 T3）：标签变化报 XattrMod（同时有 FinderInfoMod），锁定变化报 InodeMetaMod，内容变化报 Modified。
-    /// 刚创建的文件报的是累积标志（Created 和 XattrMod 一起），所以先看有没有新增 / 删除 / 改名 / 修改，有就算内容变化；
-    /// 没有才算「只是属性变了」。只关心这个文件夹本身和它下面一层
+    /// 标志会累积。刚重扫过改名的文件又被打了标签时，重扫可能看不出差异，仍要保留属性事件。
     static func classify(_ events: [(path: String, flags: FSEventStreamEventFlags)], folderPath: String) -> FolderEvents {
         let folder = folderPath.lowercased()
         let content = FSEventStreamEventFlags(kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRemoved
@@ -83,12 +90,12 @@ struct FolderEvents: Equatable {
             if flags & rescan != 0 { result.contentChanged = true; continue }
             if p == folder { result.contentChanged = true; continue }
             guard (p as NSString).deletingLastPathComponent == folder else { continue }
-            if flags & content != 0 {
+            if flags & attributes != 0 {
+                result.attributePaths.insert(path)
+            }
+            // 仅属性变化不重扫。识别不出的事件照旧重扫。
+            if flags & content != 0 || flags & attributes == 0 {
                 result.contentChanged = true
-            } else if flags & attributes != 0 {
-                result.attributeOnly.insert(path)
-            } else {
-                result.contentChanged = true   // 看不出是什么变化：照旧重扫
             }
         }
         return result

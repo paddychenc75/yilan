@@ -19,7 +19,7 @@ struct KeyCap: View {
     var style: Style = .normal
     /// 鼠标停在上面（能点的键帽底色变白 18%，KC-11）
     var hovering = false
-    /// 设置表里最窄 24（KC-05）；速查表、提示里照 0.7 是 22
+    /// 设置表和速查表动作行最窄 24；表头及提示保留默认 22。
     var minWidth: CGFloat = 22
 
     init(text: String, style: Style = .normal, hovering: Bool = false, minWidth: CGFloat = 22) {
@@ -57,7 +57,7 @@ struct KeyCap: View {
         switch style {
         case .normal, .recording: .white
         case .changed: KeyCap.changedText
-        case .fixed, .unset: Theme.text3
+        case .fixed, .unset: YilanColor.textTertiary
         case .warning: Color(red: 1, green: 229 / 255, blue: 138 / 255)          // #ffe58a
         }
     }
@@ -68,7 +68,7 @@ struct KeyCap: View {
         case .changed: hovering ? Color.white.opacity(0.18) : Theme.accent.opacity(0.2)
         case .fixed, .unset: hovering ? Color.white.opacity(0.08) : .clear
         case .recording: Theme.accent.opacity(0.14)
-        case .warning: Color(red: 1, green: 214 / 255, blue: 10 / 255).opacity(0.14)
+        case .warning: Theme.yellow.opacity(0.14)
         }
     }
 
@@ -79,12 +79,12 @@ struct KeyCap: View {
         case .fixed: shape.strokeBorder(Color.white.opacity(0.22), style: StrokeStyle(lineWidth: 1, dash: [2.5, 2]))
         case .unset: shape.strokeBorder(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [2.5, 2]))
         case .recording: shape.strokeBorder(Theme.accent, lineWidth: 1.5)
-        case .warning: shape.strokeBorder(Color(red: 1, green: 214 / 255, blue: 10 / 255).opacity(0.75), lineWidth: 1)
+        case .warning: shape.strokeBorder(Theme.yellow.opacity(0.75), lineWidth: 1)
         }
     }
 
-    /// 改过的键的字色：强调色掺白（设计稿默认蓝色时是 #cfe6ff）
+    /// 改过的键的字色：统一使用玉青
     static var changedText: Color {
-        Color(nsColor: NSColor.controlAccentColor.blended(withFraction: 0.78, of: .white) ?? .white)
+        YilanColor.selectionLabel
     }
 }

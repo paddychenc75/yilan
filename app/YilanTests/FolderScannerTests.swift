@@ -70,6 +70,49 @@ struct FolderScannerTests {
         #expect(result.items.isEmpty)
         #expect(result.initialIndex == nil)
     }
+
+    @Test("VA5-64：图片、视频和目录按本项属性读取日期，列表与单项一致")
+    func directoryDates() throws {
+        let dir = try makeFolder(["photo.jpg", "clip.mp4"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let created = try FolderIO.createFolder(named: "子目录", in: dir).get()
+        let listing = try FolderScanner.scanFolder(dir)
+        #expect(listing.items.count == 2)
+        for media in listing.items {
+            let attrs = try media.url.resourceValues(forKeys: [.creationDateKey, .addedToDirectoryDateKey])
+            #expect(media.creationDate == attrs.creationDate)
+            #expect(media.addedDate == attrs.directoryAddedDate)
+            #expect(FolderScanner.item(at: media.url) == media)
+        }
+        let child = try #require(listing.subfolders.first)
+        #expect(child.creationDate == created.creationDate)
+        #expect(child.addedDate == created.addedDate)
+        #expect(FolderIO.listSubfoldersLive(dir) == .listed([child]))
+        #expect(!FolderScanner.datesChanged(files: listing.items, folders: listing.subfolders))
+    }
+
+    @Test("VA5-64：缺失添加时间不冒充 1970 年，创建时间的 Unix 0 仍保留，单项重读不使用旧缓存")
+    func missingAddedDate() throws {
+        let dir = try makeFolder(["old.jpg"], subfolders: ["旧目录"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let before = try FolderScanner.scanFolder(dir)
+        let file = try #require(before.items.first)
+        let child = try #require(before.subfolders.first)
+        let epoch = Date(timeIntervalSince1970: 0)
+        for url in [file.url, child.url] {
+            let fresh = NSURL(fileURLWithPath: url.path)
+            try fresh.setResourceValue(epoch, forKey: .creationDateKey)
+            try fresh.setResourceValue(epoch, forKey: .addedToDirectoryDateKey)
+        }
+        #expect(FolderScanner.datesChanged(files: [file], folders: []))
+        #expect(FolderScanner.datesChanged(files: [], folders: [child]))
+        let single = try #require(FolderScanner.item(at: file.url))
+        #expect(single.creationDate == epoch && single.addedDate == nil)
+        let after = try FolderScanner.scanFolder(dir)
+        #expect(after.items == [single])
+        #expect(after.subfolders.first?.creationDate == epoch)
+        #expect(after.subfolders.first?.addedDate == nil)
+    }
 }
 
 @Suite("自然排序")

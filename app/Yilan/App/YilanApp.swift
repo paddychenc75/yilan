@@ -24,6 +24,7 @@ struct YilanApp: App {
     var body: some Scene {
         Window("一览", id: "main") {
             RootView()
+                .tint(YilanColor.control)
                 .frame(minWidth: 640, minHeight: 440)
         }
         .windowStyle(.hiddenTitleBar)
@@ -61,6 +62,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 还有没写完的星级时先等一等（最多 3 秒，spec S-20）
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if let movie = BrowserModel.shared.movieRequest, movie.writing {
+            movie.cancelWriting()
+            return .terminateCancel
+        }
+        // 相框已在主窗口内，⌘Q 也必须先处理草稿或中止导出。确认之后由用户再次退出。
+        if let session = BrowserModel.shared.frameRequest?.session, session.dirty || session.step == .writing {
+            BrowserModel.shared.frameBack()
+            return .terminateCancel
+        }
         // 批量操作进行中：等这一批做完再退（spec X3-08）
         if BrowserModel.shared.batchRunning {
             BrowserModel.shared.terminateAfterBatch = true
@@ -83,11 +93,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 第一次运行（还没有位置记录的文件）：用 0.6 的最近打开垫底，升级后第一次启动仍回到上次那一张
         FolderMemory.shared.seedIfEmpty(from: RecentFolders.shared.folders)
         MemoryPressureMonitor.start()
-        // 缩略图磁盘缓存：后台清理太旧的、超出上限的
-        Task.detached(priority: .background) {
-            ThumbnailGenerator.prune()
-            // 0.8.0 没正常退出时留下的“保存旋转”副本（v0.8.1 RE5）
-            RotationLeftovers.removeStale()
+        // 测试宿主不清理用户的缓存和上次保存旋转留下的副本。
+        if !AppDefaults.isTestHost {
+            Task.detached(priority: .background) {
+                ThumbnailGenerator.prune()
+                RotationLeftovers.removeStale()
+            }
         }
         // 调试用：命令行参数里的路径（`Yilan.app/Contents/MacOS/Yilan /path/to/file`）
         let args = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }
@@ -101,8 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updater.toast = { symbol, text, warning in
             BrowserModel.shared.showToast(symbol: symbol, text: text, tone: warning ? .warning : .normal, duration: 4)
         }
-        let underTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        if !underTests && ShotHooks.update == nil && !CommandLine.arguments.contains(where: { $0.hasPrefix("--shot-") }) {
+        if !AppDefaults.isTestHost && ShotHooks.update == nil && !CommandLine.arguments.contains(where: { $0.hasPrefix("--shot-") }) {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(3))
                 // 这次启动已经有快捷键变化提示：新版本提醒顺延到下次启动（spec U2-03）
@@ -137,13 +147,14 @@ struct AppCommands: Commands {
         CommandGroup(before: .appInfo) {
             if let release = updater.available, updater.dotVisible || updater.noticeVisible {
                 Button(String(localized: "有新版本 v\(release.version)…", comment: "菜单：有新版本；%@ 是版本号")) { updater.showNotes() }
+                    .disabled(model.frameRequest != nil)
                 Divider()
             }
         }
         CommandGroup(after: .appInfo) {
             if UpdateChecker.isAvailable {
                 Button("检查更新…") { Task { await updater.checkNow() } }
-                    .disabled(updater.checking)
+                    .disabled(updater.checking || model.frameRequest != nil)
             }
         }
         CommandGroup(replacing: .appSettings) {
@@ -160,12 +171,32 @@ struct AppCommands: Commands {
                 ForEach(recents) { folder in
                     Button(folder.name) { model.open(folder.url) }
                 }
-                if !recents.isEmpty { Divider() }
-                Button("清除菜单") { model.clearRecents() }
-                    .disabled(recents.isEmpty)
+                if model.frameRequest == nil {
+                    if !recents.isEmpty { Divider() }
+                    Button("清除菜单") { model.clearRecents() }
+                        .disabled(recents.isEmpty)
+                }
             }
             .disabled(!model.canOpenFromOutside)
         }
+        // FR1-07：编辑时保留目录入口，撤销、剪切、拷贝、粘贴和全选交给系统文字编辑菜单。
+        if model.frameRequest != nil {
+            CommandGroup(before: .toolbar) { sidebarToggle }
+        } else if model.movieRequest == nil {
+            browsingCommands
+        }
+    }
+
+    private var sidebarToggle: some View {
+        Toggle(String(localized: "边栏", comment: "“显示”菜单：边栏的开关（SB-T01）"), isOn: Binding(
+            get: { model.sidebarShown },
+            set: { _ in model.toggleSidebar() }
+        ))
+        .keyboardShortcut(key(.sidebarToggle))
+        .disabled(!model.canToggleSidebar)
+    }
+
+    @CommandsBuilder private var browsingCommands: some Commands {
         // 「文件」里针对文件的那一段（评星、在访达中显示 … 移到废纸篓）和右键菜单出自同一份清单（spec MB-01、MB-04、MB-11）
         CommandGroup(after: .newItem) {
             Divider()
@@ -193,10 +224,10 @@ struct AppCommands: Commands {
             // 画廊视图里全选和取消全选置灰（spec MB-02）；焦点在文字上时交给文字
             Button("全选") { model.selectAllFromMenu() }
                 .keyboardShortcut("a")
-                .disabled(model.copyActsOnFiles && (!model.isGrid || model.items.isEmpty))
-            Button("取消全选") { model.deselectAllInGrid() }
+                .disabled(model.copyActsOnFiles && (!model.isGrid || model.visiblePickCount == 0))
+            Button("取消全选") { model.cancelVisibleSelection() }
                 .keyboardShortcut("a", modifiers: [.command, .option])
-                .disabled(!model.copyActsOnFiles || !model.isGrid || model.grid.selection.isEmpty)
+                .disabled(!model.copyActsOnFiles || !model.isGrid || (model.isPicking ? model.pickedVisibleCount == 0 : model.grid.selection.isEmpty))
         }
         CommandGroup(before: .toolbar) {
             // 两种视图：当前的打勾，G 只标在另一项上（spec MB-03）
@@ -234,15 +265,10 @@ struct AppCommands: Commands {
             FileMenuCommandItems(items: model.peekMenuItem(.menuBarView).map { [$0] } ?? []) { model.perform($0) }
             Divider()
             // 边栏（v0.8 MN-05、MN-06、SB-22）：带勾的开关，排在这一组第一行；键读“设置 › 快捷键”（GO-03、MN-14）
-            Toggle(String(localized: "边栏", comment: "“显示”菜单：边栏的开关（SB-T01）"), isOn: Binding(
-                get: { model.sidebarShown },
-                set: { _ in model.toggleSidebar() }
-            ))
-            .keyboardShortcut(key(.sidebarToggle))
-            .disabled(!model.canToggleSidebar)
+            sidebarToggle
             Toggle("缩略图栏", isOn: Binding(
-                get: { model.stripVisible },
-                set: { visible in withAnimation(.easeInOut(duration: 0.25)) { model.stripVisible = visible } }
+                get: { model.effectiveStripVisible },
+                set: { model.effectiveStripVisible = $0 }
             ))
             .keyboardShortcut(key(.viewStrip))
             .disabled(model.isGrid || model.menuViewChangeBlocked)

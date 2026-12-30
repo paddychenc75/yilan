@@ -1,0 +1,36 @@
+/* 分隔线、小标签、文字链接、播放键、行内提示和下拉按钮。 */
+.lkRow{display:flex;align-items:center;justify-content:space-between;gap:24px;min-width:270px;max-width:100%;padding:12px 14px;border-radius:14px;background:#1e2325f7;box-shadow:inset 0 0 0 1px var(--line);color:white}
+.ovSample .lkRow{min-width:0;padding:0;background:none;box-shadow:none}
+.ovSample .lkRow>span{display:none}
+.lib .lkRow .menuKey,.lkRow .menuKey,.ylStep .menuKey{background-color:var(--choiceTrack);box-shadow:none;color:white}
+.menuKey.lkLarge{height:30px;width:142px;justify-content:space-between;border-radius:9px;font-size:var(--yl-labelSize)}
+.menuKey.lkLarge>span{overflow:hidden;text-overflow:ellipsis}
+.menuKey:disabled{opacity:.46}
+.lkCard{min-width:210px;max-width:290px;border-radius:12px;background:#1e2325f7;box-shadow:inset 0 0 0 1px var(--line);color:white;font-size:var(--yl-labelSize)}
+.lkCard>div{padding:9px 14px}
+.lkCard>hr{height:1px;margin:0 0 0 14px;border:0;background:#ffffff1f}
+.lkPad{padding:12px 14px;text-align:left}
+.ovSample .lkCard{min-width:150px}
+.ovSample .lkCard>div{padding:5px 12px;font-size:12px}
+.lkBar{display:flex;align-items:center;gap:12px;height:36px;padding:0 14px;border-radius:18px;background:#202627f5;box-shadow:inset 0 0 0 1px var(--line)}
+.lkBar.lkOver{background:#0d1212b8}
+.lkBar i{width:1px;height:16px;background:#ffffff1f}
+.lkOver i{background:#ffffff3d}
+.lkTags{display:flex;gap:8px;padding:10px 12px;border-radius:12px;background:#1e2325f7}
+.lkTag{height:16px;padding:0 6px;border-radius:5px;line-height:16px;font-size:10.5px;font-weight:600;color:white;background:#ffffff24;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lkNew{background:var(--selection);color:var(--selectionLabel)}
+.lkWarn{background:#ffd60a29;color:#ffe27a}
+.lkBig{height:20px;line-height:20px;padding:0 7px;border-radius:6px;font-size:11.5px}
+.lib .lkLink,.lkLink{height:24px;margin:0 -6px;padding:0 6px;gap:4px;border-radius:7px;font-size:12px;font-weight:500;color:var(--link);background:none}
+.lkLink:enabled:hover{background:var(--hover)}
+.lkLink:enabled:active{background:var(--pressed)}
+.lkLink:disabled{opacity:.46}
+.lkPlay{width:36px;height:36px;border-radius:50%;color:white;background:#ffffff30}
+.lkPlay:hover{background:#ffffff4f}
+.lkPlay svg{width:15px;height:15px;fill:currentColor}
+.partPreview .lkPaused svg{transform:translateX(1px)}
+.lkCard .lkNote{display:flex;gap:6px;margin:0;font-size:var(--yl-captionSize);line-height:16px;color:var(--textSecondary)}
+.lkNote svg{flex:none;width:14px;height:16px}
+.lkCard .lkBad{color:#ff8a80}
+.lkCard .lkCare{color:#ffd60a}
+@media(prefers-contrast:more){.lkCard>hr,.lkBar i,.ylList hr{background:#ffffff61}}

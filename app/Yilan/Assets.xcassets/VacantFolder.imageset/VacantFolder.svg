@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="158" height="106" viewBox="0 0 158 106" fill="none">
+  <defs>
+    <linearGradient id="tab" x1="57" y1="8" x2="61" y2="42" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#77DAC5"/>
+      <stop offset=".32" stop-color="#33A99C"/>
+      <stop offset=".72" stop-color="#13685F"/>
+      <stop offset="1" stop-color="#0B4C4B"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2=".2" y2="1">
+      <stop stop-color="#E1FFF7" stop-opacity=".82"/>
+      <stop offset=".38" stop-color="#CEF6E8" stop-opacity=".30"/>
+      <stop offset="1" stop-color="#80EEE1" stop-opacity=".37"/>
+    </linearGradient>
+    <linearGradient id="lining" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#E3F6E9"/>
+      <stop offset=".3" stop-color="#96CDBF"/>
+      <stop offset=".75" stop-color="#54958B"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="40" y1="26" x2="81" y2="106" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#60CEB7"/>
+      <stop offset=".35" stop-color="#299E92"/>
+      <stop offset=".76" stop-color="#0C706B"/>
+      <stop offset="1" stop-color="#064846"/>
+    </linearGradient>
+    <radialGradient id="light" cx=".1" cy="0" r=".78">
+      <stop stop-color="#CCFFEA" stop-opacity=".59"/>
+      <stop offset="1" stop-color="#7CEDD3" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fold" x1=".32" y1="1" x2="1" y2=".36">
+      <stop stop-color="#71C5AE" stop-opacity="0"/>
+      <stop offset=".72" stop-color="#77F1DC" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#AAFFE0" stop-opacity=".23"/>
+    </linearGradient>
+    <radialGradient id="shadow">
+      <stop stop-color="#031513" stop-opacity=".52"/>
+      <stop offset="1" stop-color="#031513" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="79" cy="96" rx="73" ry="9" fill="url(#shadow)"/>
+  <path d="M18 80V23Q18 8 34 8H52C64 8 64 19 76 19H125Q140 19 140 34V80Z" fill="url(#tab)" stroke="url(#rim)"/>
+  <path d="M23 39V35Q23 24 35 24H123Q135 24 135 35V39Z" fill="url(#lining)"/>
+  <path d="M18 84L14.5 46Q13 31 29 31H129Q145 31 143.5 46L140 84Q138.8 98 124 98H34Q19.2 98 18 84Z" fill="url(#jade)"/>
+  <path d="M18 84L14.5 46Q13 31 29 31H129Q145 31 143.5 46L140 84Q138.8 98 124 98H34Q19.2 98 18 84Z" fill="url(#light)"/>
+  <path d="M33 98C80 96 125 79 143.5 45L140 84Q138.8 98 124 98Z" fill="url(#fold)"/>
+  <path d="M18 84L14.5 46Q13 31 29 31H129Q145 31 143.5 46L140 84Q138.8 98 124 98H34Q19.2 98 18 84Z" stroke="url(#rim)"/>
+  <!-- 新标志「叠片」的线框：圆角外框、翻起的胶片和片孔、相纸边、小太阳 -->
+  <g transform="translate(56.95 42.95) scale(.063)" stroke-linecap="round" stroke-linejoin="round" stroke-width="25">
+    <path d="M200 14H500C640 14 686 60 686 200V500C686 640 640 686 500 686H200C60 686 14 640 14 500V200C14 60 60 14 200 14ZM28 588C95 540 120 420 150 320C170 240 205 200 262 200C330 200 400 216 480 198C556 180 598 126 626 96Q642 82 650 104C662 142 664 186 660 232C590 312 480 326 400 322C330 318 290 312 245 348C180 402 150 540 28 588M28 588C330 548 596 430 682 190" stroke="#064C48" stroke-opacity=".36" transform="translate(0 15)"/>
+    <path d="M200 14H500C640 14 686 60 686 200V500C686 640 640 686 500 686H200C60 686 14 640 14 500V200C14 60 60 14 200 14ZM28 588C95 540 120 420 150 320C170 240 205 200 262 200C330 200 400 216 480 198C556 180 598 126 626 96Q642 82 650 104C662 142 664 186 660 232C590 312 480 326 400 322C330 318 290 312 245 348C180 402 150 540 28 588M28 588C330 548 596 430 682 190" stroke="#E2FFF4" stroke-opacity=".96"/>
+    <g fill="#E2FFF4"><circle cx="300" cy="258" r="17"/><circle cx="390" cy="268" r="17"/><circle cx="480" cy="260" r="17"/><circle cx="566" cy="226" r="17"/></g>
+    <circle cx="430" cy="404" r="28" fill="#FFE2A0"/>
+  </g>
+</svg>

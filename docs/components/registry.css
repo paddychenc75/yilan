@@ -1,0 +1,17 @@
+.partPreview{display:flex;align-items:center;justify-content:center;position:relative;width:100%;min-width:0}
+.partStudio .partPreview{max-width:350px;min-height:144px}
+.partStudio .dock{margin-top:-18px}
+.partStudio .announce{left:31%;width:56%;bottom:10px;line-height:16px}
+.partModes button{min-width:96px}
+.ovCards[data-state=focus] .partPreview .keyFocus{outline:2px solid var(--ring);outline-offset:2px}
+.ovCards:is([data-state=hover],[data-state=pressed]) .partPreview .simulated{filter:brightness(var(--lightness))}
+.ovTitle .ovFind{width:184px;max-width:100%;margin:0;height:30px;flex:none}
+.ovFind input{min-width:0;width:0;flex:1}
+.ovFind button{height:22px;width:22px;border-radius:50%}
+.ovFind button:hover{background:var(--hover)}
+.ovFind:has(input:not(:placeholder-shown)) kbd{display:none}
+.ovFind kbd{font:12px ui-monospace,monospace;color:var(--muted)}
+.ovCards .ovCard[hidden],.ovFind button[hidden]{display:none}
+#emptyGallery{text-align:center;padding:28px 0;color:var(--textSecondary)}
+@media(max-width:1170px){.ovTitle{flex-wrap:wrap;height:auto;min-height:34px;gap:8px}}
+@media(max-width:740px){.ovTitle .ovFind{order:-1;width:100%}}

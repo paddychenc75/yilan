@@ -1,0 +1,32 @@
+#tokenPreview{display:grid;grid-template-columns:minmax(265px,1.2fr) minmax(280px,1fr);gap:20px;align-items:center;
+  border:1px solid var(--divider);border-radius:16px;padding:12px 20px 12px 12px;margin-bottom:16px;background:#1c2021;scroll-margin-block:16px}
+.sampleStage{position:relative;display:flex;align-items:center;justify-content:center;isolation:isolate;overflow:hidden;height:164px;
+  background:linear-gradient(#10242522,#13242266),url(screenshots/zh-browse.jpg) 80% 38%/148% auto;border-radius:10px}
+.sampleStage.plain{background:#424a48}
+.sampleContent{min-width:0}
+.sampleHead,.sampleHead>div,.sampleActions,.sampleTime,.sampleKeys,.sampleKeys>div{display:flex;align-items:center;gap:6px}
+.sampleHead,.sampleKeys,.sampleTime{justify-content:space-between}
+.sampleHead strong{font-size:15px}
+.sampleContent span{font:11.5px var(--mono);color:var(--muted)}
+.sampleHead button{width:24px;height:24px;font-size:21px}
+.sampleHead button:disabled{opacity:.4}
+.viewToken{display:block;max-width:100%;color:var(--selectionLabel);font:12px/1.6 var(--mono);overflow-wrap:anywhere;text-align:left}
+.sampleContent p{margin:7px 0 9px;color:var(--textSecondary);font-size:12.5px;line-height:1.55}
+.sampleTime input{flex:1;min-width:0;height:18px;accent-color:var(--control);margin:0}
+.sampleTime span{min-width:98px;text-align:right}
+.sampleActions{justify-content:space-between;flex-wrap:wrap;gap:4px}
+.sampleActions>div{width:100%}
+.sampleActions button,.previewToken{height:27px;padding:0 10px;background:var(--subtle);font-size:12px}
+.sampleKeys>div{margin-left:auto;gap:2px}
+.sampleKeys>div button{padding:0 7px;font-variant-numeric:tabular-nums}
+.sampleActions button[aria-pressed=true],.previewToken[aria-pressed=true]{background:var(--selection);color:var(--selectionLabel)}
+.sampleActions .runMotion{color:var(--onPrimary);background:var(--actionPrimary);min-width:52px;border-radius:14px}
+.sampleActions button:hover,.previewToken:hover{box-shadow:inset 0 0 0 1px #ffffff40}
+.previewToken{color:var(--selectionLabel);white-space:nowrap;flex:none;padding-inline:8px}
+@media(max-width:690px){
+  #tokenPreview{padding:12px;grid-template-columns:minmax(0,1fr);gap:10px}
+  .sampleKeys>div button{padding:0 5px}
+}
+
+.previewToken{flex:none}
+.sampleCaption{font-size:12.5px;line-height:1.35;text-wrap:pretty}

@@ -42,6 +42,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
     case videoBack5 = "video.back5", videoForward5 = "video.forward5"
     case videoFrameBack = "video.frameBack", videoFrameForward = "video.frameForward"
     case videoMute = "video.mute"
+    case videoSaveFrame = "video.saveFrame", videoCopyFrame = "video.copyFrame"
 
     /// 按星级取：1–5 是评 N 星，0 是清除星级（同 `FileAction.rate`）
     static func rate(_ stars: Int) -> ShortcutAction {
@@ -136,7 +137,7 @@ enum ShortcutDefaults {
 
     static func row(_ a: ShortcutAction) -> ShortcutDefault { table[a]! }
 
-    /// 全部 59 行，按 `ShortcutAction.allCases` 的顺序
+    /// 按 `ShortcutAction.allCases` 的顺序
     static var all: [ShortcutDefault] { ShortcutAction.allCases.map(row) }
 
     private static let table: [ShortcutAction: ShortcutDefault] = Dictionary(uniqueKeysWithValues: rows.map { ($0.action, $0) })
@@ -221,6 +222,8 @@ enum ShortcutDefaults {
             r(.videoFrameBack, .video, [.char(",", 43)], nil, legacy: [.code(43), .char(",", 43), .char(",", 43, .shift)]),
             r(.videoFrameForward, .video, [.char(".", 47)], nil, legacy: [.code(47), .char(".", 47), .char(".", 47, .shift)]),
             r(.videoMute, .video, [.char("m", 46)], nil),
+            r(.videoSaveFrame, .video, [.char("s", 1, [.shift, .command])], repeats: false, .saveFrame),
+            r(.videoCopyFrame, .video, [.char("c", 8, [.shift, .command])], repeats: false, .copyFrame),
         ]
         precondition(rows.map(\.action) == ShortcutAction.allCases, "默认表的行序要和 ShortcutAction 的声明顺序一致")
         return rows
@@ -265,6 +268,7 @@ enum ShortcutDefaults {
         .trash: "移到废纸篓", .copyPath: "拷贝文件路径", .copyFileNames: "拷贝文件名",
         .videoBack5: "快退 5 秒", .videoForward5: "快进 5 秒", .videoFrameBack: "后退一帧", .videoFrameForward: "前进一帧",
         .videoMute: "静音", .videoPlayPause: "播放 / 暂停",
+        .videoSaveFrame: "把当前画面存为图片", .videoCopyFrame: "拷贝当前画面",
     ]
 
     /// 动作的英文名（KA 表 English 列；写进 Localizable.xcstrings，测试核对两边一致）
@@ -285,5 +289,6 @@ enum ShortcutDefaults {
         .trash: "Move to Trash", .copyPath: "Copy File Path", .copyFileNames: "Copy File Names",
         .videoBack5: "Back 5 Seconds", .videoForward5: "Forward 5 Seconds", .videoFrameBack: "Back One Frame", .videoFrameForward: "Forward One Frame",
         .videoMute: "Mute", .videoPlayPause: "Play / Pause",
+        .videoSaveFrame: "Save Current Frame as Image", .videoCopyFrame: "Copy Current Frame",
     ]
 }

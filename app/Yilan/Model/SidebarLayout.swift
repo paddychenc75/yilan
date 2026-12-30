@@ -7,7 +7,7 @@ import CoreGraphics
 enum SidebarState: Equatable, Sendable {
     /// 停靠：占窗口左边一列，看图区往右让（SB-05）
     case docked
-    /// 宽窗里用户自己收起的（SB-23、SB-42），或者从没选过（v0.8 第二轮 UI-01 默认收起）
+    /// 用户自己收起的（SB-23、SB-42，欢迎页的收起选择只在本次欢迎有效）
     case hiddenByUser
     /// 窗口窄了放不下停靠（SB-38、SB-39）：不管用户选的是显示、收起还是没选过，点一次按钮就临时浮出（v0.8 第二轮 UI-03）
     case hiddenAuto
@@ -36,6 +36,8 @@ struct SidebarPresentation: Equatable, Sendable {
 enum SidebarLayout {
     /// 默认宽度、最窄、最宽（SB-07）
     static let defaultWidth: CGFloat = 232
+    /// 欢迎页始终给左栏留出空间，窄窗下为主操作留出至少 432pt（VA3-18）。
+    static let compactWelcomeWidth: CGFloat = 208
     static let minWidth: CGFloat = 180
     static let maxWidth: CGFloat = 360
     /// 看图区至少要这么宽，不够就自动收起（SB-38）；信息面板开着时 1000（SB-39，第四部分第 4 条决定）
@@ -45,17 +47,21 @@ enum SidebarLayout {
     static let stageMargins: CGFloat = 32
     /// 右边缘里外各 5、一共 10 宽的范围可以拖宽度（UI-48，改 SB-08 的各 4）
     static let resizeHandle: CGFloat = 5
+    /// 拖宽热区伸进侧栏的宽度，其余在外侧
+    static let resizeInside: CGFloat = 2
 
     struct Input: Equatable, Sendable {
         var windowWidth: CGFloat
         var width: CGFloat = SidebarLayout.defaultWidth
-        /// 用户的选择（存设置，不含自动收起，SB-43）；没存过时是 false（v0.8 第二轮 UI-01）
+        /// 浏览时的选择（存设置，不含自动收起，SB-43）
         var userWantsVisible = false
         var infoPanelOpen = false
         /// 铺满窗口、全屏、幻灯片（SB-31）
         var suppressed = false
         /// 窄窗里用户点了按钮 / 按了 ⌃⌘S（SB-45、UI-03）
         var overlayRequested = false
+        /// nil 表示已进入浏览；欢迎页的显隐不读写浏览偏好（VA3-18）。
+        var welcomeVisible: Bool? = nil
     }
 
     /// 宽度夹在 180–360；读不出来（不是有限的数）按默认
@@ -77,19 +83,21 @@ enum SidebarLayout {
 
     /// 这个窗口放不放得下停靠（宽窗 / 窄窗，规格 7.0；给“窄窗点一次就浮出”用，UI-03）
     static func fitsDocked(_ input: Input) -> Bool {
-        fits(windowWidth: input.windowWidth, width: clampWidth(input.width), infoPanelOpen: input.infoPanelOpen)
+        input.welcomeVisible != nil || fits(windowWidth: input.windowWidth, width: input.width, infoPanelOpen: input.infoPanelOpen)
     }
 
     /// v0.8 第二轮（技术方案第五部分 3.1）：先看放不放得下。
     /// 放不下（窄窗）：不管用户选的是什么，浮不浮出只看 overlayRequested（UI-03）；
     /// 放得下（宽窗）：按用户的选择停靠或收起，浮出自然没了，所以拉宽以后回到原来的选择（UI-07）
     static func decide(_ input: Input) -> SidebarPresentation {
-        let width = clampWidth(input.width)
+        let width = input.welcomeVisible == nil ? clampWidth(input.width)
+            : (input.windowWidth < 800 ? compactWelcomeWidth : defaultWidth)
         // 铺满等：一律不显示，不改用户的选择，退出后自然回到原样（SB-31、SB-32）
         if input.suppressed { return SidebarPresentation(state: .suppressed, width: width) }
         guard fitsDocked(input) else {
             return SidebarPresentation(state: .hiddenAuto, overlay: input.overlayRequested, width: width)
         }
-        return SidebarPresentation(state: input.userWantsVisible ? .docked : .hiddenByUser, width: width)
+        let visible = input.welcomeVisible ?? input.userWantsVisible
+        return SidebarPresentation(state: visible ? .docked : .hiddenByUser, width: width)
     }
 }

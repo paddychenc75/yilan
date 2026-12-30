@@ -53,11 +53,11 @@ struct FavoriteFoldersSettings: View {
             HStack(spacing: 8) {
                 Text("常用文件夹", comment: "设置 › 通用：组标题（TF-T01）")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.text3)
+                    .foregroundStyle(YilanColor.textTertiary)
                 Spacer(minLength: 8)
                 Text("最多 3 个", comment: "设置 › 通用：常用文件夹组标题右边（TF-T02）")
                     .font(.system(size: 11))
-                    .foregroundStyle(Theme.text3)
+                    .foregroundStyle(YilanColor.textTertiary)
             }
             .padding(.horizontal, 4)
             SettingsGroup {
@@ -72,8 +72,8 @@ struct FavoriteFoldersSettings: View {
             }
             Text("按 ⌥1–⌥3 把当前这一张（图标视图里是选中的）送到第 1–3 个。“当前文件夹里的”“当前文件夹旁边的”跟着你正在看的文件夹走，没有这个文件夹时第一次送会建好。",
                  comment: "设置 › 通用：常用文件夹组下面的说明（FV-T08）；⌥1–⌥3 不跟着改键变（KC-171）")
-                .font(.system(size: 11.5))
-                .foregroundStyle(Theme.text3)
+                .font(.system(size: YilanMetrics.captionSize))
+                .foregroundStyle(YilanColor.textTertiary)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
@@ -106,13 +106,13 @@ struct FavoriteFoldersSettings: View {
                 HStack(spacing: 8) {
                     FavoriteKeyCap(stroke: keys.keymap.primaryKey(for: .favorite(index)), layout: keys.layout)
                         .opacity(gone ? 0.45 : 1)
-                    SettingsMenu(selection: Binding(get: { slot.place }, set: { changePlace($0, row: index) }),
+                    YilanCompactMenu(label: String(localized: "常用文件夹的位置", comment: "读屏：常用文件夹一行选位置的下拉"), selection: Binding(get: { slot.place }, set: { changePlace($0, row: index) }),
                                  options: [(.fixed, "固定的文件夹"), (.inside, "当前文件夹里的"), (.beside, "当前文件夹旁边的")])
                         .disabled(picking)
                     if slot.place == .fixed {
                         fixedFolder(slot, look: look, gone: gone)
                         Button { pickFixed(row: index) } label: { Text("更改", comment: "设置：常用文件夹一行的按钮（TF-T03）") }
-                            .buttonStyle(GrayButtonStyle(enabled: !picking))
+                            .buttonStyle(YilanActionStyle.settings())
                             .disabled(picking)
                     } else {
                         FolderNameField(text: nameBinding(index), invalid: problem != nil,
@@ -123,19 +123,17 @@ struct FavoriteFoldersSettings: View {
                 }
                 // ①下 红字名字问题（FV-28 至 FV-30）、黄字找不到（FV-24）、黄字只读（0.7 TF-99）
                 if let problem {
-                    Text(verbatim: Self.problemText(problem))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Self.red)
+                    YilanInlineNote(Self.problemText(problem), tone: .error)
                         .padding(.leading, 38)
                 }
                 if gone {
-                    warning(Text("找不到这个文件夹，它所在的磁盘可能没有接上。", comment: "设置：常用文件夹不在时路径下面的黄字（TF-T07）"))
+                    YilanInlineNote(String(localized: "找不到这个文件夹，它所在的磁盘可能没有接上。", comment: "设置：常用文件夹不在时路径下面的黄字（TF-T07）"), tone: .warning)
                         .padding(.leading, 38)
                 }
                 noteView(row: index)
                 // ② 移动 / 复制 → 灰字 → 移除（FV-04、FV-33、FV-34）
                 HStack(spacing: 8) {
-                    SettingsSegmented(selection: Binding(get: { slot.mode }, set: { changeMode($0, row: index) }),
+                    YilanCompactSegments(label: String(localized: "常用文件夹"), selection: Binding(get: { slot.mode }, set: { changeMode($0, row: index) }),
                                       options: [(.move, "移动"), (.copy, "复制")])
                     Group {
                         if slot.mode == .move {
@@ -144,20 +142,20 @@ struct FavoriteFoldersSettings: View {
                             Text("原处的文件留着，不能撤销", comment: "设置：常用文件夹的方式是复制时的灰字（FV-T06）")
                         }
                     }
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Theme.text3)
+                    .font(.system(size: YilanMetrics.captionSize))
+                    .foregroundStyle(YilanColor.textTertiary)
                     .lineLimit(1)
                     .fixedSize()
                     Spacer(minLength: 8)
                     Button { remove(index) } label: { Text("移除", comment: "设置：常用文件夹一行的按钮（TF-T03）") }
-                        .buttonStyle(GrayButtonStyle())
+                        .buttonStyle(YilanActionStyle.settings())
                 }
                 .padding(.leading, 38)
                 // ③ 相对位置才有：现在按会送到哪（FV-05、FV-36 至 FV-45）
                 if !isDraft, let line = nowLine(index, slot) {
                     Text(verbatim: line)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Theme.text2)
+                        .font(.system(size: YilanMetrics.captionSize))
+                        .foregroundStyle(YilanColor.textSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(line)
@@ -174,16 +172,16 @@ struct FavoriteFoldersSettings: View {
         HStack(spacing: 6) {
             Image(systemName: "folder")
                 .font(.system(size: 13))
-                .foregroundStyle(gone ? Theme.text3 : Theme.accent)
+                .foregroundStyle(gone ? YilanColor.textTertiary : Theme.accent)
                 .frame(width: 15, height: 15)
             Text(verbatim: slot.displayName)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(gone ? Theme.text3 : .white)
+                .font(.system(size: YilanMetrics.compactLabelSize, weight: .medium))
+                .foregroundStyle(gone ? YilanColor.textTertiary : .white)
                 .lineLimit(1)
                 .fixedSize()
             Text(verbatim: look?.breadcrumb ?? slot.displayPath)
                 .font(Theme.mono(11, .regular))
-                .foregroundStyle(Theme.text3)
+                .foregroundStyle(YilanColor.textTertiary)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help(slot.displayPath)
@@ -200,12 +198,12 @@ struct FavoriteFoldersSettings: View {
                 Group {
                     if count == 0 {
                         Text("还没有常用文件夹", comment: "设置：一个常用文件夹都没设（TF-T05）")
-                            .font(.system(size: 13))
-                            .foregroundStyle(Theme.text2)
+                            .font(.system(size: YilanMetrics.labelSize))
+                            .foregroundStyle(YilanColor.textSecondary)
                     } else {
                         Text("还可以再添加 \(FavoriteFolders.limit - count) 个", comment: "设置：还能再加几个常用文件夹（TF-T06）")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.text3)
+                            .font(.system(size: YilanMetrics.smallLabelSize))
+                            .foregroundStyle(YilanColor.textTertiary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -215,7 +213,7 @@ struct FavoriteFoldersSettings: View {
                         Text("添加", comment: "设置：添加常用文件夹的按钮（FV-T07，取代 0.7 的“添加文件夹…”）")
                     }
                 }
-                .buttonStyle(GrayButtonStyle())
+                .buttonStyle(YilanActionStyle.settings())
             }
             noteView(row: rowCount)
         }
@@ -227,23 +225,11 @@ struct FavoriteFoldersSettings: View {
     @ViewBuilder
     private func noteView(row: Int) -> some View {
         if let note = readOnlyNote, note.row == row {
-            warning(Text(verbatim: note.text))
+            YilanInlineNote(note.text, tone: .warning)
                 .padding(.leading, row < rowCount ? 38 : 0)
                 .transition(.opacity)
         }
     }
-
-    /// 黄色小字，前面带警告图标（0.7 TF-15、TF-99）
-    private func warning(_ text: Text) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: "exclamationmark.triangle").font(.system(size: 10, weight: .semibold))
-            text.font(.system(size: 11.5))
-        }
-        .foregroundStyle(Theme.yellow)
-    }
-
-    /// 设计稿 .er8 的红字
-    private static let red = Color(red: 1, green: 138 / 255, blue: 128 / 255)
 
     /// 名字问题的说明（FV-27 至 FV-30）：和新建文件夹对话框同一批说明，“/”“:”、空的、重复用这一部分自己的（FV-T16 至 FV-T18）
     nonisolated static func problemText(_ problem: FavoriteNameProblem) -> String {
@@ -469,35 +455,9 @@ struct FavoriteKeyCap: View {
     let layout: KeyLayout
 
     var body: some View {
-        Group {
-            if let stroke {
-                Text(verbatim: stroke.label(in: layout))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.white)
-            } else {
-                Text("未设置", comment: "没有键的键帽（KC-T07）")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.text3)
-            }
-        }
-        .lineLimit(1)
-        .fixedSize()
-        .padding(.horizontal, 6)
-        .frame(minWidth: 30, minHeight: 22, maxHeight: 22)
-        .background {
-            if stroke != nil {
-                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.1))
-            }
-        }
-        .overlay {
-            if stroke != nil {
-                RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-            } else {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(stroke.map { Text(verbatim: $0.label(in: layout)) } ?? Text("未设置", comment: "没有键的键帽（KC-T07）"))
+        let text = stroke?.label(in: layout) ?? String(localized: "未设置", comment: "没有键的键帽（KC-T07）")
+        KeyCap(text: text, style: stroke == nil ? .unset : .normal, minWidth: 30)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: text))
     }
 }

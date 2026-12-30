@@ -490,7 +490,7 @@ struct FavoriteTransferTests {
         #expect(m.favoriteMenuItems(.gridItem).allSatisfy { !$0.enabled })
     }
 
-    // 阶段 5 设计稿对照（画板 464）：送到常用文件夹之后的提示条「⌘Z 撤销」前面没有圆点；0.6 的「移动到文件夹…」照旧带圆点
+    // 阶段 5 设计稿对照（画板 464）：送到常用文件夹之后的提示条“撤销 ⌘Z”前面没有圆点；0.6 的「移动到文件夹…」照旧带圆点
     @Test("设计稿 464：常用文件夹的移动、复制提示条不画圆点；选文件夹面板那条路（0.6）仍画")
     func favoriteToastHasNoDot() async throws {
         let dir = try tmpFolder("src", [("aurora.jpg", "aurora.jpg"), ("IMG_2034.jpg", "IMG_2034.jpg"), ("harbor_night.png", "harbor_night.png")])

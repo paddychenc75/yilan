@@ -35,7 +35,6 @@ struct FilterButton: View {
     /// 鼠标在按钮上、不在小叉上（条件列表跟着它出现和消失，FL-75）
     var onHoverBody: (Bool) -> Void = { _ in }
 
-    @State private var hoverX = false
     @State private var hoverBody = false
 
     static let height: CGFloat = 32
@@ -78,15 +77,15 @@ struct FilterButton: View {
                     if active, condition == nil {
                         Text(verbatim: "\(summary.kinds)")
                             .font(Look.numbers(.system(size: 10.5, weight: .bold)))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(YilanColor.onPrimary)
                             .padding(.horizontal, 4)
                             .frame(minWidth: 16, minHeight: 16)
-                            .background(Capsule().fill(Look.accent))
+                            .background(Capsule().fill(YilanColor.actionPrimary))
                     }
                 }
                 .padding(.leading, 8)
                 // 面板开着时小叉不显示，位置算在按钮里：再点一次就是关面板（FB8）
-                .padding(.trailing, clears ? 4 + (open ? Self.clearWidth : 0) : 8)
+                .padding(.trailing, clears ? (open ? 4 + Self.clearWidth : 0) : 8)
                 .frame(height: Self.height)
                 .contentShape(Rectangle())
             }
@@ -96,22 +95,13 @@ struct FilterButton: View {
             .accessibilityLabel(Text("筛选"))
             .accessibilityValue(Text(verbatim: summary.parts.joined(separator: ", ")))
             if clears, !open {
-                Button(action: onClear) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 7, weight: .heavy))
-                        .frame(width: 16, height: 16)
-                        .background(Circle().fill(Look.accentTint.opacity(hoverX ? 0.42 : 0.2)))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, 6)
-                .frame(height: Self.height)
-                .onHover { hoverX = $0 }
-                .help(Text(verbatim: clearHelp))
-                .accessibilityLabel(Text("清除筛选"))
+                YilanClearButton(label: String(localized: "清除筛选"), hint: clearHelp, tint: Look.accentTint, action: onClear)
+                    // 能点的范围 24，画出来仍离右边 6
+                    .padding(.trailing, 2)
+                    .frame(height: Self.height)
             }
         }
-        .font(.system(size: 13, weight: .regular))
+        .font(.system(size: YilanMetrics.labelSize, weight: .regular))
         .lineLimit(1)
         .foregroundStyle(lit ? Look.accentTint : Color.white)
         .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
@@ -141,18 +131,18 @@ struct FilterConditionList: View {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 3) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     GridRow {
-                        Text(verbatim: line.title).foregroundStyle(Theme.text2).fixedSize()
+                        Text(verbatim: line.title).foregroundStyle(YilanColor.textSecondary).fixedSize()
                         Text(verbatim: line.text).fontWeight(.medium).foregroundStyle(.white)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(width: valueWidth, alignment: .leading)
                     }
                 }
             }
-            .font(.system(size: 12))
-            Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
+            .font(.system(size: YilanMetrics.smallLabelSize))
+            YilanDivider()
                 .padding(.top, 8)
             Text("符合 \(Formatting.count(matching)) 个，共 \(Formatting.count(total)) 个", comment: "条件列表的最后一行（FL-78）")
-                .font(.system(size: 11)).foregroundStyle(Theme.text3)
+                .font(.system(size: 11)).foregroundStyle(YilanColor.textTertiary)
                 .padding(.top, 7)
         }
         .padding(EdgeInsets(top: 10, leading: 13, bottom: 10, trailing: 13))
@@ -187,11 +177,9 @@ enum FilterScroll {
     }
 }
 
-/// 筛选面板（设计稿 .fpop）：宽 336，圆角 22，内边距 14 / 16 / 12，厚玻璃；分区可以继续往下加
+/// 筛选面板（画板 1114）：外壳、标题行、分段同排序面板；分区可以继续往下加
 struct FilterPanel: View {
-    /// v0.8 UI-90：宽 318，圆角 18，材质同 VP-11
-    static let width: CGFloat = 318
-    static let radius: CGFloat = 18
+    static let width = YilanPopover.width
 
     let filter: BrowseFilter
     let type: MediaFilter
@@ -211,21 +199,20 @@ struct FilterPanel: View {
     /// 保护分区（LK2）
     var onToggleProtection: () -> Void = {}
     let onClear: () -> Void
+    var onClose: () -> Void = {}
+    /// 箭头中心离面板左边多远
+    var tip: CGFloat = YilanPopover.width / 2
     /// 「清除筛选」能不能点：看用户选的原样（含暂时不起作用的，FL-126）；nil = 看 filter
     var canClear: Bool? = nil
     /// 中间各分区最多多高：窗口矮时头部、排序一行和底部不动，中间在面板里滚动（FL-31、设计稿 419）
     var maxSectionsHeight: CGFloat = 420
-    /// 整个面板最多多高（v0.8 UI-115：面板最低到窗口底上面 12）；中间一块再按头部、排序一行、底部实际量到的高让出来。nil = 不限
+    /// 整个面板最多多高（v0.8 UI-115：面板最低到窗口底上面 12）；中间一块再按头部、底部实际量到的高让出来。nil = 不限
     var maxHeight: CGFloat? = nil
     // 拍摄信息一组（v0.7 FL）
     var table: FactsTable = .empty
     var captureProgress: BrowserModel.CaptureProgress? = nil
     var onCapture: (CaptureValue) -> Void = { _ in }
     var onCaptureMonth: ([Int32]) -> Void = { _ in }
-    /// 底部「排序」一行显示的排序（ST-12）
-    var sort: ItemSortOrder? = nil
-    /// 底部「排序」一行的按钮：弹出排序菜单（ST-13）。菜单关掉才返回
-    var onSort: () -> Void = {}
     /// 格式分区第三行的插槽：C 的「实况」「RAW + JPEG」两个胶囊（技术方案第三部分 3.2.8）
     var pairChips: AnyView? = nil
 
@@ -234,18 +221,21 @@ struct FilterPanel: View {
     /// 此刻滚到哪（内容的 y）、内容多高
     @State private var scrollOffset: CGFloat = 0
     @State private var contentHeight: CGFloat = 0
-    /// 头部、排序一行、底部量到的高（中文、英文、底部说明折不折行都不一样）。量到之前按 FixedParts.estimate
+    /// 头部、底部量到的高（中文、英文、底部说明折不折行都不一样）。量到之前按 FixedParts.estimate
     @State private var fixed = FixedParts()
+    @State private var keyTarget = KeyRouter.FilterFocus()
+    @Namespace private var focusScope
+    @FocusState private var containsFocus: Bool
+    @FocusState private var focusedType: MediaFilter?
 
     /// 面板里不滚动的几块的高
     struct FixedParts: Equatable {
-        var header: CGFloat = 20
-        var sort: CGFloat = 31
+        var header: CGFloat = 24
         var footer: CGFloat = 41
 
-        /// 上下内边距 14 + 12，分块之间 14（有排序一行时 3 处，没有时 2 处）
-        func total(hasSort: Bool) -> CGFloat {
-            14 + 12 + header + (hasSort ? sort : 0) + footer + 14 * (hasSort ? 3 : 2)
+        /// 上下内边距 14 + 12，头部与底部分别留 14 点，排序在顶栏独立呈现（VA5-01）
+        var total: CGFloat {
+            14 + 12 + header + footer + 14 * 2
         }
     }
 
@@ -264,12 +254,12 @@ struct FilterPanel: View {
     static let bottomFade: CGFloat = 22
 
     var body: some View {
-        let limit = Self.sectionsLimit(maxHeight: maxHeight, fixed: fixed.total(hasSort: sort != nil), cap: maxSectionsHeight)
+        let limit = Self.sectionsLimit(maxHeight: maxHeight, fixed: fixed.total, cap: maxSectionsHeight)
         let fades = Self.showsBottomFade(offset: scrollOffset, contentHeight: contentHeight, viewport: min(contentHeight, limit))
         VStack(alignment: .leading, spacing: 14) {
             header
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fixed.header = $0 }
-            ScrollView(.vertical) {
+            YilanScrollView(position: $scroll) {
                 VStack(alignment: .leading, spacing: 14) {
                     // 类型在最上面（v0.8.1 FB2）
                     typeSection
@@ -296,12 +286,10 @@ struct FilterPanel: View {
                 // 量分区位置的坐标系跟着内容走，量到的就是内容里的 y（和滚到哪无关）
                 .coordinateSpace(.named(FilterScroll.space))
             }
-            .scrollPosition($scroll)
             .onScrollGeometryChange(for: CGPoint.self) { CGPoint(x: $0.contentOffset.y, y: $0.contentSize.height) } action: { _, g in
                 scrollOffset = g.x
                 contentHeight = g.y
             }
-            .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.never)
             .frame(maxHeight: limit)
             .fixedSize(horizontal: false, vertical: true)
@@ -313,34 +301,41 @@ struct FilterPanel: View {
                         .frame(height: Self.bottomFade)
                 }
             }
-            if let sort {
-                sortRow(sort)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fixed.sort = $0 }
-            }
             footer
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fixed.footer = $0 }
         }
-        .padding(EdgeInsets(top: 14, leading: 15, bottom: 12, trailing: 15))
+        .padding(YilanPopover.padding)
         .frame(width: Self.width)
-        .lookPopupGlass(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+        .modifier(YilanPopoverSurface(tip: tip))
+        .focusScope(focusScope)
+        .focusSection()
+        .focused($containsFocus)
+        .onAppear {
+            KeyRouter.shared.filterFocus = keyTarget
+            // “全部”一直可用。失焦后第一个导航键重新进入面板，不把原键送给底图。
+            keyTarget.enter = { [first = $focusedType] in first.wrappedValue = .all }
+            if !(KeyRouter.shared.mainWindow?.firstResponder is NSText) { focusedType = type }
+        }
+        .onChange(of: containsFocus, initial: true) { _, inside in keyTarget.containsFocus = inside }
+        .onDisappear {
+            if KeyRouter.shared.filterFocus === keyTarget { KeyRouter.shared.filterFocus = nil }
+            keyTarget.enter = {}
+        }
     }
 
     // MARK: 头部：筛选 / 符合 N 个 共 M 个
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("筛选").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-            Spacer(minLength: 8)
-            if loadingRatings {
-                Text("正在读取星级…").font(.system(size: 11)).foregroundStyle(Theme.text3)
+        YilanPopoverHeader(title: "筛选", close: onClose) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                if loadingRatings {
+                    Text("正在读取星级…").foregroundStyle(YilanColor.textSecondary)
+                }
+                let count = Text(verbatim: Formatting.count(facets.resultCount)).font(Theme.mono(13, .semibold)).foregroundColor(.white)
+                Text("符合 \(count) 个 · 共 \(facets.total) 个", comment: "筛选面板头部：符合条件的个数，和文件夹里一共几个")
             }
-            Text("符合 \(Text(verbatim: Formatting.count(facets.resultCount)).font(Theme.mono(13, .semibold)).foregroundColor(.white)) 个",
-                 comment: "筛选面板头部：结果数；%@ 是数字")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Theme.text2)
-            Text("共 \(facets.total) 个", comment: "筛选面板头部：文件夹里一共几个文件")
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.text3)
+            .font(.system(size: YilanMetrics.smallLabelSize))
+            .foregroundStyle(YilanColor.textSecondary)
         }
     }
 
@@ -348,9 +343,8 @@ struct FilterPanel: View {
 
     private var typeSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("类型", comment: "筛选面板：类型分区的标题").textCase(.uppercase)
-                .font(.system(size: 10.5, weight: .semibold)).tracking(0.63).foregroundStyle(Theme.text3)
-            TypeSegments(selection: type, counts: typeCounts, onSelect: onType)
+            YilanPopoverSection(title: Text("类型", comment: "筛选面板：类型分区的标题"))
+            TypeSegments(selection: type, counts: typeCounts, onSelect: onType, focus: $focusedType)
         }
     }
 
@@ -366,14 +360,11 @@ struct FilterPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             // 标题右边：「不低于」|「等于」，只对选中的 N 星起作用；不限 / 未评星时置灰
             HStack {
-                // 英文全大写显示，和「拍摄信息」「排序」同一种写法（负责人 2026-12-07 定照设计稿统一英文）
-                Text("星级").textCase(.uppercase)
-                    .font(.system(size: 10.5, weight: .semibold)).tracking(0.63).foregroundStyle(Theme.text3)
-                Spacer()
+                YilanPopoverSection(title: Text("星级"))
                 ComparisonSegments(level: ratingValue, selected: filter.rating.effectiveComparison, onSelect: onComparison)
             }
             HStack(spacing: 8) {
-                FilterChip(title: Text("不限"), count: nil, selected: filter.rating.mode == .any, enabled: true) { onRating(.any) }
+                FilterChip(title: Text("不限"), count: nil, selected: filter.rating.mode == .any, enabled: true, exclusive: true) { onRating(.any) }
                 StarRow(rating: ratingValue, size: 21, spacing: 4,
                         includesHigher: filter.rating.effectiveComparison == .atLeast,
                         help: { n in
@@ -383,10 +374,10 @@ struct FilterPanel: View {
                     onRating(value == 0 ? .any : .stars(value))
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 28)
-                .background(Capsule().fill(Color.white.opacity(0.07)))
+                .frame(height: 26)
+                .background(Capsule().fill(YilanColor.choiceTrack))
                 FilterChip(title: Text("未评星"), count: Formatting.count(facets.unratedCount), countMinWidth: 20,
-                           selected: filter.rating.mode == .unrated, enabled: true) {
+                           selected: filter.rating.mode == .unrated, enabled: true, exclusive: true) {
                     onRating(filter.rating.mode == .unrated ? .any : .unrated)
                 }
             }
@@ -413,16 +404,18 @@ struct FilterPanel: View {
                 ? Text("已选 \(filter.tags.selectedCount) 个", comment: "筛选面板标签分区的当前值（TX-F01）") : Text("不限"))
             // 「没有颜色标签」单独占第一行（SP-01、设计稿 528）：和下面的标签胶囊之间 12（6 + 换行 + 6）
             let noTagCount = facets.noColorTagCount
-            NoColorTagChip(count: Formatting.count(noTagCount), selected: filter.tags.noColorTag,
-                           enabled: noTagCount > 0 || filter.tags.noColorTag, action: onToggleNoColorTag)
+            FilterChip(title: Text(verbatim: TagCriterion.noColorTagTitle), mark: .ring,
+                       count: Formatting.count(noTagCount), selected: filter.tags.noColorTag,
+                       enabled: noTagCount > 0 || filter.tags.noColorTag, action: onToggleNoColorTag)
                 .padding(.bottom, tagFacets.isEmpty ? 0 : 4)
             FlowLayout(spacing: 6) {
                 ForEach(tagFacets) { facet in
                     let count = facets.tagCounts[facet.key] ?? 0
                     let selected = filter.tags.selected.contains(facet.key)
                     // 数量为 0 且没选中的变灰、不能点；已选中的数量变成 0 仍然可以点（spec TG4-06）
-                    TagFilterChip(facet: facet, count: Formatting.count(count), selected: selected,
-                                  enabled: count > 0 || selected) { onToggleTag(facet) }
+                    FilterChip(title: Text(verbatim: facet.name), mark: facet.color.map { .dot($0.color) } ?? .ring,
+                               count: Formatting.count(count), selected: selected,
+                               enabled: count > 0 || selected) { onToggleTag(facet) }
                 }
             }
         }
@@ -480,13 +473,7 @@ struct FilterPanel: View {
     }
 
     private func sectionTitle(_ title: Text, value: Text) -> some View {
-        HStack {
-            // 分区小标题英文全大写显示（同上）
-            title.textCase(.uppercase)
-                .font(.system(size: 10.5, weight: .semibold)).tracking(0.63).foregroundStyle(Theme.text3)
-            Spacer()
-            value.font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.text2)
-        }
+        YilanPopoverSection(title: title, value: value)
     }
 
     // MARK: 底部
@@ -499,121 +486,102 @@ struct FilterPanel: View {
     /// 面板底部的说明（KC-170）：⌘F 跟着“打开 / 关闭筛选面板”的键变；它没有键时不写这一段
     static func footerText(_ keymap: Keymap, layout: KeyLayout) -> String {
         guard let key = keymap.primaryKey(for: .filterPanel) else {
-            return String(localized: "数字键选星级 · Esc 关闭", comment: "筛选面板底部（KC-T53）")
+            return String(localized: "数字键选星级", comment: "筛选面板底部（KC-T53）")
         }
-        return String(localized: "数字键选星级 · \(key.label(in: layout)) 开关 · Esc 关闭", comment: "筛选面板底部；%@ 是“打开 / 关闭筛选面板”现在的键")
+        return String(localized: "数字键选星级 · \(key.label(in: layout)) 开关", comment: "筛选面板底部；%@ 是“打开 / 关闭筛选面板”现在的键")
     }
 
     private var footer: some View {
         VStack(spacing: 10) {
-            Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
+            YilanDivider()
             HStack {
                 let clearable = canClear ?? filter.isActive
-                Button(action: onClear) { Text("清除筛选").font(.system(size: 12, weight: .medium)) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(clearable ? Theme.link : Theme.text3)
-                    .disabled(!clearable)
+                YilanLinkButton(String(localized: "清除筛选"), action: onClear).disabled(!clearable)
                 Spacer()
-                footerHint.font(.system(size: 11)).foregroundStyle(Theme.text3)
+                footerHint.font(.system(size: 11)).foregroundStyle(YilanColor.textTertiary)
             }
         }
     }
 }
 
-/// 面板里的小胶囊（设计稿 .fchip）：高 26，左右 10，白 9% 底；选中强调色；不可用 35%
+/// 筛选面板里的胶囊（VA5-93）：高 26，左右 10。能选多个的选中是玉青描边加淡底，只能选一个的是玉青实底。
 struct FilterChip: View {
+    /// 名字前面的图形，直径 10
+    enum Mark: Equatable { case none, dot(Color), ring }
+
     let title: Text
+    var mark = Mark.none
     let count: String?
     /// 数量至少占这么宽（靠右）：数量位数变化时胶囊宽度不变，旁边的控件不跟着动
     var countMinWidth: CGFloat? = nil
     let selected: Bool
     let enabled: Bool
-    /// 数量是 0：变淡但仍可以点（拍摄信息的胶囊，FL-35）；选中的不变淡
+    /// 数量是 0：只把字变淡，仍然可以点（拍摄信息的胶囊，FL-35）；选中的不变淡
     var dimmed = false
+    /// 一组里只能选一个
+    var exclusive = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                title.font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                switch mark {
+                case .none: EmptyView()
+                case .dot(let color): Circle().fill(color).frame(width: 10, height: 10)
+                case .ring: Circle().strokeBorder(lineWidth: 1.5).opacity(0.7).frame(width: 10, height: 10)
+                }
+                title.font(.system(size: YilanMetrics.smallLabelSize, weight: .medium)).lineLimit(1)
                 if let count {
-                    Text(verbatim: count).font(Theme.mono(10.5)).foregroundStyle(selected ? Color.white.opacity(0.8) : Theme.text3)
+                    Text(verbatim: count).font(Theme.mono(10.5)).opacity(selected ? 0.8 : 0.65)
                         .frame(minWidth: countMinWidth, alignment: .trailing)
                 }
             }
             .padding(.horizontal, 10)
             .frame(height: 26)
-            .background(Capsule().fill(selected ? Theme.accent : Color.white.opacity(0.09)))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(selected ? 0 : 0.08), lineWidth: 1))
-            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FilterChipStyle(selected: selected, exclusive: exclusive, dimmed: dimmed && !selected))
         .disabled(!enabled)
-        .opacity(enabled && !(dimmed && !selected) ? 1 : 0.35)
         .fixedSize()
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
-/// 标签分区的胶囊（设计稿 324）：同格式胶囊，前面加色点（无色标签是空心圆圈）；选中时整个变强调色，色点外加一圈白边
-struct TagFilterChip: View {
-    let facet: TagFacet
-    let count: String
+/// 增强可辨性时用明暗和实线圈标出勾选，字数、分行和按压范围不变。
+private struct FilterChipStyle: ButtonStyle {
     let selected: Bool
-    let enabled: Bool
-    let action: () -> Void
+    let exclusive: Bool
+    let dimmed: Bool
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+    private var display = ViewerContrast()
 
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                TagMark(color: facet.color, size: 10, ring: selected)
-                Text(verbatim: facet.name).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1)
-                Text(verbatim: count).font(Theme.mono(10.5)).foregroundStyle(selected ? Color.white.opacity(0.8) : Theme.text3)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 26)
-            .background(Capsule().fill(selected ? Theme.accent : Color.white.opacity(0.09)))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(selected ? 0 : 0.08), lineWidth: 1))
+    init(selected: Bool, exclusive: Bool, dimmed: Bool) {
+        self.selected = selected
+        self.exclusive = exclusive
+        self.dimmed = dimmed
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed, hovered = hovering && enabled
+        let marked = selected && display.markSelection
+        let solid = selected && exclusive
+        let fill: Color = if solid { YilanColor.primaryFill(pressed: pressed, hovering: hovered) }
+            else if marked { Color(white: pressed ? 0.4 : hovered ? 0.34 : 0.28) }
+            else if selected { pressed ? YilanColor.selectionPressed : hovered ? YilanColor.selectionHover : YilanColor.selection }
+            else { YilanControlState(enabled: enabled, pressed: pressed, selected: false, hovering: hovered).fill(resting: YilanColor.choiceTrack) }
+        let border = marked ? Color.white : display.increased ? display.outline : selected && !exclusive ? YilanColor.selectionLabel : .clear
+        configuration.label
+            .foregroundStyle(solid ? YilanColor.onPrimary : selected && !marked ? YilanColor.selectionLabel : dimmed ? YilanColor.textTertiary : .white)
+            .background(Capsule().fill(fill))
+            .overlay(Capsule().strokeBorder(border, lineWidth: marked ? 2 : 1).allowsHitTesting(false))
             .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.35)
-        .fixedSize()
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .contentShape(.focusEffect, Capsule())
+            .opacity(enabled ? 1 : Look.disabledOpacity)
+            .onHover { hovering = $0 }
     }
 }
 
-/// 标签分区第一行的「没有颜色标签」（v0.8 SP-01、SP-06、SP-07，设计稿 528）：样子同标签胶囊，前面一个空心圆圈
-struct NoColorTagChip: View {
-    let count: String
-    let selected: Bool
-    let enabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                TagMark(color: nil, size: 10, ring: selected, style: .noColorTag(selected: selected))
-                Text(verbatim: TagCriterion.noColorTagTitle).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1)
-                Text(verbatim: count).font(Theme.mono(10.5)).foregroundStyle(selected ? Color.white.opacity(0.8) : Theme.text3)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 26)
-            .background(Capsule().fill(selected ? Theme.accent : Color.white.opacity(0.09)))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(selected ? 0 : 0.08), lineWidth: 1))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        // 数量为 0 且没选中时变灰、不能点；已选中的变成 0 仍能点，用来取消（SP-06）
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.35)
-        .fixedSize()
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
-/// 星级比较方式的两段小开关（v0.8 第三轮细节稿：槽 #101113 39% 带内阴影，外圆角 9、内圆角 6，选中块滑过去）：
+/// 星级比较方式的两段小开关（样子同类型三段，选中块滑过去）：
 /// 「3 星及以上」|「仅 3 星」；没选星级时是置灰的通用说法；5 星只有一个标签
 struct ComparisonSegments: View {
     let level: Int
@@ -621,31 +589,23 @@ struct ComparisonSegments: View {
     let onSelect: (RatingCriterion.Comparison) -> Void
 
     @Namespace private var highlight
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    static let outerRadius: CGFloat = Look.radiusSegment
-    static let inset: CGFloat = Look.segmentInset
+    @ViewerReduceMotion private var reduceMotion
 
     var body: some View {
         if level >= 5 {
             Text("5 星", comment: "筛选面板：选了 5 星时只有一种意思")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Theme.text2)
+                .font(.system(size: YilanMetrics.smallLabelSize, weight: .medium))
+                .foregroundStyle(YilanColor.textSecondary)
                 .padding(.horizontal, 10)
                 .frame(height: 26)
         } else {
-            HStack(spacing: 1) {
+            HStack(spacing: 0) {
                 ForEach(RatingCriterion.Comparison.allCases, id: \.self) { c in
                     ComparisonSegment(title: label(c), selected: c == selected && level > 0, highlight: highlight) { onSelect(c) }
                         .accessibilityAddTraits(c == selected ? .isSelected : [])
                 }
             }
-            .padding(Self.inset)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: Self.outerRadius, style: .continuous)
-                shape.fill(Look.segmentTrack)
-                    .overlay(shape.stroke(Color.black.opacity(0.25), lineWidth: 1).blur(radius: 0.5).offset(y: 0.5).clipShape(shape))
-            }
+            .modifier(YilanSegmentTrack())
             .segmentAnimation(selected, reduceMotion: reduceMotion)
             .disabled(level == 0)
             .opacity(level == 0 ? 0.4 : 1)
@@ -664,7 +624,7 @@ struct ComparisonSegments: View {
     }
 }
 
-/// 筛选面板分段里的一段（polish.css `.quick`）：圆角 6，文字照分段的四种颜色，选中块是 segmentThumbFilter
+/// 筛选面板分段里的一段，样子同类型三段
 private struct ComparisonSegment: View {
     let title: Text
     let selected: Bool
@@ -675,90 +635,20 @@ private struct ComparisonSegment: View {
     var body: some View {
         Button(action: action) {
             title
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: YilanMetrics.smallLabelSize, weight: .medium))
                 .padding(.horizontal, 10)
-                .frame(height: 20)
-                .contentShape(RoundedRectangle(cornerRadius: Look.radiusSegmentItem, style: .continuous))
-                .segmentThumb(selected: selected, id: "comparison", in: highlight) {
-                    let shape = RoundedRectangle(cornerRadius: Look.radiusSegmentItem, style: .continuous)
-                    shape.fill(Look.segmentThumbFilter)
-                        .overlay(alignment: .top) {
-                            shape.strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
-                                .mask(alignment: .top) { Rectangle().frame(height: 1.5) }
-                        }
-                        .lookShadow([.drop(y: 1, blur: 2, .black.opacity(0.25))], in: shape)
-                }
+                .frame(height: 22)
+                .contentShape(Rectangle())
+                .segmentThumb(selected: selected, id: "comparison", in: highlight) { YilanSegmentThumb() }
         }
-        .buttonStyle(SegmentLabelStyle(selected: selected, hovering: hovering))
+        .buttonStyle(SegmentLabelStyle(selected: selected, hovering: hovering, filled: true))
         .onHover { hovering = $0 }
-    }
-}
-
-// MARK: - 底部「排序」一行（ST-12，设计稿 .fsort / .spop2）
-
-extension FilterPanel {
-    /// 左边小标题「排序」，右边写当前的方式和方向（箭头向上 = 升序 / 最早的在前）；点按钮弹出排序菜单，选一项面板不关（ST-13）
-    func sortRow(_ sort: ItemSortOrder) -> some View {
-        VStack(spacing: 10) {
-            Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
-            HStack {
-                Text("排序", comment: "筛选面板底部一行的名字（英文全大写显示）")
-                    .textCase(.uppercase)
-                    .font(.system(size: 10.5, weight: .semibold)).tracking(0.63).foregroundStyle(Theme.text3)
-                Spacer()
-                SortRowButton(sort: sort, onOpen: onSort)
-            }
-            .padding(.bottom, -4)
-        }
-    }
-}
-
-/// 「排序」一行右边的按钮（设计稿 .spop2）：菜单开着时底色加亮（.spop2.on）
-private struct SortRowButton: View {
-    let sort: ItemSortOrder
-    let onOpen: () -> Void
-    @State private var open = false
-    @State private var hovering = false
-
-    var body: some View {
-        Button {
-            // 先画出加亮的样子再弹菜单；系统菜单弹出期间 onOpen 不返回
-            open = true
-            DispatchQueue.main.async {
-                onOpen()
-                open = false
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text(verbatim: sort.key.title).font(.system(size: 12, weight: .medium))
-                Image(systemName: sort.ascending ? "arrow.up" : "arrow.down").font(.system(size: 10, weight: .semibold))
-                    .padding(.leading, -2)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8.5, weight: .semibold)).opacity(0.7)
-            }
-            .foregroundStyle(.white)
-            .padding(.leading, 10)
-            .padding(.trailing, 7)
-            .frame(height: 24)
-            .background(Capsule().fill(Color.white.opacity(open ? 0.24 : hovering ? 0.14 : 0.09)))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .accessibilityLabel(Text("排序", comment: "筛选面板底部一行的名字（英文全大写显示）"))
-        .accessibilityValue(Text(verbatim: "\(sort.key.title), \(BrowserModel.directionTitle(sort))"))
     }
 }
 
 extension SortKey {
-    /// 排序方式的名字（菜单、面板底部一行）
-    var title: String {
-        switch self {
-        case .name: String(localized: "sort.key.name", defaultValue: "名称", comment: "排序方式")
-        case .captureTime: String(localized: "sort.key.captureTime", defaultValue: "拍摄时间", comment: "排序方式（和信息面板的「拍摄时间 / Taken」分开）")
-        case .modified: String(localized: "sort.key.modified", defaultValue: "修改时间", comment: "排序方式（和信息面板的「修改时间 / Modified」分开）")
-        }
-    }
+    /// 排序方式的名字（菜单、顶栏提示）
+    var title: String { String(localized: resource) }
 }
 
 /// 筛选面板最上面的类型三段（v0.8.1 FB2，画板 602）：全部、图片、视频，各带个数，一次选一个。
@@ -767,18 +657,19 @@ struct TypeSegments: View {
     let selection: MediaFilter
     let counts: [MediaFilter: Int]
     let onSelect: (MediaFilter) -> Void
+    let focus: FocusState<MediaFilter?>.Binding
 
     @Namespace private var highlight
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewerReduceMotion private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(MediaFilter.allCases) { filter in
                 Segment(filter: filter, count: counts[filter] ?? 0, selected: filter == selection, highlight: highlight) { onSelect(filter) }
+                    .focused(focus, equals: filter)
             }
         }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.black.opacity(0.24)))
+        .modifier(YilanSegmentTrack())
         .segmentAnimation(selection, reduceMotion: reduceMotion)
     }
 
@@ -797,21 +688,20 @@ struct TypeSegments: View {
             let enabled = TypeSegments.enabled(filter, count: count, selected: selected)
             Button(action: action) {
                 HStack(spacing: 6) {
-                    Text(filter.title).font(.system(size: 12, weight: .medium))
+                    Text(filter.title).font(.system(size: YilanMetrics.smallLabelSize, weight: .medium))
                     Text(verbatim: Formatting.count(count))
                         .font(Look.numbers(.system(size: 10.5, weight: .regular)))
                         .opacity(0.65)
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
-                .frame(height: 27)
+                .frame(height: 24)
                 .contentShape(Rectangle())
                 .segmentThumb(selected: selected, id: "type", in: highlight) {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.2))
-                        .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
+                    YilanSegmentThumb()
                 }
             }
-            .buttonStyle(SegmentLabelStyle(selected: selected, hovering: hovering && enabled))
+            .buttonStyle(SegmentLabelStyle(selected: selected, hovering: hovering && enabled, filled: true))
             .onHover { hovering = $0 }
             .disabled(!enabled)
             .opacity(enabled ? 1 : 0.35)

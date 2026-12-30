@@ -99,6 +99,94 @@ struct KeyRouterTests {
         #expect(KeyRouter.decide(chord("t"), context: Ctx(window: .main(hasSheet: true), inKeymap: true)) == .pass)
     }
 
+    @Test("FR1-07、08：相框里输入署名时保留文字按键，Esc 先结束编辑，系统对话框自己响应 Esc")
+    func frameTextInput() {
+        var ctx = Ctx(window: .main(hasSheet: false), textFieldFocused: true, inKeymap: true, frameEditing: true)
+        #expect(KeyRouter.decide(chord("r"), context: ctx) == .textField(.sendEvent))
+        #expect(KeyRouter.decide(code(KeyCode.delete), context: ctx) == .textField(.sendEvent))
+        #expect(KeyRouter.decide(chord("c", .command), context: ctx) == .textField(.action(.copy)))
+        #expect(KeyRouter.decide(chord("v", .command), context: ctx) == .textField(.action(.paste)))
+        #expect(KeyRouter.decide(chord("s", [.control, .command]), context: ctx) == .main)
+        ctx.inKeymap = false
+        #expect(KeyRouter.decide(code(KeyCode.escape), context: ctx) == .textField(.endEditing))
+        ctx.textFieldFocused = false
+        #expect(KeyRouter.decide(code(KeyCode.escape), context: ctx) == .main)
+        ctx.window = .main(hasSheet: true)
+        #expect(KeyRouter.decide(code(KeyCode.escape), context: ctx) == .pass)
+    }
+
+    @MainActor
+    @Test("FR1-07：编辑期间隔离全局操作，选帧键交给控件，退出后恢复原来的浏览快捷键")
+    func frameShortcutIsolation() throws {
+        let dir = try MetaFixtures.copy(["aurora.jpg", "IMG_2034.jpg"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = try T5.model(dir)
+        let layout = try #require(KeyLayout.load(id: "com.apple.keylayout.ABC"))
+        model.keymapStore = KeymapStore(keymap: .standard, layout: layout)
+        model.setViewMode(.grid)
+        let prior = model.grid
+        let before = try T5.snapshot(dir)
+        model.requestFrames(model.items)
+        let request = try #require(model.frameRequest)
+        request.session.step = .editing
+        for action in ShortcutAction.allCases where action != .sidebarToggle {
+            #expect(!model.isShortcutEnabled(action))
+        }
+        for event in try [T5.key(KeyCode.delete), T5.key(18, "1"), T5.key(18, "1", .control),
+                          T5.key(14, "e", [.shift, .command]), T5.key(0, "a", .command),
+                          T5.key(5, "g"), T5.key(15, "r")] {
+            #expect(model.handleKey(event))
+        }
+        request.session.step = .video
+        for key in [KeyCode.left, KeyCode.right, KeyCode.space] {
+            #expect(!model.handleKey(try T5.key(key)))
+        }
+        #expect(model.pendingDelete == nil && model.pendingBatchDelete == nil)
+        #expect(model.isGrid && model.grid == prior)
+        #expect(try T5.snapshot(dir) == before)
+        #expect(model.handleKey(try T5.key(KeyCode.escape)))
+        #expect(model.frameRequest == nil)
+        #expect(model.handleKey(try T5.key(0, "a", .command)))
+        #expect(model.grid.selection.count == 2)
+    }
+
+    @MainActor
+    @Test("FR1-05、08：相框侧栏使用当前快捷键，Esc 先收浮层，再确认草稿")
+    func frameSidebarKeys() throws {
+        let dir = try MetaFixtures.copy(["aurora.jpg"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = try T5.model(dir)
+        let layout = try #require(KeyLayout.load(id: "com.apple.keylayout.ABC"))
+        model.keymapStore = KeymapStore(keymap: .standard, layout: layout)
+        model.sidebar.userWantsVisible = false
+        model.sidebarLayoutChanged(windowWidth: 800)
+        model.requestFrames(model.items)
+        let request = try #require(model.frameRequest)
+        let standard = try T5.key(1, "s", [.command, .control])
+        request.session.step = .writing
+        #expect(model.handleKey(standard))
+        #expect(!model.sidebarShown)
+        request.session.step = .editing
+        request.session.design.signature.text = "Lin"
+        #expect(model.handleKey(standard))
+        #expect(model.sidebarPresentation.overlay)
+        let escape = try T5.key(KeyCode.escape)
+        #expect(model.handleKey(escape))
+        #expect(!model.sidebarShown && request.pendingExit == nil)
+        let remap = Keymap(overrides: [.sidebarToggle: [.char("k", 40, [.command, .control])]])
+        model.keymapStore = KeymapStore(keymap: remap, layout: layout)
+        _ = model.handleKey(standard)
+        #expect(!model.sidebarShown)
+        let custom = try T5.key(40, "k", [.command, .control])
+        #expect(model.handleKey(custom))
+        #expect(model.sidebarPresentation.overlay && !model.sidebar.userWantsVisible)
+        #expect(model.handleKey(escape))
+        #expect(model.handleKey(escape))
+        #expect(request.pendingExit == .back)
+        #expect(model.handleKey(custom))
+        #expect(!model.sidebarShown && model.frameRequest === request)
+    }
+
     @Test("4 设置窗口（不在录键）：查找表里的键吞掉、不动主窗口（KC-19）；⌘W ⌘Q ⌘, 放行")
     func settingsWindow() {
         #expect(KeyRouter.decide(chord("t"), context: Ctx(window: .settings, inKeymap: true)) == .swallow)

@@ -146,12 +146,14 @@ struct KeyBindingTableTests {
             (18, "1", [.command, .option]), (19, "2", [.command, .option]), (20, "3", [.command, .option]),
             (18, "1", [.command, .control]), (19, "2", [.command, .control]), (20, "3", [.command, .control]),
             (0, "A", [.command, .shift]),                  // 图标视图 ⇧⌘A
-            (8, "C", [.command, .shift]),
             (18, "1", [.control, .shift]),                 // ⇧⌃1 不打标签
             (21, "4", .option), (25, "9", .option), (29, "0", .option),   // ⌥4–⌥9、⌥0 没有功能（KB-20）
             (44, "/", []),                                 // 不按 ⇧ 的 / 不是 ?
             (53, "\u{1B}", .option),
         ]
+        // 0.9 起 ⇧⌘C、⇧⌘S 在可改键表里领取，普通 ⌘C 仍由固定键表处理。
+        #expect(try action(8, [.command, .shift]) == .videoCopyFrame)
+        #expect(try action(1, [.command, .shift]) == .videoSaveFrame)
         // ⇧1：没做 KC10 时不评星（和 0.7 一样，KC-52）；做了是“评 1 星并跳”（KC-172，ShiftRateTests）
         for scope in [KeyScope.shared, .gallery, .grid] {
             #expect(try lookup(18, "!", .shift, scope) == nil)
@@ -206,7 +208,7 @@ struct CommandDigitKeyTests {
 
 @Suite("按键分发：修饰键不严的组合（D0-2）")
 struct KeyDispatchStrictTests {
-    @Test("⌥⌘F 没有筛选生效时认领、什么都不变（清除见 D3-1 的测试；⇧⌘F 是幻灯片，见 SlideshowModelTests）；⇧F 大图里开关铺满、图标视图里没有反应（v0.7 A1）；⌘F 开关筛选面板；⌃⌘F 交回系统")
+    @Test("⌥⌘F 没有筛选生效时认领、什么都不变（清除见 D3-1 的测试；⇧⌘F 是幻灯片，见 SlideshowModelTests）；⇧F 大图里开关铺满、网格临览焦点项（VA5-35）；⌘F 开关筛选面板；⌃⌘F 交回系统")
     @MainActor
     func fFamily() throws {
         let m = try T5.model(try MetaFixtures.copy(samples))
@@ -217,8 +219,14 @@ struct KeyDispatchStrictTests {
                 #expect(m.filterPanelOpen == open)
                 let before = State(m)
                 #expect(m.handleKey(try T5.key(3, "F", .shift)))
-                #expect(m.fillWindow == !grid)
-                if !grid { #expect(m.handleKey(try T5.key(3, "F", .shift))) }   // 再按一次退出铺满
+                #expect(m.fillWindow && !m.isGrid)
+                #expect(m.handleKey(try T5.key(3, "F", .shift)))
+                if grid {
+                    #expect(!m.filterPanelOpen && m.cameFromGrid)
+                    m.returnToGrid()
+                    #expect(m.isGrid && m.grid.selection == before.selection)
+                    if open { m.toggleFilterPanel() }
+                }
                 #expect(!m.fillWindow)
                 #expect(m.handleKey(try keyEvent(3, "ƒ", [.command, .option], ignoring: "f")))
                 #expect(!m.handleKey(try keyEvent(3, "\u{6}", [.command, .control], ignoring: "f")))

@@ -48,12 +48,14 @@ extension BrowserModel {
     /// “新建文件夹…”能不能点（SB-168 至 SB-170）：连不上、找不到、批量进行中、只读的盘、知道不能写时灰；
     /// 还不知道能不能写的照样能点，在对话框里说明（NF-18、NF-19）
     func sidebarCanNewFolder(_ facts: SidebarFolderFacts) -> Bool {
-        !facts.unreachable && !facts.missing && !facts.volumeReadOnly && facts.writable != false && !batchRunning && !batchModalOpen
+        frameRequest == nil && !facts.unreachable && !facts.missing && !facts.volumeReadOnly
+            && facts.writable != false && !batchRunning && !batchModalOpen
     }
 
     /// 右键这一行弹出的菜单（SB-159、SB-244、MN-23 至 MN-25）：接口 C 的那几项，是盘时再加推出。组标题、说明行不是 NodeID，
     /// 不会到这里（SB-161）
     func sidebarMenu(for id: NodeID) -> [SidebarMenuEntry] {
+        guard frameRequest == nil else { return [] }
         var entries = folderMenu(for: URL(fileURLWithPath: id.path, isDirectory: true), facts: sidebarFolderFacts(id))
         // 推出“盘名”（SB-167、FT11）：只有“位置”里可推出的盘那一行有（SB-151）；不灰，推不出去时按 SB-156、SB-157 说明。
         // 没做 FT11 时没有这一项和它上面的分隔线（SB-158、MN-26）
@@ -94,6 +96,7 @@ extension BrowserModel {
     }
 
     func performSidebarMenu(_ command: SidebarMenuCommand) {
+        guard frameRequest == nil else { return }
         switch command {
         case .newFolder(let url):
             // 在右键的这个文件夹里新建（SB-162、NF-03）；没打开文件夹（欢迎页）时也能用

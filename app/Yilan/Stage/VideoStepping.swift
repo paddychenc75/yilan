@@ -29,7 +29,7 @@ extension VideoPlayerController {
 
     /// 走一帧：+1 前进、−1 后退（VT-16）。播放中先暂停（VT-19）。一步没走完时又来的只记最新的一次（VT-18）
     func stepFrame(_ direction: Int) {
-        guard direction != 0, isReady else { return }
+        guard direction != 0, isReady, !isScrubbing else { return }
         let direction = direction > 0 ? 1 : -1
         if frameStepping {
             framePending = direction
@@ -41,10 +41,13 @@ extension VideoPlayerController {
             var next: Int? = direction
             while let d = next, let self, !Task.isCancelled {
                 await self.stepOnce(d)
+                guard !Task.isCancelled else { return }
                 next = self.framePending
                 self.framePending = nil
             }
+            guard !Task.isCancelled else { return }
             self?.frameStepping = false
+            self?.frameTask = nil
         }
     }
 
@@ -53,19 +56,24 @@ extension VideoPlayerController {
         while let task = frameTask, frameStepping { await task.value }
     }
 
-    /// 换视频、停止：丢掉画面输出和对齐状态
-    func resetFrameStepping() {
+    /// 拖动进度和恢复播放优先于上一次逐帧。旧任务恢复时不能清掉新请求。
+    func interruptFrameStepping() {
         frameTask?.cancel()
         frameTask = nil
         frameStepping = false
         framePending = nil
         frameAligned = false
+        readout = nil
+    }
+
+    /// 换视频、停止时才拆掉画面输出。
+    func resetFrameStepping() {
+        interruptFrameStepping()
         if let output = frameOutput, let playerItem = player.currentItem, playerItem.outputs.contains(output) {
             playerItem.remove(output)
         }
         frameOutput = nil
         frameTrack = nil
-        readout = nil
     }
 
     // MARK: - 一步
@@ -75,17 +83,21 @@ extension VideoPlayerController {
         if isPlaying { pause() }
         let output = attachFrameOutput(to: playerItem)
         if frameTrack == nil {
-            frameTrack = try? await playerItem.asset.loadTracks(withMediaType: .video).first
+            let track = try? await playerItem.asset.loadTracks(withMediaType: .video).first
+            guard !Task.isCancelled, player.currentItem === playerItem else { return }
+            frameTrack = track
         }
-        guard item == current, player.currentItem === playerItem else { return }
+        guard !Task.isCancelled, item == current, player.currentItem === playerItem else { return }
         // 对齐：零容差 seek 到当前时刻让画面输出交出这一帧，再 seek 到这一帧的显示时间
         if !frameAligned {
             let now = playerItem.currentTime()
             await zeroSeek(now)
+            guard !Task.isCancelled else { return }
             if let shown = await displayTime(of: output, playerItem: playerItem, near: now) {
+                guard !Task.isCancelled else { return }
                 await zeroSeek(shown)
             }
-            guard item == current, player.currentItem === playerItem else { return }
+            guard !Task.isCancelled, item == current, player.currentItem === playerItem else { return }
             frameAligned = true
         }
         // 到头到尾（VT-21）：前后没有帧就不动。最后一帧上前进必须自己挡（系统会把时间走到等于时长）
@@ -98,8 +110,10 @@ extension VideoPlayerController {
         let clock = ContinuousClock()
         let deadline = clock.now + Self.frameWait
         while clock.now < deadline, !output.hasNewPixelBuffer(forItemTime: playerItem.currentTime()) {
+            if Task.isCancelled { break }
             try? await Task.sleep(for: .milliseconds(2))
         }
+        guard !Task.isCancelled, player.currentItem === playerItem else { return }
         _ = output.copyPixelBuffer(forItemTime: playerItem.currentTime(), itemTimeForDisplay: nil)
         guard item == current else { return }
         showFrameReadout(playerItem)
@@ -129,10 +143,11 @@ extension VideoPlayerController {
         let clock = ContinuousClock()
         let deadline = clock.now + Self.frameWait
         while clock.now < deadline, !output.hasNewPixelBuffer(forItemTime: time) {
+            if Task.isCancelled { break }
             try? await Task.sleep(for: .milliseconds(2))
         }
         var shown = CMTime.invalid
-        guard output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: &shown) != nil, shown.isValid, shown.isNumeric else {
+        guard !Task.isCancelled, output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: &shown) != nil, shown.isValid, shown.isNumeric else {
             return nil
         }
         return shown

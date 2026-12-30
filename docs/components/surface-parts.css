@@ -1,0 +1,72 @@
+/* 弹出面板、提示卡、确认框、提示条和关闭键。尺寸同 Swift 组件。 */
+.sfPanel,.sfNotice{background:#26292af2;border-radius:18px;color:var(--textPrimary);text-align:left;box-shadow:inset 0 0 0 1px #ffffff1c,0 8px 26px #0005}
+:is(.sfPanel,.sfNotice,.sfDialog,.sfAgain)[hidden]{display:none}
+.sfPanel{width:320px;max-width:100%;padding:14px 16px 12px;font-size:13px}
+.sfPanel.sfSmall{width:210px;padding:12px 14px}
+.sfHead{display:flex;align-items:center;gap:8px;min-height:24px}
+.sfHead b{font-size:14px;font-weight:600;flex:1;white-space:nowrap}
+.sfHead small{font-size:12px;color:var(--textSecondary);white-space:nowrap}
+.sfPanel strong{display:block;font-size:13px;font-weight:600;margin:10px 0 6px}
+.sfPanel .opt{display:flex;align-items:center;gap:8px;min-height:26px}
+.sfPanel .opt i{width:9px;height:9px;border-radius:50%;background:var(--dot)}
+.sfPanel .opt kbd{margin-left:auto;font-size:11px;color:var(--textSecondary);background:none;box-shadow:none}
+.sfSegs{display:flex;border-radius:7px;background:#ffffff1a}
+.sfSegs button{flex:1;height:26px;border-radius:7px;font-size:12.5px;justify-content:center}
+.sfSegs button[aria-pressed=true]{background:var(--actionPrimary);color:var(--onPrimary);font-weight:600}
+.sfPicks{display:flex;gap:6px}
+.sfPicks button{flex:1;height:28px;border-radius:8px;font-size:12.5px;justify-content:center;background:#ffffff14}
+.sfPicks button[aria-pressed=true]{background:var(--selection);box-shadow:inset 0 0 0 1px var(--selectionRing);color:var(--selectionLabel)}
+.sfClose{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;color:var(--textSecondary)}
+.sfClose svg{width:13px;height:13px}
+.sfClose:hover{background:var(--hover);color:var(--textPrimary)}
+.sfClose:active{background:var(--pressed)}
+.sfNotice{position:relative;display:flex;gap:12px;width:360px;max-width:100%;padding:14px 16px 14px 14px}
+.sfNotice .sfMark{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#ffffff1a}
+.sfNotice .sfMark svg{width:16px;height:16px}
+.sfNotice b{display:block;font-size:13px;font-weight:600}
+.sfNotice p{margin:5px 0 0;font-size:12px;line-height:1.5;color:var(--textSecondary)}
+.sfNotice .action{margin-top:10px}
+.sfNotice>.sfClose{position:absolute;top:10px;right:10px}
+.sfDialog{width:400px;max-width:100%;padding:18px;border-radius:18px;text-align:left;color:var(--textPrimary);background:#26292af2;box-shadow:inset 0 0 0 1px #ffffff1c,0 8px 26px #0005}
+.sfDialog b{display:block;font-size:14px;font-weight:600;line-height:1.4}
+.sfDialog p{margin:3px 0 0;font-size:12px;line-height:1.5;color:var(--textSecondary)}
+.sfHead{display:flex;gap:14px}
+.sfHead>div{flex:1;min-width:0}
+.sfDialog img{flex:none;display:block;width:84px;height:56px;object-fit:cover;border-radius:7px;outline:1px solid #ffffff38;outline-offset:-1px}
+.sfWarn{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:#ffffff1a;color:var(--link)}
+.sfWarn.sfAlert{color:#ffd60a}
+.sfWarn svg{width:18px;height:18px}
+.sfBox{margin-top:14px;padding:0 12px;border-radius:10px;background:#ffffff0f;box-shadow:inset 0 0 0 1px #ffffff17;font-size:12px}
+.sfBox>span{display:flex;align-items:center;justify-content:space-between;gap:10px;height:30px}
+.sfBox>span+span{border-top:1px solid #ffffff17}
+.sfBox small{font-size:11.5px;color:var(--textSecondary)}
+.sfTrack{height:4px;margin:7px 0;border-radius:2px;background:#ffffff2b}
+.sfTrack i{display:block;height:100%;border-radius:inherit;background:var(--control)}
+.sfDialog .sfTitle{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.sfTitle small{font-size:12px;color:var(--textSecondary);font-variant-numeric:tabular-nums}
+.sfActions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.sfActions .action{min-width:72px;min-height:32px;padding-inline:15px}
+.sfToast{display:flex;align-items:center;gap:8px;height:34px;max-width:100%;padding:0 16px;border-radius:20px;color:var(--textPrimary);font-size:12px;font-weight:500;white-space:nowrap;background:linear-gradient(135deg,#313235d9,#232427e6);box-shadow:inset 0 0 0 1px #ffffff1c,0 5px 18px #0004;backdrop-filter:blur(17px)}
+.sfToast span{overflow:hidden;text-overflow:ellipsis}
+.sfToast svg{width:14px;height:14px;flex:none}
+.sfToast.sfWithKey{padding-right:4px}
+.sfToast button{height:26px;padding:0 11px;gap:6px;border-radius:13px;flex:none;font-size:12px;font-weight:600;background:#ffffff1a}
+.sfToast button small{font-size:11px;font-weight:500;color:var(--textSecondary)}
+.sfToast button:hover{background:var(--hoverOnFill)}
+.sfToast button:active{background:var(--pressed)}
+.sfToast.sfSolid{background:#141616f5}
+.sfToast.sfSolid svg{color:#ffd60a}
+.sfChip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 2px 0 12px;border-radius:14px;background:#26292af2;color:var(--textPrimary);font-size:12.5px}
+/* 图形 16，能点的范围 24 */
+.sfClear{display:grid;place-items:center;width:24px;height:24px;background:none;color:white}
+.sfClear i{display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#ffffff33}
+.sfClear svg{width:8px;height:8px;stroke-width:3}
+.sfClear:hover i{background:#ffffff6b}
+.sfClear:active i{background:#ffffffb3}
+/* 总览里只看外形，整块缩小 */
+.ovSample :is(.sfPanel,.sfNotice,.sfDialog){flex:none;max-width:none;width:230px;zoom:.62}
+.ovSample .sfPanel strong{display:none}
+.ovSample .sfPanel .sfSegs{margin-top:8px}
+.ovSample .sfDialog{width:260px;padding:14px 16px;zoom:.56}
+.ovSample .sfDialog img{display:none}
+@media(prefers-contrast:more),(prefers-reduced-transparency:reduce){.sfPanel,.sfNotice,.sfDialog,.sfToast{background:#202425;backdrop-filter:none}}

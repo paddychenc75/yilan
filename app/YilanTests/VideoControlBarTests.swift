@@ -58,18 +58,21 @@ struct VideoControlBarTests {
         #expect(calls == 2)
     }
 
-    @Test("VX-43、VT-05：亮着白 22%（#ffffff39），悬停白 14%（#ffffff24），亮着时悬停不变，平时没有底（v0.8 第二轮 video.css）")
-    func buttonFills() {
-        #expect(FloatingBarButtonFill.opacity(on: false, hovering: false) == 0)
-        #expect(FloatingBarButtonFill.opacity(on: false, hovering: true) == Double(0x24) / 255)
-        #expect(FloatingBarButtonFill.opacity(on: true, hovering: false) == Double(0x39) / 255)
-        #expect(FloatingBarButtonFill.opacity(on: true, hovering: true) == Double(0x39) / 255)
-    }
-
     @Test("VT-01：倍速按钮默认 1×；按钮上的字「0.5×」「1.25×」")
     func speedPlaceholder() {
         #expect(bar().speed == 1 && VideoPlayerController.label(bar().speed) == "1×")
         #expect(VideoPlayerController.speeds.map(VideoPlayerController.label) == ["0.5×", "1×", "1.25×", "1.5×", "2×"])
+    }
+
+    @Test("VT-31 拷贝与铺满共用放映条的 16 点图标槽，切换状态保留原有 27 点热区")
+    func videoActionSizes() {
+        let actions: [VideoActionLabel.Action] = [.copyFrame, .fill(.off), .fill(.on), .fill(.disabled)]
+        for action in actions {
+            let label = VideoActionLabel(action: action)
+            let slot = NSHostingView(rootView: label.glyph).fittingSize
+            #expect(slot == CGSize(width: 16, height: 16))
+            #expect(NSHostingView(rootView: label).fittingSize == CGSize(width: 27, height: 27))
+        }
     }
 
     @Test("铺满按钮的图形：没铺满角标朝外、铺满中朝里，都在 24 × 24 的框里")

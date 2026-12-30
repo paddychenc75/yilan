@@ -15,6 +15,33 @@ struct TypeFilterTests {
         try T5.model(try MetaFixtures.copy(names ?? mixed), settings: settings)
     }
 
+    @Test("VA5、FB3：无条件和只选类型的顶栏不建事实表，暂时不起作用的条件保留并恢复")
+    func toolbarSummary() throws {
+        let m = try model()
+        for type in [MediaFilter.all, .images, .videos] {
+            m.setFilter(type)
+            m.factsCache = nil
+            m.facetsCache = nil
+            let summary = ToolbarFilterSummary(m)
+            #expect(m.factsCache == nil && m.facetsCache == nil)
+            #expect(summary.details.isActive == (type != .all))
+            #expect(summary.counts == (type == .all ? "" : type == .images ? "3/4" : "1/4"))
+            if type != .all {
+                #expect(summary.matching == m.filterFacets.resultCount && summary.total == m.filterFacets.total)
+            }
+        }
+        let videos = ToolbarFilterSummary(m)
+        m.setFilter(.all)
+        m.toggleFormat(.jpeg)
+        let photos = ToolbarFilterSummary(m)
+        #expect(photos.counts == "2/4")
+        m.setFilter(.videos)
+        #expect(m.hasChosenFilter && !m.browseFilter.isActive && m.canClearFilter)
+        #expect(ToolbarFilterSummary(m).criteria == videos.criteria)
+        m.setFilter(.all)
+        #expect(ToolbarFilterSummary(m).criteria == photos.criteria)
+    }
+
     @Test("FB3：只有类型时按钮直接写“视频”；再加一个条件写个数；只有星级写“≥3 星”；太长的写个数")
     func buttonText() throws {
         let m = try model()
