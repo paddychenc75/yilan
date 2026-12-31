@@ -174,8 +174,9 @@ final class BrowserModel {
     /// 要动文件，但它们的星级还没写完，正在等（0.9.1 B2）：Esc 不等了，什么都不动
     @ObservationIgnored var ratingWaits = 0
     @ObservationIgnored var ratingWaitCancels = 0
-    /// 等了 0.5 秒以上：顶部显示「正在保存星级…」
-    internal(set) var savingRatings = false
+    /// 等了 0.5 秒以上：用批量操作的进度条显示「正在保存星级」，「停止」和 Esc 一样
+    internal(set) var ratingWait: BatchProgress?
+    @ObservationIgnored let ratingWaitCounter = BatchCounter()
     /// 当场验读文件用的读取器（测试换成慢的、说「不是一对」的）；nil = CaptureReader.read
     @ObservationIgnored var pairCheckReader: PairVerifier.Reader?
     /// 实况照片的小播放器（C13，PR2）：声音跟着 video 的静音和音量走
@@ -199,9 +200,14 @@ final class BrowserModel {
     /// 界面已经先变、还在等计划（先同步、当场验）才排写入的打星次数（C7–C12 审查第 1 条）：不为 0 时不接 ⌘Z
     var ratingPlansPending = 0
     /// Esc 取消当场验的次数：排队等别人核对的操作看到它变了，也算被取消（C7–C12 审查第 2 条）
-    @ObservationIgnored var pairCheckCancels = 0
+    @ObservationIgnored var pairCheckCancels = 0 { didSet { ratingPlanCancels[ratingVisit, default: 0] += 1 } }
     /// 最后一次「先计划再写」的打星：后一次等前一次排上写入再计划，按按键的顺序写（C7–C12 审查第 2 条）
-    @ObservationIgnored var ratingPlanChain: Task<Void, Never>?
+    @ObservationIgnored var ratingPlanChains: [URL: Task<Void, Never>] = [:]
+    /// 各文件夹还排着几次；各文件还排着几次。换文件夹不清：离开后的补写也算（0.9.1 B2）
+    @ObservationIgnored var ratingPlansByFolder: [URL: Int] = [:]
+    @ObservationIgnored var queuedRatingFiles: [URL: Int] = [:]
+    /// 每次打开文件夹期间按过几次 Esc 取消核对：在别的文件夹按的不算
+    @ObservationIgnored var ratingPlanCancels: [Int: Int] = [:]
 
     // MARK: 大图
 
@@ -398,6 +404,8 @@ final class BrowserModel {
     @ObservationIgnored let batchCounter = BatchCounter()
     /// 批量操作进行中用户要求退出：做完这一批再退（spec X3-08）
     @ObservationIgnored var terminateAfterBatch = false
+    /// 放行退出（测试里换成假的）
+    @ObservationIgnored var replyToTerminate: @MainActor () -> Void = { NSApp.reply(toApplicationShouldTerminate: true) }
 
     @ObservationIgnored var gridDragSource: (any NSDraggingSource)?
     /// 正在拖出窗口的文件：格子变淡（spec X8-03）

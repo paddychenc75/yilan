@@ -13639,13 +13639,13 @@
         }
       }
     },
-    "正在保存星级…" : {
-      "comment" : "移动、删除前等刚打的星写完时顶部的提示（0.9.1）",
+    "正在保存星级" : {
+      "comment" : "移动、删除、推出前等刚打的星写完时进度条上的字（0.9.1）",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saving ratings…"
+            "value" : "Saving ratings"
           }
         }
       }

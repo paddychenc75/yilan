@@ -83,14 +83,20 @@ struct EjectTests {
 
     @Test("刚打的星还没写完就点推出：先写完再推（0.9.1 B2）")
     func waitsForRatings() async throws {
-        let (m, volume, _) = try card()
-        let ejected = LockedFlag()
+        let (m, volume, mount) = try card()
+        let ejected = LockedFlag(), photo = mount.appendingPathComponent("DCIM/aurora.jpg")
         m.volumeEjector.eject = { _, _ in ejected.set(); return .ejected }
-        m.pendingRatingWrites = 1
+        // 别的盘上没写完的不等
+        m.inFlightRatingWrites = [photo: 1, URL(fileURLWithPath: "/Volumes/别的盘/a.jpg"): 1]
         m.ejectVolume(volume.mountPoint)
         try await Task.sleep(for: .milliseconds(200))
         #expect(!ejected.isSet && m.ejectingVolumes.contains(volume.mountPoint))
-        m.pendingRatingWrites = 0
+        #expect(m.cancelRatingWait())
+        await settle(m)
+        #expect(!ejected.isSet, "取消了等待：不推")
+        m.ejectVolume(volume.mountPoint)
+        try await Task.sleep(for: .milliseconds(100))
+        m.inFlightRatingWrites[photo] = nil
         await settle(m)
         #expect(ejected.isSet)
     }

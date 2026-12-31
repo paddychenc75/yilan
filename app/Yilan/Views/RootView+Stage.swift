@@ -635,10 +635,11 @@ extension RootView {
                 PairCheckBanner(progress: check)
                     .padding(.top, toastTop)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
-            } else if model.savingRatings {
-                SavingRatingsBanner()
+            }
+            // 移动、删除、推出前等星级写完：同一条进度条（0.9.1 B2）
+            if let wait = model.ratingWait {
+                BatchProgressBar(progress: wait, counter: model.ratingWaitCounter) { model.cancelRatingWait() }
                     .padding(.top, toastTop)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
             }
 
             // 批量操作：进度条在顶部栏下面（spec X3-07）

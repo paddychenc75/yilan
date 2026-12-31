@@ -80,7 +80,7 @@ extension BrowserModel {
         if fromKeyboard { flash(value) }
         // 两个文件星级不一样时，新值等于显示值也要写（把较低的那个写成一样，PR-150）。
         // 前面还有没排上的打星：眼前的星级不是最后的，照样排上（0.9.1 B2）
-        if value != old || pairFilesDiffer(from: value, item) || ratingPlansPending > 0 {
+        if value != old || pairFilesDiffer(from: value, item) || ratingPlansHere > 0 {
             setRating(value, for: item, old: old, recordUndo: true)
             if value == 0 {
                 showToast(symbol: "star", text: String(localized: "已清除星级"), solid: true, duration: 1.5)
@@ -113,7 +113,7 @@ extension BrowserModel {
     /// 前面还有没排上写入的打星：也去排队，后按的后写（0.9.1 B2）
     func setRating(_ value: Int, for item: MediaItem, old: Int, recordUndo: Bool, refresh: Bool = true) {
         if recordUndo { loadRatingsNow(ratedFiles(of: item)) }
-        if ratingPlansPending == 0, let plan = planRatingIfReady(for: [item]) {
+        if ratingPlansHere == 0, let plan = planRatingIfReady(for: [item]) {
             let files = plan.units.first?.files.map(\.item) ?? [item]
             writeItemRating(value, shown: item, files: files, recordUndo: recordUndo, refresh: refresh)
             return
@@ -169,7 +169,7 @@ extension BrowserModel {
         let other = group?.kind == .rawPlusJPEG ? group.map { $0.shown.url == item.url ? $0.other : $0.shown } : nil
         let before = (shown: ratings[item.url], other: other.flatMap { ratings[$0.url] })
         // 前面还有别的打星：原来是几星要等轮到时才知道，那时再记撤销，先后也才对
-        let behind = ratingPlansPending > 0
+        let behind = ratingPlansHere > 0
         serial += 1
         let op = serial
         if recordUndo, !behind {
@@ -230,8 +230,11 @@ extension BrowserModel {
         }
     }
 
-    /// 打星的队（0.9.1 B2）：没法当场排写入的都在这里，一次做一个，按按键的先后。
-    /// 前一次排上写入（或者离开后补写完排队）才轮到后一次；ratingPlansPending 到那时才减，移动、删除、退出都等它。
+    /// 眼前这个文件夹还有几次打星没排上写入
+    var ratingPlansHere: Int { folderURL.map { ratingPlansByFolder[$0] ?? 0 } ?? 0 }
+
+    /// 打星的队（0.9.1 B2）：没法当场排写入的都在这里，一次做一个，按按键的先后。每个文件夹一条，一个盘卡住不连累别的。
+    /// 前一次排上写入（或者离开后补写完排队）才轮到后一次；计数到那时才减，移动、删除、推出、退出都看它。
     /// plan：出计划，nil = 按了 Esc；apply：排上写入，中间不能有等待。
     /// 期间离开过这个文件夹（哪怕又回来）：界面和旧星级都是新读的，不能照原计划做，按离开时的文件写完
     func enqueueRatingPlan(_ value: Int, items: [(MediaItem, ItemGroup?)], plan: @escaping @MainActor () async -> OpPlan?,
@@ -240,23 +243,31 @@ extension BrowserModel {
         ratingPlansPending += 1
         let visit = ratingVisit
         let index = sidecars
-        let cancels = pairCheckCancels
-        let previous = ratingPlanChain
-        ratingPlanChain = Task {
+        let cancels = ratingPlanCancels[visit]
+        let folder = folderURL ?? URL(fileURLWithPath: "/")
+        let files = items.flatMap { item, group in group.map { [$0.shown.url, $0.other.url] } ?? [item.url] }
+        ratingPlansByFolder[folder, default: 0] += 1
+        for url in files { queuedRatingFiles[url, default: 0] += 1 }
+        let previous = ratingPlanChains[folder]
+        ratingPlanChains[folder] = Task {
             await previous?.value
             var made: OpPlan?
-            if visit == ratingVisit, pairCheckCancels == cancels {
+            if visit == ratingVisit, ratingPlanCancels[visit] == cancels {
                 made = await plan()
                 // 旧星级没读到的先读：不知道原来是几星，撤销会改错
                 if let made, visit == ratingVisit { await loadRatingsInBackground(made.units.flatMap { $0.files.map(\.item) }) }
             }
-            let cancelled = pairCheckCancels != cancels
+            let cancelled = ratingPlanCancels[visit] != cancels
             if visit == ratingVisit {
                 apply(cancelled ? nil : made)
             } else if !cancelled {
                 await finishRatingInLeftFolder(value, items: items, sidecars: index)
             }
             pendingRatingWrites = max(0, pendingRatingWrites - 1)
+            func less(_ n: Int?) -> Int? { (n ?? 0) > 1 ? n! - 1 : nil }
+            for url in files { queuedRatingFiles[url] = less(queuedRatingFiles[url]) }
+            ratingPlansByFolder[folder] = less(ratingPlansByFolder[folder])
+            if ratingPlansByFolder[folder] == nil { ratingPlanChains[folder] = nil }
             ratingPlansPending = max(0, ratingPlansPending - 1)
         }
     }
@@ -646,7 +657,7 @@ extension BrowserModel {
     var canUndo: Bool { undoHistory.canUndo && pendingDelete == nil && !undoBlockedByPendingWork && !folderDialogOpen }
 
     /// 有还没排上写入的打星、正在当场验、标签正在核对或写：这时撤销会和随后的写入打架（C7–C12 审查第 1、6 条），先不接
-    var undoBlockedByPendingWork: Bool { ratingPlansPending > 0 || pairCheckRunning || tagWriteBusy }
+    var undoBlockedByPendingWork: Bool { (ratingPlansPending > 0 && ratingPlansHere > 0) || pairCheckRunning || tagWriteBusy }
 
     /// 编辑菜单里撤销项的文字（spec R7-02）
     var undoMenuTitle: String {

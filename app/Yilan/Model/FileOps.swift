@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 // 会动用户文件的操作只有一个入口（v0.7 C3，技术方案第一部分第 7 节、第四部分 3.6、3.9、5.1）。
 //
@@ -321,9 +321,11 @@ extension BrowserModel {
     /// 3–6. 展开成文件、带上小文件、排除受保护的（FileOps.expand）
     /// requiredKind：只删一半时点下时核对过的合成种类（C16 审查修正），对不上的归 notApplicable
     func planUnits(for items: [MediaItem], action: OpAction, scope: OpScope = .whole, requiredKind: GroupKind? = nil) async -> OpPlan {
-        let cancels = pairCheckCancels
+        let cancels = pairCheckCancels, visit = ratingVisit
         // 刚打的星还在写：等它写完再动这些文件，免得星级写到一半文件被搬走（v0.8.1 BF4）。Esc 不等了、也不动文件
-        if action != .rate, !(await waitForRatingWrites(of: items)) { return OpPlan(cancelled: true) }
+        if action != .rate, !(await waitForRatingWrites(items.map(ratingFiles))) { return OpPlan(cancelled: true) }
+        // 等的时候换了文件夹：哪些文件是一对已经认不出来了，作罢
+        if action != .rate, visit != ratingVisit { return OpPlan(cancelled: true) }
         if syncPending { await syncPendingChanges() }
         // 别的操作正在当场验（比如连按两次星级，前一次还在核对）：等它完再验自己的，不当成按了 Esc（C7–C12 审查第 2 条）。
         // 等的期间按了 Esc：排着队的这一次也算取消
@@ -347,35 +349,45 @@ extension BrowserModel {
         return plan
     }
 
-    /// 这些文件的星级还没写完：正在写，或者有打星还在补读、核对，没排上写入
-    private func ratingsUnwritten(for items: [MediaItem]) -> Bool {
-        ratingPlansPending > 0 || items.contains { grouping.files(of: $0).contains { (inFlightRatingWrites[$0.url] ?? 0) > 0 } }
+    private func ratingFiles(_ item: MediaItem) -> [URL] { grouping.files(of: item).map(\.url) }
+
+    /// 这些文件的星级还没写完：正在写，或者还在队里（补读、核对，没排上写入）
+    private func ratingsUnwritten(_ files: [URL]) -> Bool {
+        files.contains { (inFlightRatingWrites[$0] ?? 0) > 0 || (queuedRatingFiles[$0] ?? 0) > 0 }
     }
 
-    /// 等这些文件的星级写完。不设时限：没写完就动文件，星级会丢（0.9.1 B2）。
-    /// 超过 0.5 秒顶部显示「正在保存星级…」；按了 Esc 返回 false
-    private func waitForRatingWrites(of items: [MediaItem]) async -> Bool {
-        guard ratingsUnwritten(for: items) else { return true }
+    /// 还没写完星级的文件（推出硬盘前用）
+    var unwrittenRatingFiles: [URL] { Array(Set(queuedRatingFiles.keys).union(inFlightRatingWrites.filter { $0.value > 0 }.keys)) }
+
+    /// 等这些项的星级写完，只等和它们有关的。不设时限：没写完就动文件，星级会丢（0.9.1 B2）。
+    /// 超过 0.5 秒显示进度条「正在保存星级」；按了 Esc 或「停止」返回 false
+    func waitForRatingWrites(_ items: [[URL]]) async -> Bool {
+        let waiting = items.filter(ratingsUnwritten)
+        guard !waiting.isEmpty else { return true }
         let cancels = ratingWaitCancels
         ratingWaits += 1
+        ratingWaitCounter.done = 0
         let banner = Task {
             try? await Task.sleep(for: Self.pairCheckBannerDelay)
-            guard !Task.isCancelled, ratingWaits > 0 else { return }
-            withAnimation(.easeOut(duration: 0.2)) { savingRatings = true }
+            guard !Task.isCancelled else { return }
+            ratingWait = BatchProgress(kind: .saveRatings, total: waiting.count, visible: true)
         }
         defer {
             banner.cancel()
             ratingWaits -= 1
-            if ratingWaits == 0, savingRatings { withAnimation(.easeOut(duration: 0.2)) { savingRatings = false } }
+            if ratingWaits == 0 { ratingWait = nil }
         }
-        while ratingsUnwritten(for: items) {
+        while true {
             if ratingWaitCancels != cancels { return false }
+            let left = waiting.count { ratingsUnwritten($0) }
+            if left == 0 { return true }
+            if ratingWaitCounter.done != waiting.count - left { ratingWaitCounter.done = waiting.count - left }
             try? await Task.sleep(for: .milliseconds(10))
         }
-        return true
     }
 
-    /// Esc：不等星级写完了，这次移动、删除作罢，打的星照样写
+    /// Esc、「停止」、退出：不等星级写完了，这次移动、删除、推出作罢，打的星照样写
+    @discardableResult
     func cancelRatingWait() -> Bool {
         guard ratingWaits > 0 else { return false }
         ratingWaitCancels += 1
@@ -431,7 +443,7 @@ extension BrowserModel {
     func planUnitsIfReady(for items: [MediaItem], action: OpAction, scope: OpScope = .whole, requiredKind: GroupKind? = nil) -> OpPlan? {
         guard !syncPending, candidateGroups(items).isEmpty else { return nil }
         // 星级还没写完：小文件可能马上才出现，现在的计划带不走它（0.9.1 B2）
-        if action != .rate, ratingsUnwritten(for: items) { return nil }
+        if action != .rate, items.contains(where: { ratingsUnwritten(ratingFiles($0)) }) { return nil }
         return expandUnits(items, action: action, scope: scope, requiredKind: requiredKind)
     }
 

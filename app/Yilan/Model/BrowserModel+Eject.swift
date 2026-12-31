@@ -31,14 +31,20 @@ extension BrowserModel {
         Task {
             var group = await DiskQueues.shared.runSystem { ejector.group(mountPoint, isNetwork) }
             if !group.contains(mountPoint) { group.append(mountPoint) }
+            // 刚打在这些盘上的星还没写完：写完再推，不然盘走了星级就丢了；可以取消（0.9.1 B2）
+            while case let left = unwrittenRatingFiles.filter({ VolumeTable.mountPoint(for: $0.standardizedFileURL.path, in: group) != nil }),
+                  !left.isEmpty {
+                guard await waitForRatingWrites(left.map { [$0] }) else {
+                    ejectingVolumes.remove(mountPoint)
+                    return
+                }
+            }
             // 一览自己正在往组里任一个卷上拷、或从它上面拷：不推，拷贝照常继续（SB-156、DR-37）
             if transferRunning(on: group) {
                 ejectingVolumes.remove(mountPoint)
                 showToast(symbol: "exclamationmark.triangle", text: Self.ejectCopyingText(volume.name), tone: .warning, solid: true, duration: 4)
                 return
             }
-            // 刚打的星还没写完：写完再推，不然盘走了星级就丢了（0.9.1 B2）
-            while pendingRatingWrites > 0 { try? await Task.sleep(for: .milliseconds(10)) }
             // 停下一览自己对这组盘的使用（SB-153）：当前文件夹的监视、大图（视频、实况、解码）。边栏只有一层，不读、不监视任何层
             // （v0.8 第六部分），没有要停的。O_EVTONLY 的监视本来就不挡推出（实验 X15），照规格先停、推不出去再恢复
             let here = currentFolderIsOn(group)

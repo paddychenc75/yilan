@@ -108,6 +108,8 @@ extension BrowserModel {
             case .move: String(localized: "正在移动 \(n) 个文件，完成后才能换文件夹", comment: "GO-T10：批量移动中点边栏换文件夹；%lld 是文件数")
             case .copy: String(localized: "正在复制 \(n) 个文件，完成后才能换文件夹", comment: "GO-T11：批量复制中点边栏换文件夹；%lld 是文件数")
             case .trash: String(localized: "正在把 \(n) 个文件移到废纸篓，完成后才能换文件夹", comment: "GO-T11：批量移到废纸篓中点边栏换文件夹；%lld 是文件数")
+            // 等星级写完不算批量操作，不会走到这里
+            case .saveRatings: progress.title
             }
             showToast(symbol: "exclamationmark.triangle", text: text, tone: .warning, solid: true, duration: 4)
             return true

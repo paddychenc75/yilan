@@ -91,7 +91,7 @@ final class BatchCounter {
 
 /// 批量操作的进度（spec X3-07）
 struct BatchProgress: Equatable {
-    enum Kind: Equatable { case trash, copy, move }
+    enum Kind: Equatable { case trash, copy, move, saveRatings }
     var kind: Kind
     var total: Int
     /// 超过 1 秒还没做完才显示进度条
@@ -103,6 +103,7 @@ struct BatchProgress: Equatable {
         case .trash: String(localized: "正在移到废纸篓")
         case .copy: String(localized: "正在复制")
         case .move: String(localized: "正在移动")
+        case .saveRatings: String(localized: "正在保存星级", comment: "移动、删除、推出前等刚打的星写完时进度条上的字（0.9.1）")
         }
     }
 }
@@ -561,7 +562,7 @@ extension BrowserModel {
             // 没写完的星级和平时退出一样等（最多 3 秒，spec S-20）
             Task {
                 await flushRatingWrites()
-                NSApp.reply(toApplicationShouldTerminate: true)
+                replyToTerminate()
             }
         }
     }
@@ -635,14 +636,14 @@ extension BrowserModel {
             return
         }
         // 前面没有排着的、星级都读到了才当场写；有没读到的先在后台读，免得旧值按 0 记（C7–C12 审查第 3 条）
-        if ratingPlansPending == 0, let plan = planRatingIfReady(for: photos),
+        if ratingPlansHere == 0, let plan = planRatingIfReady(for: photos),
            !plan.units.contains(where: { $0.files.contains { ratings[$0.item.url] == nil } }) {
             applyBatchRating(value, plan: plan)
             return
         }
         // 排队：按按键的先后写，排上之前不接 ⌘Z（审查第 1、2 条）
         enqueueRatingPlan(value, items: photos.map { ($0, grouping.group(forFile: $0.url)) }) { [self] in
-            if ratingPlansPending == 1, let ready = planRatingIfReady(for: photos) { return ready }
+            if ratingPlansHere == 1, let ready = planRatingIfReady(for: photos) { return ready }
             let plan = await planUnits(for: photos, action: .rate)
             return plan.cancelled ? nil : plan
         } apply: { [self] plan in

@@ -76,6 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             BrowserModel.shared.terminateAfterBatch = true
             return .terminateLater
         }
+        // 等星级写完再移动、删除的：作罢，不然刚开始动文件就退出了（0.9.1 B2）
+        BrowserModel.shared.cancelRatingWait()
         guard BrowserModel.shared.pendingRatingWrites > 0 else { return .terminateNow }
         Task { @MainActor in
             await BrowserModel.shared.flushRatingWrites()
