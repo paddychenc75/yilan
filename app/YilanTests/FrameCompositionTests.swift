@@ -129,6 +129,17 @@ struct FrameCompositionTests {
         #expect(variants.count == 15)
     }
 
+    @Test("器材志：参数放得下就一行；放不下时日期整个换行，不把时间单独折下去（0.9.1 B3）")
+    func gearSettings() {
+        let settings = "35 mm    f/1.8    1/8000 s    ISO 25600", date = "2026-12-31 23:59"
+        let line = "\(settings)    \(date)"
+        let full = FrameComposition.textWidth(line, size: 22)
+        #expect(FrameComposition.gearSettings(settings, date: date, width: full + 1, size: 22) == line)
+        #expect(FrameComposition.gearSettings(settings, date: date, width: full - 1, size: 22) == "\(settings)\n\(date)")
+        #expect(FrameComposition.gearSettings("", date: date, width: 1, size: 22) == date)
+        #expect(FrameComposition.gearSettings(settings, date: "", width: 1, size: 22) == settings)
+    }
+
     @Test("SG3、SG4：拒绝损坏、全透明、过长和不可见的签名")
     func signatureChecks() async throws {
         let dir = try MetaFixtures.copy(["broken.jpg", "aurora.jpg"])

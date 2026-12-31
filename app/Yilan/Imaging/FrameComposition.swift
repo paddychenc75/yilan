@@ -251,7 +251,14 @@ struct FrameComposition {
             let span = p.width*(design.signature.active ? 0.33 : 0.47)
             let left = CGRect(x: p.minX, y: usable.minY, width: span, height: usable.height)
             caption(device, in: left, context: c, size: 27*unit, color: ink)
-            caption(settings, in: left.offsetBy(dx: p.width-span, dy: 0), context: c, size: 22*unit, color: ink, trailing: true)
+            // 没有署名时，机身镜头用不完的宽度让给右边，参数尽量排成一行
+            let free = design.signature.active ? span : max(span, p.width - Self.textWidth(device, size: 27*unit) - p.width*0.04)
+            let right = CGRect(x: p.maxX-free, y: usable.minY, width: free, height: usable.height)
+            // 还是太窄时在两项之间换行，“ISO 25600”中间不断开
+            let whole = { (text: String) in text.replacingOccurrences(of: "    ", with: "\t").replacingOccurrences(of: " ", with: "\u{A0}")
+                .replacingOccurrences(of: "\t", with: "    ") }
+            caption(Self.gearSettings(whole(fields(2..<6)), date: whole(fields(6..<7)), width: free, size: 22*unit),
+                    in: right, context: c, size: 22*unit, color: ink, trailing: true)
             return lane.insetBy(dx: p.width*0.26, dy: 0)
         }
         let block = CGRect(x: p.minX, y: usable.minY, width: p.width*(design.signature.active ? 0.58 : 1), height: usable.height)
@@ -260,11 +267,32 @@ struct FrameComposition {
         return CGRect(x: p.minX+p.width*0.62, y: 0, width: p.width*0.38, height: p.minY)
     }
 
+    static func textWidth(_ text: String, size: CGFloat) -> CGFloat {
+        let attr = NSAttributedString(string: text, attributes: [
+            .init(kCTFontAttributeName as String): CTFontCreateWithName("Baskerville" as CFString, size, nil)])
+        return CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(attr), nil, nil, nil))
+    }
+
+    /// “器材志”右边的参数和日期：一行放得下就一行；放不下时日期整个换到第二行，日期和时间不拆开（0.9.1 B3）
+    static func gearSettings(_ settings: String, date: String, width: CGFloat, size: CGFloat) -> String {
+        let parts = [settings, date].filter { !$0.isEmpty }
+        let line = parts.joined(separator: "    ")
+        return textWidth(line, size: size) <= width ? line : parts.joined(separator: "\n")
+    }
+
     private func caption(_ text: String, in rect: CGRect, context c: CGContext, size: CGFloat, color: Int,
                          trailing: Bool = false) {
         var scale: CGFloat = 1
         while scale <= 128 {
+            // 靠右的一段有两行时，每一行都靠右
+            var alignment = trailing ? CTTextAlignment.right : .left
+            let paragraph = withUnsafeBytes(of: &alignment) { value in
+                [CTParagraphStyleSetting(spec: .alignment, valueSize: value.count, value: value.baseAddress!)].withUnsafeBufferPointer {
+                    CTParagraphStyleCreate($0.baseAddress!, 1)
+                }
+            }
             let attr = NSAttributedString(string: text, attributes: [
+                .init(kCTParagraphStyleAttributeName as String): paragraph,
                 .init(kCTFontAttributeName as String): CTFontCreateWithName("Baskerville" as CFString, size, nil),
                 .init(kCTForegroundColorAttributeName as String): Self.color(color)])
             let fs = CTFramesetterCreateWithAttributedString(attr)
