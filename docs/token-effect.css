@@ -1,0 +1,237 @@
+/* 以 1 CSS px 对应 1 pt 绘制 Look 的静态样例。局部材质用浏览器模糊近似。 */
+.ytfx {
+  --ytfx-bar-shadow:0 0 0 .5px #0006,0 2px 6px #0000002e,0 10px 28px #00000047;
+  --ytfx-panel-shadow:0 0 0 .5px #00000073,0 4px 12px #0000002e,0 20px 50px #00000057;
+  --ytfx-menu-shadow:0 0 0 .5px #00000080,0 2px 6px #00000038,0 14px 36px #0000006b;
+  --ytfx-button-shadow:0 .5px 1.5px #00000040;
+  --ytfx-docked:linear-gradient(to bottom right,#262a2b,var(--surfaceSidebar),#1b1d1e);
+  --ytfx-rim:inset 0 0 0 1px rgb(255 255 255 / 13%),inset 0 1px rgb(255 255 255 / 7%);
+  display:flex; position:relative; width:100%; height:100%; min-width:0; overflow:hidden; isolation:isolate;
+  align-items:center; justify-content:center; gap:16px; color:#f1f4f2; text-align:left; white-space:nowrap;
+  font:500 13px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; font-variant-numeric:tabular-nums;
+  pointer-events:none; user-select:none; container:ytfx / inline-size;
+}
+.ytfx svg { width:16px; height:16px; flex:none; stroke:currentColor; stroke-width:1.8; fill:none }
+.ytfx:is([data-effect^="FolderTile."],[data-effect^="EmptyFolderArt."],[data-effect="tileSelected"],[data-effect="thumbSelected"],[data-effect="badge"]) {
+  background:rgb(21 23 24 / 64%); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+}
+/* 画布本身不透色时，留出一圈外部环境，仍可切换衬底对比边界。 */
+.ytfx:is([data-effect^="gridFadeBottom"],[data-effect^="welcome"]) {
+  width:calc(100% - 32px); height:calc(100% - 24px); border-radius:10px;
+}
+.ytfx .ytfx-photo {
+  display:block; width:72px; aspect-ratio:1.5; border-radius:6px;
+  background:#212423 url("screenshots/zh-browse.jpg") 60% 46% / 174% auto no-repeat;
+  box-shadow:inset 0 0 0 .5px #ffffff24;
+}
+.ytfx .ytfx-photo:nth-child(3n+1) { background-position:78% 39%; background-size:210% }
+.ytfx .ytfx-photo:nth-child(3n) { background-position:49% 66%; background-size:243% }
+.ytfx .ytfx-glass {
+  backdrop-filter:blur(16px) saturate(145%); -webkit-backdrop-filter:blur(16px) saturate(145%);
+  box-shadow:var(--ytfx-rim),var(--ytfx-menu-shadow);
+}
+.ytfx .ytfx-slab {
+  display:flex; gap:12px; align-items:center; padding:22px 18px; background:var(--surfaceSidebar);
+  border-radius:18px; box-shadow:var(--ytfx-rim),var(--ytfx-panel-shadow);
+}
+
+/* 文件夹叠册。左侧抽出指定纸层，右侧保留 3:2 的相纸。 */
+.ytfx-album { display:flex; gap:13px; align-items:center }
+.ytfx-album .ytfx-layer {
+  display:grid; place-items:center; width:94px; height:62px; border-radius:6px;
+  box-shadow:inset 0 0 0 1px #fff3,0 -1px 1px #00000038;
+}
+.ytfx-cloth .ytfx-back { background:linear-gradient(101.31deg,#596662,#626e6b,#47534f) }
+.ytfx-cloth .ytfx-middle { background:linear-gradient(101.31deg,#828e89,#939e9b,#717f7c) }
+.ytfx-mounted .ytfx-back { background:linear-gradient(101.31deg,#696c69,#888b86,#696b68) }
+.ytfx-mounted .ytfx-middle { background:linear-gradient(101.31deg,#b8b9b1,#e0e0d8,#adaea8) }
+.ytfx-mounted .ytfx-mat { background:linear-gradient(to bottom right,#efece2,#d1d0c8 65%,#b2b2aa) }
+.ytfx-cloth .ytfx-mat {
+  background:radial-gradient(circle 86px at 4% -18%,#7498913d,transparent),linear-gradient(to bottom right,#2b3836,#202a29 60%,#1c2322);
+}
+.ytfx-stack { position:relative; width:96px; height:64px }
+.ytfx-stack .ytfx-layer { position:absolute; inset:0; margin-inline:auto; width:89%; height:84% }
+.ytfx-stack .ytfx-middle { top:3px; width:94.5%; height:calc(90% - 3px) }
+.ytfx-stack .ytfx-mat { top:6px; width:100%; height:calc(100% - 6px); box-shadow:inset 0 0 0 1px #ffffff26,0 6px 12px #00000038 }
+.ytfx-stack .ytfx-photo { width:calc(100% - 2px); height:calc(100% - 2px); aspect-ratio:auto; border-radius:5px }
+.ytfx-stack svg { width:24px; height:24px; color:#c1deda; stroke-width:1.4 }
+
+/* 标题和边栏 */
+.ytfx-side { width:182px; padding:14px 10px; background:var(--ytfx-docked); border-right:1px solid #ffffff1a; height:100% }
+.ytfx-side strong { display:block; margin:2px 10px 9px; color:#ffffffac; font-size:11.5px }
+.ytfx-side div { display:flex; align-items:center; gap:9px; height:32px; padding:0 10px }
+.ytfx-side div:last-child { margin-left:12px; border-radius:7px; background:var(--selection); color:var(--selectionLabel) }
+.ytfx[data-effect="sidebarSheen"] .ytfx-side {
+  background:linear-gradient(#ffffff07,transparent 180px),var(--ytfx-docked)
+}
+.ytfx:is([data-effect="sidebarSheen"],[data-effect="sidebarDocked"]) { justify-content:start }
+.ytfx[data-effect="sidebarFloating"] .ytfx-side {
+  height:132px; border:0; border-radius:17px; box-shadow:var(--ytfx-rim),var(--ytfx-panel-shadow);
+  background:linear-gradient(to bottom right,#303536,var(--surfaceSidebar));
+}
+.ytfx-window {
+  width:210px; padding:13px; border-radius:15px; background:var(--surfaceCanvas);
+  box-shadow:0 0 0 .5px rgb(0 0 0 / 85%),inset 0 0 0 .5px #ffffff24,inset 0 1px #ffffff14;
+}
+.ytfx-window div { display:flex; gap:5px; margin-bottom:10px }
+.ytfx-window i { width:9px; height:9px; border-radius:50%; background:#ff6057 }
+.ytfx-window i:nth-child(2) { background:#febc2e }
+.ytfx-window i:last-child { background:#27c83f }
+.ytfx .ytfx-window .ytfx-photo { width:100%; height:74px; background-size:154%; background-position:69% 48% }
+
+/* 菜单、信息和提示 */
+.ytfx-menu,.ytfx-rate {
+  width:172px; padding:8px; background:linear-gradient(145deg,rgba(49,50,53,.85),rgba(35,36,39,.9) 83%); border-radius:16px;
+}
+.ytfx-menu div,.ytfx-rate div { display:flex; align-items:center; gap:10px; height:32px; padding:0 10px }
+.ytfx-menu div svg:last-child,.ytfx-rate svg { margin-left:auto; width:13px }
+.ytfx-menu div svg:last-child { opacity:.65 }
+.ytfx-panel,.ytfx-editor {
+  display:flex; align-items:center; gap:14px; padding:17px; width:214px; border-radius:18px;
+  background:linear-gradient(126deg,rgba(50,51,54,.9),rgba(34,35,38,.94));
+}
+.ytfx .ytfx-panel { box-shadow:var(--ytfx-rim),var(--ytfx-panel-shadow) }
+.ytfx-panel div { display:grid; gap:3px }
+.ytfx-panel span:not(.ytfx-photo) { font-size:11.5px; color:#fffb }
+.ytfx[data-effect="summaryPanelTint"] .ytfx-panel { background:linear-gradient(to bottom right,rgba(50,51,54,.9),rgba(34,35,38,.94)) }
+.ytfx-toast {
+  display:flex; align-items:center; gap:8px; border-radius:20px; padding:10px 16px;
+  background:linear-gradient(to bottom right,rgba(49,50,53,.85),rgba(35,36,39,.9)); font-size:12px;
+}
+.ytfx-toast svg { color:var(--actionPrimary) }
+.ytfx-editor { display:grid; gap:12px; background:linear-gradient(#303535f2,#202425fa) }
+.ytfx-editor div { display:flex; justify-content:space-between; color:var(--textSecondary); font-size:12px }
+.ytfx-rate { width:126px; background:linear-gradient(to bottom right,#393a3cee,#222325fa) }
+.ytfx-rate span { display:block; padding:5px 10px; font-size:11px; color:#ffffffb3 }
+.ytfx-rate div { justify-content:space-between; font-variant-numeric:tabular-nums }
+
+/* 选中框与角标 */
+.ytfx-strip,.ytfx-tile { position:relative; display:flex; align-items:center; gap:14px }
+.ytfx-strip .ytfx-photo { width:78px; flex:none }
+.ytfx-strip .ytfx-chosen {
+  width:90px; outline:2px solid var(--selectionRing); outline-offset:2px;
+  box-shadow:inset 0 0 0 .5px #ffffff24,0 0 0 2px #101112,0 4px 12px #00000073;
+}
+@container ytfx (width < 290px) {
+  .ytfx-strip { gap:12px }
+  .ytfx-strip .ytfx-photo { width:66px }
+  .ytfx-strip .ytfx-chosen { width:78px }
+}
+.ytfx .ytfx-picked { width:138px; border-radius:7px; position:relative }
+.ytfx .ytfx-tile .ytfx-photo { width:159px; border-radius:7px }
+.ytfx-tile span:not(.ytfx-photo) {
+  position:absolute; left:7px; top:7px; display:flex; align-items:center; gap:4px; color:white;
+  font-size:11px; font-weight:600; height:20px; padding:0 7px; border-radius:10px;
+  backdrop-filter:blur(10px) saturate(160%); -webkit-backdrop-filter:blur(10px) saturate(160%);
+  background:rgba(18,19,21,.58); box-shadow:inset 0 0 0 .5px #ffffff1f,var(--ytfx-button-shadow);
+}
+.ytfx-tile span:last-child { top:auto; bottom:7px }
+.ytfx-tile svg { width:10px; height:10px }
+.ytfx-tile span:last-child svg { color:#fde3aa }
+
+/* 分段与次按钮 */
+.ytfx-segments {
+  display:flex; background:linear-gradient(#ffffff12,#ffffff0c); border-radius:18px; padding:3px;
+  box-shadow:inset 0 0 0 1px #ffffff12,inset 0 1px #ffffff05;
+}
+.ytfx-segments span { padding:0 13px; line-height:28px; color:#ffffffbd }
+.ytfx-segments span:nth-child(2) {
+  background:linear-gradient(#fff3,#ffffff25); color:white; border-radius:14px;
+  box-shadow:0 1px 4px #00000024,inset 0 0 0 .5px #ffffff1a,inset 0 .5px #ffffff24;
+}
+.ytfx[data-effect="segmentThumbFilter"] .ytfx-segments { background:#10111363; border-radius:9px; box-shadow:inset 0 .5px 1px #0004 }
+.ytfx[data-effect="segmentThumbFilter"] .ytfx-segments span:nth-child(2) {
+  background:linear-gradient(#ffffff30,#ffffff21); border-radius:6px; box-shadow:0 1px 2px #0004,inset 0 .5px #ffffff1a;
+}
+.ytfx-btn {
+  display:flex; align-items:center; gap:7px; padding:0 15px; height:32px; border-radius:16px;
+  background:#ffffff18; color:#f2f3f4; box-shadow:var(--ytfx-button-shadow);
+}
+.ytfx[data-effect="EmptyFolderArt.gloss"] .ytfx-btn {
+  height:36px; border-radius:11px; color:#fffffff5; background:linear-gradient(#ffffff0a,#ffffff01),#ffffff10;
+  box-shadow:inset 0 0 0 1px #ffffff20,0 1px 6px #00000024;
+}
+
+/* 底片、上下遮罩和网格渐隐。底部遮罩保留原始高度，预览区仅裁掉顶部。 */
+.ytfx-head,.ytfx-floor,.ytfx-stripBg,.ytfx-fade {
+  position:absolute; inset-inline:0; display:flex; justify-content:center; align-items:center; gap:8px;
+}
+.ytfx-head {
+  top:0; height:58px; padding:0 16px 10px;
+  background:linear-gradient(#18191a 10%,#151718ef 62%,#15161750 91%,transparent);
+}
+.ytfx-head svg:last-child { margin-left:auto }
+.ytfx-floor { bottom:0; padding:0 16px 17px; align-items:end; justify-content:start; height:52px; font-size:12px; color:#e9eaec }
+.ytfx[data-effect="topScrim"] .ytfx-head {
+  height:136px; align-items:start; padding-top:17px;
+  background:linear-gradient(#0e0f10c7,#0e0f10c2 44px,#0e0f108f 64px,#0e0f103d 96px,transparent);
+}
+.ytfx[data-effect="bottomScrim"] .ytfx-floor {
+  height:196px; background:linear-gradient(to top,#0e0f10bd,#0e0f10b3 112px,#0e0f1099 132px,#0e0f104d 164px,transparent);
+}
+.ytfx-stripBg {
+  bottom:0; height:116px; padding-top:20px; background:linear-gradient(transparent,#121314a8 40%,#121314 91%);
+}
+.ytfx-grid { display:grid; position:absolute; inset:0; grid-template-columns:repeat(auto-fit,minmax(88px,1fr)); gap:9px; background:var(--surfaceCanvas) }
+.ytfx .ytfx-grid .ytfx-photo { width:100%; min-height:80px; background-size:220% }
+.ytfx-fade { bottom:0; height:86px; background:linear-gradient(to top,#151718f0 20%,transparent) }
+.ytfx[data-effect="gridFadeBottomShort"] .ytfx-floor { background:var(--surfaceCanvas) }
+.ytfx[data-effect="gridFadeBottomShort"] .ytfx-floor::before {
+  content:""; position:absolute; bottom:100%; inset-inline:0; height:24px; background:linear-gradient(to top,var(--surfaceCanvas),transparent);
+}
+
+/* 相邻照片翻页、视频控制和网格大小调节 */
+.ytfx .pagerFace { margin-inline:clamp(8px,14cqw,92px) }
+
+.ytfx .ytfx-bar,.ytfx .ytfx-video {
+  display:flex; align-items:center; gap:22px; padding:0 18px; border-radius:25px; height:50px;
+  box-shadow:var(--ytfx-rim),var(--ytfx-bar-shadow); background:linear-gradient(rgba(61,62,64,.74),rgba(24,25,27,.81));
+}
+.ytfx .ytfx-bar { gap:2px; padding:0 7px; height:51px; border-radius:999px }
+.ytfx-bar svg {
+  --symbolHeight:11px;
+  width:var(--yl-playbackHeight); height:var(--yl-playbackHeight);
+  padding:calc((var(--yl-playbackHeight) - var(--symbolHeight)) / 2) calc((var(--yl-playbackHeight) - var(--yl-playbackIconSlot)) / 2);
+  overflow:visible; stroke-linecap:round; stroke-linejoin:round;
+}
+.ytfx-bar svg:nth-child(2) {
+  --symbolHeight:13px;
+  background:var(--actionPrimary); color:var(--onPrimary); border-radius:50%; stroke:none;
+}
+.ytfx .ytfx-video { width:min(640px,100% - 24px); height:46px; font-size:12px; color:#ffffffd4; gap:12px; padding-inline:10px 16px }
+.ytfx-video span:first-child { width:32px; height:32px; border-radius:50%; background:#ffffff30; display:grid; place-items:center; flex:none }
+.ytfx-track {
+  position:relative; display:block; width:128px; height:3px; border-radius:3px;
+  background:linear-gradient(to right,var(--control) 60%,#ffffff38 60%);
+}
+.ytfx-track::after {
+  content:""; position:absolute; left:60%; top:50%; transform:translate(-50%,-50%);
+  width:12px; height:12px; border-radius:50%; background:#f0f1f2; box-shadow:0 1px 3px #00000070;
+}
+.ytfx-editor .ytfx-track { width:100% }
+.ytfx-video .ytfx-track { flex:1; width:auto; height:4px; background:linear-gradient(to right,var(--control) 60%,#ffffff4f 60%) }
+.ytfx-video .ytfx-track::after { background:white; box-shadow:0 0 0 .5px #0000002e,0 1px 3px #00000073 }
+@container ytfx (width < 402px) {
+  .ytfx .ytfx-video {
+    display:grid; height:70px; grid-template-columns:auto 1fr auto; grid-template-rows:18px 32px;
+    gap:4px 10px; padding:8px 14px; border-radius:19px;
+  }
+  .ytfx-video span:first-child { grid-area:2/2; justify-self:center }
+  .ytfx-video>svg { grid-area:2/3; justify-self:center }
+}
+
+/* 旧分层图形只用于查看图层参数。当前空页另用 VacantFolder 矢量资源。 */
+.ytfx-art { display:block; position:relative; width:66px; height:47px }
+.ytfx-art i { position:absolute; inset:0; border-radius:6px 8px 8px }
+.ytfx-art .ytfx-back { background:linear-gradient(to right,#337b74,#4ea397) }
+.ytfx-art .ytfx-back::after {
+  content:""; position:absolute; width:27px; height:10px; top:-5px; background:#387f78; border-radius:6px 5px 0 0;
+}
+.ytfx-art .ytfx-paper { inset:5px 5px 8px; border-radius:4px; background:linear-gradient(to bottom right,#cce2df,#9fbfbd) }
+.ytfx-art .ytfx-front {
+  inset:10px -1px -1px; background:linear-gradient(to bottom right,#77bfb3,#287a71); border-radius:6px 6px 8px 8px;
+  transform:perspective(110px) rotateX(-9deg); transform-origin:center bottom;
+  box-shadow:inset 0 0 0 1px #fff3,0 8px 14px #00000012;
+}
+.ytfx-welcome { position:absolute; inset:0; display:grid; place-items:center; background:radial-gradient(ellipse 62% 62% at 50% 35%,#1b2a28,#151b1b,#111414) }
+.ytfx .ytfx-icon { display:block; width:88px; height:88px; filter:drop-shadow(0 8px 9px #0e302e66) }

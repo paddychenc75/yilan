@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Yilan
 
@@ -73,6 +75,29 @@ struct SortTests {
                 == ["a.jpg", "IMG_1.ARW", "IMG_1.JPG", "z.jpg"])
     }
 
+    @Test("ST-08：时间交错重复，拍摄时间与修改时间回退相同，两个方向都保持同组名称顺序")
+    func interleavedTies() throws {
+        let zone = try #require(TimeZone(secondsFromGMT: 0))
+        let times = [-0.25, 0.0, 0.25, 0.5]
+        let items = (0..<257).map { item("img\($0).jpg", modified: times[($0 * 3) % times.count]) }
+        var capture: [URL: CaptureRecord] = [:]
+        for (index, file) in items.enumerated() where index % 3 == 0 {
+            capture[file.url] = taken(file.modificationDate.timeIntervalSince1970)
+        }
+        for key in [SortKey.modified, .captureTime] {
+            for ascending in [true, false] {
+                let order = ItemSortOrder(key: key, ascending: ascending)
+                let orderedTimes: [Double] = ascending ? times : times.reversed()
+                let expected = orderedTimes.flatMap { time in
+                    items.filter { $0.modificationDate.timeIntervalSince1970 == time }
+                }
+                #expect(ItemSorter.sorted([], by: order, capture: [:], zone: zone).isEmpty)
+                #expect(ItemSorter.sorted([items[0]], by: order, capture: [:], zone: zone) == [items[0]])
+                #expect(ItemSorter.sorted(items, by: order, capture: capture, zone: zone) == expected)
+            }
+        }
+    }
+
     @Test("ST-04、ST-30：换方式时方向回到起始方向；同一种方式不动；方向的名字随方式变")
     func switchingAndTitles() {
         let nameDown = ItemSortOrder(key: .name, ascending: false)
@@ -89,7 +114,8 @@ struct SortTests {
     func defaultSortStorage() {
         #expect(AppSettings.decodeSort(nil) == .nameAscending)
         #expect(AppSettings.decodeSort("garbage") == .nameAscending)
-        #expect(AppSettings.decodeSort(#"{"key":"rating","ascending":false}"#) == .nameAscending)
+        #expect(AppSettings.decodeSort(#"{"key":"unknown","ascending":false}"#) == .nameAscending)
+        #expect(AppSettings.decodeSort(#"{"key":"rating","ascending":false}"#) == ItemSortOrder(key: .rating, ascending: false))
         #expect(AppSettings.decodeSort(#"{"key":"modified","ascending":false}"#) == ItemSortOrder(key: .modified, ascending: false))
         let (d, _) = T5.suite()
         let s = AppSettings(defaults: d)
@@ -148,6 +174,7 @@ struct SortModelTests {
 
     private func makeModel(_ reader: @escaping CaptureScheduler.Reader, settings: AppSettings = T5.settings()) -> BrowserModel {
         let m = BrowserModel(settings: settings, recents: RecentFolders(defaults: T5.suite().defaults))
+        m.folderMemory = FolderMemory(fileURL: nil)
         m.captureScheduler = CaptureScheduler(reader: reader)
         m.captureMemo = CaptureMemo()
         return m
@@ -161,42 +188,97 @@ struct SortModelTests {
         m.apply(FolderScanner.Result(folder: dir, items: list, initialIndex: list.isEmpty ? nil : 0))
     }
 
-    @Test("ST5、ST-27、ST-28、ST-31：A 记住自己的排序，B 用默认；改默认后 B 跟着变、A 不变；不写 B 的记录")
-    func perFolderAndDefault() async throws {
+    @Test("VA5-60：A 和 B 共用排序，忽略但保留旧记录，覆盖期间修改默认值不重排")
+    func sharedSortAndDefault() async throws {
         let a = try CaptureFixtures.folder(), b = try CaptureFixtures.folder()
         defer { try? FileManager.default.removeItem(at: a); try? FileManager.default.removeItem(at: b) }
-        let reader = NamedCaptureReader(Self.records)
-        let m = makeModel(reader.reader)
+        let m = makeModel(NamedCaptureReader(Self.records).reader)
+        let legacy = ItemSortOrder(key: .name, ascending: false)
+        m.folderMemory.setSort(legacy, for: a)
         open(m, a, items(in: a))
-        #expect(await T5.waitFor { m.captureComplete })
-        m.applySort(ItemSortOrder(key: .modified, ascending: false))
-        #expect(m.folderMemory.record(for: a)?.sort == ItemSortOrder(key: .modified, ascending: false))
-        #expect(m.folderHasOwnSort && m.items.map(\.name) == Self.names)   // 修改时间倒序 = 名称顺序
-        open(m, b, items(in: b))
-        #expect(m.sortOrder == .nameAscending && !m.folderHasOwnSort)
-        #expect(m.items.map(\.name) == Self.names)
-        open(m, a, items(in: a))
-        #expect(m.sortOrder == ItemSortOrder(key: .modified, ascending: false) && m.folderHasOwnSort)
-        // 在 A 里改默认：A 不变，只是标记看新的默认
-        m.settings.defaultSort = ItemSortOrder(key: .modified, ascending: false)
-        m.defaultSortChanged()
-        #expect(m.sortOrder == ItemSortOrder(key: .modified, ascending: false) && !m.sortIsCustom)
-        // 在 B 里改默认：B 立刻按新的默认重排，当前文件不变，不写记录
+        #expect(m.sortOrder == .nameAscending && m.settings.sortOverride == nil)
+        let custom = ItemSortOrder(key: .modified, ascending: true)
+        m.applySort(custom)
         open(m, b, items(in: b))
         #expect(await T5.waitFor { m.captureComplete })
-        m.select(1)
+        #expect(m.sortOrder == custom && m.settings.sortOverride == custom && m.sortIsCustom)
+        #expect(m.items.map(\.name) == Self.names.reversed())
         m.settings.defaultSort = ItemSortOrder(key: .captureTime, ascending: true)
         m.defaultSortChanged()
-        #expect(m.sortOrder == ItemSortOrder(key: .captureTime, ascending: true))
+        #expect(m.sortOrder == custom && m.sortMark != nil)
+        m.resetSortToDefault()
         #expect(m.items.map(\.name) == ["c.jpg", "b.jpg", "d.jpg", "a.jpg", "e.jpg"])
-        #expect(m.current?.name == "b.jpg")
-        #expect(m.folderMemory.record(for: b)?.sort == nil && !m.sortIsCustom)
-        // A 记的是修改时间倒序，和新默认不同：有标记
+        #expect(m.settings.sortOverride == nil && !m.sortIsCustom)
+        m.select(1)
+        m.settings.defaultSort = .nameAscending
+        m.defaultSortChanged()
+        #expect(m.current?.name == "b.jpg" && m.items.map(\.name) == Self.names)
         open(m, a, items(in: a))
-        #expect(m.sortIsCustom && m.sortMark != nil)
+        #expect(m.sortOrder == .nameAscending && m.sortMark == nil)
+        #expect(m.folderMemory.record(for: a)?.sort == legacy && m.folderMemory.record(for: b)?.sort == nil)
     }
 
-    @Test("ST-43、ST-44：选成和默认一样、点标记改回默认，都删掉这个文件夹的记录，标记消失")
+    @Test("VA5-60–62：重启、换目录沿用排序和分组，排序方向不影响组的先后，恢复默认只清除排序")
+    func sharedSortAndGroupingPersist() async throws {
+        let a = try CaptureFixtures.folder(), b = try CaptureFixtures.folder()
+        defer { try? FileManager.default.removeItem(at: a); try? FileManager.default.removeItem(at: b) }
+        let (defaults, domain) = T5.suite()
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let reader = NamedCaptureReader(Self.records)
+        let first = makeModel(reader.reader, settings: AppSettings(defaults: defaults))
+        open(first, a, items(in: a))
+        first.applyDateGrouping(.month, newestFirst: false)
+        let custom = ItemSortOrder(key: .captureTime, ascending: false)
+        first.applySort(custom)
+        #expect(await T5.waitFor { first.captureComplete })
+        let second = makeModel(reader.reader, settings: AppSettings(defaults: defaults))
+        open(second, b, items(in: b))
+        #expect(await T5.waitFor { second.captureComplete })
+        #expect(second.sortOrder == custom && second.dateGrouping == .month)
+        #expect(!second.groupsNewestFirst)
+        second.resetSortToDefault()
+        #expect(defaults.object(forKey: AppSettings.Key.sortOverride) == nil)
+        #expect(second.dateGrouping == .month && !second.groupsNewestFirst)
+        second.applyDateGrouping(.none)
+        let third = makeModel(reader.reader, settings: AppSettings(defaults: defaults))
+        open(third, a, items(in: a))
+        #expect(third.sortOrder == .nameAscending && third.dateGrouping == .none && !third.groupsNewestFirst)
+        third.applyDateGrouping(.year, newestFirst: true)
+        let restored = AppSettings(defaults: defaults)
+        #expect(restored.dateGrouping == .year && restored.groupsNewestFirst)
+        #expect(T5.settings().dateGrouping == .none)
+    }
+
+    @Test("VA5-61：回到欢迎页修改默认值后重开同一路径，采用新默认值并保留分组方向")
+    func reopenSameFolderFromWelcome() throws {
+        let dir = try CaptureFixtures.folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let m = makeModel(NamedCaptureReader(Self.records).reader)
+        open(m, dir, items(in: dir))
+        m.applyDateGrouping(.day, newestFirst: false)
+        m.closeFolder()
+        m.settings.defaultSort = ItemSortOrder(key: .modified, ascending: true)
+        m.defaultSortChanged()
+        open(m, dir, items(in: dir))
+        #expect(m.sortOrder == m.settings.defaultSort && m.settings.sortOverride == nil)
+        #expect(m.dateGrouping == .day && !m.groupsNewestFirst)
+    }
+
+    @Test("VA5-62：无效覆盖和分组各自回退，不改变有效的默认排序")
+    func invalidSharedSortAndGrouping() {
+        let (defaults, domain) = T5.suite()
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let saved = AppSettings(defaults: defaults)
+        saved.defaultSort = ItemSortOrder(key: .modified, ascending: false)
+        defaults.set(#"{"key":"unknown","ascending":true}"#, forKey: AppSettings.Key.sortOverride)
+        defaults.set("unknown", forKey: AppSettings.Key.dateGrouping)
+        defaults.set("unknown", forKey: AppSettings.Key.groupsNewestFirst)
+        let restored = AppSettings(defaults: defaults)
+        #expect(restored.defaultSort == saved.defaultSort && restored.sortOverride == nil)
+        #expect(restored.dateGrouping == .none && restored.groupsNewestFirst)
+    }
+
+    @Test("ST-43、ST-44：选成和默认一样、点标记改回默认，都清除共用排序覆盖，标记消失")
     func customMarkAndReset() async throws {
         let dir = try CaptureFixtures.folder()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -205,15 +287,15 @@ struct SortModelTests {
         #expect(await T5.waitFor { m.captureComplete })
         #expect(m.sortMark == nil)   // ST-39
         m.applySort(ItemSortOrder(key: .name, ascending: false))
-        #expect(m.sortMark != nil && m.folderMemory.record(for: dir)?.sort != nil)
+        #expect(m.sortMark != nil && m.settings.sortOverride == m.sortOrder)
         #expect(m.toast?.text == BrowserModel.sortedToastText(.name) && m.toast?.detail == BrowserModel.directionToastText(.init(key: .name, ascending: false)))
         m.applySort(.nameAscending)   // ST-44：和默认一样
-        #expect(m.sortMark == nil && m.folderMemory.record(for: dir)?.sort == nil && !m.folderHasOwnSort)
+        #expect(m.sortMark == nil && m.folderMemory.record(for: dir)?.sort == nil && m.settings.sortOverride == nil)
         #expect(m.toast?.text == BrowserModel.sortedToastText(.name))
         m.applySort(ItemSortOrder(key: .captureTime, ascending: false))
         #expect(m.items.map(\.name) == ["e.jpg", "a.jpg", "d.jpg", "b.jpg", "c.jpg"])
         m.perform(.resetSort)   // ST-42
-        #expect(m.sortOrder == .nameAscending && m.sortMark == nil && m.folderMemory.record(for: dir)?.sort == nil)
+        #expect(m.sortOrder == .nameAscending && m.sortMark == nil && m.settings.sortOverride == nil)
         #expect(m.items.map(\.name) == Self.names)
         #expect(m.toast?.text == String(localized: "已改回默认排序") && m.toast?.detail == SortKey.name.title)
     }
@@ -237,20 +319,25 @@ struct SortModelTests {
         open(m, dir, items(in: dir))
         #expect(await T5.waitFor { m.captureComplete })
         var menu = m.sortMenuItems()
-        #expect(menu.count == 6 && menu[3].isSeparator)
-        #expect(menu.map(\.title) == [SortKey.name.title, SortKey.captureTime.title, SortKey.modified.title, "",
-                                       BrowserModel.directionTitle(.init(key: .name, ascending: true)),
-                                       BrowserModel.directionTitle(.init(key: .name, ascending: false))])
-        #expect(menu.map(\.mark) == [.all, nil, nil, nil, .all, nil])
-        // 从菜单选「修改时间」（方向回到起始方向），再选「最新的在前」
-        m.perform(try #require(menu[2].action))
-        #expect(m.sortOrder == ItemSortOrder(key: .modified, ascending: true))
-        menu = m.sortMenuItems()
-        #expect(menu.map(\.mark) == [nil, nil, .all, nil, .all, nil])
-        #expect(menu[5].title == BrowserModel.directionTitle(.init(key: .modified, ascending: false)))
-        m.perform(try #require(menu[5].action))
-        #expect(m.sortOrder == ItemSortOrder(key: .modified, ascending: false))
-        #expect(m.sortMenuItems().map(\.mark) == [nil, nil, .all, nil, nil, .all])
+        let keys = SortKey.allCases
+        #expect(menu.count == keys.count + 3 && menu[keys.count].isSeparator)
+        #expect(menu.map(\.title) == keys.map(\.title) + ["",
+            BrowserModel.directionTitle(.init(key: .name, ascending: true)),
+            BrowserModel.directionTitle(.init(key: .name, ascending: false))])
+        #expect(menu.filter { $0.mark == .all }.map(\.title) == [SortKey.name.title, BrowserModel.directionTitle(.nameAscending)])
+        for key in [SortKey.added, .created, .modified] {
+            m.perform(try #require(menu.first { $0.title == key.title }?.action))
+            let initial = ItemSortOrder(key: key, ascending: key != .added)
+            #expect(m.sortOrder == initial)
+            menu = m.sortMenuItems()
+            #expect(menu.filter { $0.mark == .all }.map(\.title) == [key.title, BrowserModel.directionTitle(initial)])
+            let reversed = ItemSortOrder(key: key, ascending: !initial.ascending)
+            let direction = BrowserModel.directionTitle(reversed)
+            m.perform(try #require(menu.first { $0.title == direction }?.action))
+            #expect(m.sortOrder == reversed)
+            menu = m.sortMenuItems()
+            #expect(menu.filter { $0.mark == .all }.map(\.title) == [key.title, direction])
+        }
     }
 
     @Test("ST4、ST-21、ST-22：读取中选了拍摄时间，列表保持现在的顺序、批次回来不重排；读完一次排好，当前和多选不变")
@@ -297,13 +384,13 @@ struct SortModelTests {
         #expect(m.items.map(\.name) == Self.names.reversed() && m.toast?.text == BrowserModel.sortedToastText(.modified))
     }
 
-    @Test("ST-24、ST-48：记成拍摄时间的文件夹打开时先按名称，标记已按拍摄时间判断；进度出来才出提示条，读完收起、不出 ST-20")
+    @Test("ST-24、ST-48：共用拍摄时间排序时打开文件夹先按名称，标记已按拍摄时间判断；进度出来才出提示条，读完收起、不出 ST-20")
     func openFolderWaitsForCapture() async throws {
         let dir = try CaptureFixtures.folder()
         defer { try? FileManager.default.removeItem(at: dir) }
         let gate = GatedReader(Self.records, blocking: ["e.jpg"])
         let m = makeModel(gate.reader)
-        m.folderMemory.setSort(ItemSortOrder(key: .captureTime, ascending: true), for: dir)
+        m.settings.sortOverride = ItemSortOrder(key: .captureTime, ascending: true)
         open(m, dir, items(in: dir))
         #expect(m.sortOrder == ItemSortOrder(key: .captureTime, ascending: true) && m.sortHeldOrder == .nameAscending)
         #expect(m.items.map(\.name) == Self.names && m.sortIsCustom)
@@ -320,7 +407,7 @@ struct SortModelTests {
         let dir = try CaptureFixtures.folder(), other = try CaptureFixtures.folder()
         defer { try? FileManager.default.removeItem(at: dir); try? FileManager.default.removeItem(at: other) }
         let m = makeModel(NamedCaptureReader(Self.records).reader)
-        m.folderMemory.setSort(ItemSortOrder(key: .captureTime, ascending: false), for: dir)
+        m.settings.sortOverride = ItemSortOrder(key: .captureTime, ascending: false)
         let list = items(in: dir)
         open(m, dir, list)
         #expect(await T5.waitFor { m.captureComplete })
@@ -382,10 +469,249 @@ struct SortModelTests {
         m.applySort(ItemSortOrder(key: .modified, ascending: false))
         #expect(m.toast?.text == BrowserModel.sortedToastText(.modified))
         open(m, b, [])
+        #expect(m.sortOrder == ItemSortOrder(key: .modified, ascending: false))
         m.applySort(ItemSortOrder(key: .captureTime, ascending: true))
         m.folderMemory.flush()
-        #expect(m.folderMemory.record(for: a)?.sort == ItemSortOrder(key: .modified, ascending: false))
-        #expect(m.folderMemory.record(for: b)?.sort == ItemSortOrder(key: .captureTime, ascending: true))
+        #expect(m.folderMemory.record(for: a)?.sort == nil)
+        #expect(m.folderMemory.record(for: b)?.sort == nil)
+        #expect(m.settings.sortOverride == ItemSortOrder(key: .captureTime, ascending: true))
         #expect(try listing(a) == beforeA && listing(b) == beforeB)
+    }
+}
+
+@Suite("VA5：日期分组、星级排序")
+struct MediaDateGroupingTests {
+    @Test("只取真实拍摄日期，方向改变不反转组内顺序，未知日期始终在最后")
+    func stableCalendarGroups() throws {
+        let list = ["a.jpg", "b.mp4", "c.jpg", "d.jpg", "e.jpg", "f.jpg"].map { item($0) }
+        let dates = ["2025:12:31 23:59:59", "2026:01:01 00:00:01", "2025:12:31 09:00:00",
+                     "2026:02:02 10:00:00", "2026:01:02 11:00:00"]
+        var records = [URL: CaptureRecord]()
+        for (i, exif) in dates.enumerated() {
+            records[list[i].url] = taken(try #require(CaptureReader.wallClock(exif: exif, subsec: nil)))
+        }
+        let day = GroupRule(unit: .day, newestFirst: false).arrange(list, capture: records)
+        #expect(day == [0, 2, 1, 4, 3, 5].map { list[$0] })
+        let reverse = GroupRule(unit: .day).arrange(list, capture: records)
+        #expect(reverse == [3, 4, 1, 0, 2, 5].map { list[$0] })
+        let groups = GroupRule(unit: .day).sections(reverse, capture: records)
+        #expect(groups.map(\.range) == [0..<1, 1..<2, 2..<3, 3..<5, 5..<6])
+        #expect(groups.last?.title == String(localized: "日期未知"))
+        let month = GroupRule(unit: .month).arrange(list, capture: records)
+        #expect(month == [3, 1, 4, 0, 2, 5].map { list[$0] })
+        let year = GroupRule(unit: .year).arrange(list, capture: records)
+        #expect(year == [1, 3, 4, 0, 2, 5].map { list[$0] })
+        #expect(GroupRule().sections(list, capture: records).isEmpty)
+    }
+
+    @Test("日期区间从第一格开始，混排和纯媒体均不额外插入目录标题，截取可见格不含标题")
+    func layout() {
+        let sections = [MediaDateSection(title: "1", range: 0..<20), MediaDateSection(title: "2", range: 20..<23),
+                        MediaDateSection(title: "3", range: 23..<28)]
+        let metrics = GridMetrics(size: .default, width: 1000)
+        let layout = GridDateLayout(metrics: metrics, groups: sections)
+        #expect(layout.cells.count == 28 && layout.headings.count == 3)
+        #expect(layout.groups == sections)
+        #expect(layout.heading(at: 0) == sections[0])
+        #expect(layout.heading(at: 1) == sections[1])
+        #expect(layout.heading(at: 2) == sections[2])
+        #expect(layout.headings[0].minY == GridMetrics.topInset)
+        #expect(layout.cells[0].minY == layout.headings[0].maxY)
+        #expect(layout.cells[19].maxY < layout.headings[1].minY)
+        #expect(layout.cells[20].minY == layout.headings[1].maxY)
+        #expect(layout.cells[23].minY == layout.headings[2].maxY)
+        #expect(layout.cells[23].minX == metrics.sideMargin)
+        for header in layout.headings {
+            #expect(GridDateLayout.visible(layout.cells, in: header).isEmpty)
+        }
+        #expect(GridDateLayout.visible(layout.cells, in: layout.cells[23]).lowerBound == 23)
+        #expect(layout.height > layout.cells[27].maxY)
+
+        let mediaOnly = GridDateLayout(metrics: metrics, groups: [sections[0], sections[1]])
+        #expect(mediaOnly.headings.count == 2)
+        #expect(mediaOnly.heading(at: 0) == sections[0])
+        #expect(mediaOnly.cells[0].minY == mediaOnly.headings[0].maxY)
+    }
+
+    @Test("筛选后仅剩文件夹仍显示标题，清除筛选行跟随最后一格，不分组时恢复原位置")
+    @MainActor
+    func folderOnlyLayout() {
+        let grid = GridLayout()
+        grid.count = 20
+        grid.noMatchRow = true
+        let plainHeight = grid.collectionViewContentSize.height
+        let plainRow = grid.noMatchFrame
+        let directories = (0..<grid.count).map { Subfolder(url: URL(fileURLWithPath: "/tmp/test-\($0)"), fileID: nil) }
+        let entries = GridEntries(folders: directories, items: [], rule: GroupRule(unit: .day))
+        let layout = GridDateLayout(metrics: grid.metrics, groups: entries.groups)
+        grid.dated = layout
+        #expect(layout.headings.count == 1)
+        #expect(layout.heading(at: 0) == MediaDateSection(title: String(localized: "日期未知"), detail: GroupDateKind.added.missing, range: 0..<20))
+        #expect(layout.heading(at: 1) == nil)
+        #expect(grid.indexes(in: layout.headings[0]).isEmpty)
+        #expect(grid.noMatchFrame.minY == grid.frame(at: 19).maxY + GridMetrics.rowGap)
+        #expect(grid.collectionViewContentSize.height == plainHeight + layout.headings[0].height)
+        grid.dated = nil
+        #expect(grid.frame(at: 0) == grid.metrics.cellFrame(at: 0))
+        #expect(grid.noMatchFrame == plainRow)
+    }
+
+    @Test("星级默认高星在前，同星级保留自然顺序")
+    func rating() {
+        let files = ["1.jpg", "2.jpg", "10.jpg", "20.jpg"].map { item($0) }
+        let ratings = [files[0].url: 2, files[1].url: 5, files[2].url: 5]
+        let descending = ItemSortOrder.nameAscending.switching(to: .rating)
+        #expect(!descending.ascending)
+        let ranked = ItemSorter.sorted(files, by: descending, capture: [:], ratings: ratings)
+        #expect(ranked == [1, 2, 0, 3].map { files[$0] })
+        let reversed = ItemSorter.sorted(files, by: .init(key: .rating, ascending: true), capture: [:], ratings: ratings)
+        #expect(reversed == [3, 0, 1, 2].map { files[$0] })
+    }
+}
+
+extension SortModelTests {
+    @Test("排序弹层切换分组和排序时高度不变，六组出现日期跳转")
+    func arrangementMenuSize() {
+        let model = makeModel(NamedCaptureReader([:]).reader)
+        model.viewMode = .grid
+        model.subfolders = (1...6).map { day in
+            Subfolder(url: pureFolder.appendingPathComponent(String(day)), fileID: nil,
+                      addedDate: Date(timeIntervalSince1970: Double(day) * 86_400))
+        }
+        func height(_ grouping: DateGrouping, sort: SortKey = .name) -> CGFloat {
+            model.dateGrouping = grouping
+            model.sortOrder = .init(key: sort, ascending: true)
+            let menu = ArrangementMenu(model: model)
+            let size = NSHostingView(rootView: menu).fittingSize
+            #expect(size.width == 320)
+            return size.height
+        }
+        let basic = height(.none)
+        let grouped = height(.month)
+        #expect(ArrangementMenu(model: model).dateJumpEntries == nil)
+        let jump = height(.day)
+        #expect(ArrangementMenu(model: model).dateJumpEntries?.groups.count == 6)
+        model.viewMode = .gallery
+        #expect(ArrangementMenu(model: model).dateJumpEntries == nil)
+        model.viewMode = .grid
+        // 1154：日期跳转与恢复默认排序共用页脚。排序方式不影响分组那几行。
+        #expect(basic == grouped && grouped == jump)
+        #expect(height(.day, sort: .rating) == jump)
+        for sort in [SortKey.captureTime, .added, .created, .modified] {
+            #expect(height(.day, sort: sort) == jump)
+        }
+        #expect(height(.none) == basic)
+    }
+
+    @Test("所有目录共用分组，换排序只改组内先后，跳组不改变已选，恢复默认顺序后仍分组")
+    func folderGrouping() async throws {
+        let dir = try CaptureFixtures.folder(), other = try CaptureFixtures.folder()
+        defer { try? FileManager.default.removeItem(at: dir); try? FileManager.default.removeItem(at: other) }
+        let records = ["a.jpg": taken(86_410), "b.jpg": taken(4), "c.jpg": taken(2), "d.jpg": taken(86_420)]
+        let model = makeModel(NamedCaptureReader(records).reader)
+        open(model, dir, items(in: dir))
+        #expect(await T5.waitFor { model.captureComplete })
+        model.setViewMode(.grid)
+        let first = model.items[0].url
+        model.setGridSelection(.single(first))
+        model.applyDateGrouping(.day, newestFirst: false)
+        #expect(model.items.map(\.name) == ["b.jpg", "c.jpg", "a.jpg", "d.jpg", "e.jpg"])
+        model.jumpToDate(model.items[4].url)
+        #expect(model.grid.focus == model.items[4].url && model.grid.selection == [first])
+        model.applySort(.init(key: .captureTime, ascending: false))
+        #expect(model.items.map(\.name) == ["b.jpg", "c.jpg", "d.jpg", "a.jpg", "e.jpg"])
+        model.resetSortToDefault()
+        #expect(!model.groupsNewestFirst && model.dateGrouping == .day)
+        open(model, other, items(in: other))
+        #expect(model.dateGrouping == .day && !model.groupsNewestFirst)
+        open(model, dir, items(in: dir))
+        #expect(model.dateGrouping == .day && !model.groupsNewestFirst)
+    }
+
+    @Test("按星级看图，降星下一张仍为原第二项，回网格重排")
+    func deferredRatings() async throws {
+        let dir = try CaptureFixtures.folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = makeModel(NamedCaptureReader(Self.records).reader)
+        let files = items(in: dir)
+        open(model, dir, files)
+        #expect(await T5.waitFor { model.captureComplete && model.ratingsLoaded })
+        model.setViewMode(.gallery)
+        model.ratings = [files[0].url: 5, files[1].url: 4]
+        model.applySort(.init(key: .rating, ascending: false))
+        model.select(0)
+        model.ratings[files[0].url] = 1
+        model.ratingsDidChange()
+        #expect(model.items[0] == files[0])
+        model.next()
+        #expect(model.current == files[1])
+        model.backToOverview()
+        #expect(model.isGrid && model.items[0] == files[1] && model.grid.focus == files[1].url)
+    }
+}
+
+extension SortTests {
+    @Test("VA5-64：添加、创建互不替代，同一秒按自然名称，缺失两向置末，不借用拍摄时间")
+    func independentFileDates() throws {
+        let epoch = Date(timeIntervalSince1970: 0)
+        let later = epoch.addingTimeInterval(86_400)
+        let dates: [(Date?, Date?)] = [(later, nil), (epoch, later), (epoch, later), (nil, epoch.addingTimeInterval(1)), (nil, nil)]
+        let files = zip(["1.jpg", "2.jpg", "10.jpg", "11.mp4", "20.jpg"], dates).map { name, date in
+            let base = item(name)
+            return MediaItem(url: base.url, format: base.format, fileSize: 1, modificationDate: later,
+                             creationDate: date.0, addedDate: date.1)
+        }
+        let capture = [files[4].url: taken(500)]
+        for (key, ascending, expected) in [(SortKey.created, true, [1, 2, 0, 3, 4]),
+                                           (.created, false, [0, 1, 2, 3, 4]),
+                                           (.added, true, [3, 1, 2, 0, 4]),
+                                           (.added, false, [1, 2, 3, 0, 4])] {
+            let order = ItemSortOrder(key: key, ascending: ascending)
+            let sorted = ItemSorter.sorted(files, by: order, capture: capture)
+            #expect(sorted == expected.map { files[$0] })
+            let rule = GroupRule(unit: .day, date: GroupDate(sort: key), newestFirst: !ascending)
+            let grid = GridEntries(folders: [], items: rule.arrange(sorted, capture: capture), rule: rule, capture: capture, sort: order)
+            #expect(grid.groups.last == MediaDateSection(title: String(localized: "日期未知"), detail: rule.date == .added ? GroupDateKind.added.missing : GroupDateKind.created.missing, range: 3..<5))
+            let decoded = try JSONDecoder().decode(ItemSortOrder.self, from: JSONEncoder().encode(order))
+            #expect(decoded == order)
+        }
+    }
+}
+
+extension SortModelTests {
+    @Test("VA5-64～67：换分组日期改变分组，换排序不改变，保留勾选和焦点，重新加载偏好")
+    func sharedFileDateGrouping() async throws {
+        let dir = try CaptureFixtures.folder(), other = try CaptureFixtures.folder()
+        defer { try? FileManager.default.removeItem(at: dir); try? FileManager.default.removeItem(at: other) }
+        let defaults = T5.suite().defaults
+        let model = makeModel(NamedCaptureReader(Self.records).reader, settings: AppSettings(defaults: defaults))
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let files = items(in: dir, ["a.jpg", "b.jpg", "c.jpg"]).enumerated().map { i, f in
+            MediaItem(url: f.url, format: f.format, fileSize: 1, modificationDate: now,
+                      creationDate: now.addingTimeInterval(Double(2 - i) * 86_400),
+                      addedDate: now.addingTimeInterval(Double(i) * 86_400))
+        }
+        open(model, dir, files)
+        model.setViewMode(.grid)
+        model.setGridSelection(.single(files[1].url))
+        model.applyDateGrouping(.day, date: .added, newestFirst: true)
+        model.applySort(.init(key: .added, ascending: false))
+        #expect(model.gridEntryURLs == files.reversed().map(\.url))
+        #expect(model.gridEntries.groups.count == 3)
+        #expect(await T5.waitFor { model.captureComplete })
+        #expect(model.gridEntryURLs == files.reversed().map(\.url))
+        model.applySort(.init(key: .created, ascending: false))
+        #expect(model.gridEntryURLs == files.reversed().map(\.url))
+        model.applyDateGrouping(.day, date: .created)
+        #expect(model.gridEntryURLs == files.map(\.url))
+        #expect(model.grid.focus == files[1].url && model.grid.selection == [files[1].url])
+        model.applyDateGrouping(.day, date: .modified)
+        #expect(model.gridEntries.groups.map(\.range) == [0..<3])
+        model.applySort(.init(key: .added, ascending: false))
+        let next = makeModel(NamedCaptureReader([:]).reader, settings: AppSettings(defaults: defaults))
+        open(next, other, items(in: other))
+        #expect(next.sortOrder == model.sortOrder && next.dateGrouping == .day && next.groupDate == .modified && next.groupsNewestFirst)
+        next.resetSortToDefault()
+        #expect(next.sortOrder == .nameAscending && next.groupDate == .modified && next.dateGrouping == .day)
     }
 }

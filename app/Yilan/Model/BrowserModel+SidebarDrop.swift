@@ -80,7 +80,7 @@ enum DropDecision {
 extension BrowserModel {
     /// 拖动能不能开始：没有批量操作、确认框、删除
     var canBeginItemDrag: Bool {
-        !batchRunning && !batchModalOpen && pendingDelete == nil
+        !menuViewChangeBlocked
     }
 
     /// 把这些文件拖出去（DR-01、DR-03；由 0.7 的 beginGridDrag 推广）：拖的那一张排最前，
@@ -131,7 +131,7 @@ extension BrowserModel {
     /// 拖到边栏的文件夹上松手（DR-16、DR-45）：路径换成当前列表里还在的项，不弹确认，交给 0.7 的复制 / 移动。
     /// 文件在不在放到照片所在卷的读盘队上查，主线程不逐个碰盘（v0.8 RV-11）；查回来时开了确认框、有批量在做就不送
     func dropPhotos(_ paths: [String], to folder: URL, mode: BatchTransfer.Mode) {
-        guard BuildFeature.dragToSidebar.isBuilt else { return }
+        guard BuildFeature.dragToSidebar.isBuilt, canBeginItemDrag else { return }
         // 先按路径文字换成列表里的项（不碰盘）：不在列表里的不送
         let listed = Set(allItems.map(\.url.path))
         var seen = Set<String>()

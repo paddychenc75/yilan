@@ -324,10 +324,11 @@ struct MultiSelectionMenuTests {
         pick(model, [0, 2, 3])
         let menu = model.fileMenu(.gridItem)
         // 做了 R9：「分隔 ／ 将 N 项移到废纸篓」之前插入「分隔 ／ 复制到文件夹… ／ 移动到文件夹…」
-        #expect(menu.compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .copyTo, .moveTo, .tagsPanel, .trash])
+        #expect(menu.compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .addFrame, .copyTo, .moveTo, .tagsPanel, .trash])
         #expect(menu.map { $0.isSeparator ? "—" : $0.title } == [
             String(localized: "在访达中显示"), String(localized: "拷贝 \(3) 项"), "—",
             String(localized: "设为桌面壁纸"), String(localized: "共享…"), String(localized: "打开方式"), "—",
+            String(localized: "\(String(localized: "加相框")) · \(3) 项"), "—",
             String(localized: "复制到文件夹…"), String(localized: "移动到文件夹…"), "—",
             // v0.8 SP-36、MN-20：色点一排上面多「评星 ›」，负责人 2026-12-14 定
             String(localized: "评星"), "", String(localized: "标签…"), "—",
@@ -343,7 +344,7 @@ struct MultiSelectionMenuTests {
         let (model, _) = try makeGrid()
         pick(model, [2])
         // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：单张时「显示信息」后面插入幻灯片播放
-        #expect(model.fileMenu(.gridItem).compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .toggleInfo, .toggleSlideshow, .copyTo, .moveTo, .tagsPanel, .trash])
+        #expect(model.fileMenu(.gridItem).compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .addFrame, .toggleInfo, .toggleSlideshow, .copyTo, .moveTo, .tagsPanel, .trash])
     }
 
     @Test("没有选中时「⋯」菜单里针对文件的几项置灰（spec M4-02）")

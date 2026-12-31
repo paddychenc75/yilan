@@ -47,6 +47,8 @@ struct InfoPanel: View {
     /// 「拍摄」一组的小漏斗（FL11、FL16）：有的才画；点漏斗只看同类 / 取消
     var funnels: [CaptureFacet: Funnel] = [:]
     var onFunnel: (CaptureFacet) -> Void = { _ in }
+    var frameTitle: String?
+    var onFrame: () -> Void = {}
 
     /// 滚动区下面还有没显示的内容
     @State private var hasMoreBelow = false
@@ -72,7 +74,7 @@ struct InfoPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             header
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
-            ScrollView(.vertical) {
+            YilanScrollView {
                 sections
                     .padding(.horizontal, 19)
                     .padding(.trailing, scrolls ? 2 : 0)
@@ -100,8 +102,7 @@ struct InfoPanel: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
         }
         .frame(width: Self.width)
-        .background(shape.fill(Look.panelFill))
-        .background(shape.fill(.ultraThinMaterial))
+        .background { ViewerPanelSurface(shape: shape, tint: Look.panelFill) }
         .clipShape(shape)
         .lookGlassRim(shape)
         .lookShadow(Look.shadowPanel, in: shape)
@@ -129,13 +130,29 @@ struct InfoPanel: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Text(verbatim: Self.title(kind: item?.kind, failed: failed))
-                .font(.system(size: 16, weight: .semibold))
-                .tracking(-0.2)
-                .foregroundStyle(Look.panelTitle)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            PanelCloseButton(action: onClose)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: Self.title(kind: item?.kind, failed: failed))
+                    .font(.system(size: 16, weight: .semibold))
+                    .tracking(-0.2)
+                    .foregroundStyle(Look.panelTitle)
+                if let name = content?.title ?? item?.name {
+                    Text(verbatim: name)
+                        .font(.system(size: YilanMetrics.captionSize))
+                        .foregroundStyle(Look.labelSecondary)
+                        .truncationMode(.middle)
+                        .help(name)
+                }
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let frameTitle {
+                Button(action: onFrame) {
+                    Label(frameTitle, systemImage: "photo.artframe")
+                }
+                .buttonStyle(YilanActionStyle(.secondary, height: 28, minWidth: 0, horizontalPadding: 10, fontSize: 12.5, expand: true))
+                .fixedSize()
+            }
+            YilanCloseButton(action: onClose)
         }
         .padding(EdgeInsets(top: short ? 9 : 17, leading: 19, bottom: short ? 9 : 14, trailing: 17))
     }
@@ -172,16 +189,8 @@ struct InfoPanel: View {
                 }
                 if let location = content.location {
                     PanelHeading(title: "位置") {
-                        Button(action: onCopyCoordinates) {
-                            Image(systemName: "doc.on.doc")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(Look.panelCloseGlyph)
-                                .frame(width: 22, height: 22)
-                                .background(Circle().fill(Look.panelCloseFill))
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .help(Text("拷贝坐标"))
+                        YilanIconButton(symbol: "doc.on.doc", label: String(localized: "拷贝坐标"), diameter: 22, glyph: 10,
+                                        action: onCopyCoordinates)
                     }
                     InfoRows(rows: location)
                 }
@@ -206,7 +215,7 @@ struct InfoPanel: View {
             if !tags.isEmpty {
                 HStack(alignment: .top, spacing: 0) {
                     Text("标签")
-                        .font(.system(size: 12.5))
+                        .font(.system(size: YilanMetrics.compactLabelSize))
                         .foregroundStyle(Look.labelSecondary)
                         .frame(width: 46, height: 22, alignment: .leading)
                     FlowLayout(spacing: 6) {
@@ -219,8 +228,8 @@ struct InfoPanel: View {
             }
         }
         .padding(.vertical, 11)
-        .overlay(alignment: .top) { PanelSeparator() }
-        .overlay(alignment: .bottom) { PanelSeparator() }
+        .overlay(alignment: .top) { YilanDivider() }
+        .overlay(alignment: .bottom) { YilanDivider() }
     }
 
     /// 「文件」一组的行。相机预览图状态下：读不到原片尺寸（系统给的就是预览图的尺寸或没有）时不写「像素尺寸」，
@@ -259,7 +268,7 @@ struct InfoPanel: View {
     private var starsLine: some View {
         HStack(spacing: 0) {
             Text("星级")
-                .font(.system(size: 12.5))
+                .font(.system(size: YilanMetrics.compactLabelSize))
                 .foregroundStyle(Look.labelSecondary)
                 .frame(width: 46, alignment: .leading)
             StarRow(rating: rating ?? 0, size: 19, spacing: 7, enabled: canRate, onRate: onRate)
@@ -272,7 +281,7 @@ struct InfoPanel: View {
                     Text("正在读取…", comment: "信息面板：星级还没读出来")
                 }
             }
-            .font(.system(size: 11.5).monospacedDigit())
+            .font(.system(size: YilanMetrics.captionSize).monospacedDigit())
             .foregroundStyle(Look.labelSecondary)
         }
         .frame(height: 33)
@@ -280,10 +289,10 @@ struct InfoPanel: View {
 
     private var locationLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("保存位置").font(.system(size: 12.5)).foregroundStyle(Look.labelSecondary).fixedSize()
+            Text("保存位置").font(.system(size: YilanMetrics.compactLabelSize)).foregroundStyle(Look.labelSecondary).fixedSize()
             Spacer(minLength: 0)
             Text(verbatim: ratingLocation)
-                .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                .font(.system(size: YilanMetrics.compactLabelSize, weight: .medium).monospacedDigit())
                 .foregroundStyle(Look.panelValue)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -303,38 +312,8 @@ struct InfoPanel: View {
             }
             .disabled(content == nil)
         }
-        .buttonStyle(InfoFooterButtonStyle(short: short))
+        .buttonStyle(YilanActionStyle(.secondary, height: short ? 28 : 34, minWidth: 0, horizontalPadding: 10, fontSize: 12.5, expand: true))
         .padding(EdgeInsets(top: short ? 8 : 16, leading: 18, bottom: short ? 8 : 17, trailing: 18))
-    }
-}
-
-/// 面板标题行右边的 ×（22 的圆，白 5% 底，悬停白 15%；悬停提示和读屏“关闭”，UI-T12）
-private struct PanelCloseButton: View {
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "xmark")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Look.panelCloseGlyph)
-                .frame(width: 22, height: 22)
-                .background(Circle().fill(hovering ? Look.panelCloseHover : Look.panelCloseFill))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(Text("关闭"))
-        .accessibilityLabel(Text("关闭"))
-    }
-}
-
-/// 面板里的分隔线：1 像素白 12%（参数表 separator）
-private struct PanelSeparator: View {
-    @Environment(\.displayScale) private var displayScale
-
-    var body: some View {
-        Rectangle().fill(Look.separator).frame(height: Look.hairline(displayScale))
     }
 }
 
@@ -351,7 +330,7 @@ private struct PanelHeading<Accessory: View>: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: YilanMetrics.labelSize, weight: .semibold))
                 .foregroundStyle(Look.panelHeading)
             Spacer(minLength: 0)
             accessory
@@ -394,7 +373,7 @@ private struct CaptureBlock: View {
                     if let lens {
                         CaptureLine(row: lens, funnel: lens.facet.flatMap { funnels[$0] }, onFunnel: onFunnel) {
                             Text(verbatim: lens.value)
-                                .font(.system(size: 12))
+                                .font(.system(size: YilanMetrics.smallLabelSize))
                                 .foregroundStyle(Look.panelLens)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
@@ -412,7 +391,7 @@ private struct CaptureBlock: View {
             if !rest.isEmpty { InfoRows(rows: rest, funnels: funnels, onFunnel: onFunnel) }
             if !content.captureBottom.isEmpty { InfoRows(rows: content.captureBottom) }
         }
-        .overlay(alignment: .top) { PanelSeparator() }
+        .overlay(alignment: .top) { YilanDivider() }
     }
 }
 
@@ -437,43 +416,6 @@ private struct CaptureLine<Label: View>: View {
         .help(Text(verbatim: row.value))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-    }
-}
-
-/// 底部的次按钮（参数表 fillButton、buttonSheen，画板 544 `.infoend button`）：胶囊，白 10% 底，上沿 0.5 点白 12% 高光，
-/// 下方一层小阴影；悬停白 14%，按下白 18%；字 12.5 号中等
-private struct InfoFooterButtonStyle: ButtonStyle {
-    var short = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        InfoFooterButton(configuration: configuration, short: short)
-    }
-}
-
-private struct InfoFooterButton: View {
-    let configuration: ButtonStyleConfiguration
-    let short: Bool
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var hovering = false
-
-    var body: some View {
-        configuration.label
-            .labelStyle(PanelButtonLabelStyle())
-            .font(.system(size: 12.5, weight: .medium))
-            .foregroundStyle(Look.secondaryText)
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity)
-            .frame(height: short ? 28 : 34)
-            .background(Capsule().fill(configuration.isPressed ? Look.secondaryPress : hovering ? Look.secondaryHover : Look.fillButton))
-            .overlay(Capsule().inset(by: 0.25).strokeBorder(
-                LinearGradient(stops: [.init(color: Look.buttonSheen, location: 0), .init(color: .clear, location: 0.2)],
-                               startPoint: .top, endPoint: .bottom), lineWidth: Look.buttonSheenWidth))
-            .lookShadow(Look.secondaryShadow, in: Capsule())
-            .opacity(isEnabled ? 1 : Look.pagerDisabledOpacity)
-            .contentShape(Capsule())
-            .onHover { hovering = $0 }
     }
 }
 
@@ -505,12 +447,12 @@ private struct InfoRowLine<Accessory: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: spacing) {
             Text(verbatim: row.label)
-                .font(.system(size: 12.5))
+                .font(.system(size: YilanMetrics.compactLabelSize))
                 .foregroundStyle(Look.labelSecondary)
                 .fixedSize()
             Spacer(minLength: 0)
             Text(verbatim: row.value)
-                .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                .font(.system(size: YilanMetrics.compactLabelSize, weight: .medium).monospacedDigit())
                 .foregroundStyle(Look.panelValue)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -580,7 +522,7 @@ private struct FunnelButton: View {
     var body: some View {
         Button(action: action) {
             FunnelIcon(size: size * 0.55)
-                .foregroundStyle(.white)
+                .foregroundStyle(active ? YilanColor.onPrimary : .white)
                 .frame(width: size, height: size)
                 .background(Circle().fill(active ? AnyShapeStyle(Theme.accent)
                                           : AnyShapeStyle(Color.white.opacity(hovering ? 0.22 : 0.14))))
@@ -606,7 +548,7 @@ private struct ExposureTiles: View {
         HStack(spacing: 0) {
             ForEach(Array(tiles.enumerated()), id: \.element.id) { index, tile in
                 if index > 0 {
-                    Rectangle().fill(Look.separator).frame(width: Look.hairline(displayScale))
+                    YilanDivider(axis: .vertical, overPhoto: true, length: nil)
                 }
                 ExposureTile(tile: tile, funnel: tile.facet.flatMap { funnels[$0] }) {
                     if let facet = tile.facet { onFunnel(facet) }
@@ -633,7 +575,7 @@ private struct ExposureTile: View {
         let lit = funnel != nil && hovering
         VStack(spacing: 5) {
             Text(verbatim: tile.value)
-                .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                .font(.system(size: YilanMetrics.labelSize, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -658,37 +600,6 @@ private struct ExposureTile: View {
             }
         }
         .onHover { if funnel != nil { hovering = $0 } }
-    }
-}
-
-/// 面板底部的小玻璃按钮（设计稿 .ip .foot .btn：高 28，12pt，平分宽度）
-struct PanelButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .labelStyle(PanelButtonLabelStyle())
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(.white)
-            .lineLimit(1)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity)
-            .frame(height: 28)
-            .background(Capsule().fill(configuration.isPressed ? Look.panelButtonPress : Look.panelButtonFill))
-            .overlay(Capsule().strokeBorder(Look.panelButtonStroke, lineWidth: 1))
-            .shadow(color: Look.panelButtonShadow, radius: 6, y: 3)
-            .opacity(isEnabled ? 1 : Look.panelButtonDisabledOpacity)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .contentShape(Capsule())
-    }
-}
-
-private struct PanelButtonLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) {
-            configuration.icon.font(.system(size: 11, weight: .medium))
-            configuration.title
-        }
     }
 }
 
@@ -721,11 +632,11 @@ struct CameraPreviewNoteView: View {
                 .frame(width: 15)
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
-                Text("正在显示相机预览图").font(.system(size: 11.5, weight: .medium))
+                Text("正在显示相机预览图").font(.system(size: YilanMetrics.captionSize, weight: .medium))
                 (note.isSmall
                     ? Text("macOS 暂时无法完整解码这张 RAW。预览图比原片小，放大后可能不够清晰。")
                     : Text("这是相机存在文件里的 JPEG，不是 RAW 解码的结果。macOS 支持这台相机后会自动换成完整解码。"))
-                    .font(.system(size: 11.5))
+                    .font(.system(size: YilanMetrics.captionSize))
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
             }

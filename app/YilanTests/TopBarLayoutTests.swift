@@ -1,9 +1,32 @@
 import CoreGraphics
+import SwiftUI
 import Testing
 @testable import Yilan
 
 @Suite("顶部栏收缩（v0.8.1 FB1 至 FB4、KE1、KE2）")
 struct TopBarLayoutTests {
+    @MainActor @Test("玻璃工具组保留两个 34 × 32 点击区，信息选中底直径 28，禁用时不亮")
+    func utilityButtons() throws {
+        for enabled in [true, false] {
+            let tools = ToolGroup(rotateEnabled: false, infoEnabled: enabled, infoSelected: true,
+                                  onRotate: {}, onInfo: {}, compact: true)
+            let expected = CGSize(width: 34 * 2 + TopBarTier.rightSpacing, height: 32)
+            #expect(NSHostingView(rootView: tools).fittingSize == expected)
+            let renderer = ImageRenderer(content: tools.infoButton.environment(\.controlActiveState, .key))
+            renderer.scale = 2
+            let image = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+            #expect(image.pixelsWide == 68 && image.pixelsHigh == 64)
+            let xs = (0..<68).filter { (image.colorAt(x: $0, y: 32)?.alphaComponent ?? 0) > 0.03 }
+            let ys = (0..<64).filter { (image.colorAt(x: 34, y: $0)?.alphaComponent ?? 0) > 0.03 }
+            if enabled {
+                #expect(xs.first == 6 && ys.first == 4)
+                #expect(xs.count == 56 && ys.count == 56)
+            } else {
+                #expect(xs.count < 56 && ys.count < 56)
+            }
+        }
+    }
+
     /// 中文控件宽度：筛选 full 是写着条件的（“≥3 星”），count 是“筛选 2”，icon 只有漏斗和个数
     let zh = TopBarWidths(filterFull: 110, filterCount: 106, filterIcon: 74, zoom: 68, counter: 60, tools: 140, toolsCompact: 68,
                           viewSwitch: 68, identity: 152)
@@ -168,5 +191,99 @@ struct TopBarMicroTests {
         #expect(grown > 147 && grown < 1147)
         w.identity = grown
         #expect(TopBarTier.choose(width: 640, widths: w, hasZoom: false) == before && before.fits(width: 640, widths: w, hasZoom: false))
+    }
+}
+
+@Suite("VA1、VA5：统一工具组")
+struct ViewingToolbarLayoutTests {
+    @Test("短条件贴合字宽，长条件留出目录与清除键的位置")
+    func measuredSummary() {
+        func plan(_ width: CGFloat) -> ViewingToolbarLayout {
+            ViewingToolbarLayout(width: 1280, inset: 232, grid: true, media: true,
+                                 clear: true, name: 68, summaryWidth: width)
+        }
+        #expect(plan(60).filterWidth == 118)
+        #expect(plan(300).filterWidth == 188)
+        #expect(plan(300).titleWidth == plan(60).titleWidth)
+        #expect(plan(60).filterRight + ViewingToolbarLayout.clearSlot < plan(60).requiredWidth)
+    }
+
+    @MainActor
+    @Test("排序按钮的提示：分组后先写分组、日期和组的先后，再写组内排序")
+    func arrangementSummary() {
+        let brief = ViewingBrowseTools.summary(order: .nameAscending, rule: .init())
+        #expect(brief == String(localized: "文件名") + " · " + BrowserModel.directionTitle(.nameAscending))
+        let recent = ViewingBrowseTools.summary(order: .nameAscending, rule: .init(unit: .recent)).components(separatedBy: "\n")
+        #expect(recent.count == 2)
+        #expect(recent[0] == [String(localized: "按远近分组"), GroupDate.automatic.title, String(localized: "最新在前")].joined(separator: " · "))
+        #expect(recent[1].contains(String(localized: "文件名")) && recent[1].hasSuffix(BrowserModel.directionTitle(.nameAscending)))
+        let taken = ViewingBrowseTools.summary(order: .init(key: .captureTime, ascending: false),
+                                               rule: .init(unit: .day, date: .added, newestFirst: false))
+        #expect(taken.contains(GroupDate.added.title + " · " + String(localized: "最早在前")))
+        #expect(ViewingButton.hint("A", value: "A") == "A")
+        #expect(ViewingButton.hint("A", value: "") == "A")
+        #expect(ViewingButton.hint("A", value: brief) == "A\n" + brief)
+    }
+
+    @Test("英文窄窗优先保留四字目录名，放映选项可以只留滑杆")
+    func compactGrid() {
+        let labels = ViewingToolbarLayout.Labels(play: 32, options: 114, select: 52)
+        let plan = ViewingToolbarLayout(width: 700, inset: 0, grid: true, media: true,
+                                        clear: false, name: 64, labels: labels)
+        #expect(plan.titleWidth == 89)
+        #expect(plan.requiredWidth <= 700)
+        #expect(!plan.actionLabels)
+    }
+
+    @Test("有无边栏、图标和画廊、筛选和中英长标题组合，控件不挤入系统按键")
+    func widths() {
+        let english = ViewingToolbarLayout.Labels(filter: 38, sort: 32, arrange: 92, effect: 71,
+                                                    frame: 82, play: 40, options: 120, select: 58)
+        for labels in [ViewingToolbarLayout.Labels(), english] {
+            for width in stride(from: 640, through: 1960, by: 5) {
+                for grid in [true, false] {
+                    for clear in [true, false] {
+                        for inset: CGFloat in [0, 232] where inset == 0 || width >= 984 {
+                            let room = CGFloat(width) - inset
+                            let plan = ViewingToolbarLayout(width: room, inset: inset, grid: grid, media: true,
+                                                           clear: clear, name: 1_000, labels: labels)
+                            #expect(plan.requiredWidth <= room + 0.1)
+                            #expect(plan.filterWidth >= 36 && plan.sortWidth >= 36)
+                            #expect(plan.actionWidth >= 85)
+                            #expect(grid == (plan.selectionWidth > 0))
+                            #expect(grid == (plan.frameWidth == 0))
+                            #expect(plan.frameWidth > 0 || plan.effectWidth == 0)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test("窄档筛选、排序同为 36 点，空文件夹不出现媒体操作")
+    func compactAndEmpty() {
+        let compact = ViewingToolbarLayout(width: 640, inset: 0, grid: false, media: true, clear: false, name: 180)
+        #expect(compact.filterWidth == 36 && compact.sortWidth == 36 && !compact.browseLabels)
+        #expect(compact.effectWidth == compact.frameWidth && compact.effectWidth == compact.playWidth)
+        let vacant = ViewingToolbarLayout(width: 640, inset: 0, grid: true, media: false, clear: false, name: 180)
+        #expect(vacant.browseWidth == 0 && vacant.actionWidth == 0)
+    }
+}
+
+@Suite("VA5-69：筛选与排序面板的外壳")
+struct YilanPopoverTests {
+    @Test("箭头指着按钮，面板被窗口边挤开时跟着按钮走，不压到圆角")
+    func tip() {
+        #expect(YilanPopover.tip(button: 400, panelLeft: 200) == 200)
+        #expect(YilanPopover.tip(button: 210, panelLeft: 200) == 31)
+        #expect(YilanPopover.tip(button: 519, panelLeft: 200) == 289)
+    }
+
+    @Test("箭头画在面板上边外面，面板本身的范围不变")
+    func shape() {
+        let rect = CGRect(x: 0, y: 0, width: 320, height: 200)
+        let box = YilanPopoverShape(tip: 100).path(in: rect).boundingRect
+        #expect(abs(box.minY + YilanPopover.arrow.height) < 0.5)
+        #expect(abs(box.maxY - 200) < 0.5 && abs(box.width - 320) < 0.5)
     }
 }

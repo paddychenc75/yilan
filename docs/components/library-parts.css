@@ -1,0 +1,29 @@
+.sizeDemo,.countExample,.dateExample>div:first-child,.dateExample button,.dateExample label,.flashExample,.flashExample span{display:flex;align-items:center;gap:6px}
+.sizeDemo button,.countExample button{width:28px;height:28px;border-radius:50%}
+:is(.sizeDemo,.countExample) button:enabled:hover,.dateExample :is(button,label):hover{background:var(--hover)}
+:is(.sizeDemo,.countExample) button:enabled:active{background:var(--pressed)}
+.sizeDemo input[type=range]{appearance:none;width:82px;height:20px;margin:0;background:linear-gradient(to right,var(--control) var(--fraction),#ffffff38 var(--fraction)) center/100% 3px no-repeat}
+.sizeDemo input::-webkit-slider-thumb{appearance:none;width:12px;height:12px;border-radius:50%;box-shadow:0 1px 3px #0006;background:white}
+.sizeDemo input::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:white}
+.countExample output{min-width:68px;line-height:32px;text-align:center;font-size:12.5px;font-weight:500;font-variant-numeric:tabular-nums}
+.countExample i{font-style:normal;opacity:.65}
+.countExample .sorted{color:var(--selectionLabel)}
+.partPreview .segs.compareExample{display:flex;width:max-content;max-width:100%;height:26px;padding:3px;border-radius:9px}
+.partPreview .compareExample button{padding:0 9px;flex:1 0 auto;min-width:0;border-radius:6px;height:20px;font-size:11.5px}
+.partPreview .compareExample.mediaType{height:33px}
+.partPreview .compareExample.mediaType button{height:27px;padding-inline:6px}
+.filterFive{color:var(--textSecondary)}
+.dateExample{width:174px;max-width:100%;font-size:12px;line-height:23px}
+.dateExample :is(button,label){border-radius:7px;padding:0 6px;flex:1}
+.dateExample span{margin-left:auto;font-size:11px;color:var(--textSecondary)}
+.dateExample button{height:26px}
+.dateExample button[aria-expanded=true] svg{transform:rotate(90deg)}
+.dateExample input{appearance:auto;accent-color:var(--control);width:14px;height:14px;margin:0}
+.dateExample>div+div{padding-left:17px}
+.ovSample .dateExample>div+div:not([hidden]){display:flex;padding:0}
+.flashExample{height:34px;padding-inline:12px;border-radius:17px;background:#151718eb;color:var(--paper);font-size:12px;gap:10px}
+.flashExample span{gap:5px}
+.flashExample i{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--dot)}
+.flashExample .has{background:var(--dot)}
+.flashExample .hot{transform:scale(1.35)}
+.ovSample .flashExample{padding-inline:6px}

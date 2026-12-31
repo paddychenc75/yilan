@@ -40,12 +40,12 @@ extension BrowserModel {
 
     /// 打开文件夹（apply）：换上扫描结果，只生成 allItems；当前项由 apply 照 0.6 的规则自己定。
     /// companions：同一趟扫到的相机附带文件名（.LRF / .LRV / .THM）
-    func adoptScannedFiles(_ files: [MediaItem], companions: [String] = []) {
+    func adoptScannedFiles(_ files: [MediaItem], companions: [String] = [], folderChanged: Bool = false) {
         companionNames = companions
         allFiles = files
         captureFilesDidChange()
-        // 换了文件夹：取它记的排序（B8）。放在对账之后：记录全在 CaptureMemo 里时不用等读完
-        adoptFolderSort()
+        // 换目录时恢复共用排序及分组（VA5）。放在对账之后：记录全在 CaptureMemo 里时不用等读完
+        if folderChanged { adoptFolderSort() }
         // 回到看过的文件夹：记录从 CaptureMemo 来，当场就能验（apply 随后生成 items）
         layoutVerifiedItems()
         showPairHintIfDue()   // 当场就验明了的：第一次遇到的提示（PR-263、PR-264）
@@ -151,7 +151,12 @@ extension BrowserModel {
 
     /// 按列表现在实际的顺序（listSortOrder）排。visible 保持 allFiles 的名称顺序，按名称时不做字符串比较
     private func sortedForList(_ visible: [MediaItem]) -> [MediaItem] {
-        ItemSorter.sorted(visible, by: listSortOrder, capture: captureRecords)
+        let order = listSortOrder
+        arrangedCapture = captureRecords
+        let ranked = ItemSorter.sorted(visible, by: order, capture: captureRecords,
+                                       ratings: order.key == .rating ? displayRatings : [:])
+        groupToday = GroupRule.day(of: groupNow())
+        return groupRule.arrange(ranked, capture: captureRecords)
     }
 
     // MARK: - 按项显示的星级、标签、锁定

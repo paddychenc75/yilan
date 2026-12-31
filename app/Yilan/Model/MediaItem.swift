@@ -85,18 +85,30 @@ struct MediaItem: Identifiable, Hashable, Sendable {
     let modificationDate: Date
     /// 文件编号（同一个卷上改名不变）：文件夹同步时用来识别改名
     let fileID: UInt64?
+    /// 文件自己的创建时间和加入当前目录的时间。后者按路径记录，不能按文件编号共享。
+    let creationDate: Date?
+    let addedDate: Date?
 
     var id: URL { url }
+    /// 列表需要比较所有日期，已解码的内容和播放流只关心原有的文件版本。
+    func hasSameContent(as other: MediaItem) -> Bool {
+        url == other.url && format == other.format && fileID == other.fileID
+            && fileSize == other.fileSize && modificationDate == other.modificationDate
+    }
+
     var name: String { url.lastPathComponent }
     var kind: MediaKind { format == .video ? .video : .image }
     var formatName: String { SupportedFormats.displayName(forExtension: url.pathExtension) }
 
-    init(url: URL, format: MediaFormat, fileSize: Int64, modificationDate: Date, fileID: UInt64? = nil) {
+    init(url: URL, format: MediaFormat, fileSize: Int64, modificationDate: Date, fileID: UInt64? = nil,
+         creationDate: Date? = nil, addedDate: Date? = nil) {
         self.url = url
         self.format = format
         self.fileSize = fileSize
         self.modificationDate = modificationDate
         self.fileID = fileID
+        self.creationDate = creationDate
+        self.addedDate = addedDate
     }
 }
 

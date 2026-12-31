@@ -7,12 +7,26 @@ enum StageMode: Equatable, Sendable {
     case normal, fill, fullScreen
 }
 
+/// 进出铺满和放映的过渡。侧栏、顶栏、画面和控制条共用同一条曲线，起步轻、收尾缓，全程贴在一起。
+nonisolated enum StageMotion {
+    static let duration = 0.36
+    static let c1 = CGPoint(x: 0.3, y: 0)
+    static let c2 = CGPoint(x: 0.1, y: 1)
+    static var animation: Animation { .timingCurve(c1.x, c1.y, c2.x, c2.y, duration: duration) }
+    static var timing: CAMediaTimingFunction {
+        CAMediaTimingFunction(controlPoints: Float(c1.x), Float(c1.y), Float(c2.x), Float(c2.y))
+    }
+}
+
 // 铺满窗口（VX10–VX13）
 extension BrowserModel {
     /// 用户的「铺满窗口」开关（全应用一个，记在设置里，VX-21、VX-27）。幻灯片不改它（VX-28）
     var fillWindow: Bool {
         get { settings.fillWindow }
-        set { settings.fillWindow = newValue }
+        set {
+            if settings.fillWindow != newValue { focusedEffect = nil }
+            settings.fillWindow = newValue
+        }
     }
 
     /// 此刻大图区是哪种形态。只看开关和视图状态，不看当前是哪个文件、播没播、出没出错（VX-26、VX-34）；
@@ -62,9 +76,9 @@ extension BrowserModel {
     /// ⇧F、菜单、右键、控制条按钮：开关铺满窗口（VX-42 至 VX-52）
     func toggleFillWindow() {
         guard canToggleFillWindow else { return }
-        // 顶部栏、缩略图栏、信息行和画面一起 0.25 秒过渡（VX-83、VX-84）
+        // 顶部栏、缩略图栏、信息行和画面、侧栏一起过渡（VX-83、VX-84）
         resetEdgeReveal()
-        withAnimation(.easeOut(duration: 0.25)) { fillWindow.toggle() }
+        withAnimation(StageMotion.animation) { fillWindow.toggle() }
         if fillWindow {
             // 第一次打开铺满：出提示，记成出现过（VX-36、VX-37）。幻灯片不经过这里，条件里再写一遍（VX-39）
             if !settings.didShowFillHint, slideshow == nil {
@@ -144,6 +158,19 @@ extension BrowserModel {
     /// 从顶部栏弹出的系统菜单开着时窗口收不到鼠标移动，顶部栏本来就不会收回，不用另记
     var edgeTopPinned: Bool { filterPanelOpen || tagsPanelOpen || cameraPreviewPopoverOpen }
 
+    /// ⌘F 可以在顶栏已自动隐藏、全屏尚未触顶时打开筛选。面板可见期间保留它的锚点，
+    /// 避免数字键已交给筛选、用户却看不到面板。关闭后立即恢复该模式原有的显隐规则。
+    var showsTopBar: Bool { topToolbarVisible && slideshow == nil }
+
+    var topToolbarVisible: Bool {
+        if frameRequest != nil || filterPanelOpen { return true }
+        switch stageMode {
+        case .normal: return chromeVisible
+        case .fill: return edgeTopRevealed || edgeTopPinned
+        case .fullScreen: return edgeTopRevealed
+        }
+    }
+
     /// 缩略图栏上的「标签…」面板、相机预览说明气泡开着：缩略图栏不收回（它们挂在信息行上）
     var edgeBottomPinned: Bool { tagsPanelOpen || cameraPreviewPopoverOpen }
 
@@ -173,7 +200,8 @@ extension BrowserModel {
         // 底部：进入感应区出现；离开 120 后 1 秒收回；在两者之间移动不叫出也不收回。
         // 铺满时用 T 收起了缩略图栏：什么都不浮出（VX-69）。全屏照 0.6（VX-71）
         let fromBottom = height - yFromTop
-        let canReveal = mode == .fullScreen || stripVisible
+        // 放映底片由控制条、T 或显示菜单打开，鼠标靠近操作区时不挪动进度条。
+        let canReveal = slideshow == nil && (mode == .fullScreen || stripVisible)
         if canReveal, fromBottom <= EdgeZones.bottomEnter(hasVideoBar: currentHasVideoBar) {
             cancelEdgeBottomHide()
             setEdgeBottom(true)
@@ -193,7 +221,8 @@ extension BrowserModel {
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, isFullScreen, !edgeHoveringDock, !edgeTopRevealed else { return }
             withAnimation(.easeOut(duration: 0.35)) { edgeArrowsVisible = false }
-            if pendingDelete == nil, !infoVisible { NSCursor.setHiddenUntilMouseMoves(true) }
+            // 放映光标归浮栏自己的计时器，展开底片、菜单或暂停时仍可指向控件。
+            if slideshow == nil, pendingDelete == nil, !infoVisible { NSCursor.setHiddenUntilMouseMoves(true) }
         }
     }
 
@@ -252,12 +281,29 @@ enum FloatingBarHold: Hashable, Sendable {
     case hover, scrub, volume, speedMenu, wheel, menu
     /// 幻灯片暂停着（含确认框开着）：控制条一直显示，光标不藏（SL-91）
     case slideshowPaused
+    /// 展开底片期间保持缩略图开关可见，不打断放映计时。
+    case slideshowStrip
     /// 鼠标停在跟着控制条的翻页键上（v0.8 UI-106）。不和控制条自己的 .hover 共用：两处共用时一处的“放开”会抵掉另一处的“按住”（实验 E5）
     case pager
 }
 
 /// 浮动控制条的显隐（VX-09 至 VX-20；技术方案第二部分 3.3）。和「自动隐藏控件」那套完全分开，互不读对方的状态
 extension BrowserModel {
+    /// T、显示菜单、标题栏和放映条共用同一开关。
+    var effectiveStripVisible: Bool {
+        get { slideshow?.stripVisible ?? stripVisible }
+        set {
+            guard effectiveStripVisible != newValue else { return }
+            if slideshow != nil {
+                slideshow?.stripVisible = newValue
+                setFloatingBarHold(.slideshowStrip, newValue)
+                noteFloatingBarActivity()
+            } else {
+                withAnimation(settings.reducesMotion ? nil : .easeInOut(duration: 0.25)) { stripVisible = newValue }
+            }
+        }
+    }
+
     static let floatingBarIdle: Duration = .milliseconds(2500)
 
     /// 到点淡出时要不要一起藏光标（VX-10、VX-11、VX-18、VX-19）：视频在播、鼠标在窗口内容区里、没有盖在窗口上的框
@@ -267,7 +313,7 @@ extension BrowserModel {
 
     /// 盖在窗口上的东西开着：确认框、批量框、更新说明、快捷键速查、系统表单（VX-19）
     var floatingBarOverlayOpen: Bool {
-        pendingDelete != nil || batchModalOpen || UpdateChecker.shared.sheetRelease != nil || cheatSheetOpen || window?.attachedSheet != nil
+        frameRequest != nil || pendingDelete != nil || batchModalOpen || UpdateChecker.shared.sheetRelease != nil || cheatSheetOpen || window?.attachedSheet != nil
     }
 
     /// 鼠标在窗口里动了：出现并重新计时（光标由系统在鼠标移动时自己恢复，VX-12）
@@ -292,7 +338,7 @@ extension BrowserModel {
     }
 
     private var floatingBarFade: (show: Double, hide: Double) {
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? (0.1, 0.1) : (0.15, 0.35)   // VX-20
+        settings.reducesMotion ? (0.1, 0.1) : (0.15, 0.35)   // VX-20
     }
 
     private func showFloatingBar() {

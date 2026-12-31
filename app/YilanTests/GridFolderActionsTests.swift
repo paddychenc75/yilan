@@ -29,7 +29,35 @@ struct GridFolderActionsTests {
         let request = try #require(m.pendingBatchDelete)
         #expect(request.items.map(\.url) == Array(m.itemURLs.prefix(3)))
         #expect(!request.items.contains { m.isFolderEntry($0.url) })
+        #expect(request.notes.contains { $0.symbol == "folder" && $0.text == String(localized: "跳过 \(2) 个文件夹") })
         m.cancelBatchDelete()
+    }
+
+    @Test("日期分组后全选也只操作媒体，确认框明确跳过目录，选中目标不越界")
+    func groupedBulkActions() throws {
+        let folder = try GridFolderFixture.make(subfolders: ["1", "2"], photos: photos)
+        defer { GridFolderFixture.cleanup(folder) }
+        let m = try GridFolderFixture.model(folder)
+        m.applyDateGrouping(.month)
+        m.gridClick(m.subfolders[0].url, command: false, shift: false)
+        #expect(m.moviePicks.urls.isEmpty)
+        m.pickAllVisibleMedia()
+        #expect(m.grid.selection.count == 6 && m.selectionCount == 4 && m.selectedFolderCount == 2)
+        #expect(m.frameTargets == m.items && m.transferTargets == m.items)
+        #expect(m.presentationPlan().list == m.items && m.presentationPlan().skipped == 2)
+        #expect(m.movieScope.source == m.items && m.movieScope.skippedOthers == 2)
+        #expect(m.moviePicks.urls == m.itemURLs)
+        #expect(m.skippedFolderNote == String(localized: "跳过 \(2) 个文件夹"))
+        m.requestBatchDelete()
+        let request = try #require(m.pendingBatchDelete)
+        #expect(request.count == photos.count && request.scope == BatchDeleteRequest.Scope.some)
+        #expect(request.skippedFolderNote == m.skippedFolderNote && request.items == m.items)
+        m.cancelBatchDelete()
+        m.cancelVisibleSelection()
+        #expect(m.grid.selection.isEmpty && m.skippedFolderNote == nil)
+        m.applyDateGrouping(.none)
+        m.pickAllVisibleMedia()
+        #expect(m.grid.selection == Set(m.itemURLs) && m.selectedFolderCount == 0)
     }
 
     @Test("只选了文件夹：对文件的菜单项都灰，“在访达中显示”能用；⌫、评星、I 都没有反应（GF-29、GF-61、GF-64、GF-99）")

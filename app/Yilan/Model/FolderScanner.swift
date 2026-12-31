@@ -22,6 +22,7 @@ enum FolderScanner {
         /// 这一层的子文件夹（v0.8 第六部分 FT25）：已按显示的名字排好，隐藏的、包、符号链接、替身不在里面（GF-02）。
         /// 打开的是文件、读不了文件夹时是空的
         var subfolders: [Subfolder] = []
+        var hasOtherFiles = false
     }
 
     /// 打开文件或文件夹。传入文件时扫描它所在的文件夹并选中它；传入文件夹时从第一个开始
@@ -33,21 +34,19 @@ enum FolderScanner {
             SafeReplace.cleanStaleTemps(in: url)
             return Result(folder: url, items: items, initialIndex: items.isEmpty ? nil : 0,
                           sidecars: SidecarIndex.scan(folder: url, media: items), companions: listing.companions,
-                          openedFolder: true, writable: SafeReplace.isWritable(folder: url), subfolders: listing.subfolders)
+                          openedFolder: true, writable: SafeReplace.isWritable(folder: url), subfolders: listing.subfolders,
+                          hasOtherFiles: listing.hasOtherFiles)
         }
         // 指向文件夹的符号链接：打开它指向的文件夹（v0.8.1 BF16）
         let real = FolderIO.followingLastLink(url)
         if real != url, (try? real.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { return try open(real) }
         let folder = url.deletingLastPathComponent()
-        let items: [MediaItem], companions: [String], subfolders: [Subfolder]
+        let items: [MediaItem], companions: [String], subfolders: [Subfolder], hasOtherFiles: Bool
         do {
-            (items, companions, subfolders) = try scanFolder(folder)
+            (items, companions, subfolders, hasOtherFiles) = try scanFolder(folder)
         } catch {
             // 读不了文件夹，但打开的这个文件本身可以读：退化为只看这一个
-            guard let format = SupportedFormats.format(forExtension: url.pathExtension) else { throw error }
-            let v = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-            let single = MediaItem(url: url, format: format, fileSize: Int64(v?.fileSize ?? 0),
-                                   modificationDate: v?.contentModificationDate ?? .distantPast)
+            guard let single = item(at: url) else { throw error }
             return Result(folder: folder, items: [single], initialIndex: 0, folderUnreadable: true,
                           writable: SafeReplace.isWritable(folder: folder))
         }
@@ -56,15 +55,13 @@ enum FolderScanner {
         SafeReplace.cleanStaleTemps(in: folder)
         return Result(folder: folder, items: items, initialIndex: index ?? (items.isEmpty ? nil : 0),
                       sidecars: SidecarIndex.scan(folder: folder, media: items), companions: companions,
-                      writable: SafeReplace.isWritable(folder: folder), subfolders: subfolders)
+                      writable: SafeReplace.isWritable(folder: folder), subfolders: subfolders, hasOtherFiles: hasOtherFiles)
     }
 
-    private static let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .fileSizeKey,
-                                                  .contentModificationDateKey, .fileIdentifierKey]
-    /// 列目录时预取的键：照片要的 5 个，加上认子文件夹要的 4 个（v0.8 第六部分 3.1、实验 E3：这 4 个键不多碰盘）
-    static let listingKeys: [URLResourceKey] = keys + [.isPackageKey, .isHiddenKey, .isSymbolicLinkKey, .isAliasFileKey]
-    private static let folderKeys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isHiddenKey, .isSymbolicLinkKey,
-                                                          .isAliasFileKey, .fileIdentifierKey]
+    private static let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .fileSizeKey, .fileIdentifierKey,
+                                                    .creationDateKey, .contentModificationDateKey, .addedToDirectoryDateKey]
+    /// 每个目录项只取一次预取属性，媒体与目录共用。排序、分组不再碰盘。
+    static let listingKeys = keys.union([.isPackageKey, .isHiddenKey, .isSymbolicLinkKey, .isAliasFileKey])
 
     static func scan(folder: URL) throws -> [MediaItem] {
         try scanWithCompanions(folder: folder).items
@@ -78,10 +75,10 @@ enum FolderScanner {
 
     /// 列一次目录：照片、相机附带文件名、这一层的子文件夹（v0.8 第六部分 FT25，技术方案 3.1）。
     /// 子文件夹只用列目录时预取的属性判断（隐藏、包、链接、替身），不进去读，也不单独取它的属性
-    static func scanFolder(_ folder: URL) throws -> (items: [MediaItem], companions: [String], subfolders: [Subfolder]) {
+    static func scanFolder(_ folder: URL) throws -> (items: [MediaItem], companions: [String], subfolders: [Subfolder], hasOtherFiles: Bool) {
         let urls = try FileManager.default.contentsOfDirectory(
             at: folder,
-            includingPropertiesForKeys: listingKeys,
+            includingPropertiesForKeys: Array(listingKeys),
             options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants, .skipsPackageDescendants]
         )
         let companions = urls.lazy.map(\.lastPathComponent)
@@ -89,14 +86,17 @@ enum FolderScanner {
         var items: [MediaItem] = []
         var folders: [Subfolder] = []
         for url in urls {
-            // 预取过的属性在 URL 里缓存着：这一下不碰盘
-            if let v = try? url.resourceValues(forKeys: folderKeys), v.isDirectory == true || v.isSymbolicLink == true {
+            let values = try? url.resourceValues(forKeys: listingKeys)
+            if let v = values, v.isDirectory == true {
                 if let sub = FolderIO.subfolder(url, v) { folders.append(sub) }
-                if v.isDirectory == true { continue }
+                continue
             }
-            if let item = item(at: url) { items.append(item) }
+            if let format = SupportedFormats.format(forExtension: url.pathExtension) {
+                items.append(mediaItem(url, format: format, values: values))
+            }
         }
-        return (naturalSorted(items), Array(companions).sorted(), FolderIO.sortSubfolders(folders))
+        return (naturalSorted(items), Array(companions).sorted(), FolderIO.sortSubfolders(folders),
+                urls.count > items.count + folders.count)
     }
 
     /// 一个文件对应的 MediaItem；不支持的格式、文件夹返回 nil
@@ -106,16 +106,35 @@ enum FolderScanner {
         // 不清掉就会读回旧值，列表里还是旧条目，缩略图不更新（F2-02）
         var url = url
         url.removeAllCachedResourceValues()
-        let v = try? url.resourceValues(forKeys: Set(keys))
-        // 只要普通文件（符号链接会被解析为目标文件的属性）
+        let v = try? url.resourceValues(forKeys: keys)
         if v?.isDirectory == true { return nil }
-        return MediaItem(
+        return mediaItem(url, format: format, values: v)
+    }
+
+    private static func mediaItem(_ url: URL, format: MediaFormat, values v: URLResourceValues?) -> MediaItem {
+        MediaItem(
             url: url,
             format: format,
             fileSize: Int64(v?.fileSize ?? 0),
             modificationDate: v?.contentModificationDate ?? .distantPast,
-            fileID: v?.fileIdentifier
+            fileID: v?.fileIdentifier,
+            creationDate: v?.creationDate,
+            addedDate: v?.directoryAddedDate
         )
+    }
+
+    /// 只有属性事件时不列目录，也不向下探查。创建时间或添加时间可能从有值变为缺失。
+    static func datesChanged(files: [MediaItem], folders: [Subfolder]) -> Bool {
+        func changed(_ url: URL, _ created: Date?, _ added: Date?, _ modified: Date?) -> Bool {
+            var url = url
+            url.removeAllCachedResourceValues()
+            guard let v = try? url.resourceValues(forKeys: [.creationDateKey, .addedToDirectoryDateKey, .contentModificationDateKey])
+            else { return false }
+            return v.creationDate != created || v.directoryAddedDate != added || v.contentModificationDate != modified
+        }
+        return files.contains {
+            changed($0.url, $0.creationDate, $0.addedDate, $0.modificationDate == .distantPast ? nil : $0.modificationDate)
+        } || folders.contains { changed($0.url, $0.creationDate, $0.addedDate, $0.modificationDate) }
     }
 
     /// 自然排序：img2 在 img10 前面，大小写不敏感，与访达一致

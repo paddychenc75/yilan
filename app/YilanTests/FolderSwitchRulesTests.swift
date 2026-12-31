@@ -24,7 +24,7 @@ private func same(_ a: URL?, _ b: URL) -> Bool { a?.standardizedFileURL.path == 
 
 @Suite("换文件夹的规则")
 struct FolderSwitchRulesTests {
-    @Test("换了文件夹：筛选清空且面板关、“恢复”和“⌘Z 撤销”提示条消失、撤销清空、类型保持、离开时记位置、记进最近打开（GO-45 至 GO-61、SB-87）",
+    @Test("换了文件夹：筛选清空且面板关、“恢复”和“撤销 ⌘Z”提示条消失、撤销清空、类型保持、离开时记位置、记进最近打开（GO-45 至 GO-61、SB-87）",
           arguments: routes)
     @MainActor
     func rules(_ via: OpenRoute) async throws {
@@ -36,13 +36,13 @@ struct FolderSwitchRulesTests {
         let leaving = try #require(m.current)
         m.filterPanelOpen = true
         m.undoHistory.push(.rating(RatingChange(item: leaving, old: 0, new: 3)))
-        m.showToast(symbol: "folder", text: "已移动", detail: "⌘Z 撤销", action: .undo, duration: 60)
+        m.showToast(symbol: "folder", text: "已移动", detail: "撤销", action: .undo, duration: 60)
         await open(m, b, via: via)
         #expect(same(m.folderURL, b))
         #expect(m.openError == nil)
         // GO-45：筛选面板关
         #expect(!m.filterPanelOpen)
-        // GO-59：带“⌘Z 撤销”的提示条立即消失；GO-58：撤销清空
+        // GO-59：带“撤销 ⌘Z”的提示条立即消失；GO-58：撤销清空
         #expect(m.toast?.action != .undo)
         #expect(!m.canUndo)
         // GO-46：类型保持（新文件夹里有图片）
@@ -170,7 +170,7 @@ struct FolderSwitchRulesTests {
         m.select(2)
         let leaving = try #require(m.current)
         m.undoHistory.push(.rating(RatingChange(item: leaving, old: 0, new: 3)))
-        m.showToast(symbol: "folder", text: "已移动", detail: "⌘Z 撤销", action: .undo, duration: 60)
+        m.showToast(symbol: "folder", text: "已移动", detail: "撤销", action: .undo, duration: 60)
         m.closeFolder()
         #expect(!m.hasOpenedFolder)
         #expect(m.folderURL == nil)

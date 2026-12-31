@@ -4,7 +4,7 @@ import Testing
 @testable import Yilan
 
 // v0.8 键盘进出边栏（技术方案第二部分做法 A11，和第一部分的分发一起）：
-// 边栏自己的状态用替身磁盘的 SidebarModel 测（打开前等的 0.5 秒改短）；分发那一层用打开了样张的 BrowserModel 测。
+// 边栏自己的状态用替身磁盘的 SidebarModel 测；分发那一层用打开了样张的 BrowserModel 测。
 // 对应 spec SB-130 至 SB-143（SB-144 对话框关掉后焦点回来：对话框在第 8 步做）；一层边栏改的见 SB-233。
 
 private let pictures = NodeID(root: SidebarRootID(kind: .favorite, key: "pictures"), path: "/Users/t/Pictures")
@@ -15,7 +15,6 @@ private func sidebarAtAutumn(_ disk: FakeSidebarDisk) -> (SidebarModel, () -> [S
     let (m, _) = makeSidebar(disk)
     var opened: [String] = []
     m.openFolder = { opened.append($0.path) }
-    m.keyOpenDelay = .milliseconds(80)
     m.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Pictures/2026 秋"))
     return (m, { opened })
 }
@@ -33,13 +32,13 @@ private func key(_ code: UInt16, _ chars: String = "", _ mods: NSEvent.ModifierF
                                          isARepeat: false, keyCode: code))
 }
 
-/// 打开样张的模型；边栏里键盘停下后打开的计时拉长，分发的测试里不真的去打开
+/// 打开样张的模型，分发用测试替身，不访问用户目录
 @MainActor
 private func browser() throws -> BrowserModel {
     let m = try T5.model(try MetaFixtures.copy(["aurora.jpg", "harbor_night.png", "IMG_2034.jpg"]))
-    m.sidebar.keyOpenDelay = .seconds(60)
     // 边栏显示着（不依赖“没存过时显示”的默认值，v0.8 第二轮界面改成默认收起，UI-01）
     m.sidebar.userWantsVisible = true
+    m.sidebar.openFolder = { _ in }
     return m
 }
 
@@ -48,11 +47,19 @@ private func browser() throws -> BrowserModel {
 struct SidebarKeysTests {
     // MARK: 边栏自己的状态
 
-    @Test("SB-233：进入时选中行落在高亮的那一行；没有高亮的行（在某一项里面、欢迎页）落在第一行")
+    @Test("VA3-09、SB-233：进入时落在当前子目录，折起后无高亮和欢迎页才落在第一行")
     func enterLandsOnCurrent() {
         let (m, _) = sidebarAtAutumn(FakeSidebarDisk())
         m.enterKeyboardFocus()
         #expect(m.keyboardFocus)
+        #expect(selectedPath(m) == "/Users/t/Pictures/2026 秋")
+        m.moveKeyboardSelection(down: false)
+        #expect(m.keyboardSelection == pictures)
+        m.moveKeyboardSelection(down: true)
+        #expect(selectedPath(m) == "/Users/t/Pictures/2026 秋")
+        m.leaveKeyboardFocus(openPending: false)
+        m.explorer.folded = m.list.currentFavoriteChild
+        m.enterKeyboardFocus()
         #expect(selectedPath(m) == "/Users/t")
         m.leaveKeyboardFocus(openPending: false)
         m.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Pictures"))
@@ -64,6 +71,26 @@ struct SidebarKeysTests {
         #expect(selectedPath(welcome) == "/Users/t")
     }
 
+    @Test("VA3-10：收藏以外的探查子项可用键盘进入，收起分支后不会误开旧目标")
+    func temporaryBranch() async throws {
+        let (m, opened) = sidebarAtAutumn(FakeSidebarDisk())
+        m.currentFolderDidChange(URL(fileURLWithPath: "/Users/t", isDirectory: true))
+        let other = URL(fileURLWithPath: "/Other", isDirectory: true)
+        let child = other.appendingPathComponent("子目录", isDirectory: true)
+        m.explorer.expand(other, using: FolderNavIO(listSubfolders: { _ in
+            .listed([Subfolder(url: child, fileID: nil)])
+        }))
+        try #require(await T5.waitFor { m.explorer.levels.last?.content != nil })
+        for collapse in [false, true] {
+            m.enterKeyboardFocus()
+            m.moveKeyboardSelection(down: false)
+            #expect(selectedPath(m) == child.path)
+            if collapse { m.explorer.collapse() }
+            m.confirmKeyboardSelection()
+            #expect(opened() == [child.path])
+        }
+    }
+
     @Test("SB-134：↑ ↓ 跳过组标题和说明行，到最上、最下不动")
     func moveSkipsHeadersAndStops() {
         let disk = FakeSidebarDisk()
@@ -71,7 +98,6 @@ struct SidebarKeysTests {
                                                             readOnly: false, ejectable: true)])
         let (m, _) = makeSidebar(disk)
         m.adopt(disk.snapshot)
-        m.keyOpenDelay = .seconds(60)
         m.enterKeyboardFocus()
         #expect(selectedPath(m) == "/Users/t")
         m.moveKeyboardSelection(down: false)
@@ -86,7 +112,7 @@ struct SidebarKeysTests {
                            "/Volumes/EOS_DIGITAL", "/Volumes/EOS_DIGITAL"])
     }
 
-    @Test("SB-135：连按 ↓ 中途不停，中间经过的都不读、不打开，只打开最后停下的那个，它变成当前文件夹")
+    @Test("VA3-20：↑ ↓ 停留超过旧版半秒阈值也不读取，明确回车才打开")
     func onlyLastOpens() async throws {
         let disk = FakeSidebarDisk()
         let (m, opened) = sidebarAtAutumn(disk)
@@ -98,26 +124,33 @@ struct SidebarKeysTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(opened().isEmpty)
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(550))
         await settle(m)
+        #expect(opened().isEmpty && m.keyboardFocus)
+        m.confirmKeyboardSelection()
         #expect(opened() == ["/Users/t/Pictures"])
         // 边栏自己不碰盘（SB-225）：读的只有打开的那一个，由 BrowserModel.open 去读
         #expect(disk.touched.isEmpty)
-        #expect(m.keyboardFocus)   // 打开后焦点还在边栏
+        #expect(!m.keyboardFocus)
     }
 
-    @Test("SB-137：等待的 0.5 秒内按回车或 ⇥ 立即打开、焦点回到图片；SB-138：按 Esc 不打开")
+    @Test("VA3-20：⇥ 或 Esc 离开不打开，回车才记浮出边栏待收起的目录")
     func returnOpensEscDoesNot() async throws {
         let (m, opened) = sidebarAtAutumn(FakeSidebarDisk())
-        m.keyOpenDelay = .seconds(60)
-        m.enterKeyboardFocus()                 // 没有高亮的行：第一行（SB-233）
-        for _ in 0..<3 { m.moveKeyboardSelection(down: true) }   // 到“图片”
-        m.leaveKeyboardFocus(openPending: true)
+        m.enterKeyboardFocus()
+        m.moveKeyboardSelection(down: false)   // 从当前子目录到“图片”
+        m.leaveKeyboardFocus(openPending: false)
+        #expect(opened().isEmpty)
+        m.overlayOpen = true
+        m.enterKeyboardFocus()
+        m.moveKeyboardSelection(down: false)
+        #expect(m.closeOverlayOnOpen == nil)
+        m.confirmKeyboardSelection()
         #expect(opened() == ["/Users/t/Pictures"])
+        #expect(m.closeOverlayOnOpen == "/Users/t/Pictures")
         #expect(!m.keyboardFocus && m.keyboardSelection == nil)
 
         let (n, openedN) = sidebarAtAutumn(FakeSidebarDisk())
-        n.keyOpenDelay = .milliseconds(50)
         n.enterKeyboardFocus()
         n.moveKeyboardSelection(down: true)
         n.leaveKeyboardFocus(openPending: false)
@@ -145,20 +178,31 @@ struct SidebarKeysTests {
         #expect(m.sidebarHasKeyboardFocus)
     }
 
-    @Test("SB-233：焦点在边栏时 → ← 什么都不做（不展开、不收起、不翻照片），⌘↓ 没有反应")
-    func rightLeftDoNothing() throws {
+    @Test("VA3-20：→ 展开、再按移到首个子项，← 返回再收起，⌘↓ 不翻照片")
+    func rightLeftTree() async throws {
         let m = try browser()
+        let disk = FakeSidebarDisk()
+        m.folderNavIO = FolderNavIO(listSubfolders: { url in
+            disk.record(url.path)
+            return .listed([Subfolder(url: url.appendingPathComponent("样例", isDirectory: true), fileID: nil)])
+        })
         let index = m.currentIndex
-        #expect(m.handleKey(try key(KeyCode.tab)))
-        let selection = m.sidebar.keyboardSelection
         let rows = m.sidebar.list.rows()
-        for k in [try key(KeyCode.right), try key(KeyCode.left), try key(KeyCode.down, "", .command)] {
-            #expect(m.handleKey(k))
-            #expect(m.sidebar.keyboardSelection == selection)
-        }
+        #expect(m.handleKey(try key(KeyCode.tab)))
+        let selection = try #require(m.sidebar.keyboardSelection)
+        #expect(m.handleKey(try key(KeyCode.right)))
+        try #require(await T5.waitFor { m.sidebar.explorer.levels.last?.content != nil })
+        #expect(m.sidebar.keyboardSelection == selection)
+        #expect(m.handleKey(try key(KeyCode.right)))
+        #expect(selectedPath(m.sidebar) == SidebarModel.childPath(selection.path, "样例"))
+        #expect(m.handleKey(try key(KeyCode.left)))
+        #expect(m.sidebar.keyboardSelection == selection)
+        #expect(m.handleKey(try key(KeyCode.left)))
+        #expect(m.sidebar.explorer.levels.isEmpty)
+        #expect(m.handleKey(try key(KeyCode.down, "", .command)))
+        #expect(disk.touched == [selection.path])
         #expect(m.sidebar.list.rows() == rows)
-        #expect(m.currentIndex == index)
-        #expect(m.sidebarHasKeyboardFocus)
+        #expect(m.currentIndex == index && m.sidebarHasKeyboardFocus)
     }
 
     @Test("SB-133：边栏收起时按 ⇥ 什么都不发生；焦点在边栏时收起边栏，焦点回到图片")
@@ -193,6 +237,27 @@ struct SidebarKeysTests {
         #expect(m.sidebarHasKeyboardFocus)
     }
 
+    @Test("VA5-48、VA5-49：边栏 ⌘F 后导航和确认不进树，数字筛选有效，Esc 返回原目录行")
+    func filterKeepsSidebarFocus() throws {
+        let m = try browser()
+        #expect(m.handleKey(try key(KeyCode.tab)))
+        let row = try #require(m.sidebar.keyboardSelection)
+        #expect(m.handleKey(try key(3, "f", .command)))
+        for code in [KeyCode.tab, KeyCode.down, KeyCode.returnKey, KeyCode.keypadEnter, KeyCode.space] {
+            var deliveries = 0
+            let handled = m.handleKey(try key(code)) { deliveries += 1 }
+            #expect(handled && deliveries == 1)
+            #expect(m.sidebarHasKeyboardFocus && m.sidebar.keyboardSelection == row)
+            #expect(m.filterPanelOpen)
+        }
+        #expect(m.handleKey(try key(20, "3")))
+        #expect(m.browseFilter.rating.mode == .stars(3))
+        #expect(m.handleKey(try key(KeyCode.escape, "", .shift)))
+        #expect(!m.filterPanelOpen && m.sidebarHasKeyboardFocus && m.sidebar.keyboardSelection == row)
+        #expect(m.handleKey(try key(KeyCode.tab)))
+        #expect(!m.sidebarHasKeyboardFocus)
+    }
+
     @Test("SB-139、SB-142：焦点在边栏时带 ⌘ 的菜单快捷键照常，作用对象是右边的照片")
     func commandKeysPass() throws {
         let m = try browser()
@@ -219,6 +284,58 @@ struct SidebarKeysTests {
 @Suite("窄窗浮出、默认打开（v0.8 第二轮 UI-01 至 UI-07、UI-85）", .serialized)
 @MainActor
 struct SidebarOverlayTests {
+    @Test("VA3-18：欢迎收放与窗口切换不改浏览偏好，回到欢迎清除临时浮层", arguments: [false, true])
+    func welcomePreferences(_ visible: Bool) throws {
+        let suite = T5.suite()
+        defer { suite.defaults.removePersistentDomain(forName: suite.name) }
+        let store = SidebarStore(defaults: suite.defaults)
+        store.visible = visible
+        store.width = 318
+        let m = BrowserModel(settings: AppSettings(defaults: suite.defaults), recents: RecentFolders(defaults: suite.defaults))
+        m.sidebarLayoutChanged(windowWidth: 640)
+        #expect(!m.hasOpenedFolder && m.sidebarPresentation.docked && m.sidebarInset == 208)
+        m.sidebar.enterKeyboardFocus()
+        m.toggleSidebar()
+        #expect(!m.sidebarShown && !m.sidebar.keyboardFocus && !m.sidebar.overlayOpen)
+        m.sidebarLayoutChanged(windowWidth: 1440)
+        #expect(m.sidebarPresentation.state == .hiddenByUser)
+        m.toggleSidebar()
+        #expect(m.sidebarPresentation.docked && m.sidebarInset == 232)
+        m.toggleSidebar()
+        #expect(m.sidebar.userWantsVisible == visible && store.visible == visible && store.width == 318)
+
+        // 空目录也算进入浏览，立即恢复之前的开关、宽度；窄窗继续走浏览的临时浮层。
+        let folder = try MetaFixtures.copy([])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        m.apply(.init(folder: folder, items: [], initialIndex: nil, openedFolder: true, writable: true))
+        #expect(m.hasOpenedFolder && m.sidebarShown == visible && m.sidebarPresentation.width == 318)
+        m.sidebarLayoutChanged(windowWidth: 640)
+        #expect(m.sidebarPresentation.state == .hiddenAuto)
+        m.toggleSidebar()
+        #expect(m.sidebarPresentation.overlay)
+        m.sidebar.enterKeyboardFocus()
+        m.closeFolder()
+        #expect(!m.hasOpenedFolder && m.sidebarPresentation.docked && m.sidebarInset == 208)
+        #expect(!m.sidebar.overlayOpen && !m.sidebar.keyboardFocus && store.visible == visible && store.width == 318)
+    }
+
+    @Test("VA3-18：欢迎页进入全屏隐藏侧栏，退出后还原本次选择")
+    func welcomeFullScreen() {
+        let suite = T5.suite()
+        defer { suite.defaults.removePersistentDomain(forName: suite.name) }
+        let m = BrowserModel(settings: AppSettings(defaults: suite.defaults), recents: RecentFolders(defaults: suite.defaults))
+        for visible in [true, false] {
+            #expect(m.sidebarShown == visible)
+            m.isFullScreen = true
+            #expect(m.sidebarPresentation.state == .suppressed && !m.canToggleSidebar)
+            m.toggleSidebar()
+            m.isFullScreen = false
+            #expect(m.sidebarShown == visible)
+            m.toggleSidebar()
+        }
+        #expect(suite.defaults.object(forKey: AppSettings.Key.sidebarVisible) == nil)
+    }
+
     @Test("v0.8.1 SD1：没存过选择时边栏默认打开；自己收起过的照旧收起")
     func defaultCollapsed() {
         let suite = T5.suite()

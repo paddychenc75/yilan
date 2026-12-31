@@ -4,18 +4,16 @@ import SwiftUI
 /// 设计稿 01 设计规范里的取值
 enum Theme {
     static let stage = Color(red: 5 / 255, green: 5 / 255, blue: 6 / 255)        // #050506
-    static let text2 = Color.white.opacity(0.68)
-    static let text3 = Color.white.opacity(0.44)
     static let yellow = Color(red: 1, green: 214 / 255, blue: 10 / 255)            // #FFD60A
     /// 「相机预览图」标签的文字颜色 #FFE27A（设计稿第 07 章）；底色是 yellow 16%
     static let previewTag = Color(red: 1, green: 226 / 255, blue: 122 / 255)
-    static let selectedFill = Color.white.opacity(0.24)
-    static let link = Color(red: 100 / 255, green: 181 / 255, blue: 1)             // #64B5FF
+    static let selectedFill = YilanColor.selection
+    static let link = YilanColor.link
     static let danger = Color(red: 1, green: 69 / 255, blue: 58 / 255)              // #FF453A
-    /// 控件强调色跟随系统强调色（默认蓝色），不使用品牌色——看图界面保持中性
-    static let accent = Color(nsColor: .controlAccentColor)
+    /// 兼容旧视图的强调色入口。
+    static let accent = YilanColor.control
 
-    /// 品牌色（松石绿）：取自新 App 图标「方案 A1 · 极简三联」（docs/yilan-icon.png，设计稿 design/yilan-icon.png）。
+    /// 界面沿用三联画时期的品牌色，「叠片」图标的外观由 AppIcon.icon 单独定义。
     /// v0.7 LG1 新品牌色，负责人 2026-12-08 确认（规格第七部分色值表、设计稿画板 471）；变量名、用途、透明度不变。
     /// 必须和设计稿 yilan-design.html 里 :root 的 --brand-* 保持一致，改一边就要改另一边。
     /// 只用在没有图片时的环境光、拖入遮罩这类非看图界面；不要用在开关、滑块、按钮和看图界面上。
@@ -58,7 +56,22 @@ enum Theme {
     }
 }
 
+extension EnvironmentValues {
+    /// 系统已经负责整颗按钮的交互时，内部标签不再叠加一层悬停和按压反馈。
+    @Entry var usesInteractiveGlass = false
+}
+
 extension View {
+    /// 顶栏各组共用一次玻璃渲染。组间最小间距为 6pt，合并距离设为 0，避免窄窗时相邻胶囊粘连。
+    @ViewBuilder
+    func toolbarGlassContainer() -> some View {
+        if #available(macOS 26.0, *) {
+            GlassEffectContainer(spacing: 0) { self }
+        } else {
+            self
+        }
+    }
+
     /// 常规玻璃：标题栏控件、缩略图栏、箭头（设计稿 .g）
     func regularGlass<S: Shape>(_ shape: S, interactive: Bool = false) -> some View {
         systemGlass(shape, interactive: interactive)
@@ -67,16 +80,22 @@ extension View {
     /// 系统玻璃。macOS 26 起用 Liquid Glass；macOS 15 没有，用半透明的毛玻璃材质加一圈细描边代替。
     /// 全应用只在这里判断系统版本，别处不要直接调用 glassEffect。
     @ViewBuilder
-    func systemGlass<S: Shape>(_ shape: S, interactive: Bool = false) -> some View {
+    func systemGlass<S: Shape>(_ shape: S, interactive: Bool = false, enabled: Bool = true) -> some View {
         if #available(macOS 26.0, *) {
-            glassEffect(.regular.interactive(interactive), in: shape)
+            // 关闭透明度时保持控件和弹层锚点的视图身份，背景由调用方提供。
+            environment(\.usesInteractiveGlass, enabled && interactive)
+                .glassEffect(enabled ? .regular.interactive(interactive) : .identity, in: shape)
         } else {
             // 毛玻璃很透，压在很亮的照片上时白字和蓝字看不清（v0.3.1 F1-04）：材质上再铺一层黑 32%
-            background(ZStack {
-                shape.fill(.ultraThinMaterial)
-                shape.fill(Color.black.opacity(Theme.legacyGlassTint))
-            })
-            .overlay(shape.stroke(Color.white.opacity(0.12), lineWidth: 1))
+            background {
+                if enabled {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(Color.black.opacity(Theme.legacyGlassTint))
+                }
+            }
+            .overlay {
+                if enabled { shape.stroke(Color.white.opacity(0.12), lineWidth: 1).allowsHitTesting(false) }
+            }
         }
     }
 
@@ -95,7 +114,7 @@ extension View {
     @ViewBuilder
     func titleSubtitleStyle() -> some View {
         if #available(macOS 26.0, *) {
-            foregroundStyle(Theme.text2)
+            foregroundStyle(YilanColor.textSecondary)
         } else {
             foregroundStyle(Color.white.opacity(0.9))
                 .shadow(color: .black.opacity(0.75), radius: 2.5, y: 1)
@@ -113,34 +132,5 @@ extension View {
         .systemGlass(shape)
         .overlay(shape.stroke(Color.white.opacity(0.11), lineWidth: 1))
         .shadow(color: .black.opacity(0.45), radius: 30, y: 24)
-    }
-}
-
-/// 白底主要按钮（设计稿 .btn.pri）
-struct PrimaryButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(Color(white: 0.07))
-            .padding(.horizontal, 16)
-            .frame(height: 32)
-            .background(Capsule().fill(.white))
-            .shadow(color: .black.opacity(0.3), radius: 7, y: 4)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .contentShape(Capsule())
-    }
-}
-
-/// 玻璃按钮（设计稿 .btn.g）
-struct GlassCapsuleButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .frame(height: 32)
-            .regularGlass(Capsule(), interactive: true)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .contentShape(Capsule())
     }
 }

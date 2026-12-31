@@ -105,7 +105,7 @@ extension BrowserModel {
 
     /// 「拷贝信息」里的标签一行（spec TG1-11）；没有标签时 nil
     var copyInfoTagLine: String? {
-        let list = currentTags
+        let list = infoItem.map(displayedTags(for:)) ?? []
         guard !list.isEmpty else { return nil }
         return String(localized: "标签：\(FinderTags.joinedNames(list))", comment: "拷贝信息里的标签行（TX-G30）；%@ 是标签名")
     }

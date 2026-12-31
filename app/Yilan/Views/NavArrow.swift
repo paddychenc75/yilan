@@ -76,12 +76,13 @@ struct StagePagers: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .onChange(of: HoldInputs(left: left, right: right, y: y)) { updateHover() }
+        .onChange(of: PointerInputs(zone: zone, left: left, right: right, y: y)) { track(lastPoint) }
         .onDisappear { setHolding(false) }
     }
 
-    /// 键的位置、显示方式变了要重新算 hold（鼠标没动）
-    private struct HoldInputs: Equatable {
+    /// 缩略图栏显隐也会改变有效范围，即使鼠标不动也要重算靠近、悬停和控制条保持。
+    struct PointerInputs: Equatable {
+        var zone: Zone
         var left: Pager
         var right: Pager?
         var y: CGFloat
@@ -176,14 +177,16 @@ struct NavArrow: View {
         let shown = Self.isShown(mode: mode, near: near, barVisible: barVisible, focused: focused, chromeVisible: chromeVisible)
         Button(action: action) {
             Image(systemName: isNext ? "chevron.right" : "chevron.left")
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(size: Look.pagerSymbolPointSize, weight: .medium))
+                .frame(width: Look.pagerArrowSize, height: Look.pagerArrowSize)
                 .offset(x: isNext ? Look.pagerArrowNudge : -Look.pagerArrowNudge)
                 .frame(width: Look.pagerSize, height: Look.pagerSize)
                 .contentShape(Circle())
         }
-        .buttonStyle(PagerButtonStyle(enabled: enabled, hovered: hovered && shown))
+        .buttonStyle(PagerButtonStyle(hovered: hovered && shown))
+        .disabled(!enabled)
         .focused($focused)
-        .opacity(shown ? (enabled ? 1 : Look.pagerDisabledOpacity) : 0)
+        .opacity(shown ? 1 : 0)
         .allowsHitTesting(shown && enabled)
         .animation(.easeOut(duration: Look.pagerFadeIn), value: focused)
         // 括号里写“上一个 / 下一个”现在的键（KC-165、v0.8 8.37 KO-17），默认 ← →；附带的 ↑ ↓ 不写
@@ -193,32 +196,30 @@ struct NavArrow: View {
 }
 
 /// 翻页键的外形（参数表 pagerGlass、pagerHover、pagerPress、pagerDisabled）
-private struct PagerButtonStyle: ButtonStyle {
-    let enabled: Bool
+struct PagerButtonStyle: ButtonStyle {
     let hovered: Bool
+    @Environment(\.isEnabled) private var enabled
+    @ViewerReduceMotion private var reduced
+
+    static func scale(for state: YilanControlState, reduced: Bool) -> CGFloat {
+        state == .pressed && !reduced ? Look.pagerPressScale : 1
+    }
 
     func makeBody(configuration: Configuration) -> some View {
-        PagerFace(label: configuration.label, pressed: configuration.isPressed, enabled: enabled, hovering: hovered)
-    }
-}
-
-private struct PagerFace<Label: View>: View {
-    let label: Label
-    let pressed: Bool
-    let enabled: Bool
-    let hovering: Bool
-
-    var body: some View {
-        let fill = !enabled ? Look.pagerGlass : pressed ? Look.pagerPress : hovering ? Look.pagerHover : Look.pagerGlass
-        label
-            .foregroundStyle(!enabled ? Look.pagerArrowDisabled : hovering || pressed ? Look.pagerArrowHover : Look.pagerArrow)
+        let state = YilanControlState(enabled: enabled, pressed: configuration.isPressed,
+                                      selected: false, hovering: hovered)
+        let fill = state == .pressed ? Look.pagerPress : state == .hovered ? Look.pagerHover : Look.pagerGlass
+        let arrow = state == .disabled ? Look.pagerArrowDisabled : state == .idle ? Look.pagerArrow : Look.pagerArrowHover
+        return configuration.label
+            .foregroundStyle(arrow)
             .background(Circle().fill(fill.gradient).background(Circle().fill(fill.base)))
             .regularGlass(Circle())
             .lookGlassRim(Circle())
             .modifier(PagerShadow(on: enabled))
-            .scaleEffect(pressed && enabled ? Look.pagerPressScale : 1)
-            .animation(Look.pagerPressCurve, value: pressed)
-            .animation(.easeOut(duration: 0.15), value: hovering)
+            .opacity(enabled ? 1 : Look.pagerDisabledOpacity)
+            .scaleEffect(Self.scale(for: state, reduced: reduced))
+            .animation(reduced || !enabled ? nil : Look.pagerPressCurve, value: state == .pressed)
+            .animation(reduced || !enabled ? nil : .easeOut(duration: Look.pagerFadeIn), value: hovered)
     }
 }
 

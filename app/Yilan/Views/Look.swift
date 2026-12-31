@@ -1,6 +1,45 @@
 import AppKit
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var viewerReduceMotion = false
+}
+
+/// SwiftUI 的系统值只读。单独传递应用选择，让弹层和主画面都能随系统设置变化。
+@propertyWrapper
+struct ViewerReduceMotion: DynamicProperty {
+    @Environment(\.accessibilityReduceMotion) private var system
+    @Environment(\.viewerReduceMotion) private var preference
+    var wrappedValue: Bool { system || preference }
+}
+
+/// VA8-06。不同外观只改绘制，不改变控件宽度和浮层锚点。
+struct ViewerContrast: DynamicProperty {
+    @Environment(\.accessibilityReduceTransparency) private var reducedTransparency
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
+    @Environment(\.colorSchemeContrast) private var contrast
+    var increased: Bool { contrast == .increased }
+    var solid: Bool { reducedTransparency || increased }
+    var markSelection: Bool { solid || differentiate }
+    var panelBase: Color { Color(white: increased ? 0.085 : 0.135) }
+    var outline: Color { .white.opacity(increased ? 0.65 : 0.38) }
+}
+
+struct ViewerPanelSurface<S: InsettableShape>: View {
+    let shape: S
+    let tint: LinearGradient
+    var display = ViewerContrast()
+
+    var body: some View {
+        if display.solid {
+            shape.fill(display.panelBase)
+                .overlay(shape.strokeBorder(display.outline))
+        } else {
+            shape.fill(tint).background(shape.fill(.ultraThinMaterial))
+        }
+    }
+}
+
 /// v0.8 第二轮界面的视觉数值（技术方案第五部分第 4 节，规格 7.1 VP-01 至 VP-45）。
 ///
 /// 来源是第三轮细节稿 `design/第三轮细节.md` 末尾的“视觉参数表”（设计稿 `src/preview/polish.css` 开头那组变量）：
@@ -10,45 +49,14 @@ import SwiftUI
 /// 准备提交里一次建好，三包只读。缺常量时只加在文件末尾自己那一段（`甲补充` / `乙补充` / `丙补充`），合并时不冲突。
 /// 规格 7.1 里写着“补充”的底色（出处是设计稿的 css 选择器，参数表没列），也由用到它的那一包加在自己那一段。
 enum Look {
-    // MARK: - 强调色（跟着“系统设置 › 外观”的强调色走；青色是品牌色，不在这里，见 Theme.Brand）
-
-    /// 所有控件的强调色来源（默认蓝 #0A84FF）
-    static var accent: Color { Color(nsColor: .controlAccentColor) }
-    /// 强调色混 15% 黑（深色外观下默认蓝约 #0A6CDB）：菜单高亮、边栏键盘选中行、倍速菜单高亮、主按钮底、筛选“完成”
-    static var accentFill: Color { Color(nsColor: AccentMix.fill(.controlAccentColor)) }
-    /// 强调色混 35% 白（约 #5AAEFF）：深色底上的强调色图标、对勾、链接、当前文件夹图标、已排序的序号、筛选已开
-    static var accentTint: Color { Color(nsColor: AccentMix.tint(.controlAccentColor)) }
-    /// 强调色混 10% 白（约 #3797FF）：图标视图选中框、拖放落点内圈
-    static var accentRing: Color { Color(nsColor: AccentMix.ring(.controlAccentColor)) }
-
-    /// 从强调色算出 accentFill / accentTint / accentRing（纯函数，LookTests 用默认蓝核对）。
-    /// 在 sRGB 里按比例混，跟着系统强调色变；参数表里的数是默认蓝时的参考。accentRing 的比例按参数表对齐成混白约 17%
-    /// （0.174：正好 0.17 时红通道差 3，0.174 两个通道都差 2；技术方案原写 10%，差 21；负责人 2026-12-19 定以设计稿为准）。
-    /// 默认蓝算出来和参数表 #0A6CDB / #5AAEFF / #3797FF 每个通道最多差 4 / 6 / 2。
-    /// 试过线性 RGB、OKLab：整体都不如 sRGB，所以留在 sRGB
-    enum AccentMix {
-        static let fillBlack: CGFloat = 0.15
-        static let tintWhite: CGFloat = 0.35
-        static let ringWhite: CGFloat = 0.174
-
-        static func fill(_ base: NSColor) -> NSColor { mix(base, with: .black, fillBlack) }
-        static func tint(_ base: NSColor) -> NSColor { mix(base, with: .white, tintWhite) }
-        static func ring(_ base: NSColor) -> NSColor { mix(base, with: .white, ringWhite) }
-
-        /// 在 sRGB 里按比例混：fraction 是 other 占的比例
-        static func mix(_ base: NSColor, with other: NSColor, _ fraction: CGFloat) -> NSColor {
-            let a = base.usingColorSpace(.sRGB) ?? base
-            let b = other.usingColorSpace(.sRGB) ?? other
-            let f = min(max(fraction, 0), 1)
-            return NSColor(srgbRed: a.redComponent * (1 - f) + b.redComponent * f,
-                           green: a.greenComponent * (1 - f) + b.greenComponent * f,
-                           blue: a.blueComponent * (1 - f) + b.blueComponent * f,
-                           alpha: a.alphaComponent)
-        }
-    }
+    // MARK: - 统一交互色，保留原有视图接口
+    static let accent = YilanColor.control
+    static let accentFill = YilanColor.highlightFill
+    static let accentTint = YilanColor.link
+    static let accentRing = YilanColor.selectionRing
 
     /// 键盘焦点：强调色 62%，3 点宽，离控件 1 点（原生控件用系统焦点环即可，VP-44）
-    static var focusRing: Color { accent.opacity(focusRingOpacity) }
+    static var focusRing: Color { YilanColor.focus.opacity(focusRingOpacity) }
     static let focusRingOpacity: Double = 0.62
     static let focusRingWidth: CGFloat = 3
     static let focusRingGap: CGFloat = 1
@@ -60,7 +68,7 @@ enum Look {
     /// 分隔线，白 12%，线宽 hairline：信息面板、菜单、筛选面板、图标视图底栏、欢迎页最近打开
     static let separator = Color.white.opacity(0.12)
     /// 工具栏竖线，白 14%，1 点 × 16 点：视图切换前、工具组里
-    static let toolbarDivider = Color.white.opacity(0.14)
+    static let toolbarDivider = YilanColor.divider
     static let toolbarDividerSize = CGSize(width: 1, height: 16)
     /// 停靠边栏和看图区的交界，白 10%，线宽 hairline，从窗口顶贯通到窗口底（VP-13）
     static let sidebarEdge = Color.white.opacity(0.10)
@@ -120,34 +128,13 @@ enum Look {
     // MARK: - 填充（VP-02）
 
     /// 悬停，白 8%
-    static let fillHover = Color.white.opacity(0.08)
-    /// 按下，白 15%（不再整体变暗）
-    static let fillPress = Color.white.opacity(0.15)
-    /// 工具栏按钮打开 / 选中（信息、当前视图），白 14%
-    static let fillOn = Color.white.opacity(0.14)
+    static let fillHover = YilanColor.hover
+    /// 按下，白 20%（不再整体变暗）
+    static let fillPress = YilanColor.pressed
+    /// 工具栏按钮打开 / 选中（信息、当前视图）
+    static let fillOn = YilanColor.selection
     /// 次按钮底、“无标签”胶囊，白 10%
     static let fillButton = Color.white.opacity(0.10)
-
-    // MARK: - 按钮（VP-37）
-
-    /// 次按钮、主按钮的上沿高光：内侧上沿 0.5 点白 12%（主按钮白 28%）
-    static let buttonSheen = Color.white.opacity(0.12)
-    static let buttonSheenPrimary = Color.white.opacity(0.28)
-    static let buttonSheenWidth: CGFloat = 0.5
-    /// 主按钮：欢迎页“打开…”、空文件夹“显示文件夹边栏”、筛选“清除筛选”“完成”
-    static let primaryButton = PrimaryButtonSpec()
-
-    /// accentFill 底，上叠白 10% → 0 渐变，白字中等；外沿 0.5 点黑 25%；`0 1 3 黑 30%`；悬停亮 8%，按下暗 10%
-    struct PrimaryButtonSpec {
-        var fill: Color { Look.accentFill }
-        let gloss = LinearGradient(colors: [Color.white.opacity(0.10), Color.white.opacity(0)], startPoint: .top, endPoint: .bottom)
-        let text = Color.white
-        let weight: Font.Weight = .medium
-        let shadow: [Shadow] = [.edge(0.5, .black.opacity(0.25)), .drop(y: 1, blur: 3, .black.opacity(0.30))]
-        /// 悬停时提亮、按下时压暗的比例
-        let hoverBrighten: Double = 0.08
-        let pressDarken: Double = 0.10
-    }
 
     // MARK: - 圆角和内边距（同心：内项 = 外框 − 内边距）
 
@@ -156,10 +143,6 @@ enum Look {
     static let menuInset: CGFloat = 6
     /// 菜单项高亮（VP-12）
     static let radiusMenuItem: CGFloat = radiusMenu - menuInset
-    /// 筛选面板分段控件
-    static let radiusSegment: CGFloat = 9
-    static let segmentInset: CGFloat = 3
-    static let radiusSegmentItem: CGFloat = radiusSegment - segmentInset
     /// 视频倍速菜单
     static let radiusRateMenu: CGFloat = 14
     static let rateMenuInset: CGFloat = 5
@@ -193,11 +176,11 @@ enum Look {
 
     /// 所有缩略图的内圈，1 像素白 14%（线宽 hairline）
     static let thumbEdge = Color.white.opacity(0.14)
-    /// 缩略图栏当前一张：白 2 点、离图 2 点，外面 2 点 #101112 隔开，`0 4 12 黑 45%`
+    /// 缩略图栏当前一张：玉青 2 点、离图 2 点，外面 2 点 #101112 隔开，`0 4 12 黑 45%`
     static let thumbSelected = ThumbSelectedSpec()
 
     struct ThumbSelectedSpec {
-        let ring = Color.white
+        let ring = YilanColor.selectionRing
         let ringWidth: CGFloat = 2
         let ringGap: CGFloat = 2
         let separation = Color(red: 0x10 / 255, green: 0x11 / 255, blue: 0x12 / 255)
@@ -280,19 +263,15 @@ extension Look {
     static let segmentThumbTypeRing = Color.white.opacity(0.10)
     static let segmentThumbTypeSheen = Color.white.opacity(0.14)
     static let segmentThumbTypeShadow = Shadow.drop(y: 1, blur: 4, .black.opacity(0.14))
-    /// 视图切换的选中块：圆角 8，白 14%（fillOn）
+    /// 视图切换的选中块：圆角 8，玉青选中底（fillOn）
     static let segmentThumbViewRadius: CGFloat = 8
-    /// 筛选面板分段的选中块：圆角 6（radiusSegmentItem），白 19% → 13%，`0 1 2 黑 25%`，上沿 0.5 点白 10%
-    static let segmentThumbFilter = LinearGradient(colors: [Color.white.opacity(0.19), Color.white.opacity(0.13)], startPoint: .top, endPoint: .bottom)
-    /// 筛选面板分段的槽：底 #101113 39%，内阴影 `inset 0 .5 1 黑 25%`（第三轮第 43 条）
-    static let segmentTrack = Color(red: 0x10 / 255, green: 0x11 / 255, blue: 0x13 / 255).opacity(0.39)
 
     // MARK: 标题栏（规格 7.3，补充项出处 material.css）
 
     /// 标题栏底带（VP-01，`.titlebar`）：#18191A 10% → #161719 94% 62% → #151617 31% 91% → 透明，高 58
     static let titleBarBand = LinearGradient(stops: [
         .init(color: Color(red: 0x18 / 255, green: 0x19 / 255, blue: 0x1A / 255), location: 0.10),
-        .init(color: Color(red: 0x16 / 255, green: 0x17 / 255, blue: 0x19 / 255).opacity(0xEF / 255), location: 0.62),
+        .init(color: YilanColor.surfaceCanvas.opacity(0xEF / 255), location: 0.62),
         .init(color: Color(red: 0x15 / 255, green: 0x16 / 255, blue: 0x17 / 255).opacity(0x50 / 255), location: 0.91),
         .init(color: .clear, location: 1),
     ], startPoint: .top, endPoint: .bottom)
@@ -310,25 +289,20 @@ extension Look {
     // MARK: 边栏（规格 7.5，补充项出处 material.css / polish.css）
 
     /// 停靠边栏底（VP-13，`.side:not(.floating):before`）：165° 渐变 #262729 → #1D1E20 88%
-    static let sidebarDocked = LinearGradient(colors: [Color(red: 0x26 / 255, green: 0x27 / 255, blue: 0x29 / 255),
-                                                       Color(red: 0x1D / 255, green: 0x1E / 255, blue: 0x20 / 255)],
-                                              startPoint: UnitPoint(x: 0.37, y: 0), endPoint: UnitPoint(x: 0.63, y: 0.88))
+    static let sidebarDocked = LinearGradient(colors: [Color(hex: 0x262A2B), sidebarBase, Color(hex: 0x1B1D1E)],
+                                              startPoint: .topLeading, endPoint: .bottomTrailing)
     /// 浮出边栏底（VP-23，2026-12-20 改 UI-133）：不透明，153° #2F3134 → #202124（原来 #333538 90% → #212225 94% 叠在 #0E0F10 上的结果），
     /// 不加背景模糊和系统材质，盖在氛围上不透色；描边 glassStroke，阴影 shadowPanel，圆角 17
-    static let sidebarFloating = LinearGradient(colors: [Color(red: 0x2F / 255, green: 0x31 / 255, blue: 0x34 / 255),
-                                                         Color(red: 0x20 / 255, green: 0x21 / 255, blue: 0x24 / 255)],
-                                                startPoint: UnitPoint(x: 0.27, y: 0), endPoint: UnitPoint(x: 0.73, y: 1))
+    static let sidebarFloating = LinearGradient(colors: [Color(hex: 0x303536), sidebarBase],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing)
     static let sidebarFloatingRadius: CGFloat = 17
-    /// 浮出时压暗（VP-24，`.shade` #0004：黑约 27%）
     static let sidebarOverlayDim: Double = 0x44 / 255
-    /// 边栏普通行：名字（`.side` 字色 #E6E7E9 一类，13.5 号常规），图标 #C2C5C9（VP-15 `.tree-label .ic`）
     static let sidebarRowText = NSColor(srgbRed: 0xE8 / 255, green: 0xE9 / 255, blue: 0xEB / 255, alpha: 1)
     static let sidebarRowIcon = NSColor(srgbRed: 0xC2 / 255, green: 0xC5 / 255, blue: 0xC9 / 255, alpha: 1)
-    /// 边栏当前行（VP-16）：白 13%（照 SB-15）；当前行悬停白 14%（`.tree-row.current:hover` #ffffff23）
-    static let sidebarCurrentFill = NSColor.white.withAlphaComponent(0.13)
-    /// 边栏悬停（VP-17，`.tree-row:hover` 白 6%）；按下 fillPress
-    static let sidebarHoverFill = NSColor.white.withAlphaComponent(0x0F / 255)
-    static let sidebarPressFill = NSColor.white.withAlphaComponent(0.15)
+    /// 当前目录与键盘焦点分开，避免展开节点时误认已经打开新目录。
+    static let sidebarCurrentFill = NSColor(YilanColor.selection)
+    static let sidebarHoverFill = NSColor(YilanColor.hover)
+    static let sidebarPressFill = NSColor(YilanColor.pressed)
     /// 变淡的行（VP-20，`.tree-row.offline`：字 #989A9E、图标 #8D9094）
     static let sidebarOfflineText = NSColor(srgbRed: 0x98 / 255, green: 0x9A / 255, blue: 0x9E / 255, alpha: 1)
     static let sidebarOfflineIcon = NSColor(srgbRed: 0x8D / 255, green: 0x90 / 255, blue: 0x94 / 255, alpha: 1)
@@ -339,32 +313,6 @@ extension Look {
     static let sidebarResizeHover = Color.white.opacity(0x57 / 255)
 
     // MARK: 浮层玻璃（VP-11：筛选面板；路径菜单用系统菜单，见规格 7.15 第 1 项）
-
-    /// 浮层底（material.css 第 121 行）：151° rgba(49,50,53,.85) → rgba(35,36,39,.9) 83%，下面垫一层模糊
-    static let popupGlass = LinearGradient(stops: [
-        .init(color: Color(red: 49 / 255, green: 50 / 255, blue: 53 / 255).opacity(0.85), location: 0),
-        .init(color: Color(red: 35 / 255, green: 36 / 255, blue: 39 / 255).opacity(0.90), location: 0.83),
-    ], startPoint: UnitPoint(x: 0.26, y: 0), endPoint: UnitPoint(x: 0.74, y: 1))
-}
-
-extension View {
-    /// 浮层玻璃（VP-11）：模糊 + popupGlass 渐变，glassStroke 1 点描边，上沿 glassSheen，shadowMenu
-    func lookPopupGlass<S: InsettableShape>(_ shape: S) -> some View {
-        background {
-            ZStack {
-                shape.fill(.ultraThinMaterial)
-                shape.fill(Look.popupGlass)
-            }
-            .compositingGroup()
-            .lookShadow(Look.shadowMenu, in: shape)
-        }
-            .overlay(shape.strokeBorder(Look.glassStroke, lineWidth: Look.glassStrokeWidth))
-            .overlay(alignment: .top) {
-                shape.strokeBorder(Look.glassSheen, lineWidth: Look.glassSheenWidth).padding(Look.glassStrokeWidth)
-                    .mask(alignment: .top) { Rectangle().frame(height: 3) }
-                    .allowsHitTesting(false)
-            }
-    }
 }
 
 // MARK: - 乙补充
@@ -395,8 +343,9 @@ extension Look {
     static let pagerFadeIn: Double = 0.15
     static let pagerFadeOutDelay: Double = 0.4
     static let pagerFadeOut: Double = 0.25
-    /// 箭头 20 点、实际线宽约 1.8 点（SF Symbols 的 chevron 用中等字重最接近）
+    /// 符号在 20 点方框内居中。SF Symbols 的中等字重 17 点对应约 1.8 点线宽。
     static let pagerArrowSize: CGFloat = 20
+    static let pagerSymbolPointSize: CGFloat = 17
     static let pagerArrow = Color.white.opacity(0.9)
     static let pagerArrowHover = Color.white
     static let pagerArrowDisabled = Color.white.opacity(0.55)
@@ -477,8 +426,6 @@ extension Look {
     /// 文件名白 #F3F4F5，尺寸那一段 #BCBEC1，中间的竖线白 20%、1 像素、高 12，两边各隔 12
     static let metaName = Color(red: 0xF3 / 255, green: 0xF4 / 255, blue: 0xF5 / 255)
     static let metaDetail = Color(red: 0xBC / 255, green: 0xBE / 255, blue: 0xC1 / 255)
-    static let metaDivider = Color.white.opacity(0.2)
-    static let metaDividerHeight: CGFloat = 12
     static let metaGap: CGFloat = 12
     /// 段和段之间：全角空格加中点
     static let metaSeparator = "\u{3000}·\u{3000}"
@@ -504,7 +451,6 @@ extension Look {
     static let panelCameraIcon = Color(red: 0xD6 / 255, green: 0xD7 / 255, blue: 0xDA / 255)
     /// 关闭按钮：白 5% 底，悬停白 15%；× 颜色 #DCDDE0
     static let panelCloseFill = Color.white.opacity(0.05)
-    static let panelCloseHover = Color.white.opacity(0.15)
     static let panelCloseGlyph = Color(red: 0xDC / 255, green: 0xDD / 255, blue: 0xE0 / 255)
     /// 参数格的底（polish.css `.exif`）：白 5.5%，内圈 1 像素白 6%
     static let exifFill = Color.white.opacity(0.055)
@@ -594,28 +540,29 @@ extension Look {
     }
     static let previewBadgeRingOpacity: CGFloat = 0.38
     /// 图标视图的底（VP-25，material.css `#app.in-grid`）#161719；上下两段渐暗也用它
-    static let gridStage = Color(red: 0x16 / 255, green: 0x17 / 255, blue: 0x19 / 255)
-    /// 网格上下两段渐暗（spec V1-09，0.7 的数值）：顶部 74 高，底部 86 高
-    static let gridFadeTop = LinearGradient(stops: [.init(color: gridStage.opacity(0.96), location: 0.45),
-                                                    .init(color: gridStage.opacity(0), location: 1)],
-                                            startPoint: .top, endPoint: .bottom)
+    static let gridStage = YilanColor.surfaceCanvas
+    /// 网格顶栏只压暗一次。按钮下缘在 46pt，之后渐变至 74pt。降低透明度或提高对比度时整个标题栏为实底。
+    static func gridTopScrim(solid: Bool) -> [ScrimStop] {
+        [.init(offset: 0, opacity: solid ? 1 : 0.74), .init(offset: 46, opacity: solid ? 1 : 0.68),
+         .init(offset: Theme.titleBarHeight, opacity: solid ? 1 : 0.52), .init(offset: 74, opacity: 0)]
+    }
+    /// 网格底部渐暗（spec V1-09）：底部 86 高
     static let gridFadeBottom = LinearGradient(stops: [.init(color: gridStage.opacity(0.94), location: 0.2),
                                                        .init(color: gridStage.opacity(0), location: 1)],
                                                startPoint: .bottom, endPoint: .top)
     /// 打不开的格子里的警告图形 #FFD60A
     static let tileWarning = NSColor(srgbRed: 1, green: 214 / 255, blue: 10 / 255, alpha: 1)
     /// 框选的框里：强调色 18%（框是强调色）
-    static var marqueeFill: NSColor { NSColor.controlAccentColor.withAlphaComponent(0.18) }
+    static var marqueeFill: NSColor { NSColor(YilanColor.control).withAlphaComponent(0.18) }
     /// 底栏实底上面的一小段渐暗：从实底的颜色渐到透明
     static let gridFadeBottomShort = LinearGradient(colors: [gridStage, gridStage.opacity(0)], startPoint: .bottom, endPoint: .top)
     /// 图标视图底栏：离窗口底 12，高 40，上沿一条 separator，线下空 6（UI-73）
     static let gridBarBottom: CGFloat = 12
-    static let gridBarTopPadding: CGFloat = 6
     /// 底栏的字：12 号，主文字 #E9EAEC，次要（尺寸、合计）#B7B8BB（style.css `.details`、`.dimension`）
     static let gridBarText = Color(red: 0xE9 / 255, green: 0xEA / 255, blue: 0xEC / 255)
     static let gridBarSecondary = Color(red: 0xB7 / 255, green: 0xB8 / 255, blue: 0xBB / 255)
     /// 格子大小滑杆（material.css `.gridfoot input`）：槽 3 高，已走过 #DEDFE0，其余白 22%；圆点 12、#F0F1F2、`0 1 3 黑 44%`
-    static let gridSliderFill = Color(red: 0xDE / 255, green: 0xDF / 255, blue: 0xE0 / 255)
+    static let gridSliderFill = YilanColor.control
     static let gridSliderTrack = Color.white.opacity(0.22)
     static let gridSliderKnob = Color(red: 0xF0 / 255, green: 0xF1 / 255, blue: 0xF2 / 255)
     static let gridSliderKnobShadow = Shadow.drop(y: 1, blur: 3, .black.opacity(0.44))
@@ -633,7 +580,7 @@ extension Look {
     static let vacantBase = Color(red: 0x14 / 255, green: 0x15 / 255, blue: 0x17 / 255)
     static let vacantGlow = Color(red: 0x1C / 255, green: 0x25 / 255, blue: 0x25 / 255).opacity(0xA0 / 255)
     /// 欢迎页标题 24 号半粗；副标题 13.5 号 #C3C9C9（material.css `.welcome p`）
-    static let welcomeSubtitle = Color(red: 0xC3 / 255, green: 0xC9 / 255, blue: 0xC9 / 255)
+    static let welcomeSubtitle = YilanColor.textSecondary
     /// 图标的投影：`0 8 18 #0E302E 40%`（material.css `.welcome img`）
     static let welcomeIconShadow = Shadow.drop(y: 8, blur: 18, Color(red: 0x0E / 255, green: 0x30 / 255, blue: 0x2E / 255).opacity(0.4))
     /// 卡片说明文字 #C0C2C6（style.css `.statecard p`）
@@ -655,6 +602,7 @@ extension Look {
     static let buttonDrop = Shadow.drop(y: 0.5, blur: 1.5, .black.opacity(0.25))
     /// 空文件夹的青色插画（VP-39，material.css `.empty-folder`；品牌色，不跟强调色）
     enum EmptyFolderArt {
+        static let illustrationShadow = Color.black.opacity(0.26)
         static let back = LinearGradient(colors: [Color(red: 0x33 / 255, green: 0x7B / 255, blue: 0x74 / 255),
                                                   Color(red: 0x4E / 255, green: 0xA3 / 255, blue: 0x97 / 255)],
                                          startPoint: .leading, endPoint: .trailing)
@@ -698,9 +646,7 @@ extension Look {
     static let videoBarTwoRowsBelow: CGFloat = 378
     /// 控制条上的按钮：图标白 83%；播放键 32、底白 19%（悬停 31%）；其余 27，亮着白 22%，悬停白 14%（video.css）
     static let videoIcon = Color.white.opacity(0.83)
-    static let videoPlayFill = Color.white.opacity(0x30 / 255)
-    static let videoPlayHover = Color.white.opacity(0x4F / 255)
-    static let videoButtonOn = Color.white.opacity(0x39 / 255)
+    static let videoButtonOn = YilanColor.control.opacity(0x39 / 255)
     static let videoButtonHover = Color.white.opacity(0x24 / 255)
     /// 进度条、音量条：槽 4 高，白 31%，已走过白；进度圆点 12、音量圆点 10，阴影 `0 0 0 0.5 黑 18%`、`0 1 3 黑 45%`（细节稿第 42 条）
     static let videoTrack = Color.white.opacity(0x4F / 255)
@@ -715,4 +661,22 @@ extension Look {
                                                       Color(red: 0x22 / 255, green: 0x23 / 255, blue: 0x25 / 255).opacity(0xFA / 255)],
                                              startPoint: .topLeading, endPoint: .bottomTrailing)
     static let rateMenuCaption = Color.white.opacity(0.7)
+}
+
+// VA8-09/10。画布保持近中性，青色只进入导航、控制与欢迎页。
+extension Look {
+    static let paper = YilanColor.textPrimary
+    static let porcelain = YilanColor.actionPrimaryHighContrast
+    static let ink = YilanColor.onPrimary
+    static let jade = YilanColor.selectionLabel
+    static let sidebarBase = YilanColor.surfaceSidebar
+    static let itemRim = Color.white.opacity(0.16)
+    static let itemSelected = YilanColor.selection
+    static let actionRim = Color.white.opacity(0.22)
+    static let warningButton = YilanColor.actionDestructive
+    static let disabledOpacity = 0.46
+    static let panelShade = Color.black.opacity(0.44)
+    static let editorSurface = LinearGradient(colors: [Color(hex: 0x303535).opacity(0.95), sidebarBase.opacity(0.98)],
+                                              startPoint: .top, endPoint: .bottom)
+    static let welcomeLight = [Color(hex: 0x1B2A28), Color(hex: 0x151B1B), Color(hex: 0x111414)]
 }

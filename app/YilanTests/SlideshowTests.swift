@@ -614,7 +614,8 @@ struct SlideshowModelTests {
         #expect(showing != doomed)
         advance(m, by: 1)
         await m.undoLast()
-        #expect(await T5.waitFor { m.items.contains(doomed) })
+        // 撤销跨目录移回后会得到新的加入日期，仍须是原路径下同一版文件。
+        #expect(await T5.waitFor { m.items.contains { $0.hasSameContent(as: doomed) } })
         #expect(m.items.map(\.url) == order)   // 按排序回到原来的位置
         #expect(m.current == showing && m.slideshow?.showing == showing.url)
         // 不重新计时：这一张还剩 2 秒
@@ -628,7 +629,7 @@ struct SlideshowModelTests {
         m.requestDelete()
         #expect(await T5.waitFor { !m.items.contains(again) })
         await m.undoLast()
-        #expect(await T5.waitFor { m.current == again })
+        #expect(await T5.waitFor { m.current?.hasSameContent(as: again) == true })
     }
 
     @Test("SL-77：幻灯片进行中 ⌘Z 撤销之前的批量删除，当前放的这一张也不变")

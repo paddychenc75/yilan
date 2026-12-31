@@ -5,7 +5,7 @@ import Testing
 @testable import Yilan
 
 // v0.8 第一部分 K1：动作清单和默认键（技术方案第一部分 3.1、第 7 节 ShortcutDefaultsTests；spec KC-02、KC-03、KC-16、KC-74、KA-01 至 KA-60）。
-// 59 个动作、ID 快照（改名就失败）、组和行序、默认键逐行对 KA 表、新默认键不在系统清单、默认键彼此不撞、没做的尽量做不出现；
+// 61 个动作、ID 快照（改名就失败）、组和行序、默认键逐行对 KA 表、新默认键不在系统清单、默认键彼此不撞、没做的尽量做不出现；
 // 另有 KeyStroke 的存储格式、菜单和悬停提示几个接口。键帽文字按 ABC 布局算（和机器当前用什么输入法无关）。
 
 private typealias M = KeyChord.Mods
@@ -33,11 +33,12 @@ struct ShortcutDefaultsTests {
         "exportJPEG", "favorite.1", "favorite.2", "favorite.3", "trash", "copyPath", "copyFileNames",
         // 视频组“播放 / 暂停”排第一（画板 507、KC-155；规格 KA 表把 KA-60 排在最后，和设计稿不一致，照设计稿）
         "video.playPause", "video.back5", "video.forward5", "video.frameBack", "video.frameForward", "video.mute",
+        "video.saveFrame", "video.copyFrame",
     ]
 
-    @Test("59 个动作，ID 和顺序和快照一致；case 名是 ID 去掉点后的驼峰（第零部分 1.1）")
+    @Test("61 个动作，ID 和顺序和快照一致；case 名是 ID 去掉点后的驼峰（第零部分 1.1）")
     func ids() {
-        #expect(ShortcutAction.allCases.count == 59)
+        #expect(ShortcutAction.allCases.count == 61)
         #expect(ShortcutAction.allCases.map(\.rawValue) == Self.idSnapshot)
         for a in ShortcutAction.allCases {
             var camel = ""
@@ -82,7 +83,7 @@ struct ShortcutDefaultsTests {
             .viewing: [.zoomFit, .zoomActual, .zoomToggle, .zoomIn, .zoomOut, .fullScreen, .fillWindow, .info,
                        .rotateRight, .rotateLeft, .cheatSheet],
             .files: [.exportJPEG, .favorite1, .favorite2, .favorite3, .trash, .copyPath, .copyFileNames],
-            .video: [.videoPlayPause, .videoBack5, .videoForward5, .videoFrameBack, .videoFrameForward, .videoMute],
+            .video: [.videoPlayPause, .videoBack5, .videoForward5, .videoFrameBack, .videoFrameForward, .videoMute, .videoSaveFrame, .videoCopyFrame],
             .unchangeable: [],
         ]
         for g in ShortcutGroup.allCases {
@@ -102,7 +103,7 @@ struct ShortcutDefaultsTests {
         #expect(BuildFeature.shiftRateAdvance.isBuilt)
         // 必须做的 56 行（v0.8.1 去掉了“编辑”），加上已经打开的尽量做那几行
         let optionalBuilt = ShortcutAction.allCases.filter { $0.defaults.feature?.isBuilt == true }.count
-        #expect(ShortcutAction.allCases.filter(\.isBuilt).count == 56 + optionalBuilt)
+        #expect(ShortcutAction.allCases.filter(\.isBuilt).count == 58 + optionalBuilt)
         // “不能改的”一组 6 行（KC-12）：v0.8 在“打开…”后面、Esc 前面加“进入文件夹 ⌘↓”（GF-41a）
         #expect(ShortcutDefaults.unchangeable.map(\.keys) == [["⌘A", "⌥⌘A"], ["⌘C"], ["⌘Z", "⇧⌘Z"], ["⌘O"], ["⌘↓"], ["Esc"]])
         #expect(ShortcutDefaults.unchangeable[4].name.key == "shortcuts.unchangeable.enterFolder")
@@ -123,6 +124,7 @@ struct ShortcutDefaultsTests {
         .exportJPEG: ["⇧⌘E"], .favorite1: ["⌥1"], .favorite2: ["⌥2"], .favorite3: ["⌥3"],
         .trash: ["⌫"], .copyPath: ["⌥⌘C"], .copyFileNames: [],
         .videoBack5: ["J"], .videoForward5: ["L"], .videoFrameBack: [","], .videoFrameForward: ["."], .videoMute: ["M"],
+        .videoSaveFrame: ["⇧⌘S"], .videoCopyFrame: ["⇧⌘C"],
         .videoPlayPause: [space],
     ]
 
@@ -130,7 +132,7 @@ struct ShortcutDefaultsTests {
     @MainActor
     func defaultKeys() throws {
         let layout = try abc()
-        #expect(Self.defaultLabels.count == 59)
+        #expect(Self.defaultLabels.count == 61)
         for a in ShortcutAction.allCases {
             #expect(a.defaults.keys.map { $0.label(in: layout) } == Self.defaultLabels[a], "\(a.rawValue)")
             #expect(a.defaults.keys.count <= 1)
@@ -159,16 +161,18 @@ struct ShortcutDefaultsTests {
         }
         let once: [ShortcutAction] = [.rate1, .rate2, .rate3, .rate4, .rate5, .rateClear,
                                       .tagRed, .tagOrange, .tagYellow, .tagGreen, .tagBlue, .tagPurple, .tagGray, .tagClearAll,
-                                      .favorite1, .favorite2, .favorite3, .filterClear, .slideshow, .fillWindow, .cheatSheet]
+                                      .favorite1, .favorite2, .favorite3, .filterClear, .slideshow, .fillWindow, .cheatSheet,
+                                      .videoSaveFrame, .videoCopyFrame]
         for a in once { #expect(!a.defaults.repeats, "\(a.rawValue)") }
     }
 
-    @Test("新默认键都不在系统清单里（KC-74）：⌃⌘S、⌘↑、⌥⌘↑、⌥⌘↓、⇧⌘N、⌃⌘N、⌘R、⌘[、⌘]")
+    @Test("新默认键都不在系统清单里（KC-74）：⌃⌘S、⌘↑、⌥⌘↑、⌥⌘↓、⇧⌘N、⌃⌘N、⌘R、⌘[、⌘]、⇧⌘S、⇧⌘C")
     @MainActor
     func newDefaultsNotSystem() throws {
         let layout = try abc()
         let new: [ShortcutAction] = [.sidebarToggle, .folderEnclosing, .folderPrevious, .folderNext, .folderNew,
-                                     .folderNewWithSelection, .folderRefresh, .folderBack, .folderForward]
+                                     .folderNewWithSelection, .folderRefresh, .folderBack, .folderForward,
+                                     .videoSaveFrame, .videoCopyFrame]
         for a in new {
             for s in a.defaults.keys {
                 #expect(SystemShortcuts.check(s, in: layout) == nil, "\(a.rawValue) \(s.label(in: layout))")

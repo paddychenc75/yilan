@@ -1,0 +1,110 @@
+/* 常规提醒保留两行文字，窄版以 28 pt 按钮和单行版本号为主。 */
+.sampleNotice{
+  display:flex;align-items:center;gap:12px;position:relative;isolation:isolate;
+  width:470px;max-width:100%;padding:12px 44px 12px 14px;border-radius:18px;
+  color:var(--textPrimary);text-align:left;
+}
+.sampleNotice{background:#26292af2;box-shadow:inset 0 0 0 1px #ffffff1c,0 8px 26px #0005}
+/* 底、描边和圆角同弹出面板 */
+.yilanDemoDialog{background:#26292af2;box-shadow:inset 0 0 0 1px #ffffff1c,0 8px 26px #0005}
+.sampleNotice .sdDownload{flex:none;display:grid;place-items:center;width:34px;height:34px;background:#ffffff1f;border-radius:10px;color:var(--selectionLabel)}
+.sampleNotice .sdDownload svg{width:18px;height:18px}
+.sampleNotice .sdMessage{flex:1;min-width:0}
+.sampleNotice .sdMessage :is(b,small){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sampleNotice .sdMessage b{line-height:16px}
+.sampleNotice .sdMessage small{font-size:12px;line-height:15px;margin-top:1px;color:var(--textSecondary)}
+.sampleNotice .action{padding-inline:12px}
+.sampleNotice [data-close]{
+  position:absolute;right:10px;width:24px;height:24px;border-radius:50%;
+  background:none;color:var(--textSecondary);
+}
+.sampleNotice [data-close] svg{width:13px;height:13px}
+.sampleNotice [data-close]:hover{background:var(--hoverOnFill)}
+.sampleNotice [data-close]:active{background:var(--pressed)}
+.sampleNotice[data-narrow=true]{width:350px;padding:7px 40px 7px 10px;gap:10px}
+.sampleNotice[data-narrow=true] .sdDownload{width:26px;height:26px;background:transparent}
+.sampleNotice[data-narrow=true] .action{min-height:28px;font-size:12px;--actionInset:0px}
+
+/* 与原生确认框同宽。用顶层 dialog 避开画板的缩放、裁切和层叠上下文。 */
+body:has(.yilanDemoDialog[open]){overflow:hidden}
+.yilanDemoDialog{
+  --ring:color-mix(in srgb,var(--focus) 80%,transparent);--actionInset:2px;
+  position:fixed;inset:0;margin:auto;max-width:calc(100vw - 32px);max-height:calc(100dvh - 24px);
+  border:0;border-radius:18px;padding:18px;width:400px;overscroll-behavior:contain;
+  color:var(--textPrimary);font:inherit;text-align:left;
+}
+.yilanDemoDialog::backdrop{background:rgb(0 0 0 / 38%)}
+.yilanDemoDialog h2{font-size:14px;font-weight:600;line-height:1.4;text-wrap:balance}
+.yilanDemoDialog p{font-size:12px;line-height:1.5;color:var(--textSecondary);margin-top:3px;text-wrap:pretty}
+.yilanDemoDialog small{display:block;font-size:11.5px;color:var(--textSecondary);margin-top:10px}
+.yilanDemoDialog .sdIcon{display:block;width:56px;height:56px}
+.yilanDemoDialog .sdHead{display:flex;gap:14px;align-items:flex-start}
+.yilanDemoDialog .sdHead:not(:has(p)){align-items:center}
+.yilanDemoDialog .sdHead>div{flex:1;min-width:0}
+.yilanDemoDialog .sdMark{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:#ffffff1a;color:var(--link)}
+.yilanDemoDialog .sdMark svg{width:18px;height:18px}
+.yilanDemoDialog .sdButtons{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:18px}
+.yilanDemoDialog .action{min-height:32px;min-width:72px;padding-inline:15px}
+.yilanDemoDialog :is(button:not(.action),input):focus-visible{outline:3px solid var(--ring);outline-offset:0}
+.yilanDemoDialog .sdThumbnail{
+  flex:none;display:block;object-fit:cover;border-radius:7px;outline:1px solid #ffffff38;outline-offset:-1px;
+}
+.yilanDemoDialog .tick{display:inline-flex;gap:5px;min-height:32px;align-items:center;margin-right:auto;cursor:pointer}
+.yilanDemoDialog .tick input{margin:0;width:16px;height:16px;cursor:pointer}
+.yilanDemoDialog kbd{
+  display:inline-grid;place-items:center;min-width:20px;height:18px;vertical-align:1px;
+  font-size:11px;line-height:1;padding:0 4px;background:#ffffff1c;box-shadow:0 1px 1px #0002;
+}
+.yilanDemoDialog input[type=text]{
+  display:block;height:30px;width:100%;padding:0 9px;user-select:text;background:#0004;
+  border:1px solid #ffffff29;border-radius:8px;margin:14px 0 8px;
+}
+.yilanDemoDialog input[type=text]:focus{outline:3px solid color-mix(in srgb,var(--focus) 65%,transparent);outline-offset:0}
+.yilanDemoDialog input[aria-invalid=true]{border-color:#ff8a80;outline-color:#ff8a8066}
+.yilanDemoDialog #sampleNameError{font-size:11.5px;color:#ff8a80;text-align:left;margin:0 0 8px}
+.yilanDemoDialog #sampleNameError:empty{display:none}
+.yilanDemoDialog #sampleFolderPlace{display:flex;gap:5px;align-items:center;color:var(--textSecondary);font-size:11.5px}
+.yilanDemoDialog #sampleFolderPlace svg{width:13px;height:13px}
+
+/* 更新说明的上沿距窗口 40，头部 96，页脚 63，长文在中间独立滚动。 */
+.yilanDemoDialog[data-kind=update]{
+  --gap:clamp(12px,50dvh - 270px,40px);
+  width:540px;height:620px;max-height:calc(100dvh - 2 * var(--gap));
+  margin:var(--gap) auto auto;padding:0;text-align:left;
+}
+.yilanDemoDialog[data-kind=update][open]{display:flex;flex-direction:column}
+.yilanDemoDialog .sdRelease{display:flex;align-items:center;gap:14px;padding:26px 28px 18px}
+.yilanDemoDialog .sdRelease .sdIcon{margin:0;width:52px;height:52px}
+.yilanDemoDialog .sdRelease h2{font-size:17px}
+.yilanDemoDialog .sdVersions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;color:var(--textSecondary)}
+.yilanDemoDialog .sdVersions span{padding:0 7px;border-radius:6px;color:var(--textPrimary);background:#ffffff1f;font:600 11.5px/20px ui-monospace,monospace}
+.yilanDemoDialog .sdVersions small{margin:0;font-size:12px}
+.yilanDemoDialog .sdViewport{flex:1;min-height:96px}
+.yilanDemoDialog [data-notes]{
+  height:100%;padding:10px 28px 26px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;
+  mask-image:linear-gradient(transparent,#000 10px,#000 calc(100% - 26px),transparent);
+  outline:none;user-select:text;
+}
+.yilanDemoDialog .sdViewport:has(:focus-visible){outline:2px solid var(--ring);outline-offset:-3px;border-radius:10px}
+.yilanDemoDialog [data-notes] h3{font-size:16px;font-weight:600;padding-top:8px}
+.yilanDemoDialog [data-notes] h4{font-size:14px;font-weight:600;margin:16px 0 0}
+.yilanDemoDialog [data-notes] :is(p,ul){font-size:13px;line-height:1.55;color:var(--textSecondary);margin:8px 0 0}
+.yilanDemoDialog [data-notes] ul{padding-left:22px}
+.yilanDemoDialog [data-notes] li+li{margin-top:8px}
+.yilanDemoDialog[data-kind=update] .sdButtons{margin:0;padding:14px 26px 16px;border-top:1px solid var(--line)}
+.yilanDemoDialog[data-kind=update] .action{flex:0 0 auto;padding-inline:16px}
+.yilanDemoDialog [data-action=skip]{height:32px;border-radius:16px;padding:0 10px;margin-right:auto;color:var(--textSecondary)}
+.yilanDemoDialog [data-action=skip]:hover{background:var(--hover)}
+.yilanDemoDialog [data-action=skip]:active{background:var(--pressed)}
+@media(max-width:400px){
+  .yilanDemoDialog .sdRelease{padding:18px 16px 12px;gap:10px}
+  .yilanDemoDialog [data-notes]{padding-inline:16px}
+  .yilanDemoDialog[data-kind=update] .sdButtons{padding:12px;gap:4px;flex-wrap:wrap}
+  .yilanDemoDialog[data-kind=update] .action{padding-inline:12px}
+}
+@media(prefers-contrast:more),(prefers-reduced-transparency:reduce){
+  .yilanDemoDialog,.sampleNotice{background:var(--surfaceSidebar);outline:1px solid var(--textSecondary);backdrop-filter:none}
+}
+@media(forced-colors:active){
+  .yilanDemoDialog{--ring:Highlight;outline:2px solid Highlight;outline-offset:-2px}
+}

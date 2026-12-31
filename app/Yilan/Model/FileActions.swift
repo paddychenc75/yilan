@@ -45,8 +45,10 @@ enum FileAction: Hashable, Sendable {
     case trashOnlyRAWBatch
     /// 「临时查看 RAW ／ 回到 JPEG」（v0.7 PR-225；执行在 C17）
     case peekOther
-    /// 把当前画面存为图片、拷贝当前画面（v0.7 VT3：只在大图右键和「⋯」里，没有快捷键，VT-31 至 VT-33、VT-49）
+    /// 保存、拷贝视频当前画面，默认 ⇧⌘S、⇧⌘C。保留大图右键和「⋯」入口。
     case saveFrame, copyFrame
+    /// 相框编辑器按命中范围新建副本，视频先选帧。和直接存、拷当前画面是三个独立动作。
+    case addFrame
     /// 「帮助 › 快捷键」：开 / 关快捷键速查（v0.7 KH-01、KH-12）
     case cheatSheet
     /// 移动到 / 复制到第几个常用文件夹（v0.7 TF1，从 0 数；MN-03）
@@ -165,6 +167,70 @@ enum FileMenuContext: Equatable, Sendable {
 }
 
 extension BrowserModel {
+    /// FR1：单张核片遵从实际查看的配对资源，网格按可见顺序保留混选中的待跳过项。
+    var frameTargets: [MediaItem] {
+        isGrid ? selectedItems : stageItem.map { [$0] } ?? []
+    }
+
+    var frameActionTitle: String? { frameActionTitle(for: frameTargets) }
+
+    func frameActionTitle(for targets: [MediaItem]) -> String? {
+        guard frameRequest == nil, canSwitchView, slideshow == nil,
+              isGrid || (failure == nil && !peekLoading) else { return nil }
+        if targets.contains(where: { $0.format == .standard || $0.format == .raw }) {
+            return String(localized: "加相框")
+        }
+        return targets.contains(where: { $0.kind == .video }) ? String(localized: "选帧加框") : nil
+    }
+
+    private var addFrameItems: [FileMenuItem] {
+        guard let title = frameActionTitle else { return [] }
+        let label = isMultiSelection ? String(localized: "\(title) · \(selectionCount) 项") : title
+        return [FileMenuItem(kind: .action(.addFrame), title: label)]
+    }
+
+    /// 菜单展示期间文件可能被移动、替换或隐藏。早先的动作不能落到后来才选中的文件上。
+    func performGridContextAction(_ action: FileAction, target: MediaItem, selection: Set<URL>) {
+        guard isGrid, canShowGridMenu, frameRequest == nil, grid.selection == selection, items.contains(target) else { return }
+        // 右键指定起点，保留启动前的真实勾选、滚动位置和焦点供退出放映时还原。
+        if action == .toggleSlideshow {
+            startPresentation(photosOnly: false, gridTarget: target)
+            return
+        }
+        // 此处来自明确的网格右键，边栏若仍有键盘焦点也不能截走「在访达中显示」。
+        if action == .reveal {
+            if selection.contains(target.url) { revealGridSelection() } else { revealInFinder([target]) }
+            return
+        }
+        if action == .toggleInfo {
+            if !selection.contains(target.url) {
+                if infoVisible && gridInfoTarget == target { setInfoVisible(false) }
+                else { showGridInfo(for: target) }
+            } else if gridInfoTarget != nil {
+                gridInfoTarget = nil
+                refreshInfo()
+            } else {
+                toggleInfo()
+            }
+            return
+        }
+        if !selection.contains(target.url) {
+            if action == .addFrame {
+                requestFrames([target])
+                return
+            }
+            if action == .tagsPanel {
+                openGridTagsPanel(for: target)
+                return
+            }
+            // 其余命令在同步分发时就能确定作用对象。不能用普通单击替换原勾选，
+            // 否则取消系统选择器也会丢失整批选片。
+            withGridMenuTarget(target) { perform(action) }
+            return
+        }
+        perform(action)
+    }
+
     /// 菜单、右键菜单上写的键：这个动作排在前面的键，小键盘的跳过，没有返回 nil（KC-137 至 KC-142）。
     /// 读这个模型的按键数据（程序里就是 `KeymapStore.shared`，和 `MenuShortcut.for` 一样）
     func menuShortcut(_ a: ShortcutAction) -> MenuShortcut? {
@@ -173,7 +239,15 @@ extension BrowserModel {
 
     /// 这个场合的菜单清单：写出全部项目，再统一整理分隔线（spec CM-16）
     func fileMenu(_ context: FileMenuContext) -> [FileMenuItem] {
-        Self.tidy(fileMenuDescription(context))
+        guard context == .menuBarFile else { return Self.tidy(fileMenuDescription(context)) }
+        // 「用所选项新建文件夹…」写明了是所选项，不跟信息卡
+        let folders = newFolderMenuItems()
+        return Self.tidy(folders + [.separator] + describingMenuBar { fileMenuDescription(context) })
+    }
+
+    /// 菜单栏「打开方式」子菜单的内容，作用对象和那一项一样
+    func menuBarOpenWithItems() -> [FileMenuItem] {
+        describingMenuBar { openWithItems(cached: true) }
     }
 
     /// 去掉多余的分隔线：不连续出现、不在首尾（spec CM-16）；子菜单里同样处理
@@ -190,10 +264,12 @@ extension BrowserModel {
 
     /// 全部项目的清单（还没整理分隔线，spec CM-01、CM-08、CM-09、MB-01）
     func fileMenuDescription(_ context: FileMenuContext) -> [FileMenuItem] {
+        // 「显示」菜单由 YilanApp 单独构建，不依赖选中项。
+        guard context != .menuBarView else { return [] }
         // 图标视图里作用于选中的文件（spec M4-02）：多选时文字带数量，没有选中时置灰
-        let multi = isMultiSelection
         // 只数选中的照片，文件夹格子不算（GF-64）
         let count = selectionCount
+        let multi = count > 1
         let hasFile = multi || current != nil
         // “在访达中显示”：选中里有文件夹格子时也能用，文件夹和照片一起显示（GF-61）
         let canReveal = hasFile || selectedFolderCount > 0
@@ -204,85 +280,11 @@ extension BrowserModel {
         let item = { (action: FileAction, title: String, shortcut: MenuShortcut?, enabled: Bool) in
             FileMenuItem(kind: .action(action), title: title, shortcut: shortcut, enabled: enabled)
         }
-        let revealKey = MenuShortcut(key: "r", command: true, shift: true)
-        let copyKey = MenuShortcut(key: "c", command: true)
-        // 能改的动作写现在的键（KC-137、KC-139）；⇧⌘R、⌘C 不能改，照写
-        let pathKey = menuShortcut(.copyPath)
-        let infoTitle = infoVisible ? String(localized: "隐藏信息") : String(localized: "显示信息")
         // 当前是 RAW（完整解码的和相机预览图状态的都算）：有「导出为 JPEG」（spec CM-03）
         let rawTarget = !multi && current?.format == .raw
-        let exportItem = item(.exportJPEG, String(localized: "导出为 JPEG"), menuShortcut(.exportJPEG), canExportCurrent)
 
-        // ② 拿去用：设为桌面壁纸、共享…、打开方式（spec CM-01、WP1、SH1、OW1）
-        let useGroup: [FileMenuItem] = [
-            // 置灰：多选、没有选中、视频、出错卡片、正在设这一张（spec WP1-03）
-            item(.setWallpaper, String(localized: "设为桌面壁纸"), nil, canSetWallpaper),
-            // 置灰：没有文件、图标视图没有选中、文件已经不在原处（spec SH1-04、OW1-08）
-            item(.share, String(localized: "共享…"), nil, canShareOrOpen),
-            FileMenuItem(kind: .openWithMenu, title: String(localized: "打开方式"), enabled: canShareOrOpen),
-            .separator,
-        ]
-        // 复制 / 移动到文件夹（spec R9-01、CM-01）
-        // 「移动到文件夹…」：只选了受保护的时置灰，悬停写原因（LK8-02）；复制照常（LK8-03）
-        let transferGroup: [FileMenuItem] = [
-            item(.copyTo, String(localized: "复制到文件夹…"), nil, canTransfer),
-            FileMenuItem(kind: .action(.moveTo), title: String(localized: "移动到文件夹…"), enabled: canMove,
-                         help: canTransfer && !canMove ? moveProtectedHint : nil),
-            .separator,
-        ]
-        // 标记：评星 ›、色点一排、标签…（spec CM-01、TG2、TG9；v0.8 SP-36、MN-19、MN-20：评星在色点一排上面）
-        let markGroup: [FileMenuItem] = [
-            ratingMenuItem(context),
-            FileMenuItem(kind: .tagRow(tagDotStates), enabled: canEditTags,
-                         help: tagTargetsAllProtected ? Self.protectedTagHint : nil),
-            FileMenuItem(kind: .action(.tagsPanel), title: String(localized: "标签…"), enabled: canEditTags,
-                         help: tagTargetsAllProtected ? Self.protectedTagHint : nil),
-            .separator,
-        ]
-
-        switch context {
-        case .single:
-            // ① 拷贝组：按住 ⌥ 时「拷贝」变「拷贝文件路径」（spec CM-02）
-            var copy = item(.copy, copyTitle, copyKey, hasFile)
-            copy.alternate = .init(action: .copyPath, title: pathTitle, shortcut: pathKey)
-            // 出错卡片上不能旋转（spec CM-06）；视频、GIF 可以旋转（spec CM-04、CM-05）
-            let canRotate = hasFile && failure == nil
-            return [item(.reveal, String(localized: "在访达中显示"), revealKey, hasFile), copy, .separator]
-                + useGroup
-                + [
-                    item(.rotateLeft, String(localized: "向左旋转"), menuShortcut(.rotateLeft), canRotate),
-                    item(.rotateRight, String(localized: "向右旋转"), menuShortcut(.rotateRight), canRotate),
-                ]
-                + (rawTarget ? [exportItem] : [])
-                // v0.7 C17：RAW + JPEG 的一项在「显示信息」上面多「临时查看 RAW / 回到 JPEG」（MN-23、PR-225）；别的项没有（MN-39）
-                + (peekMenuItem(.single).map { [$0] } ?? [])
-                + [item(.toggleInfo, infoTitle, menuShortcut(.info), hasFile)]
-                // v0.7 MN-20、VX-47、SL-05：「显示信息」下面是「铺满窗口 ⇧F」「幻灯片播放 ⇧⌘F」，和旋转同一组
-                + fillMenuItems(.single) + [slideshowMenuItem(), .separator]
-                // v0.7 VT-31、MN-22：视频时「把当前画面存为图片」「拷贝当前画面」单独一组（缩略图栏里别的视频上没有，VT-33）
-                + frameMenuItems(.single) + [.separator]
-                + transferGroup
-                // v0.7 D4-1：常用文件夹一组单独成组，在色点一排上面（MN-03、MN-20）；没设时没有这一组（MN-04）
-                + favoriteMenuItems(.single) + [.separator]
-                + markGroup
-                + [item(.trash, String(localized: "移到废纸篓"), menuShortcut(.trash), canDelete)]
-                // 「移到废纸篓」下面紧接「只删除 …」，中间没有分隔线；不是合成的项时没有（MN-23、MN-24、MN-39，PR-276）
-                + trashOnlyMenuItems(.single)
-        case .gridItem:
-            var copy = item(.copy, copyTitle, copyKey, hasFile)
-            copy.alternate = .init(action: .copyPath, title: pathTitle, shortcut: pathKey)
-            var items = [item(.reveal, String(localized: "在访达中显示"), revealKey, canReveal), copy, .separator] + useGroup
-            // 没有旋转（spec V4a）；多选菜单也没有「显示信息」。RAW 时「导出为 JPEG」在「显示信息」之前（spec CM-08、CM-09）
-            // v0.7 MN-26、SL-06：单张时「显示信息」下面是「幻灯片播放 ⇧⌘F」（没有铺满窗口）；多选没有（SL-07、MN-27）
-            if !multi {
-                if rawTarget { items.append(exportItem) }
-                items += [item(.toggleInfo, infoTitle, menuShortcut(.info), hasFile), slideshowMenuItem(), .separator]
-            }
-            // transferGroup 后面是常用文件夹一组（D4-1，MN-26、MN-27；多选时写法不变，MN-29）。
-            // 最后是「只删除 …」：单张同大图（MN-26），多选是「只删除 RAW（N 个）」（MN-27、MN-28）
-            return items + transferGroup + favoriteMenuItems(.gridItem) + [.separator] + markGroup + [item(.trash, trashTitle, menuShortcut(.trash), canTrash)]
-                + trashOnlyMenuItems(.gridItem)
-        case .more:
+        // 顶栏会随浏览状态刷新。「⋯」不含共享、移动或标记，避免为它逐项查文件和标签。
+        if context == .more {
             // 这一版不变（spec CM-17）：「拷贝文件路径」仍单独一行，不显示快捷键；导出在「移到废纸篓」之前
             var items = [
                 item(.reveal, String(localized: "在访达中显示"), nil, canReveal),
@@ -301,13 +303,96 @@ extension BrowserModel {
                 // v0.8.1 KE2：一直都有；窗口窄、标题栏放不下键盘按钮时从这里打开
                 item(.cheatSheet, String(localized: "快捷键"), nil, true),
             ]
-        case .menuBarView:
-            // 「显示」菜单是 YilanApp 里手写的；从各家函数出的项分两处插进去，见 viewMenuSortItems()、viewMenuStageItems()
-            return []
-        case .menuBarFile:
+        }
+
+        let revealKey = MenuShortcut(key: "r", command: true, shift: true)
+        // 能改的动作写现在的键（KC-137、KC-139）；⇧⌘R、⌘C 不能改，照写
+        let pathKey = menuShortcut(.copyPath)
+        // ② 拿去用：设为桌面壁纸、共享…、打开方式（spec CM-01、WP1、SH1、OW1）
+        let canHandOff = canShareOrOpen
+        let useGroup: [FileMenuItem] = [
+            // 置灰：多选、没有选中、视频、出错卡片、正在设这一张（spec WP1-03）
+            item(.setWallpaper, String(localized: "设为桌面壁纸"), nil, canSetWallpaper),
+            // 置灰：没有文件、图标视图没有选中、文件已经不在原处（spec SH1-04、OW1-08）
+            item(.share, String(localized: "共享…"), nil, canHandOff),
+            FileMenuItem(kind: .openWithMenu, title: String(localized: "打开方式"), enabled: canHandOff),
+            .separator,
+        ]
+        // 复制 / 移动到文件夹（spec R9-01、CM-01）
+        // 「移动到文件夹…」：只选了受保护的时置灰，悬停写原因（LK8-02）；复制照常（LK8-03）
+        let copyEnabled = canTransfer
+        let moveEnabled = canMove
+        let transferGroup: [FileMenuItem] = [
+            item(.copyTo, String(localized: "复制到文件夹…"), nil, copyEnabled),
+            FileMenuItem(kind: .action(.moveTo), title: String(localized: "移动到文件夹…"), enabled: moveEnabled,
+                         help: copyEnabled && !moveEnabled ? moveProtectedHint : nil),
+            .separator,
+        ]
+        if context == .menuBarFile {
             return menuBarFileItems(hasFile: hasFile, canReveal: canReveal, pathTitle: pathTitle, trashTitle: trashTitle, canTrash: canTrash,
                                     revealKey: revealKey, pathKey: pathKey, useGroup: useGroup, transferGroup: transferGroup)
         }
+
+        // 标记：评星 ›、色点一排、标签…（spec CM-01、TG2、TG9；v0.8 SP-36、MN-19、MN-20：评星在色点一排上面）
+        let tagEnabled = canEditTags
+        let tagHelp = tagTargetsAllProtected ? Self.protectedTagHint : nil
+        let markGroup: [FileMenuItem] = [
+            ratingMenuItem(context),
+            FileMenuItem(kind: .tagRow(tagDotStates), enabled: tagEnabled,
+                         help: tagHelp),
+            FileMenuItem(kind: .action(.tagsPanel), title: String(localized: "标签…"), enabled: tagEnabled,
+                         help: tagHelp),
+            .separator,
+        ]
+
+        let showingTarget = infoVisible && (context != .gridItem || temporaryGridMenuTarget == gridInfoTarget)
+        let infoTitle = showingTarget ? String(localized: "隐藏信息") : String(localized: "显示信息")
+        var exportItem: FileMenuItem { item(.exportJPEG, String(localized: "导出为 JPEG"), menuShortcut(.exportJPEG), canExportCurrent) }
+
+        // ① 拷贝组：按住 ⌥ 时「拷贝」变「拷贝文件路径」（spec CM-02）
+        var copy = item(.copy, copyTitle, MenuShortcut(key: "c", command: true), hasFile)
+        copy.alternate = .init(action: .copyPath, title: pathTitle, shortcut: pathKey)
+        if context == .single {
+            // 出错卡片上不能旋转（spec CM-06）；视频、GIF 可以旋转（spec CM-04、CM-05）
+            let canRotate = hasFile && failure == nil
+            return [item(.reveal, String(localized: "在访达中显示"), revealKey, hasFile), copy, .separator]
+                + useGroup
+                + [
+                    item(.rotateLeft, String(localized: "向左旋转"), menuShortcut(.rotateLeft), canRotate),
+                    item(.rotateRight, String(localized: "向右旋转"), menuShortcut(.rotateRight), canRotate),
+                ]
+                + addFrameItems
+                + (rawTarget ? [exportItem] : [])
+                // v0.7 C17：RAW + JPEG 的一项在「显示信息」上面多「临时查看 RAW / 回到 JPEG」（MN-23、PR-225）；别的项没有（MN-39）
+                + (peekMenuItem(.single).map { [$0] } ?? [])
+                + [item(.toggleInfo, infoTitle, menuShortcut(.info), hasFile)]
+                // v0.7 MN-20、VX-47、SL-05：「显示信息」下面是「铺满窗口 ⇧F」「幻灯片播放 ⇧⌘F」，和旋转同一组
+                + fillMenuItems(.single) + [slideshowMenuItem(), .separator]
+                // v0.7 VT-31、MN-22：视频时「把当前画面存为图片」「拷贝当前画面」单独一组（缩略图栏里别的视频上没有，VT-33）
+                + frameMenuItems(.single) + [.separator]
+                + transferGroup
+                // v0.7 D4-1：常用文件夹一组单独成组，在色点一排上面（MN-03、MN-20）；没设时没有这一组（MN-04）
+                + favoriteMenuItems(.single) + [.separator]
+                + markGroup
+                + [item(.trash, String(localized: "移到废纸篓"), menuShortcut(.trash), canDelete)]
+                // 「移到废纸篓」下面紧接「只删除 …」，中间没有分隔线；不是合成的项时没有（MN-23、MN-24、MN-39，PR-276）
+                + trashOnlyMenuItems(.single)
+        }
+
+        // 图标视图的右键菜单
+        var items = [item(.reveal, String(localized: "在访达中显示"), revealKey, canReveal), copy, .separator] + useGroup
+        items += addFrameItems
+        if multi { items.append(.separator) }
+        // 没有旋转（spec V4a）；多选菜单也没有「显示信息」。RAW 时「导出为 JPEG」在「显示信息」之前（spec CM-08、CM-09）
+        // v0.7 MN-26、SL-06：单张时「显示信息」下面是「幻灯片播放 ⇧⌘F」（没有铺满窗口）；多选没有（SL-07、MN-27）
+        if !multi {
+            if rawTarget { items.append(exportItem) }
+            items += [item(.toggleInfo, infoTitle, menuShortcut(.info), hasFile), slideshowMenuItem(), .separator]
+        }
+        // transferGroup 后面是常用文件夹一组（D4-1，MN-26、MN-27；多选时写法不变，MN-29）。
+        // 最后是「只删除 …」：单张同大图（MN-26），多选是「只删除 RAW（N 个）」（MN-27、MN-28）
+        return items + transferGroup + favoriteMenuItems(.gridItem) + [.separator] + markGroup + [item(.trash, trashTitle, menuShortcut(.trash), canTrash)]
+            + trashOnlyMenuItems(.gridItem)
     }
 
     /// 菜单栏「文件」里「打开最近使用」之后的部分（spec MB-01、MB-04）。这里的快捷键是真的菜单快捷键，
@@ -335,8 +420,8 @@ extension BrowserModel {
                    .separator, item(.tagsPanel, String(localized: "标签…"), nil, canTag)]),
             title: String(localized: "标签"), enabled: hasFile)
         let gallery = current != nil && !isGrid
-        // 「打开最近使用」后面的分隔线由菜单栏自己加。v0.8 MN-01、MN-02：最前面单独一组「新建文件夹…」「用所选项新建文件夹…」
-        return newFolderMenuItems() + [.separator] + [
+        // 「打开最近使用」后面的分隔线由菜单栏自己加。v0.8 MN-01、MN-02：最前面单独一组「新建文件夹…」「用所选项新建文件夹…」，由 fileMenu 加
+        return [
             rating,
             tags,
             .separator,
@@ -449,7 +534,7 @@ extension BrowserModel {
         case .sort(let order): applySort(order); return
         case .resetSort: resetSortToDefault(); return
         // 幻灯片：从当前这一张（图标视图里按 SL-12 定起点）开始，或退出
-        case .toggleSlideshow: toggleSlideshow(); return
+        case .toggleSlideshow: togglePresentation(); return
         // 铺满窗口：不能用时没有反应（VX-49）
         case .toggleFill: toggleFillWindow(); return
         // 合成的一项（v0.7 C15、C16）：打开方式里某一段的应用、只删其中一个；临时查看 RAW 的执行在 C17
@@ -460,6 +545,9 @@ extension BrowserModel {
         // 存当前画面（v0.7 VT3）：作用于当前这一段视频，不能用时没有反应（VT-34）
         case .saveFrame: saveCurrentFrame(); return
         case .copyFrame: copyCurrentFrame(); return
+        case .addFrame:
+            if frameActionTitle != nil { requestFrames(frameTargets, skipping: isGrid ? selectedFolders : []) }
+            return
         // 常用文件夹（v0.7 D4-1）：作用于 transferTargets（大图是当前这一张，图标视图是选中的，TF-23）
         case .moveToFavorite(let index): sendToFavorite(index, source: .menu, mode: .move); return
         case .copyToFavorite(let index): sendToFavorite(index, source: .menu, mode: .copy); return
@@ -493,7 +581,7 @@ extension BrowserModel {
             case .toggleInfo: toggleInfo()
             case .rotateLeft, .rotateRight, .exportJPEG: break   // 一次只导出一张（spec C6-12）
             case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
-                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet,
+                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .addFrame, .cheatSheet,
                  .moveToFavorite, .copyToFavorite, .copyFileNames, .setFavoriteSlot, .newFolder, .newFolderWithSelection: break
             }
             return
@@ -511,7 +599,7 @@ extension BrowserModel {
         case .moveTo: requestTransfer(.move)
         case .open: showOpenPanel()
         case .rate, .setWallpaper, .share, .openWithApp, .openWithOther, .tag, .clearTags, .tagsPanel, .sort, .resetSort,
-                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .cheatSheet,
+                 .openWith, .trashOnly, .trashOnlyRAWBatch, .peekOther, .toggleSlideshow, .toggleFill, .saveFrame, .copyFrame, .addFrame, .cheatSheet,
                  .moveToFavorite, .copyToFavorite, .copyFileNames, .setFavoriteSlot, .newFolder, .newFolderWithSelection: break
         }
     }
@@ -551,18 +639,58 @@ extension BrowserModel {
     /// 键盘焦点在文字输入框里（设置里的搜索框）：这时 ⌘C、⌘A 是文字的拷贝和全选（spec K-21）
     var textFieldHasFocus: Bool { NSApp.keyWindow?.firstResponder is NSText }
 
+    /// 输入法正在组字（候选窗开着）
+    var isComposingText: Bool { ((NSApp.keyWindow ?? window)?.firstResponder as? NSTextView)?.hasMarkedText() == true }
+
+    /// 边栏的「查找文件夹」不再占着键盘：点了框外、进了大图。文字和结果不清，只让出焦点；
+    /// 不让出的话评星、翻页、⌫ 都会打进搜索框。clickedAt 是窗口坐标，点在框里（含清除键）时不动
+    func endSidebarSearch(clickedAt point: NSPoint? = nil, in host: NSWindow? = nil) {
+        guard sidebar.explorer.editing else { return }
+        let host = host ?? window
+        let editor = host?.firstResponder as? NSTextView
+        if let point, let field = editor?.delegate as? NSView,
+           field.convert(field.bounds, to: nil).insetBy(dx: -28, dy: -8).contains(point) { return }
+        sidebar.explorer.editing = false
+        if editor != nil { host?.makeFirstResponder(nil) }
+    }
+
     /// 菜单栏「编辑 › 拷贝」（spec MB-02）：主窗口在前且焦点不在文字上时拷贝文件，否则交给文字
     func copyFromMenu() {
         if mainWindowIsKey, !textFieldHasFocus {
-            if isGrid { copySelection() } else { copyCurrentFile() }
+            if isGrid { actingOnInspectedItem { copySelection() } } else { copyCurrentFile() }
         } else {
             NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
         }
     }
 
+    /// 菜单栏「文件」里的各项。凡是作用于照片的都跟着信息卡走（VA5-17），只有写明“所选项”的新建文件夹例外
+    func performFromMenuBar(_ action: FileAction) {
+        switch action {
+        case .newFolder, .newFolderWithSelection: perform(action)
+        // 「文件 › 共享…」在窗口中间弹出（SH1-02）
+        case .share: actingOnInspectedItem { shareTargets(from: .windowCenter) }
+        case .rate(let value):
+            guard let item = inspectedItem else { perform(action); return }
+            closeCheatSheet()
+            rateInfoItem(item, value: value)
+        case .tagsPanel:
+            guard let item = inspectedItem else { perform(action); return }
+            closeCheatSheet()
+            openGridTagsPanel(for: item)
+        default: actingOnInspectedItem { perform(action) }
+        }
+    }
+
+    /// 编辑 › 拷贝 的文字和能不能用
+    var copyMenuTitle: String {
+        guard copyActsOnFiles, inspectedItem == nil else { return String(localized: "拷贝", comment: "菜单：把文件拷贝到剪贴板") }
+        return menuTitle(.copy)
+    }
+    var canCopyFromMenu: Bool { !copyActsOnFiles || selectionCount > 0 || inspectedItem != nil }
+
     func selectAllFromMenu() {
         if copyActsOnFiles {
-            selectAllInGrid()
+            pickAllVisibleMedia()
             return
         }
         NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)

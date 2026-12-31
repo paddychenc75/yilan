@@ -23,16 +23,11 @@ private struct PairFileRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            // 类型小标（.k）：宽 38，9.5 粗体，圆角 4，白 14% 底
-            Text(verbatim: file.label)
-                .font(.system(size: 9.5, weight: .semibold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .frame(width: 38, height: 15)
-                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white.opacity(0.14)))
+            // 类型小标定宽，几行上下对齐
+            YilanTag(text: file.label, width: 40)
             // 文件名过长时从中间截断，大小始终写全（PR-77）
             Text(verbatim: file.item.name)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: YilanMetrics.smallLabelSize, weight: .medium))
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -46,7 +41,7 @@ private struct PairFileRow: View {
             }
             Text(verbatim: sizeText)
                 .font(Theme.mono(11))
-                .foregroundStyle(Theme.text2)
+                .foregroundStyle(YilanColor.textSecondary)
                 .fixedSize()
         }
         .padding(.horizontal, 9)
@@ -75,7 +70,7 @@ struct PairNote: View {
         Text(verbatim: text)
             .font(.system(size: 11))
             .lineSpacing(3)
-            .foregroundStyle(Theme.text3)
+            .foregroundStyle(YilanColor.textTertiary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -123,21 +118,12 @@ struct PairCheckBanner: View {
     let progress: PairCheckProgress
 
     var body: some View {
-        HStack(spacing: 8) {
-            ProgressView()
-                .controlSize(.small)
-                .tint(.white)
-                .frame(width: 16, height: 16)
+        YilanToastBar {
+            YilanToastSpinner()
             Text("正在核对… \(min(progress.done, progress.total)) / \(progress.total)",
                  comment: "批量操作前当场验明同名文件的进度：已核对的项数 / 要核对的总项数（PR-24）")
-                .font(.system(size: 12, weight: .medium))
                 .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
         }
-        .padding(.horizontal, 16)
-        .frame(height: 34)
-        .regularGlass(Capsule())
         .accessibilityElement(children: .combine)
     }
 }
@@ -161,7 +147,7 @@ struct LivePhotoStageBadge: View {
                 .font(.system(size: 13, weight: .semibold))
                 .frame(width: 15, height: 15)
             Text(String(localized: "stage.live", defaultValue: "实况", comment: "大图左上角的实况标记（英文 LIVE，PR-60）"))
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.system(size: YilanMetrics.captionSize, weight: .semibold))
             if playing {
                 Text(verbatim: LiveBadgeText.progress(elapsed: player.elapsed, total: duration))
                     .font(Theme.mono(11, .medium))
@@ -170,7 +156,7 @@ struct LivePhotoStageBadge: View {
                     .monospacedDigit()
             }
         }
-        .foregroundStyle(playing ? Color(white: 0.067) : .white)
+        .foregroundStyle(playing ? YilanColor.onPrimary : .white)
         .lineLimit(1)
         .fixedSize()
         .padding(.leading, 7)
@@ -190,7 +176,7 @@ struct LivePhotoStageBadge: View {
     @ViewBuilder
     private func background(playing: Bool) -> some View {
         if playing {
-            Capsule().fill(Color.white.opacity(0.94))
+            Capsule().fill(YilanColor.control)
         } else if hovering {
             // 设计稿 .pr-live.hov：rgba(104,104,112,.78) → rgba(70,70,76,.8)
             Capsule().fill(LinearGradient(colors: [Color(red: 104 / 255, green: 104 / 255, blue: 112 / 255).opacity(0.78),

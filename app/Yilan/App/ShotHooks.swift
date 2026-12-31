@@ -56,6 +56,8 @@ enum ShotHooks {
     static let formats: String? = value("shot-formats")
     static let filterSpec: String? = value("shot-filter")
     static let filterPanel = CommandLine.arguments.contains("--shot-filter-panel")
+    /// 打开排序面板（画板 1114）
+    static let arrangePanel = CommandLine.arguments.contains("--shot-arrange-panel")
     static let captureOpen: Int? = value("shot-capture-open").flatMap(Int.init)
     static let filterHover = CommandLine.arguments.contains("--shot-filter-hover")
     static let filterClear = CommandLine.arguments.contains("--shot-filter-clear")
@@ -205,6 +207,7 @@ enum ShotHooks {
     static let formats: String? = nil
     static let filterSpec: String? = nil
     static let filterPanel = false
+    static let arrangePanel = false
     static let captureOpen: Int? = nil
     static let filterHover = false
     static let filterClear = false

@@ -163,6 +163,29 @@ struct KeyDispatchTests {
         #expect(m.pendingDelete == nil)
     }
 
+    @Test("1077：T、⇧T 和菜单开关只改变本次放映底片，Esc 后恢复原偏好")
+    func presentationStripKeys() throws {
+        let m = try model()
+        m.slideshowRuntime.clock.manual = 0
+        m.slideshowRuntime.sleepBlocker = FakeSleepBlocker()
+        defer { m.stopSlideshow() }
+        for preference in [true, false] {
+            m.stripVisible = preference
+            m.toggleSlideshow()
+            try #require(m.slideshow != nil)
+            #expect(!m.effectiveStripVisible)
+            #expect(m.handleKey(try key(17, "t")))
+            #expect(m.effectiveStripVisible && m.floatingBarHolds.contains(.slideshowStrip))
+            #expect(m.stripVisible == preference)
+            #expect(m.handleKey(try key(17, "T", .shift)))
+            #expect(!m.effectiveStripVisible && !m.floatingBarHolds.contains(.slideshowStrip))
+            m.effectiveStripVisible = true
+            #expect(m.handleKey(try key(53)))
+            #expect(m.slideshow == nil && !m.floatingBarHolds.contains(.slideshowStrip))
+            #expect(m.effectiveStripVisible == preference)
+        }
+    }
+
     @Test("KC-53：⇧T 和 T 一样；用户自己设的单键 V 打绿色标签，⇧V 也打（标签按住只算一次）")
     func derivedKeys() throws {
         let m = try model([.tagGreen: [.char("v", 9)]])
@@ -219,6 +242,52 @@ struct KeyDispatchTests {
         #expect(m.handleKey(try key(35, "p")))                      // 评 5 星的 P：吞掉
         #expect(m.browseFilter.rating.mode == .stars(4))
         #expect(m.ratings[url] == nil)
+    }
+
+    @Test("VA5-48：筛选导航和确认只送面板，按住确认只执行一次，网格和临览原位保留")
+    func filterPanelNavigation() throws {
+        let m = try model()
+        m.sidebar.userWantsVisible = true
+        m.setViewMode(.grid)
+        let url = m.items[1].url
+        m.gridClick(url, command: false, shift: false)
+        for grid in [true, false] {
+            if !grid { m.openFromGrid(url) }
+            let selection = m.grid
+            let index = m.currentIndex
+            m.toggleFilterPanel()
+            for flags: NSEvent.ModifierFlags in [[], .shift] {
+                for code in [KeyCode.tab, KeyCode.up, KeyCode.down, KeyCode.left, KeyCode.right, KeyCode.home,
+                             KeyCode.end, KeyCode.pageUp, KeyCode.pageDown, KeyCode.space, KeyCode.returnKey, KeyCode.keypadEnter] {
+                    var deliveries = 0
+                    let handled = m.handleKey(try key(code, "", flags)) { deliveries += 1 }
+                    #expect(handled && deliveries == 1)
+                    #expect(m.filterPanelOpen && !m.sidebarHasKeyboardFocus)
+                    #expect(m.isGrid == grid && m.grid == selection && m.currentIndex == index)
+                }
+            }
+            for code in [KeyCode.space, KeyCode.returnKey, KeyCode.keypadEnter] {
+                let handled = m.handleKey(try key(code, "", repeat: true)) { Issue.record("按住不应重复提交") }
+                #expect(handled)
+            }
+            #expect(m.handleKey(try key(KeyCode.escape)))
+            #expect(!m.filterPanelOpen && m.isGrid == grid && m.grid == selection)
+        }
+        #expect(m.handleKey(try key(KeyCode.space, " ")))
+        #expect(m.isGrid)
+    }
+
+    @Test("VA5-49：放映中打开筛选，空格不切换暂停，第一次 Esc 只关筛选")
+    func filterPanelDuringSlideshow() throws {
+        let m = try model()
+        m.slideshow = SlideshowSession(showing: m.current?.url)
+        m.toggleFilterPanel()
+        #expect(m.handleKey(try key(KeyCode.space, " ")))
+        #expect(m.filterPanelOpen && m.slideshow?.userPaused == false)
+        #expect(m.handleKey(try key(KeyCode.escape)))
+        #expect(!m.filterPanelOpen && m.slideshow != nil)
+        #expect(m.handleKey(try key(KeyCode.escape)))
+        #expect(m.slideshow == nil)
     }
 
     @Test("KC-117、KC-195：速查表开着时只认 Esc 和“快捷键速查”现在的键；? 改给了别的动作后按 ? 执行那个动作、不再关表")

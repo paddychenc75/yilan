@@ -63,12 +63,12 @@ struct GlassTipView: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(verbatim: content.title)
-                .font(.system(size: 12))
+                .font(.system(size: YilanMetrics.smallLabelSize))
                 .foregroundStyle(.white)
             if let detail = content.detail {
                 Text(verbatim: detail)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Theme.text3)
+                    .foregroundStyle(YilanColor.textTertiary)
                     .monospacedDigit()
             }
         }
@@ -142,7 +142,7 @@ extension View {
 
 private struct GlassTipLayer: View {
     let requests: [GlassTipRequest]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewerReduceMotion private var reduceMotion
 
     var body: some View {
         GeometryReader { proxy in

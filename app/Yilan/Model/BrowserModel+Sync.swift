@@ -13,7 +13,9 @@ extension BrowserModel {
             watcher = FolderWatcher(realPath: real) { [weak self] events in
                 guard let self else { return }
                 if events.contentChanged { self.folderDidChange() }
-                if !events.attributeOnly.isEmpty { self.folderAttributesDidChange(realPaths: events.attributeOnly) }
+                if !events.attributePaths.isEmpty {
+                    self.folderAttributesDidChange(realPaths: events.attributePaths, checkDates: !events.contentChanged)
+                }
             }
         }
     }
@@ -47,16 +49,20 @@ extension BrowserModel {
                 return
             }
             syncPending = false
-            applySync(scanned.0, sidecars: scanned.1, companions: scanned.2, subfolders: scanned.3)
+            applySync(scanned.items, sidecars: scanned.sidecars, companions: scanned.companions,
+                      subfolders: scanned.subfolders, hasOtherFiles: scanned.hasOtherFiles)
         }
     }
 
+    typealias SyncScan = (items: [MediaItem], sidecars: SidecarIndex, companions: [String],
+                          subfolders: [Subfolder], hasOtherFiles: Bool)
+
     /// 同步用的一次扫描（后台）：文件、小文件索引、相机附带文件名、子文件夹（v0.8 FT32：同一趟列目录，不另外读）
     /// 在这个卷自己的读盘队上做（v0.8.1 BF14）：网络盘断线时只卡它自己
-    nonisolated static func scanForSync(_ folder: URL, priority: DiskQueues.Priority = .utility) async -> ([MediaItem], SidecarIndex, [String], [Subfolder])? {
-        await DiskQueues.shared.run(for: folder, priority: priority) { () -> ([MediaItem], SidecarIndex, [String], [Subfolder])? in
+    nonisolated static func scanForSync(_ folder: URL, priority: DiskQueues.Priority = .utility) async -> SyncScan? {
+        await DiskQueues.shared.run(for: folder, priority: priority) { () -> SyncScan? in
             guard let found = try? FolderScanner.scanFolder(folder) else { return nil }
-            return (found.items, SidecarIndex.scan(folder: folder, media: found.items), found.companions, found.subfolders)
+            return (found.items, SidecarIndex.scan(folder: folder, media: found.items), found.companions, found.subfolders, found.hasOtherFiles)
         }
     }
 
@@ -81,7 +87,8 @@ extension BrowserModel {
             }
             if serial == localChangeSerial, !ownWorkInFlight {
                 syncPending = false
-                applySync(scanned.0, sidecars: scanned.1, companions: scanned.2, subfolders: scanned.3)
+                applySync(scanned.items, sidecars: scanned.sidecars, companions: scanned.companions,
+                          subfolders: scanned.subfolders, hasOtherFiles: scanned.hasOtherFiles)
                 return
             }
         }
@@ -93,29 +100,43 @@ extension BrowserModel {
         inFlightRatingWrites.values.contains { $0 > 0 } || exportingURL != nil
     }
 
-    /// 只是属性变了的文件（访达里改了标签等，实验 T3）：只重读它们的标签，不重扫、不清缩略图缓存、不重读星级。
-    /// 路径是 FSEvents 给的真实路径（/private/var/…），和列表里的地址按真实路径比
-    func folderAttributesDidChange(realPaths: Set<String>) {
-        let wanted = Set(realPaths.map { $0.lowercased() })
-        let urls = allFiles.map(\.url).filter { wanted.contains($0.resolvingSymlinksInPath().path.lowercased()) }
+    /// FolderEvents 已按真实父目录过滤。按这一层的文件名匹配，避免 /private/tmp 与 /tmp
+    /// 等别名导致漏读，也避免在主线程为每个文件解析一次真实路径。
+    func folderAttributesDidChange(realPaths: Set<String>, checkDates: Bool = true) {
+        let wanted = Set(realPaths.map { ($0 as NSString).lastPathComponent.lowercased() })
+        let files = allFiles.filter { wanted.contains($0.name.lowercased()) }
+        let urls = files.map(\.url)
         rereadTags(urls)
         // 锁定变化报的是 InodeMetaMod（实验 T3）：也重读锁定状态
         rereadProtection(urls)
+        // 仅属性事件也可能改变日期。先核对命中的这一层条目，标签和锁定不引发全量重扫。
+        guard checkDates, let folder = folderURL else { return }
+        let folders = subfolders.filter { wanted.contains($0.name.lowercased()) }
+        guard !files.isEmpty || !folders.isEmpty else { return }
+        Task { [weak self] in
+            let changed = await DiskQueues.shared.run(for: folder, priority: .utility) {
+                FolderScanner.datesChanged(files: files, folders: folders)
+            }
+            // 复用同步的合并、换目录及本机写入保护，不将异步读取的旧快照直接覆盖到列表。
+            if changed, let self, self.folderURL == folder { self.folderDidChange() }
+        }
     }
 
     /// 用新的扫描结果更新列表（测试里直接调用）。
     /// 当前文件还在就不动；被改名时继续显示它；被删除或移走时显示相邻的一个
     /// companions：同一趟扫到的相机附带文件名（nil：不变）；subfolders：同一趟扫到的子文件夹（nil：不变，v0.8 FT32）
     func applySync(_ scannedItems: [MediaItem], sidecars newSidecars: SidecarIndex? = nil, companions: [String]? = nil,
-                   subfolders newSubfolders: [Subfolder]? = nil) {
+                   subfolders newSubfolders: [Subfolder]? = nil, hasOtherFiles: Bool? = nil) {
+        if let hasOtherFiles { self.hasOtherFiles = hasOtherFiles }
         if let companions { companionNames = companions }
         // 子文件夹先跟上（GF-100 至 GF-102）：照片没变时下面会提前返回
         if let newSubfolders { syncSubfolders(newSubfolders) }
-        // 一览自己写星级改了的文件（大小变了、修改时间没变）：当作没变，沿用原来的条目（技术方案 3.4、4.5）
+        // 一览自己写星级改了的文件（大小变了，或只是换了文件编号）：当作没变，沿用原来的条目（技术方案 3.4、4.5）
         let oldByPath = Dictionary(allFiles.map { ($0.url.path, $0) }, uniquingKeysWith: { a, _ in a })
         let scanned = scannedItems.map { item -> MediaItem in
-            guard let old = oldByPath[item.url.path], old.fileSize != item.fileSize || old.modificationDate != item.modificationDate,
-                  ownWrites.consume(path: item.url.path, size: item.fileSize, modificationDate: item.modificationDate)
+            guard let old = oldByPath[item.url.path],
+                  old.fileSize != item.fileSize || old.modificationDate != item.modificationDate || old.fileID != item.fileID,
+                  ownWrites.owns(item)
             else { return item }
             return old
         }
@@ -130,7 +151,7 @@ extension BrowserModel {
             }
             sidecars = newSidecars
         }
-        let diff = FolderDiff(old: allFiles, new: scanned)
+        let diff = FolderDiff(old: allFiles, new: scanned, written: ownWrites.fileID(of:))
         // 内容被其他程序改了的文件、新出现的文件：重读星级
         reread += diff.modified + diff.added + diff.renamed.values
         rereadRatings(Array(Set(reread)))
@@ -141,6 +162,7 @@ extension BrowserModel {
         let goneURLs = Set((diff.removed + diff.renamed.keys).map(\.url))
         if !goneURLs.isDisjoint(with: protectedURLs) { protectedURLs.subtract(goneURLs) }
         guard !diff.isEmpty else { return }
+        if !diff.dateChanges.isEmpty { forgetMetadata(for: diff.dateChanges) }
         forgetCaches(for: diff.changedURLs)
 
         var target = current
@@ -161,6 +183,10 @@ extension BrowserModel {
         }
         // 改名的文件如果在选中里，改名后仍然选中（spec V8-04）
         if viewMode == .grid { gridPendingRenames = Dictionary(uniqueKeysWithValues: diff.renamed.map { ($0.key.url, $0.value.url) }) }
+        let renames = Dictionary(diff.renamed.map { ($0.key.url, $0.value.url) }, uniquingKeysWith: { a, _ in a })
+        carryPicks(renames)
+        // 放映中整批改名：队列、这一轮放过的跟着换，接着放，不当成全没了
+        if !renames.isEmpty { slideshow?.rename(renames) }
         // 改名的文件拍摄信息不重读：记录先搬到新地址，replaceFiles 末尾的对账就认得它（B4，FL-23）
         moveCaptureRecords(Dictionary(diff.renamed.map { ($0.key.url, $0.value.url) }, uniquingKeysWith: { a, _ in a }))
         replaceFiles(scanned, showing: target)

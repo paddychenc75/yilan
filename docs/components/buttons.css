@@ -1,0 +1,89 @@
+/* YilanActionStyle 的常规布局槽高 34，内部独立绘制 28 高的胶囊。
+   上下透明边框会压扁内圆角。焦点、底色共用同一个圆弧，均不参与命中。 */
+.action{
+  position:relative;isolation:isolate;min-height:var(--yl-action);min-width:var(--yl-actionWidth);font-size:var(--yl-labelSize);padding:0 15px;
+  border:0;border-radius:999px;white-space:nowrap;font-weight:500;color:var(--textPrimary);
+  --fill:#505453;--over:#616564
+}
+.action.primary{
+  color:var(--onPrimary);--fill:var(--actionPrimary);
+  --over:color-mix(in srgb,var(--fill),white 8%)
+}
+.action.warn{
+  color:white;--fill:var(--actionDestructive);
+  --over:color-mix(in srgb,var(--fill),white 9%)
+}
+.action::after{
+  content:"";position:absolute;inset:var(--actionInset,3px) 0;z-index:-1;pointer-events:none;
+  border-radius:inherit;background:var(--fill);transition:background-color var(--yl-feedbackDuration)
+}
+.action:not(:disabled):is(:hover,.demoHover)::after{background-color:var(--over)}
+.action:not(:disabled):is(:active,.demoPress)::after{
+  background-color:color-mix(in srgb,var(--fill),black 15%);transition:none
+}
+.action:disabled{color:#a2adaa;--fill:#343837;cursor:default;opacity:1}
+.action:disabled::after{transition:none}
+.action:is(:focus-visible,.keyFocus){outline:none}
+.action:is(:focus-visible,.keyFocus)::after{outline:3px solid var(--ring,var(--focus));outline-offset:2px}
+[data-contrast=more] .action::after{box-shadow:inset 0 0 0 1px var(--textSecondary)}
+@media(prefers-contrast:more){
+  :root:not([data-contrast=normal]) .action::after{box-shadow:inset 0 0 0 1px var(--textSecondary)}
+}
+@media(prefers-reduced-motion:reduce){.action::after{transition:none}}
+@media(forced-colors:active){
+  .action::after{border:1px solid ButtonText}
+  .action:disabled::after{border-color:GrayText}
+}
+
+/* 三个维度共享一个键盘入口。方向键按可见的五列排列。 */
+.actionPalette{display:grid;grid-template-columns:92px repeat(5,1fr);align-items:center;gap:4px 7px;
+  margin:14px 0 0;padding:8px 10px;background:#ffffff04;border:1px solid var(--line);border-radius:14px}
+.actionPalette>span{font-size:12px;padding-left:7px;color:var(--muted)}
+.actionPalette button{height:30px;border-radius:8px;font-size:12.5px;justify-content:start;padding-inline:13px;gap:9px;color:var(--textSecondary)}
+.actionPalette svg{width:15px;height:15px}
+.actionPalette button:hover{background:var(--hover)}
+.actionPalette button[aria-pressed=true]{background:var(--selection);color:var(--selectionLabel)}
+.actionPalette button[aria-pressed=true]:hover{background:var(--selectionHover)}
+.actionPalette button:active{background:var(--pressed)}
+.studio[data-example="0"]{height:155px;margin-top:12px}
+.studio[data-example="0"] .prints{width:129px;height:87px}
+.studio[data-example="0"] .announce{width:48%;left:43%;bottom:11px}
+.libbody h3.buttonStateTitle{display:flex;align-items:center;gap:10px;margin:13px 0 6px}
+.buttonStateTitle small{font-weight:400}
+.buttonStateTitle a{margin-left:auto;color:var(--jade);font-size:12px;font-weight:500}
+.buttonStateTitle a:hover{text-decoration:underline}
+.variations[data-kind="0"]{display:grid;border-bottom:1px solid var(--line);padding-bottom:13px}
+.actionStates{display:flex;align-items:center;gap:8px}
+.actionStates .swatch{gap:3px}
+.actionStates .statebox{min-height:48px}
+.actionStates button,.actionStates button:before,.actionStates button:after{transition:none}
+.actionStates .glass button.demoHover:before{background:var(--hover)}
+.actionStates .glass button.demoPress:before{background:var(--pressed)}
+.splitLine{width:1px;height:16px;margin:0 6px;background:#ffffff38}
+:is(.quietKey,.textKey,.menuKey,.roundKey){white-space:nowrap;position:relative}
+:is(.quietKey,.textKey,.menuKey,.roundKey):is(:focus-visible,.keyFocus){outline:3px solid var(--ring);outline-offset:2px}
+.quietKey{height:32px;border-radius:99px;padding:0 10px}
+.textKey{font-size:12px;font-weight:600;color:var(--link);border-radius:3px}
+.menuKey{height:24px;padding:0 6px 0 10px;gap:8px;background:var(--choiceTrack);border-radius:var(--yl-compactMenuRadius);font-size:var(--yl-compactLabelSize)}
+.menuKey svg{width:11px;height:11px;stroke-width:2.6;color:var(--textSecondary)}
+.studio .dock :is(.menuKey,.quietKey,.textKey){background-color:#151919aa}
+.studio .dock .textKey{box-shadow:0 0 0 9px #151919aa}
+:is(.dock,.actionStates) :is(.quietKey,.menuKey):enabled:is(:hover,.demoHover){background-color:#464f4d}
+:is(.dock,.actionStates) :is(.quietKey,.menuKey):enabled:is(:active,.demoPress,[aria-expanded=true]){background-color:#555f5d}
+.textKey:enabled:is(:hover,.demoHover){color:#c8fcec;text-decoration:underline}
+.textKey:enabled:is(:active,.demoPress){color:#73b2a1}
+.roundKey{width:var(--yl-playbackHeight);height:var(--yl-playbackHeight);border-radius:50%}
+.roundKey svg{height:15px;width:15px}
+:is(.roundKey,.ovRight>.glass button.icon:nth-child(2)){color:var(--onPrimary);background:var(--actionPrimary)}
+:is(.roundKey,.ovRight>.glass button.icon:nth-child(2)) svg{fill:currentColor}
+:is(.roundKey,.ovRight>.glass button.icon:nth-child(2)):enabled:is(:hover,.demoHover){background:color-mix(in srgb,var(--actionPrimary),white 8%)}
+:is(.roundKey,.ovRight>.glass button.icon:nth-child(2)):enabled:is(:active,.demoPress){background:color-mix(in srgb,var(--actionPrimary),black 15%)}
+.action.openKey{min-height:38px;min-width:146px;gap:10px}
+.keyHint{font-size:11px;color:var(--onPrimaryHint);font-weight:500}
+.action.confirmKey{min-width:72px;min-height:32px;padding:0 15px;--actionInset:2px}
+.action.wideKey{min-height:36px;min-width:0;width:min(100%,288px);padding:0 14px;gap:6px}
+.action.wideKey svg{fill:currentColor;width:13px}
+.action.wideKey span{margin-left:auto;font-variant-numeric:tabular-nums}
+.statebox .action.wideKey{width:164px;font-size:12px}
+.action.settingsKey{min-height:26px;min-width:0;--actionInset:1px;font-size:12px;padding-inline:13px}
+.action.recordKey{min-height:22px;min-width:0;--actionInset:1px;font-size:11.5px;padding-inline:9px}

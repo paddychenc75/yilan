@@ -19,7 +19,7 @@ struct SlideshowSession: Equatable {
     }
 
     /// 关掉后接着剩下的时间（SL-44、SL-46、SL-47）
-    enum Hold: Hashable { case menu, intervalMenu, filterPanel, cheatSheet }
+    enum Hold: Hashable { case menu, intervalMenu, filterPanel, cheatSheet, movie, music }
 
     /// 一张照片最多等多久清晰画面（SL-43、SL-127）
     static let imageWaitLimit: Double = 8
@@ -34,6 +34,8 @@ struct SlideshowSession: Equatable {
     var phase: Phase = .waitingForImage
     /// 空格、控制条按钮、最小化、隐藏、睡眠（SL-60、SL-132、SL-133）
     var userPaused = false
+    /// 底片仅跟随本次放映，切换照片、视频和全屏时都不改浏览偏好。
+    var stripVisible = false
     /// 确认框开着（SL-74）
     var confirmPaused = false
     var holds: Set<Hold> = []
@@ -45,18 +47,40 @@ struct SlideshowSession: Equatable {
     private(set) var animationLength: Double = 0
     /// 勾了随机顺序才有（SL11，技术方案 3.4.6）
     var deck: ShuffleDeck?
+    /// 普通的旧式会话跟随目录，新放映按本轮已经确认的可见范围播放。
+    var queue: [URL]?
+    /// 开播时定下的完整一轮。queue 每次按它和当前列表重新算，去掉的回来了还在原来的位置
+    var scope: SlideshowScope?
+    /// 短片按整组选片做一轮，不用顺序放映时从当前位置截短的队列。
+    var movieRange: MovieRange?
+    var movieFailures = Set<URL>()
+    var hasPhotos = true
 
     init(showing: URL? = nil, phase: Phase = .waitingForImage) {
         self.showing = showing
         self.phase = phase
     }
 
+    /// 文件在外面改了名：还是同一项，不重新计时，队列、这一轮放过的都跟着换
+    mutating func rename(_ map: [URL: URL]) {
+        let to = { (url: URL) in map[url] ?? url }
+        showing = showing.map(to)
+        queue = queue?.map(to)
+        scope?.rename(map)
+        deck?.rename(map)
+        movieFailures = Set(movieFailures.map(to))
+        movieRange = movieRange.map { MovieRange(urls: Set($0.urls.map(to)), picked: $0.picked, skipped: $0.skipped) }
+    }
+
+    /// 放不出声音已经提示过
+    var audioNoticed = false
+
     /// 计时在走：没暂停、没确认框、没有菜单 / 面板开着
     var isRunning: Bool { !userPaused && !confirmPaused && holds.isEmpty }
     /// 控制条画成暂停的样子（SL-74、SL-91）
-    var looksPaused: Bool { userPaused || confirmPaused }
+    var looksPaused: Bool { userPaused || confirmPaused || holds.contains(.movie) }
     /// 轮到的视频该不该在播：菜单、面板开着时视频照常播（SL-46），暂停、确认框时停
-    var videoShouldPlay: Bool { !userPaused && !confirmPaused }
+    var videoShouldPlay: Bool { !looksPaused }
 
     // MARK: - 换张、显示、出错
 
@@ -77,6 +101,7 @@ struct SlideshowSession: Equatable {
     /// animation：动图一遍的长度（SL-56）
     mutating func shown(isPreview: Bool, isCameraPreview: Bool, animation: Double, interval: Double, now: Double) {
         guard phase == .waitingForImage, !isPreview || isCameraPreview else { return }
+        if let showing { movieFailures.remove(showing) }
         phase = .timing
         animationLength = animation
         dwell = max(interval, animation)
@@ -85,6 +110,7 @@ struct SlideshowSession: Equatable {
 
     /// 出错卡片：停 1 秒后换下一张（不管间隔是多少）
     mutating func failed(now: Double) {
+        if let showing { movieFailures.insert(showing) }
         phase = .failed
         startTimer(Self.failureDwell, now: now)
     }
@@ -213,6 +239,61 @@ struct SlideshowTimer: Equatable {
     }
 }
 
+/// 开播时的完整顺序（VA6-18）：从起点绕一圈。只在开播时定，之后新加进文件夹的不进来；
+/// 删掉的、筛掉的留着位置，撤销、放开筛选后照原顺序接着放
+struct SlideshowScope: Equatable {
+    struct Entry: Equatable {
+        /// 这一项的文件，原来的在前。「只删除 JPEG」后留下的 RAW 接在后面，撤销后又用回原来的
+        var files: [URL]
+        /// 上一次算的时候显示的是哪个文件；nil = 不在列表里
+        var shown: URL?
+    }
+
+    private(set) var entries: [Entry]
+    /// 不循环时放前几项：不循环开播是从起点到列表末尾，绕回去的那一段等改成循环、随机才放；循环着开播就是全部
+    let tail: Int
+
+    init(urls: [URL], tail: Int) {
+        entries = urls.map { Entry(files: [$0], shown: $0) }
+        self.tail = tail
+    }
+
+    mutating func rename(_ map: [URL: URL]) {
+        for i in entries.indices {
+            entries[i].files = entries[i].files.map { map[$0] ?? $0 }
+            entries[i].shown = entries[i].shown.map { map[$0] ?? $0 }
+        }
+    }
+
+    func index(of url: URL) -> Int? { entries.firstIndex { $0.shown == url } ?? entries.firstIndex { $0.files.contains(url) } }
+
+    mutating func keep(_ url: URL, insteadOf old: URL) {
+        guard let i = index(of: old), !entries[i].files.contains(url) else { return }
+        entries[i].files.append(url)
+    }
+
+    /// 按现在的列表重新认一遍每一项。shown：这个文件现在由哪个文件代表（RAW + JPEG、实况合成一项）
+    mutating func resolve(available: Set<URL>, shown: (URL) -> URL) {
+        var seen = Set<URL>()
+        for i in entries.indices {
+            entries[i].shown = entries[i].files.lazy.map(shown).first { available.contains($0) && !seen.contains($0) }
+            if let url = entries[i].shown { seen.insert(url) }
+        }
+    }
+
+    /// 要放的队列。wraps：循环或随机用完整一轮；都没开时，正在放的那项在前一段里就只放前一段
+    func queue(wraps: Bool, showing: Int?) -> [URL] {
+        let whole = wraps || showing.map { $0 >= tail } ?? false
+        return (whole ? entries[...] : entries.prefix(tail)).compactMap(\.shown)
+    }
+
+    /// 正在放的那项没了：往后找第一个还在的，后面没有了就往前找
+    func neighbor(of index: Int, in queue: Set<URL>) -> URL? {
+        let usable = { (entry: Entry) -> URL? in entry.shown.flatMap { queue.contains($0) ? $0 : nil } }
+        return entries[index...].lazy.compactMap(usable).first ?? entries[..<index].reversed().lazy.compactMap(usable).first
+    }
+}
+
 /// 随机顺序的一轮（SL11，技术方案 3.4.6）：放过的按先后记着，可以退回去再往前走；没放过的已经打乱排好。
 /// 纯数据，随机数发生器由调用方传进来（测试里用固定种子）
 struct ShuffleDeck: Equatable {
@@ -237,6 +318,11 @@ struct ShuffleDeck: Equatable {
         played = [current]
         cursor = 0
         remaining = items.filter { $0 != current }.shuffled(using: &rng)
+    }
+
+    mutating func rename(_ map: [URL: URL]) {
+        played = played.map { map[$0] ?? $0 }
+        remaining = remaining.map { map[$0] ?? $0 }
     }
 
     /// 现在放的这一张
@@ -298,6 +384,15 @@ struct ShuffleDeck: Equatable {
         remaining.removeAll { $0 == url }
         played.insert(url, at: cursor + 1)
         cursor += 1
+    }
+
+    mutating func jumpToBoundary(last: Bool) -> URL? {
+        if last {
+            played.append(contentsOf: remaining)
+            remaining.removeAll()
+        }
+        cursor = last ? played.count - 1 : 0
+        return current
     }
 
     /// 列表变了（删除、同步、改筛选）：不在列表里的去掉（SL-115）；新来的随机插进还没放的部分（SL-116）
@@ -376,6 +471,12 @@ final class SlideshowClock {
 /// 幻灯片驱动的杂项（不被观察）：计时任务、各种监听、不熄屏。整个放在 BrowserModel 的一个属性里
 @MainActor
 final class SlideshowRuntime {
+    let options = PresentationOptions()
+    var origin: PresentationOrigin?
+    /// 按本轮顺序排列的底片，列表变化、洗牌、跳到未放项目和结束时清空。
+    var stripCache: [MediaItem]?
+    /// 删除当前项或改筛选后，列表层给出的相邻项可能不在放映范围内。
+    var nextInScope: URL?
     var clock = SlideshowClock()
     var sleepBlocker: SleepBlocker = SystemSleepBlocker()
     /// 睡到下一个时间点的任务

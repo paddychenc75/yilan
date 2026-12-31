@@ -26,8 +26,8 @@ enum FillButtonState: Equatable {
 }
 
 /// 视频控制条（v0.7 VX-05 起的功能不变）。v0.8 第二轮（UI-89、VP-41，画板 552）换外形：
-/// 高 46，圆角 25，玻璃（videoBarTint、glassStroke、glassSheen、shadowBar）；从左到右：播放（32，带底）、当前时间、进度条、
-/// 总时长、倍速（宽 43）、循环、静音和音量（滑杆 64）、铺满；除了播放，其余按钮都是 27。
+/// 高 46，圆角 25，玻璃（videoBarTint、glassStroke、glassSheen、shadowBar）；从左到右：播放（36，玉青底）、当前时间、进度条、
+/// 总时长、倍速（宽 43）、循环、静音和音量（滑杆 64）、拷贝当前画面、铺满；除了播放，其余按钮都是 27。
 /// 时间用系统字体 12 号中等的等宽数字（videoTime），宽度放得下“59:59”，数字变了也不晃；总时长白 62%。
 /// 控制条不到 524 宽时不显示音量滑杆（静音按钮留着）；不到 378 宽时折成两行，高 70：上一行时间和进度条，下一行按钮
 struct VideoControlBar: View {
@@ -37,6 +37,8 @@ struct VideoControlBar: View {
     var onHold: (FloatingBarHold, Bool) -> Void = { _, _ in }
     var fill: FillButtonState = .off
     var onToggleFill: () -> Void = {}
+    var onCopyFrame: (() -> Void)?
+    var canCopyFrame = false
     /// 选定的倍速：按钮上写「1×」「1.5×」，不是 1× 时亮着（VT-01、VT-05）。点按钮开关倍速菜单
     var speed: Float = 1
     var onSpeed: () -> Void = {}
@@ -86,7 +88,8 @@ struct VideoControlBar: View {
             case .twoRows: twoRows
             }
         }
-        .padding(.leading, 7)
+        // 播放键离上、下、左边一样远
+        .padding(.leading, 5)
         .padding(.trailing, arrangement == .full ? 10 : 7)
         .frame(maxWidth: .infinity)
         .frame(height: Self.height(width: barWidth))
@@ -122,9 +125,9 @@ struct VideoControlBar: View {
         if fill != .disabled { onToggleFill() }
     }
 
-    /// 一整排按钮（测试也用它量宽度）：一排时间隔 9，收起音量时 6（video.css）
+    /// 一整排按钮（测试也用它量宽度）：用间距吸收取帧按钮的宽度，保留进度条最小热区
     func row(showsVolume: Bool) -> some View {
-        HStack(spacing: showsVolume ? 9 : 6) {
+        HStack(spacing: onCopyFrame == nil ? (showsVolume ? 9 : 6) : (showsVolume ? 5 : 3)) {
             playButton
             currentTime
             ScrubTrack(video: video, onHold: onHold)
@@ -137,6 +140,7 @@ struct VideoControlBar: View {
                 VolumeSlider(video: video, onHold: onHold)
                     .padding(.leading, -8)
             }
+            copyFrameButton
             fillButton
         }
     }
@@ -156,6 +160,7 @@ struct VideoControlBar: View {
                 speedButton
                 loopButton
                 muteButton
+                copyFrameButton
                 fillButton
             }
         }
@@ -164,17 +169,9 @@ struct VideoControlBar: View {
     }
 
     private var playButton: some View {
-        Button(action: video.togglePlay) {
-            Image(systemName: video.isPlaying ? "pause.fill" : "play.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 32, height: 32)
-                .contentShape(Circle())
-        }
-        .buttonStyle(VideoBarButtonStyle(diameter: 32, resting: Look.videoPlayFill, hover: Look.videoPlayHover))
+        let label = video.isPlaying ? String(localized: "暂停") : String(localized: "播放")
         // 括号里写“播放 / 暂停”现在的键（KC-165、v0.8 8.37 KO-17）
-        .help(Shortcuts.help(video.isPlaying ? String(localized: "暂停") : String(localized: "播放"), .videoPlayPause))
-        .accessibilityLabel(video.isPlaying ? "暂停" : "播放")
+        return YilanPlayButton(playing: video.isPlaying, label: label, help: Shortcuts.help(label, .videoPlayPause), action: video.togglePlay)
     }
 
     private var currentTime: some View {
@@ -196,7 +193,7 @@ struct VideoControlBar: View {
     /// 倍速按钮：挨着总时长（VT-01）；不是 1× 时亮着（VT-05）
     private var speedButton: some View {
         Button(action: onSpeed) { SpeedButtonLabel(text: VideoPlayerController.label(speed), isOn: speed != 1) }
-            .buttonStyle(.plain)
+            .buttonStyle(YilanItemStyle(selected: speed != 1, inset: 0))
             // 倍速菜单不在这里画（会被控制条的玻璃边缘压住下沿），只报出按钮的位置，由外面在玻璃上面画
             .anchorPreference(key: SpeedButtonAnchorKey.self, value: .bounds) { $0 }
             .help(Text("播放速度"))
@@ -208,11 +205,11 @@ struct VideoControlBar: View {
         Button { settings.loopVideo.toggle() } label: {
             Image(systemName: "repeat")
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(settings.loopVideo ? Color.white : Look.videoIcon)
+                .foregroundStyle(settings.loopVideo ? Look.jade : Look.videoIcon)
                 .frame(width: 27, height: 27)
                 .contentShape(Circle())
         }
-        .buttonStyle(VideoBarButtonStyle(on: settings.loopVideo))
+        .buttonStyle(YilanItemStyle(selected: settings.loopVideo, inset: 0, circular: true))
         .help(settings.loopVideo ? "循环播放：开" : "循环播放：关")
         .accessibilityLabel("循环播放")
         .accessibilityValue(settings.loopVideo ? "开" : "关")
@@ -227,17 +224,30 @@ struct VideoControlBar: View {
                 .frame(width: 27, height: 27)
                 .contentShape(Circle())
         }
-        .buttonStyle(VideoBarButtonStyle())
+        .buttonStyle(YilanItemStyle(inset: 0, circular: true))
         .help(Text(verbatim: Shortcuts.help(video.isMuted ? String(localized: "取消静音") : String(localized: "静音"), .videoMute)))
         .accessibilityLabel(video.isMuted ? "取消静音" : "静音")
+    }
+
+    @ViewBuilder private var copyFrameButton: some View {
+        if let onCopyFrame {
+            let label = String(localized: "拷贝当前画面")
+            Button(action: onCopyFrame) {
+                VideoActionLabel(action: .copyFrame)
+            }
+            .buttonStyle(YilanItemStyle(inset: 0, circular: true))
+            .help(Text(verbatim: Shortcuts.help(label, .videoCopyFrame)))
+            .accessibilityLabel(Text(verbatim: label))
+            .disabled(!canCopyFrame)
+        }
     }
 
     /// 铺满按钮：最右端（VX-42 至 VX-45）
     private var fillButton: some View {
         Button(action: tapFill) {
-            FillButtonLabel(state: fill)
+            VideoActionLabel(action: .fill(fill))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(YilanItemStyle(selected: fill == .on, inset: 0, circular: true))
         .help(fill.help)
         .accessibilityLabel(fill.accessibilityLabel)
         .accessibilityAddTraits(fill == .on ? .isSelected : [])
@@ -273,7 +283,7 @@ private struct VideoBarButtonBody: View {
 }
 
 /// 倍速按钮（video.css `.video-speed`）：宽 43、高 27，系统字体 11.5 半粗、等宽数字；
-/// 平时白 83% 字，亮着白字 + videoButtonOn 底；悬停白字 + videoButtonHover 底
+/// 平时白 83% 字，悬停白字，亮着玉青字；底由 YilanItemStyle 画
 struct SpeedButtonLabel: View {
     let text: String
     let isOn: Bool
@@ -282,44 +292,58 @@ struct SpeedButtonLabel: View {
     var body: some View {
         Text(verbatim: text)
             .font(Look.numbers(.system(size: 11.5, weight: .semibold)))
-            .foregroundStyle(isOn || hovering ? Color.white : Look.videoIcon)
+            .foregroundStyle(isOn ? Look.jade : hovering ? Color.white : Look.videoIcon)
             .padding(.horizontal, 4)
             .frame(minWidth: 43, minHeight: 27, maxHeight: 27)
-            .background(Capsule().fill(FloatingBarButtonFill.color(on: isOn, hovering: hovering)))
             .contentShape(Capsule())
             .onHover { hovering = $0 }
     }
 }
 
-/// 铺满按钮：27 × 27 圆，图形 17；亮着、悬停的底色同倍速按钮；全屏时图形 32%
-struct FillButtonLabel: View {
-    let state: FillButtonState
+/// 右侧两个动作共用放映条的图标槽和视频条的圆形热区，按图形轮廓而非系统字号居中。
+struct VideoActionLabel: View {
+    enum Action: Equatable {
+        case copyFrame
+        case fill(FillButtonState)
+    }
+    let action: Action
+    @Environment(\.isEnabled) private var enabled
     @State private var hovering = false
 
+    var glyph: some View {
+        Group {
+            switch action {
+            case .copyFrame:
+                // 叠页比横框窄，等比缩放后用粗体补足笔画分量。
+                Image(systemName: "doc.on.doc")
+                    .resizable().scaledToFit().fontWeight(.bold)
+                    .frame(width: YilanMetrics.playbackIconSlot, height: YilanMetrics.playbackGlyph)
+            case .fill(let state):
+                // 24 点原稿自带留白，18 点画布含描边后实际约 15.5 × 12.5 点。
+                FillGlyph(inward: state == .on)
+                    .stroke(style: StrokeStyle(lineWidth: Look.iconStrokeToolbar, lineCap: .round, lineJoin: .round))
+                    .frame(width: 18, height: 18)
+            }
+        }
+        .frame(width: YilanMetrics.playbackIconSlot, height: YilanMetrics.playbackIconSlot)
+        .accessibilityHidden(true)
+    }
+
     var body: some View {
-        let hot = state != .disabled && hovering
-        FillGlyph(inward: state == .on)
-            .stroke(style: StrokeStyle(lineWidth: Look.iconStrokeToolbar, lineCap: .round, lineJoin: .round))
-            .frame(width: 17, height: 17)
-            .foregroundStyle(state == .on || hot ? Color.white : Look.videoIcon)
-            .opacity(state == .disabled ? FloatingBarButtonFill.disabledGlyph : 1)
+        let selected = action == .fill(.on)
+        let disabled = action == .fill(.disabled)
+        let hot = enabled && !disabled && hovering
+        glyph
+            .foregroundStyle(selected ? Look.jade : hot ? Color.white : Look.videoIcon)
+            .opacity(disabled ? FloatingBarButtonFill.disabledGlyph : 1)
             .frame(width: 27, height: 27)
-            .background(Circle().fill(FloatingBarButtonFill.color(on: state == .on, hovering: hot)))
             .contentShape(Circle())
             .onHover { hovering = $0 }
     }
 }
 
-/// 控制条上亮着、悬停的底色（v0.8 第二轮照 video.css：亮着白 22%，悬停白 14%；亮着时悬停不变）
+/// 亮着、悬停、按下的底色统一由 YilanItemStyle 画
 enum FloatingBarButtonFill {
-    static func opacity(on: Bool, hovering: Bool) -> Double {
-        on ? Double(0x39) / 255 : hovering ? Double(0x24) / 255 : 0
-    }
-
-    static func color(on: Bool, hovering: Bool) -> Color {
-        on ? Look.videoButtonOn : hovering ? Look.videoButtonHover : .clear
-    }
-
     /// 全屏时铺满按钮的图形 32%（VX-44）
     static let disabledGlyph: Double = 0.32
 }
@@ -351,9 +375,13 @@ struct FillGlyph: Shape {
 /// 进度条：高 4，已缓冲浅色、已播放白色、12pt 圆点；悬停或拖动时上方显示时间
 struct ScrubTrack: View {
     let video: VideoPlayerController
+    /// 放映条压在照片上，缓冲那层会让已播放和未播放分不清，不画（设计师 2026-12-31）
+    var showsBuffer = true
     var onHold: (FloatingBarHold, Bool) -> Void = { _, _ in }
     @State private var hoverX: CGFloat?
     @State private var dragX: CGFloat?
+
+    nonisolated static let trackHeight: CGFloat = 4
 
     var body: some View {
         GeometryReader { geo in
@@ -371,16 +399,17 @@ struct ScrubTrack: View {
             }
             // v0.8 第二轮（video.css、细节稿第 42 条）：槽 4 高，白 31%；圆点 12，外沿 0.5 点黑 18% + `0 1 3 黑 45%`
             ZStack(alignment: .leading) {
-                Capsule().fill(Look.videoTrack)
-                Capsule().fill(Look.videoBuffered).frame(width: w * buffered)
-                Capsule().fill(Color.white).frame(width: w * played)
+                // 三层各自写明高 4：只限外面的话，会跟着圆点撑到 12
+                Capsule().fill(Look.videoTrack).frame(height: Self.trackHeight)
+                if showsBuffer { Capsule().fill(Look.videoBuffered).frame(width: w * buffered, height: Self.trackHeight) }
+                Capsule().fill(YilanColor.control).frame(width: w * played, height: Self.trackHeight)
                 Circle()
                     .fill(.white)
                     .frame(width: 12, height: 12)
                     .lookShadow(Look.videoKnobShadow, in: Circle())
                     .offset(x: w * played - 6)
             }
-            .frame(height: 4)
+            .frame(height: Self.trackHeight)
             .frame(maxHeight: .infinity)
             // 时间气泡不在这里画：进度条在控制条的玻璃里面，气泡画在这里会被控制条的玻璃边缘（macOS 26 的
             // Liquid Glass 高光边、macOS 15 的 1pt 描边）压住。这里只报出气泡的文字和位置，
@@ -503,7 +532,7 @@ struct VolumeSlider: View {
             // v0.8 第二轮（video.css `.video-volume`）：宽 64，槽 4 高，白 31%；圆点 10
             ZStack(alignment: .leading) {
                 Capsule().fill(Look.videoTrack).frame(height: 4)
-                Capsule().fill(Color.white).frame(width: geo.size.width * level, height: 4)
+                Capsule().fill(YilanColor.control).frame(width: geo.size.width * level, height: 4)
                 Circle()
                     .fill(.white)
                     .frame(width: 10, height: 10)

@@ -1,0 +1,68 @@
+/* 轴线只由底片行决定，刻度浮在栏底，不参与按钮的居中计算。 */
+.studio:has(.ylFilm) .prints { display:none }
+.studio:has(.ylFilm) .dock { width:100%;margin-left:0 }
+.studio:has(.ylFilm) .partPreview { max-width:92% }
+.studio:has(.ylFilm) .announce { left:20%;width:60% }
+.ylFilm {
+  --width:78px;--height:52px;--gap:11px;--pad:6px;--rail:72px;--bottom:4px;
+  --selectedWidth:90px;--selectedHeight:60px;--margin:3px;
+  width:100%;max-width:840px;height:var(--rail);position:relative;color:white
+}
+.ylFilm[data-mode=short] {
+  --width:66px;--height:44px;--gap:9px;--rail:66px;--selectedWidth:78px;--selectedHeight:52px
+}
+.ylFilm[data-mode=show] {
+  --width:67px;--height:45px;--gap:7px;--pad:11px;--rail:67px;--bottom:0px;
+  --selectedWidth:67px;--selectedHeight:45px;--margin:0px
+}
+.ovSample .ylFilm[data-mode=show] { --rail:62px }
+.ylFilmAxis,.ylFilmStrip { position:relative;display:flex;align-items:center;height:100%;width:100% }
+.ylFilmAxis { padding-bottom:var(--bottom) }
+.ylFilmStrip {
+  overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;gap:var(--gap);padding-inline:var(--pad);
+  mask-image:linear-gradient(to right,transparent,#000 var(--fadeStart,0px),#000 calc(100% - var(--fadeEnd,0px)),transparent);
+  overflow-anchor:none;justify-content:safe center
+}
+.ylFilmStrip::-webkit-scrollbar { display:none }
+.ylFilmStrip button {
+  flex:none;width:var(--width);height:var(--height);border-radius:6px;opacity:.83;
+  transition:opacity var(--yl-feedbackDuration),transform var(--yl-feedbackDuration)
+}
+.ylFilmStrip button[aria-pressed=true] {
+  width:var(--selectedWidth);height:var(--selectedHeight);margin-inline:var(--margin);opacity:1;
+  box-shadow:0 0 0 2px #111,0 0 0 4px var(--selectionRing)
+}
+.ylFilmStrip img { display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit;pointer-events:none }
+.ylFilmStrip button:is(:hover,:focus-visible) { opacity:1 }
+.ylFilmStrip button:focus-visible { outline-offset:-3px }
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.still) .ylFilmStrip button[aria-pressed=false]:hover { transform:translateY(-2px) }
+  body:not(.still) .ylFilmStrip button:active { transform:scale(.97) }
+}
+.ylFilmHome {
+  position:absolute;z-index:1;height:29px;gap:4px;font-size:12px;font-weight:500;padding:0 10px;
+  white-space:nowrap;background:#000d;border-radius:16px;box-shadow:inset 0 0 0 1px #ffffff3d
+}
+.ylFilmHome[data-side=left] { left:0 }
+.ylFilmHome[data-side=right] { right:0 }
+.ylFilmHome svg { width:14px;height:14px;stroke-width:2.5 }
+.ylFilmHome[data-side=left] svg { transform:rotate(180deg) }
+.ylFilmHome:hover { background:#191c1eef }
+.ylFilmHome:active { background:#0c0d0ef5 }
+.ylFilmScale {
+  position:absolute;inset:auto 15px -5px;height:13px;touch-action:none;cursor:ew-resize;opacity:0;
+  transition:opacity var(--yl-feedbackDuration);border-radius:6px;--tick:rgba(255,255,255,.85)
+}
+.ylFilm:is(:hover,:focus-within) .ylFilmScale { opacity:1 }
+.ylFilmScale:focus-visible { outline:2px solid var(--focus);outline-offset:1px }
+.ylFilmScale i {
+  position:absolute;inset:4px 0;
+  background:linear-gradient(to right,#ffffff47 var(--first),var(--tick) var(--first) var(--last),#ffffff47 var(--last));
+  mask:repeating-linear-gradient(90deg,black 0 1px,transparent 1px 40px),repeating-linear-gradient(90deg,black 0 1px,transparent 1px 8px) center/100% 3px no-repeat
+}
+.ylFilmScale b { position:absolute;top:3px;width:2px;height:7px;background:#ffe0a8;transform:translateX(-50%) }
+.ylFilmScale span {
+  position:absolute;top:50%;transform:translate(-50%, -100%);border-radius:16px;background:#000d;color:white;
+  margin-top:-6px;font-size:11px;line-height:24px;font-variant-numeric:tabular-nums;padding:0 8px;white-space:nowrap;pointer-events:none
+}
+.studio[data-bg="2"] .ylFilmScale { filter:invert(1) }

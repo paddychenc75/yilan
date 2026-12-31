@@ -116,7 +116,7 @@ extension BrowserModel {
 
     /// 点了文件夹名按钮（GO-77、GO-88 ②、GO-90）：能打开时先关掉别的弹出层。返回 false = 不弹
     func pathMenuWillOpen() -> Bool {
-        guard pathMenuContent != nil else { return false }
+        guard hasOpenedFolder, folderURL != nil else { return false }
         if filterPanelOpen { closeFilterPanel() }
         return true
     }

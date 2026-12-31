@@ -12,7 +12,7 @@ struct ViewSwitch: View {
     let onSelect: (ViewMode) -> Void
 
     @Namespace private var highlight
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewerReduceMotion private var reduceMotion
 
     static let segmentWidth: CGFloat = 33
     static let segmentHeight: CGFloat = 29
@@ -44,7 +44,7 @@ struct ViewSwitch: View {
                     segment(.grid)
                 }
                 .overlay(alignment: .leading) {
-                    ToolbarDivider().offset(x: -Self.dividerGap - Look.toolbarDividerSize.width)
+                    YilanDivider(axis: .vertical).offset(x: -Self.dividerGap - Look.toolbarDividerSize.width)
                 }
                 .segmentAnimation(mode, reduceMotion: reduceMotion)
             }

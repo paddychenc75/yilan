@@ -386,6 +386,29 @@ struct TrashRoundTripTests {
 
 @Suite("文件夹同步：比较两次扫描")
 struct FolderDiffTests {
+    @Test("同一路径、大小、修改时间不变但文件编号不同，按替换原件刷新")
+    func replacementWithSameSizeAndTime() {
+        let first = fakeItem("same.jpg", id: 1)
+        let other = fakeItem("same.jpg", id: 2)
+        let diff = FolderDiff(old: [first], new: [other])
+        #expect(diff.modified == [other] && diff.changedURLs == [other.url] && diff.dateChanges.isEmpty)
+    }
+
+    @Test("VA5-64：只改添加时间或创建时间要更新列表，不视作替换原件")
+    func dateOnly() {
+        let item = fakeItem("day.jpg", id: 1)
+        let date = Date(timeIntervalSince1970: 100)
+        for key in [true, false] {
+            let changed = MediaItem(url: item.url, format: item.format, fileSize: item.fileSize,
+                                    modificationDate: item.modificationDate, fileID: item.fileID,
+                                    creationDate: key ? date : nil, addedDate: key ? nil : date)
+            let diff = FolderDiff(old: [item], new: [changed])
+            #expect(!diff.isEmpty && diff.dateChanges == [item.url])
+            #expect(diff.modified.isEmpty && diff.changedURLs.isEmpty)
+            #expect(FolderDiff(old: [changed], new: [item]).dateChanges == [item.url])
+        }
+    }
+
     @Test("新增、删除、修改")
     func addedRemovedModified() {
         let a = fakeItem("a.jpg", id: 1), b = fakeItem("b.jpg", id: 2), c = fakeItem("c.jpg", id: 3)
@@ -428,6 +451,38 @@ struct ApplySyncTests {
                                  recents: RecentFolders(defaults: freshDefaults()))
         model.apply(FolderScanner.Result(folder: URL(fileURLWithPath: "/tmp/yilan-fake"), items: items, initialIndex: current))
         return model
+    }
+
+    @Test("VA5-64：日期单独变化后重新排序，保留当前文件，不提示新增")
+    func dateOnlyReorders() {
+        let a = fakeItem("a.jpg", id: 1), b = fakeItem("b.jpg", id: 2)
+        let model = makeModel([a, b], current: 1)
+        model.applySort(.init(key: .added, ascending: false))
+        let dated = MediaItem(url: b.url, format: b.format, fileSize: b.fileSize, modificationDate: b.modificationDate,
+                              fileID: b.fileID, addedDate: Date(timeIntervalSince1970: 100))
+        model.applySync([a, dated])
+        #expect(model.items == [dated, a] && model.currentIndex == 0 && model.current?.url == b.url)
+        #expect(model.freshURLs.isEmpty)
+        model.applySync([a, b])
+        #expect(model.items == [a, b] && model.currentIndex == 1)
+    }
+
+    @Test("VA5-68：当前层单独收到日期属性事件，媒体和目录都刷新")
+    func dateAttributeEvent() async throws {
+        let dir = try fixtureCopy(["aurora.jpg"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let sub = try FolderIO.createFolder(named: "new", in: dir).get()
+        let model = BrowserModel(settings: AppSettings(defaults: freshDefaults()),
+                                 recents: RecentFolders(defaults: freshDefaults()))
+        model.apply(try FolderScanner.open(dir))
+        let file = try #require(model.allFiles.first?.url)
+        let old = Date(timeIntervalSince1970: 1_600_000_000)
+        for url in [file, sub.url] {
+            try NSURL(fileURLWithPath: url.path).setResourceValue(old, forKey: .addedToDirectoryDateKey)
+        }
+        model.folderAttributesDidChange(realPaths: [file.path, sub.url.path])
+        #expect(await T5.waitFor { model.allFiles.first?.addedDate == old && model.subfolders.first?.addedDate == old })
+        #expect(model.freshURLs.isEmpty)
     }
 
     @Test("新增文件：插到排好序的位置，当前项不变，提示新增数量，缩略图高亮")
@@ -564,6 +619,42 @@ struct VideoThumbnailTests {
 
 @Suite("缩略图磁盘缓存")
 struct ThumbnailDiskCacheTests {
+    @Test("测试用缩略图与日常缓存隔离，同一张图并发写入不争用临时文件")
+    func isolatedConcurrentCache() async throws {
+        let root = ThumbnailGenerator.directory
+        let production = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("com.yilan.viewer/thumbs")
+        try #require(AppDefaults.isTestHost && root.standardizedFileURL.path != production.standardizedFileURL.path)
+        if let path = ProcessInfo.processInfo.environment["YILAN_TEST_CACHE"], !path.isEmpty {
+            let expected = URL(fileURLWithPath: path).appendingPathComponent("com.yilan.viewer/thumbs")
+            #expect(root.standardizedFileURL.path == expected.standardizedFileURL.path)
+        }
+        let dir = root.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("shared.jpg")
+        #expect(ThumbnailGenerator.readCache(url) == nil)
+        let sibling = url.appendingPathExtension("tmp")
+        let marker = Data("other writer".utf8)
+        try marker.write(to: sibling)
+        let image = try #require(CGContext(data: nil, width: 16, height: 12, bitsPerComponent: 8, bytesPerRow: 0,
+                                            space: CGColorSpaceCreateDeviceRGB(),
+                                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?.makeImage())
+        ThumbnailGenerator.writeCache(url, image: image, duration: 1)
+        await withTaskGroup(of: Bool.self) { group in
+            for n in 1...24 {
+                group.addTask {
+                    ThumbnailGenerator.writeCache(url, image: image, duration: Double(n))
+                    guard let cached = ThumbnailGenerator.readCache(url), let time = cached.duration else { return false }
+                    return cached.image?.width == 16 && (1...24).contains(time)
+                }
+            }
+            for await readable in group { #expect(readable) }
+        }
+        #expect(try Data(contentsOf: sibling) == marker)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).count == 2)
+    }
+
     @Test("视频缩略图写进磁盘缓存再读回来，时长不丢（缩略图栏的时长角标靠它）")
     func durationSurvivesCache() throws {
         let ctx = try #require(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,

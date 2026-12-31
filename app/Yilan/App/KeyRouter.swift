@@ -19,7 +19,16 @@ final class KeyRouter {
     weak var mainWindow: NSWindow?
     /// 录键框（K5 登记）
     weak var recorder: (any KeyRecording)?
+    /// 筛选面板和底图共用一个窗口。面板在场且焦点确实在它内部时才能把键直接送给窗口。
+    /// 面板正在出现、收起或失焦时先定位，不允许空格或回车触发底下的控件。
+    final class FilterFocus {
+        var containsFocus = false
+        var enter: () -> Void = {}
+    }
+    weak var filterFocus: FilterFocus?
     private var token: Any?
+    /// 开着的系统弹层，后打开的在后面
+    private let popovers = OpenPopovers()
 
     /// 按键发生在哪个窗口
     enum WindowKind: Equatable, Sendable {
@@ -38,6 +47,8 @@ final class KeyRouter {
         var textFieldFocused = false
         /// 这个键在查找表里（是某个能改的动作的键、附带的按法或派生键）
         var inKeymap = false
+        /// 相框编辑在主窗口内进行，Esc 先结束文字编辑。
+        var frameEditing = false
     }
 
     /// 交给输入框的方法（X1）：剪切、拷贝、粘贴、全选、撤销、重做靠“编辑”菜单执行，`window.sendEvent` 绕过菜单后输入框什么都不做，
@@ -45,6 +56,7 @@ final class KeyRouter {
     enum TextFieldDelivery: Equatable, Sendable {
         case sendEvent
         case action(TextAction)
+        case endEditing
     }
 
     enum TextAction: String, Equatable, Sendable {
@@ -99,10 +111,34 @@ final class KeyRouter {
                 KeyCode.pageUp, KeyCode.pageDown, KeyCode.space].contains(c)
     }
 
+    /// 主窗口上开着弹层时，一次按键给谁
+    enum PopoverDecision: Equatable, Sendable { case popover, menu, swallow }
+
+    /// 带 ⌘ 的照常给菜单栏。删除、评星、⌥1 送到常用文件夹这些键一律不动后面的照片
+    nonisolated static func decideOverPopover(_ chord: KeyChord) -> PopoverDecision {
+        if belongsToPopover(chord) { return .popover }
+        return chord.mods.contains(.command) ? .menu : .swallow
+    }
+
+    /// 主窗口上最后打开的弹层。标签面板和相机预览的键由 `handleKey` 管，不算
+    func frontPopover(model: BrowserModel) -> NSWindow? {
+        guard !model.popoverHandledByModel, let main = mainWindow else { return nil }
+        return popovers.front(over: main)
+    }
+
+    /// 弹层里的列表和选项自己用的键：移动、确认、取消、换焦点，不带修饰键或只带 ⇧
+    nonisolated static func belongsToPopover(_ chord: KeyChord) -> Bool {
+        if isNavigation(chord) { return true }
+        guard case .code(let c) = chord.key, chord.mods.subtracting(.shift).isEmpty else { return false }
+        return [KeyCode.escape, KeyCode.tab, KeyCode.returnKey, KeyCode.keypadEnter].contains(c)
+    }
+
     /// 判断这次按键交给谁（技术方案第一部分 3.4 的表）
     nonisolated static func decide(_ chord: KeyChord, context: Context) -> Decision {
         // 1 录键：按键发生在设置窗口
         if context.recording, context.window == .settings { return .recorder }
+        if context.frameEditing, context.window == .main(hasSheet: false), context.textFieldFocused,
+           chord == KeyChord(.code(KeyCode.escape)) { return .textField(.endEditing) }
         // 2 输入框有焦点：⌘X ⌘C ⌘V ⌘A ⌘Z ⇧⌘Z 一律改发给输入框，不管在不在查找表里（v0.8 RV-04）——
         // “编辑”菜单换掉了剪切、粘贴，不改发的话 ⌘V 什么都不做，⌘C ⌘Z 会落到主窗口变成拷贝文件、撤销删除。
         // 别的键只在查找表里（会被菜单抢的那些）时才绕道：不带 ⌘ 的、文字编辑用的 ⌘ 键直接给输入框。
@@ -126,6 +162,7 @@ final class KeyRouter {
     /// 装上监听（`applicationDidFinishLaunching`）。装过就不再装
     func install() {
         guard token == nil else { return }
+        popovers.onChange = { BrowserModel.shared.refreshMainWindowIsKey() }
         token = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             KeyRouter.shared.route(event)
         }
@@ -133,12 +170,29 @@ final class KeyRouter {
 
     /// 一次按键：返回 nil 吞掉，返回事件放行
     func route(_ event: NSEvent, model: BrowserModel = .shared) -> NSEvent? {
+        // 下拉列表开着：焦点还在按钮上，方向键、回车、Esc 先给列表（VA5-90）
+        if YilanDropdownPresenter.shared.handle(event) { return nil }
         let store = model.keymapStore
         let chord = KeyChord(event, layout: store.layout)
         let window = event.window
+        // 弹层开着：弹层自己用的键直接给它，绕过菜单栏和主窗口，每次 Esc 只退一层（VA5-49、VA5-57）。
+        // macOS 15 上弹层不会自己成为按键窗口，按键算在主窗口或外面一层弹层上，里面也没有焦点，先让它接管键盘
+        if let window, let popover = frontPopover(model: model),
+           window === mainWindow || popovers.contains(window) {
+            switch Self.decideOverPopover(chord) {
+            case .popover:
+                if !popover.isKeyWindow { popover.makeKey() }
+                PopoverKeyStop.send(event, to: popover)
+                return nil
+            case .swallow: return nil
+            // 放行给菜单栏。动照片的菜单项这时停用（`mainWindowIsKey`）
+            case .menu: return event
+            }
+        }
         let context = Context(recording: recorder?.isRecording ?? false, window: kind(of: window),
                               textFieldFocused: window?.firstResponder is NSText,
-                              inKeymap: store.match(event.keyCode, chord.mods) != nil)
+                              inKeymap: store.match(event.keyCode, chord.mods) != nil,
+                              frameEditing: model.frameRequest != nil)
         switch Self.decide(chord, context: context) {
         case .recorder:
             recorder?.handle(event)
@@ -149,10 +203,28 @@ final class KeyRouter {
         case .textField(.action(let action)):
             NSApp.sendAction(action.selector, to: nil, from: nil)
             return nil
+        case .textField(.endEditing):
+            guard !event.isARepeat else { return nil }
+            if let text = window?.firstResponder as? NSTextView, text.hasMarkedText() {
+                // 输入法组字时只撤掉候选，不再把这次 Esc 传给相框。
+                text.keyDown(with: event)
+            } else if model.sidebar.overlayOpen {
+                model.frameBack()
+            } else {
+                if model.sidebar.explorer.editing { _ = model.sidebar.explorer.escape() }
+                window?.makeFirstResponder(nil)
+            }
+            return nil
         case .main:
             // 按任意键铺满的提示立刻消失，这次按键照常起作用（VX-38）
             model.dismissFillHint()
-            guard model.handleKey(event) else { return event }
+            let handled = model.handleKey(event) {
+                guard let target = filterFocus else { return }
+                guard target.containsFocus else { target.enter(); return }
+                // 同设置窗口的 .window：绕过主菜单中前进、后退等同键命令。
+                window?.sendEvent(event)
+            }
+            guard handled else { return event }
             // 路径菜单开着时执行了键（⌃⌘S 等）：照常执行，并关掉菜单（v0.8 GO-92）
             PathMenu.closeIfOpen()
             return nil
@@ -168,5 +240,80 @@ final class KeyRouter {
         if window === mainWindow { return .main(hasSheet: window.attachedSheet != nil) }
         if SettingsWindow.shared.owns(window) { return .settings }
         return .other
+    }
+}
+
+/// 弹层里没人接的键到这里为止。不拦的话，窗口会拿它去菜单栏找同键命令，方向键就把照片翻走了
+@MainActor
+final class PopoverKeyStop: NSResponder {
+    private static let windowKeys: Set<UInt16> = [KeyCode.escape, KeyCode.tab]
+
+    override func keyDown(with event: NSEvent) {
+        // Esc 没人接时由弹层窗口收起，Tab 换焦点也是窗口自己做的
+        if Self.windowKeys.contains(event.keyCode) { nextResponder?.keyDown(with: event) }
+    }
+
+    /// 只在送这一次键时接在弹层窗口前面，送完还原
+    static func send(_ event: NSEvent, to popover: NSWindow) {
+        guard let focused = popover.firstResponder, focused !== popover else {
+            // 焦点不在任何控件上：移动和确认没有对象，不送
+            if windowKeys.contains(event.keyCode) { popover.sendEvent(event) }
+            return
+        }
+        var last = focused
+        while let next = last.nextResponder, next !== popover { last = next }
+        let stop = PopoverKeyStop(), next = last.nextResponder
+        stop.nextResponder = next
+        last.nextResponder = stop
+        popover.sendEvent(event)
+        if last.nextResponder === stop { last.nextResponder = next }
+        withExtendedLifetime(stop) {}
+    }
+}
+
+/// 记着哪些系统弹层开着。弹层的窗口不一定成为按键窗口，要靠它的打开、关闭通知
+@MainActor
+final class OpenPopovers {
+    private struct Entry { weak var popover: NSPopover? }
+    private var entries: [Entry] = []
+    private var tokens: [any NSObjectProtocol] = []
+    /// 弹层打开后、关闭前各调一次
+    var onChange: () -> Void = {}
+
+    init(center: NotificationCenter = .default) {
+        tokens.append(center.addObserver(forName: NSPopover.didShowNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.onChange() }
+        })
+        tokens.append(center.addObserver(forName: NSPopover.willShowNotification, object: nil, queue: .main) { [weak self] note in
+            let popover = note.object as? NSPopover
+            MainActor.assumeIsolated { self?.opened(popover) }
+        })
+        tokens.append(center.addObserver(forName: NSPopover.willCloseNotification, object: nil, queue: .main) { [weak self] note in
+            let popover = note.object as? NSPopover
+            MainActor.assumeIsolated { self?.closed(popover); self?.onChange() }
+        })
+    }
+
+    private func opened(_ popover: NSPopover?) {
+        closed(popover)
+        entries.append(Entry(popover: popover))
+    }
+
+    private func closed(_ popover: NSPopover?) {
+        entries.removeAll { $0.popover == nil || $0.popover === popover }
+    }
+
+    /// 是不是某个开着的弹层的窗口。弹层里再开一层时，按键可能还算在外面那层
+    func contains(_ window: NSWindow) -> Bool {
+        entries.contains { $0.popover?.contentViewController?.view.window === window }
+    }
+
+    /// 压在这个窗口上、最后打开的弹层的窗口
+    func front(over window: NSWindow) -> NSWindow? {
+        entries.reversed().lazy.compactMap { $0.popover?.contentViewController?.view.window }.first { popover in
+            var parent = popover.parent
+            while let next = parent, next !== window { parent = next.parent }
+            return parent === window
+        }
     }
 }

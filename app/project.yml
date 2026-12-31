@@ -28,8 +28,8 @@ targets:
       base:
         PRODUCT_NAME: Yilan
         PRODUCT_BUNDLE_IDENTIFIER: com.yilan.viewer
-        MARKETING_VERSION: "0.8.2"
-        CURRENT_PROJECT_VERSION: "13"
+        MARKETING_VERSION: "0.9.0"
+        CURRENT_PROJECT_VERSION: "17"
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: Yilan/Info.plist
         # TODO(沙盒)：第一版本地直接构建，暂时关闭 App Sandbox。
@@ -41,6 +41,7 @@ targets:
         CODE_SIGN_STYLE: Manual
         COMBINE_HIDPI_IMAGES: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     info:
       path: Yilan/Info.plist
       properties:

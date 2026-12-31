@@ -3,7 +3,7 @@
 # 先把 app/Fixtures 镜像到 /tmp（RAW 用 APFS 克隆，不占空间），评星写入测试从镜像读：
 # 测试宿主每次重新编译后第一次访问“桌面”下的文件，系统可能要等授权，会让测试卡住几十秒，甚至一直不退出；
 # 所以镜像和构建产物都放在 /tmp。
-# 用法：scripts/run-tests.sh [额外的 xcodebuild 参数，例如 -only-testing:YilanTests/SidecarTests]
+# 用法：scripts/run-tests.sh [额外的 xcodebuild 参数，例如 -only-testing:YilanTests/LocalizationTests]
 set -e
 cd "$(dirname "$0")/../app"
 # 同一时间只跑一份：两份同时跑会互相删掉 /tmp 里的镜像、共用 build/test 和同一个测试宿主，
@@ -14,7 +14,7 @@ for i in $(seq 1 1200); do
   owner=$(cat "$LOCK/pid" 2>/dev/null || true)
   # 持有者已经不在了（被强行结束）：接手
   if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then echo $$ > "$LOCK/pid"; break; fi
-  [ "$i" = 1 ] && echo "另一份测试（pid $owner）正在跑，等它结束…" >&2
+  [ "$i" = 1 ] && echo "另一份测试（pid ${owner}）正在跑，等它结束…" >&2
   sleep 1
 done
 [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$$" ] || { echo "等不到另一份测试结束，放弃" >&2; exit 1; }
@@ -32,11 +32,34 @@ LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchSe
 clean_test_prefs() {
   find "$HOME/Library/Preferences" -maxdepth 1 -type f -name 'yilan*test*.plist' -delete 2>/dev/null || true
 }
+finish_yilan_tests() {
+  "$LSREGISTER" -u "$DERIVED/Build/Products/Debug/Yilan.app" 2>/dev/null || true
+  if [ -n "$TEST_CACHE" ]; then
+    rm -rf -- "$TEST_CACHE" || echo "未能清理测试缓存 $TEST_CACHE" >&2
+  fi
+  clean_test_prefs
+  if [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$$" ]; then
+    rm -f "$LOCK/pid"
+    rmdir "$LOCK" 2>/dev/null || true
+  fi
+}
+TEST_CACHE=
+trap finish_yilan_tests EXIT
+TEST_CACHE=$(mktemp -d /tmp/yilan-test-cache.XXXXXXXX)
+export TEST_RUNNER_YILAN_TEST_CACHE="$TEST_CACHE"
 clean_test_prefs
-trap '"$LSREGISTER" -u "$DERIVED/Build/Products/Debug/Yilan.app" 2>/dev/null; clean_test_prefs; rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null || true' EXIT
 rm -rf "$M"; mkdir -p "$M"
 cp -R Fixtures/sample "$M/sample"
-if [ -d Fixtures/raw ]; then mkdir -p "$M/raw"; cp -c Fixtures/raw/* "$M/raw/" 2>/dev/null || true; fi
+if [ -d Fixtures/raw ]; then
+  mkdir -p "$M/raw"
+  for sample in Fixtures/raw/*; do
+    [ -f "$sample" ] || continue
+    cp -c "$sample" "$M/raw/" 2>/dev/null || cp "$sample" "$M/raw/"
+  done
+fi
+if ! compgen -G "$M/raw/*" >/dev/null; then
+  echo "未找到 RAW 样张，相关测试覆盖不完整" >&2
+fi
 mkdir -p "$M/resources"; cp Yilan/Resources/*.xcstrings "$M/resources/"
 mkdir -p "$M/docs/docs" "$M/docs/dist"; cp ../docs/release-notes-template.md "$M/docs/docs/"; cp ../dist/RELEASE_NOTES.md "$M/docs/dist/"
 # 源码扫描测试（SimpleModeTableTests）读的源码：只镜像 .swift，保留目录结构

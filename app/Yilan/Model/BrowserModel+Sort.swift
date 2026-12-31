@@ -1,13 +1,13 @@
 import Foundation
 
 /// 排序的状态（v0.7 B8，技术方案第三部分 3.3.2 至 3.3.4）：
-/// 每个文件夹各记（经 folderMemory，不往用户的文件夹里写东西）、默认排序方式、按拍摄时间时等读完一次排好、
+/// 全局排序与分组记在本机偏好。拍摄时间读完时一次排好，保留原有焦点与选择。
 /// 三个入口共用的菜单清单、计数旁的标记。排序只改 allItems 的顺序，「前面 / 后面 / 相邻」都建在它上面（ST-10、ST-11）
 extension BrowserModel {
     /// 列表现在实际的顺序：在等拍摄信息读完时是暂时保持的那个，否则是用户选的。C 的列表生成只用它
     var listSortOrder: ItemSortOrder { sortHeldOrder ?? sortOrder }
 
-    /// 当前文件夹的排序和默认排序方式不一样（方式或方向任何一个不同）：计数胶囊带标记（ST-38、ST-39、ST-46）。
+    /// 当前排序和默认排序方式不一样（方式或方向任何一个不同）：计数胶囊带标记（ST-38、ST-39、ST-46）。
     /// 等读完期间也按 sortOrder 判断（ST-48）
     var sortIsCustom: Bool { hasOpenedFolder && sortOrder != settings.defaultSort }
 
@@ -16,26 +16,23 @@ extension BrowserModel {
 
     // MARK: - 打开文件夹、默认排序方式变了
 
-    /// 打开文件夹时取它记的排序，没记就用默认排序方式（ST-27、ST-28、ST-36）。
+    /// VA5-10、60–62。换目录只读共用设置，不再采用旧目录记录的排序。
     /// 在 adoptScannedFiles 里、第一次生成列表之前调；同一个文件夹重新扫描（同步）时不动。
     /// 按拍摄时间而还有没读到的：先按名称升序显示，读完一次排好（ST-24）
     func adoptFolderSort() {
-        guard let folder = folderURL else { return }
-        let key = FolderMemory.key(folder)
-        guard key != sortFolderKey else { return }
-        sortFolderKey = key
-        let own = folderMemory.record(for: folder)?.sort
-        folderHasOwnSort = own != nil
-        sortOrder = own ?? settings.defaultSort
+        dateGrouping = settings.dateGrouping
+        groupDate = settings.groupDate
+        groupsNewestFirst = settings.groupsNewestFirst
+        ratingSortDeferred = false
+        sortOrder = settings.sortOverride ?? settings.defaultSort
         sortHeldByUser = false
         sortWaitToastSerial = nil
         sortHeldOrder = needsCaptureWait(for: sortOrder) ? .nameAscending : nil
     }
 
-    /// 设置里的默认排序方式改了（ST-31）：没单独改过排序的文件夹立刻跟着重排，当前文件不变；
-    /// 不出提示条、不写 folderMemory。改过的文件夹不动，只是标记可能变（ST-45）
+    /// 只有未覆盖排序时跟随默认值，当前文件不变，不显示提示条。
     func defaultSortChanged() {
-        guard hasOpenedFolder, !folderHasOwnSort, sortOrder != settings.defaultSort else { return }
+        guard hasOpenedFolder, settings.sortOverride == nil, sortOrder != settings.defaultSort else { return }
         let before = listSortOrder
         sortOrder = settings.defaultSort
         if needsCaptureWait(for: sortOrder) {
@@ -51,13 +48,13 @@ extension BrowserModel {
 
     // MARK: - 改排序（面板、菜单栏、空白处右键都到这里）
 
-    /// 改成 new（ST-13 至 ST-20）：记进这个文件夹，重排，出提示条。
-    /// 和默认排序方式完全一样时删掉这个文件夹的记录（ST-44）。写不进去不提示，这次照常生效（ST-51）
+    /// 选择与默认相同的排序时清除覆盖，分组不变。
     func applySort(_ new: ItemSortOrder) {
         guard canChangeSort else { return }
-        rememberSort(new)
+        settings.sortOverride = new == settings.defaultSort ? nil : new
         let before = listSortOrder
         sortOrder = new
+        ratingSortDeferred = false
         if needsCaptureWait(for: new) {
             // 读取中选了「拍摄时间」：列表保持现在的顺序，读完一次排好（ST-21）
             sortHeldOrder = before
@@ -73,11 +70,11 @@ extension BrowserModel {
         showToast(symbol: "", text: Self.sortedToastText(new.key), detail: Self.directionToastText(new), duration: 2)
     }
 
-    /// 点计数胶囊上的标记：改回默认排序方式，这个文件夹的记录删掉（ST-42、ST-43）
+    /// 恢复默认排序只清除共享排序覆盖，不影响分组和各目录的浏览位置。
     func resetSortToDefault() {
         guard canChangeSort, sortIsCustom else { return }
         let target = settings.defaultSort
-        rememberSort(target)
+        settings.sortOverride = nil
         let before = listSortOrder
         sortOrder = target
         if needsCaptureWait(for: target) {
@@ -96,7 +93,7 @@ extension BrowserModel {
     /// 拍摄信息第一遍读完（finishFirstCapturePass 里）：等着的一次排好（ST-21、ST-22、ST-24）。
     /// 用户自己选的：提示条换成 ST-20 那一条；打开文件夹带来的：「正在读取…」直接收起
     func sortCaptureDidComplete() {
-        guard sortHeldOrder != nil else { return }
+        guard sortHeldOrder != nil || groupsByCapture else { return }
         sortHeldOrder = nil
         relayoutForSort()
         if sortHeldByUser {
@@ -110,7 +107,8 @@ extension BrowserModel {
 
     /// 读完之后又读回来一批（新文件、改写的文件，ST-26）：按拍摄时间排着时挪到正确位置，当前文件不变
     func sortCaptureBatchDidArrive() {
-        guard captureComplete, sortHeldOrder == nil, sortOrder.key == .captureTime else { return }
+        guard captureComplete, sortHeldOrder == nil,
+              sortOrder.key == .captureTime || groupsByCapture else { return }
         rebuildList(keeping: current)
     }
 
@@ -122,7 +120,7 @@ extension BrowserModel {
 
     // MARK: - 菜单（ST-13 至 ST-15、ST-17）
 
-    /// 三种方式 + 分隔线 + 两个方向，当前的打勾。筛选面板底部的按钮、菜单栏「显示 › 排序方式」、
+    /// 六种方式 + 分隔线 + 两个方向，当前的打勾。筛选面板底部的按钮、菜单栏「显示 › 排序方式」、
     /// 图标视图空白处的右键菜单共用这一份，三处读的都是 sortOrder，天然一致。不给快捷键（ST-16）
     func sortMenuItems() -> [FileMenuItem] {
         let current = sortOrder
@@ -167,6 +165,8 @@ extension BrowserModel {
         switch (order.key, order.ascending) {
         case (.name, true): String(localized: "sort.dir.ascending", defaultValue: "升序", comment: "排序方向（按名称）")
         case (.name, false): String(localized: "sort.dir.descending", defaultValue: "降序", comment: "排序方向（按名称）")
+        case (.rating, true): String(localized: "低星在前")
+        case (.rating, false): String(localized: "高星在前")
         case (_, true): String(localized: "sort.dir.oldest", defaultValue: "最早的在前", comment: "排序方向（按时间）")
         case (_, false): String(localized: "sort.dir.newest", defaultValue: "最新的在前", comment: "排序方向（按时间）")
         }
@@ -177,6 +177,9 @@ extension BrowserModel {
         switch key {
         case .name: String(localized: "已按名称排序", comment: "改排序后的提示条")
         case .captureTime: String(localized: "已按拍摄时间排序", comment: "改排序后的提示条")
+        case .rating: String(localized: "已按星级排序")
+        case .added: String(localized: "已按添加时间排序")
+        case .created: String(localized: "已按创建时间排序")
         case .modified: String(localized: "已按修改时间排序", comment: "改排序后的提示条")
         }
     }
@@ -186,6 +189,8 @@ extension BrowserModel {
         switch (order.key, order.ascending) {
         case (.name, true): String(localized: "sort.toast.ascending", defaultValue: "升序", comment: "改排序后的提示条里的方向（英文小写）")
         case (.name, false): String(localized: "sort.toast.descending", defaultValue: "降序", comment: "改排序后的提示条里的方向（英文小写）")
+        case (.rating, true): String(localized: "低星在前")
+        case (.rating, false): String(localized: "高星在前")
         case (_, true): String(localized: "sort.toast.oldest", defaultValue: "最早的在前", comment: "改排序后的提示条里的方向（英文小写）")
         case (_, false): String(localized: "sort.toast.newest", defaultValue: "最新的在前", comment: "改排序后的提示条里的方向（英文小写）")
         }
@@ -196,14 +201,6 @@ extension BrowserModel {
     /// 按 order 排需不需要先等拍摄信息读完：按拍摄时间、第一遍还没读完、确实有没读到的
     private func needsCaptureWait(for order: ItemSortOrder) -> Bool {
         order.key == .captureTime && !captureComplete && !capturePending.isEmpty && !Perf.captureDisabled
-    }
-
-    /// 记进这个文件夹（空文件夹、只有一个文件的也记，ST-18、ST-50）；和默认一样就删记录（ST-43、ST-44）
-    private func rememberSort(_ order: ItemSortOrder) {
-        guard let folder = folderURL else { return }
-        let own = order == settings.defaultSort ? nil : order
-        folderMemory.setSort(own, for: folder)
-        folderHasOwnSort = own != nil
     }
 
     /// 按新的顺序重排：大图视图里当前文件不变；图标视图里选中不变，滚到有焦点的那一项（ST-19、ST-22）
@@ -231,6 +228,9 @@ extension SortKey {
         switch self {
         case .name: LocalizedStringResource("sort.key.name", defaultValue: "名称", comment: "排序方式")
         case .captureTime: LocalizedStringResource("sort.key.captureTime", defaultValue: "拍摄时间", comment: "排序方式（和信息面板的「拍摄时间 / Taken」分开）")
+        case .rating: LocalizedStringResource("星级")
+        case .added: LocalizedStringResource("sort.key.added", defaultValue: "添加时间", comment: "排序方式，加入所在目录的时间")
+        case .created: LocalizedStringResource("sort.key.created", defaultValue: "创建时间", comment: "排序方式，文件系统创建日期")
         case .modified: LocalizedStringResource("sort.key.modified", defaultValue: "修改时间", comment: "排序方式（和信息面板的「修改时间 / Modified」分开）")
         }
     }

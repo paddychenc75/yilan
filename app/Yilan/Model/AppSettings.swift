@@ -1,5 +1,35 @@
+import AppKit
 import Foundation
 import Observation
+
+/// 原生仍支持放大到 3200%。保留常用档位以上的高倍率，用于检查像素。
+enum PhotoZoomStep: Int, CaseIterable, Sendable {
+    case presets = 0, ten = 10, quarter = 25, half = 50
+
+    var title: LocalizedStringResource {
+        self == .presets ? "常用档位" : "\(rawValue) 个百分点"
+    }
+
+    private static let stops: [CGFloat] = [
+        10, 15, 20, 25, 33, 50, 67, 75, 100, 125, 150, 175, 200, 250, 300, 400, 600, 800, 1200, 1600, 2400, 3200
+    ]
+
+    /// 经过适应位置时先停在那里。连续手势结束在两个档位中间时，沿操作方向进入下一个档。
+    func target(scale: CGFloat, fit: CGFloat, increasing: Bool) -> CGFloat {
+        // 110% 的二进制浮点数乘回 100 会略大于 110；清除运算噪声，固定步长往返不漂移。
+        let percent = (scale * 100_000_000).rounded() / 1_000_000
+        let next: CGFloat
+        if self != .presets {
+            next = percent + CGFloat(increasing ? rawValue : -rawValue)
+        } else if increasing {
+            next = Self.stops.first { $0 > percent + 0.5 } ?? 3200
+        } else {
+            next = Self.stops.last { $0 < percent - 0.5 } ?? 0
+        }
+        if (scale > fit && next <= fit * 100 + 0.5) || (scale < fit && next >= fit * 100 - 0.5) { return fit }
+        return max(0, min(32, next / 100))
+    }
+}
 
 /// 设置（设计稿 05 系统界面 · 设置）。全部存在 UserDefaults 里，界面和浏览逻辑共用一份
 @MainActor
@@ -18,8 +48,10 @@ final class AppSettings {
         static let startFilter = "startFilter"
         static let autoHideControls = "autoHideControls"
         static let hideDelay = "hideDelay"
+        static let reduceMotion = "reduceMotion"
         static let ambientBackground = "ambientBackground"
         static let scrollZooms = "scrollZooms"
+        static let photoZoomStep = "photoZoomStep"
         static let confirmBeforeDelete = "confirmBeforeDelete"
         static let autoAdvanceAfterRating = "autoAdvanceAfterRating"
         static let flashRatingOnStage = "flashRatingOnStage"
@@ -53,10 +85,19 @@ final class AppSettings {
         static let keepZoom = "keepZoom"
         /// 默认排序方式（v0.7 ST-29）：ItemSortOrder 的 JSON 字符串
         static let defaultSort = "defaultSort"
+        /// VA5：所有目录共用一份排序覆盖和日期分组，独立于默认排序。
+        static let sortOverride = "sortOverride"
+        static let dateGrouping = "dateGrouping"
+        static let groupDate = "groupDate"
+        static let groupsNewestFirst = "groupsNewestFirst"
         /// 幻灯片每张停多久（v0.7 SL-39、SL-40）：2、3、5、10 秒
         static let slideshowInterval = "slideshowInterval"
         /// 幻灯片循环播放（v0.7 SL-98）
         static let slideshowLoop = "slideshowLoop"
+        static let presentationSound = "presentationSound"
+        static let presentationMusic = "presentationMusic"
+        /// 放映和短片的“显示日期”（VA6-37）
+        static let presentationDate = "presentationDate"
         /// 幻灯片随机顺序（v0.7 SL-120）
         static let slideshowShuffle = "slideshowShuffle"
         /// 常用文件夹（v0.7 TF1）：`[{"path": …}]` 的 JSON Data，最多 3 个
@@ -112,9 +153,17 @@ final class AppSettings {
     /// 隐藏延迟（秒）
     var hideDelay: Double { didSet { defaults.set(hideDelay, forKey: Key.hideDelay) } }
     /// 用当前图片的颜色铺满窗口背景
+    /// 只记用户自己的选择，系统开启减弱动态时暂时优先生效。
+    var reduceMotion: Bool { didSet { defaults.set(reduceMotion, forKey: Key.reduceMotion) } }
+
+    func reducesMotion(system: Bool) -> Bool { system || reduceMotion }
+
+    var reducesMotion: Bool { reducesMotion(system: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) }
+
     var ambientBackground: Bool { didSet { defaults.set(ambientBackground, forKey: Key.ambientBackground) } }
     /// 鼠标滚轮直接缩放（按住 ⌃ 时切换图片）；关闭时反过来
     var scrollZooms: Bool { didSet { defaults.set(scrollZooms, forKey: Key.scrollZooms) } }
+    var photoZoomStep: PhotoZoomStep { didSet { defaults.set(photoZoomStep.rawValue, forKey: Key.photoZoomStep) } }
     /// 到达最后一个时循环到第一个（PRD：默认停住）
     var wrapAround: Bool { didSet { defaults.set(wrapAround, forKey: Key.wrapAround) } }
     /// 移到废纸篓前先确认（确认框里勾选“不再询问”会关掉它）
@@ -161,19 +210,41 @@ final class AppSettings {
             if oldValue, !keepZoom { keepZoomOffCount += 1 }
         }
     }
-    /// 默认排序方式（v0.7 ST-29，出厂名称升序）。没有单独改过排序的文件夹用它；
-    /// 改了以后由改的地方调 BrowserModel.defaultSortChanged()（设置页的两个弹出菜单）
+    /// 初次使用和恢复默认排序时生效。默认值追上当前排序后，继续跟随设置。
     var defaultSort: ItemSortOrder {
         didSet {
-            guard let data = try? JSONEncoder().encode(defaultSort) else { return }
-            defaults.set(String(decoding: data, as: UTF8.self), forKey: Key.defaultSort)
+            saveSort(defaultSort, key: Key.defaultSort)
+            if sortOverride == defaultSort { sortOverride = nil }
         }
+    }
+
+    var sortOverride: ItemSortOrder? {
+        didSet { saveSort(sortOverride, key: Key.sortOverride) }
+    }
+    var dateGrouping: DateGrouping {
+        didSet { defaults.set(dateGrouping.rawValue, forKey: Key.dateGrouping) }
+    }
+    var groupDate: GroupDate {
+        didSet { defaults.set(groupDate.rawValue, forKey: Key.groupDate) }
+    }
+    var groupsNewestFirst: Bool {
+        didSet { defaults.set(groupsNewestFirst, forKey: Key.groupsNewestFirst) }
+    }
+
+    private func saveSort(_ order: ItemSortOrder?, key: String) {
+        guard let order else { defaults.removeObject(forKey: key); return }
+        guard let data = try? JSONEncoder().encode(order) else { return }
+        defaults.set(String(decoding: data, as: UTF8.self), forKey: key)
     }
 
     /// 幻灯片每张停多久（秒，SL-39）：全应用记一个（SL-40）；读到的不是 2、3、5、10 之一就当 3（技术方案第三部分第 4 节）
     var slideshowInterval: Int { didSet { defaults.set(slideshowInterval, forKey: Key.slideshowInterval) } }
     /// 幻灯片循环播放（SL-96、SL-98），默认不勾
     var slideshowLoop: Bool { didSet { defaults.set(slideshowLoop, forKey: Key.slideshowLoop) } }
+    /// 照片配声的选择和用户自己选的那一首（VA6-33）。放映和导出短片共用，只记路径
+    var presentationSound: String? { didSet { defaults.set(presentationSound, forKey: Key.presentationSound) } }
+    var presentationDate: PhotoDateStyle { didSet { defaults.set(presentationDate.rawValue, forKey: Key.presentationDate) } }
+    var presentationMusic: String? { didSet { defaults.set(presentationMusic, forKey: Key.presentationMusic) } }
     /// 幻灯片随机顺序（SL-108、SL-120），默认不勾
     var slideshowShuffle: Bool { didSet { defaults.set(slideshowShuffle, forKey: Key.slideshowShuffle) } }
 
@@ -199,8 +270,12 @@ final class AppSettings {
 
     /// 读不出来（没存过、不是 JSON、方式不认识）当成名称升序（技术方案第三部分第 4 节）
     nonisolated static func decodeSort(_ text: String?) -> ItemSortOrder {
-        guard let text, let value = try? JSONDecoder().decode(ItemSortOrder.self, from: Data(text.utf8)) else { return .nameAscending }
-        return value
+        decodeSortOverride(text) ?? .nameAscending
+    }
+
+    nonisolated private static func decodeSortOverride(_ text: String?) -> ItemSortOrder? {
+        guard let text else { return nil }
+        return try? JSONDecoder().decode(ItemSortOrder.self, from: Data(text.utf8))
     }
 
     /// 「保持放大」被关掉过几次（只在内存）：BrowserModel.zoomCarry 只认关掉之后记的
@@ -243,6 +318,7 @@ final class AppSettings {
             Key.reopenLastFolder: true,
             Key.autoHideControls: false,  // 默认不自动隐藏控件（用户反馈：按钮自己消失不顺手）
             Key.hideDelay: 2.0,
+            Key.reduceMotion: false,
             Key.ambientBackground: true,
             Key.scrollZooms: false,
             Key.confirmBeforeDelete: true,
@@ -270,8 +346,10 @@ final class AppSettings {
         reopenLastFolder = defaults.bool(forKey: Key.reopenLastFolder)
         autoHideControls = defaults.bool(forKey: Key.autoHideControls)
         hideDelay = min(max(defaults.double(forKey: Key.hideDelay), Self.hideDelayRange.lowerBound), Self.hideDelayRange.upperBound)
+        reduceMotion = defaults.bool(forKey: Key.reduceMotion)
         ambientBackground = defaults.bool(forKey: Key.ambientBackground)
         scrollZooms = defaults.bool(forKey: Key.scrollZooms)
+        photoZoomStep = PhotoZoomStep(rawValue: defaults.integer(forKey: Key.photoZoomStep)) ?? .presets
         wrapAround = defaults.bool(forKey: Key.wrapAround)
         confirmBeforeDelete = defaults.bool(forKey: Key.confirmBeforeDelete)
         autoAdvanceAfterRating = defaults.bool(forKey: Key.autoAdvanceAfterRating)
@@ -292,9 +370,29 @@ final class AppSettings {
         didShowPairHintRaw = defaults.bool(forKey: Key.didShowPairHintRaw)
         didShowPairHintLive = defaults.bool(forKey: Key.didShowPairHintLive)
         keepZoom = defaults.bool(forKey: Key.keepZoom)
-        defaultSort = Self.decodeSort(defaults.string(forKey: Key.defaultSort))
+        let baseSort = Self.decodeSort(defaults.string(forKey: Key.defaultSort))
+        let override = Self.decodeSortOverride(defaults.string(forKey: Key.sortOverride))
+        let unit = defaults.string(forKey: Key.dateGrouping).flatMap(DateGrouping.init(rawValue:)) ?? .none
+        var newest = defaults.object(forKey: Key.groupsNewestFirst) as? Bool ?? true
+        var date = defaults.string(forKey: Key.groupDate).flatMap(GroupDate.init(rawValue:)) ?? .automatic
+        // VA5-109。以前没有单独的分组日期，按时间排序时日期和组的先后都跟着排序走，升级时照那时的样子记下，只做一次。
+        if defaults.object(forKey: Key.groupDate) == nil, unit != .none {
+            let sort = override ?? baseSort
+            date = GroupDate(sort: sort.key)
+            if sort.key.isTime { newest = !sort.ascending }
+            defaults.set(date.rawValue, forKey: Key.groupDate)
+            defaults.set(newest, forKey: Key.groupsNewestFirst)
+        }
+        defaultSort = baseSort
+        sortOverride = override
+        dateGrouping = unit
+        groupsNewestFirst = newest
+        groupDate = date
         slideshowInterval = Self.validInterval(defaults.integer(forKey: Key.slideshowInterval))
         slideshowLoop = defaults.bool(forKey: Key.slideshowLoop)
+        presentationSound = defaults.string(forKey: Key.presentationSound)
+        presentationMusic = defaults.string(forKey: Key.presentationMusic)
+        presentationDate = defaults.string(forKey: Key.presentationDate).flatMap(PhotoDateStyle.init(rawValue:)) ?? .none
         slideshowShuffle = defaults.bool(forKey: Key.slideshowShuffle)
         favoriteFolders = Self.loadFavoriteFolders(defaults)
     }
@@ -346,21 +444,31 @@ final class AppSettings {
 /// 测试和截图时可以用启动参数 `--defaults-suite=名字` 换一个独立的存储，不影响真实数据
 @MainActor
 enum AppDefaults {
-    /// 设置所在的域：默认是程序自己的域，`--defaults-suite=` 时是那个套件
-    static let domainName: String = {
-        if let arg = CommandLine.arguments.first(where: { $0.hasPrefix("--defaults-suite=") }),
-           let name = arg.split(separator: "=", maxSplits: 1).last.map(String.init), !name.isEmpty { return name }
-        return Bundle.main.bundleIdentifier ?? "com.yilan.viewer"
+    nonisolated static let isTestHost: Bool = {
+        let environment = ProcessInfo.processInfo.environment
+        return environment["XCTestConfigurationFilePath"] != nil || environment["XCTestBundlePath"] != nil
     }()
 
+    private static let suiteName: String? = {
+        let prefix = "--defaults-suite="
+        if let arg = CommandLine.arguments.first(where: { $0.hasPrefix(prefix) }) {
+            let name = String(arg.dropFirst(prefix.count))
+            if !name.isEmpty, !isTestHost || (name != Bundle.main.bundleIdentifier && name != "com.yilan.viewer") {
+                return name
+            }
+        }
+        return isTestHost ? "yilan-test-" + UUID().uuidString : nil
+    }()
+
+    static let domainName = suiteName ?? Bundle.main.bundleIdentifier ?? "com.yilan.viewer"
+
     static let store: UserDefaults = {
-        guard let arg = CommandLine.arguments.first(where: { $0.hasPrefix("--defaults-suite=") }),
-              let name = arg.split(separator: "=", maxSplits: 1).last.map(String.init), !name.isEmpty,
+        guard let name = suiteName,
               let suite = UserDefaults(suiteName: name) else { return .standard }
         // 跑单元测试时一览是测试宿主（测试方案里给的是 yilan-test-host）：每次启动先清空这个套件，从新装的样子开始。
         // 不清的话，上一轮测试、或者别人用同一个套件启动的一览留下的边栏开关、最近打开、常用文件夹会带进来，
         // 读真实菜单栏的测试（MenuSnapshotTests.menuBar）就时过时不过。只清启动参数指定的套件，不碰真实设置
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+        if isTestHost {
             suite.removePersistentDomain(forName: name)
         }
         return suite
@@ -370,7 +478,7 @@ enum AppDefaults {
     /// 带 --defaults-suite=名字 时放临时目录下以套件名命名的文件夹，不碰真实数据；
     /// 跑单元测试（一览是宿主程序）时返回 nil，FolderMemory 只在内存里
     static let dataDirectory: URL? = {
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return nil }
+        if isTestHost { return nil }
         if let arg = CommandLine.arguments.first(where: { $0.hasPrefix("--defaults-suite=") }),
            let name = arg.split(separator: "=", maxSplits: 1).last.map(String.init), !name.isEmpty {
             return FileManager.default.temporaryDirectory.appendingPathComponent(name, isDirectory: true)

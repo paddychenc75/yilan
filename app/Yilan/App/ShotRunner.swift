@@ -122,6 +122,16 @@ enum ShotRunner {
                     fflush(stdout)
                 }
             }
+            // 通过正常的应用动作复核顶栏分组、静帧入口与放映。只在隔离的 Debug 截图任务中打开视图。
+            if ShotHooks.windowSize != nil {
+                let args = CommandLine.arguments
+                if let effect = ViewingEffect.allCases.first(where: { args.contains("--shot-effect=\($0.rawValue)") }) {
+                    model.viewingEffect = effect
+                }
+                if args.contains("--shot-group-day") { model.applyDateGrouping(.day) }
+                if args.contains("--shot-frames") { model.requestFrames(model.isGrid ? model.selectedItems : [model.stageItem ?? model.current].compactMap { $0 }) }
+                if args.contains("--shot-presentation") { model.startPresentation() }
+            }
             if ShotHooks.openInfo { model.setInfoVisible(true) }
             // 截图时一览不在最前面，主窗口不是 key：直接摆出开着的样子
             if ShotHooks.cheatSheet { model.cheatSheetOpen = true }
@@ -222,6 +232,7 @@ enum ShotRunner {
             switch ShotHooks.hint {
             case "shortcuts": model.enqueueHint(.shortcutsChanged)
             case "whatsnew": model.enqueueHint(.whatsNew)
+            case "preview": model.enqueueHint(.cameraPreview)
             case "xmp": model.enqueueHint(.sidecarCreated("DSC_0812.xmp", isRaw: true))
             case "xmp-video": model.enqueueHint(.videoSidecarCreated("IMG_2036.mov.xmp"))
             default: break
@@ -542,8 +553,7 @@ extension ShotRunner {
             let parts = text.split(separator: "-").map(String.init)
             let key: SortKey = switch parts.first {
             case "captureTime", "taken": .captureTime
-            case "modified": .modified
-            default: .name
+            default: parts.first.flatMap(SortKey.init(rawValue:)) ?? .name
             }
             model.applySort(ItemSortOrder(key: key, ascending: parts.last != "desc"))
             try? await Task.sleep(for: .milliseconds(300))
@@ -685,9 +695,8 @@ extension ShotRunner {
     }
 
     /// `--shot-sidebar-keys=tab,down,down`（画板 518，第 0 步从 run() 原样挪过来）：后台截图收不到真按键，直接按这几个键；
-    /// 停下后不自动打开。left / right 在一层边栏里什么都不做（SB-233）
+    /// 方向键只在树里移动或收展，回车才打开（VA3-21）
     static func pressSidebarKeys(_ keys: [String], model: BrowserModel) async {
-        model.sidebar.keyOpenDelay = .seconds(3600)
         try? await Task.sleep(for: .milliseconds(600))
         for key in keys {
             switch key {

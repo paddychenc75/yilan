@@ -1,11 +1,23 @@
 import AppKit
 
-/// 图标视图里一个格子的内容（设计稿 11，spec V1-02 至 V1-07）：4:3 的缩略图区 + 一行文件名。
+/// 图标视图里一个格子的内容（VA4-06）：3:2 的缩略图区 + 一行文件名。
 /// 用 AppKit 直接画：几千张快速滚动时比每格一个 SwiftUI 宿主视图轻得多
 final class GridCellView: NSView {
     /// 这个格子现在显示的文件
     private(set) var item: MediaItem?
     private var metrics = GridMetrics(size: .default, width: 1280)
+    private let pickBadge = PickBadge()
+    private var picking = false
+    func setPicking(_ picking: Bool, focused: Bool) {
+        guard picking || self.picking else { return }
+        if pickBadge.superview == nil { addSubview(pickBadge) }
+        pickBadge.update(picking: picking && !thumbHidden, picked: isSelectedCell, focused: focused)
+        // 只有进入、退出勾选时标签色点才要重新让位。焦点变化只重画勾选圈。
+        if self.picking != picking {
+            self.picking = picking
+            needsLayout = true
+        }
+    }
     private var isSelectedCell = false
     private var isHovered = false
     private var isDimmed = false
@@ -35,9 +47,13 @@ final class GridCellView: NSView {
     private let boxLayer = CALayer()
     private let shadowLayer = CALayer()
     private let thumbLayer = CALayer()
+    private let photoLayer = CALayer()
+    private let firstEdge = CALayer()
+    private let lastEdge = CALayer()
     /// 选中时缩略图外面的一圈（v0.8 UI-70、VP-34：2.5 点 accentRing，离图 2.5 点）。格子本身不再有底，文件名也不放在色块上
     private let ringLayer = CAShapeLayer()
     private let nameField = NSTextField(labelWithString: "")
+    private var measuredNameWidth: CGFloat?
     private let ratingBadge = BadgeLabel()
     private let kindBadge = BadgeLabel()
     private let tagDots = TagDotsView()
@@ -61,10 +77,10 @@ final class GridCellView: NSView {
         thumbLayer.cornerRadius = Look.radiusTile
         thumbLayer.cornerCurve = .continuous
         thumbLayer.masksToBounds = true
-        thumbLayer.contentsGravity = .resizeAspectFill
         thumbLayer.backgroundColor = Look.tilePlaceholder.cgColor
         thumbLayer.borderColor = NSColor(Look.thumbEdge).cgColor
-        thumbLayer.minificationFilter = .trilinear
+        photoLayer.minificationFilter = .trilinear
+        for layer in [firstEdge, lastEdge, photoLayer] { thumbLayer.addSublayer(layer) }
         ringLayer.fillColor = nil
         ringLayer.lineWidth = Look.tileSelected.ringWidth
         ringLayer.isHidden = true
@@ -112,6 +128,7 @@ final class GridCellView: NSView {
         self.isDimmed = dimmed
         nameField.stringValue = item.name
         nameField.font = Self.nameFont(selected: selected)
+        measuredNameWidth = nil
         toolTip = item.name
         if changedFile {
             thumbnail = nil
@@ -126,6 +143,7 @@ final class GridCellView: NSView {
         guard selected != isSelectedCell else { return }
         isSelectedCell = selected
         nameField.font = Self.nameFont(selected: selected)
+        measuredNameWidth = nil
         applyState()
         needsLayout = true
     }
@@ -214,6 +232,7 @@ final class GridCellView: NSView {
         item = nil
         thumbnail = nil
         isHovered = false
+        mouseDownEvent = nil
         thumbHidden = false
         previewSeen = false
         tagColors = []
@@ -233,6 +252,29 @@ final class GridCellView: NSView {
     /// 缩略图在格子里的位置（切换动画用）
     var thumbnailFrame: CGRect { thumbFrame }
 
+    private func layoutPhoto(in tile: CGRect) {
+        let rect = thumbFrame.offsetBy(dx: -tile.minX, dy: -tile.minY)
+        photoLayer.frame = rect
+        let image = thumbnail?.image
+        let horizontal = rect.height < tile.height
+        let hasEdges = image != nil && rect.size != tile.size
+        let samples = hasEdges ? thumbnail?.gridEdges(horizontalBands: horizontal) : nil
+        if (photoLayer.contents as AnyObject?) !== image || (firstEdge.contents as AnyObject?) !== samples?.leading {
+            firstEdge.contents = samples?.leading
+            lastEdge.contents = samples?.trailing
+            photoLayer.contents = image
+        }
+        guard hasEdges else { return }
+        // 只铺真实画面之外的区域，透明 PNG 的透明部分也不会透出延色层。
+        if horizontal {
+            firstEdge.frame = CGRect(x: 0, y: 0, width: tile.width, height: rect.minY)
+            lastEdge.frame = CGRect(x: 0, y: rect.maxY, width: tile.width, height: tile.height - rect.maxY)
+        } else {
+            firstEdge.frame = CGRect(x: 0, y: 0, width: rect.minX, height: tile.height)
+            lastEdge.frame = CGRect(x: rect.maxX, y: 0, width: tile.width - rect.maxX, height: tile.height)
+        }
+    }
+
     /// 切换动画里过渡图正飞向这一格：缩略图、阴影、角标先不画，格子底色和文件名照常（spec V2-03）
     func setThumbnailHidden(_ hidden: Bool) {
         guard hidden != thumbHidden else { return }
@@ -248,7 +290,10 @@ final class GridCellView: NSView {
     private var nameFrame: CGRect {
         let top = metrics.size.boxHeight + GridMetrics.boxInset + Self.nameGap - 2
         // 标签控件自己左右各有 2 点内边距，多留一点，不然没到格子宽度就开始省略
-        let wanted = min(bounds.width, ceil(nameField.attributedStringValue.size().width) + 20)
+        // 布局、鼠标命中和框选共用同一份文本测量，格子变宽时重新裁到可用宽度。
+        let width = measuredNameWidth ?? (ceil(nameField.attributedStringValue.size().width) + 20)
+        measuredNameWidth = width
+        let wanted = min(bounds.width, width)
         return CGRect(x: ((bounds.width - wanted) / 2).rounded(), y: top, width: wanted, height: GridMetrics.nameHeight)
     }
 
@@ -257,13 +302,15 @@ final class GridCellView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         boxLayer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: metrics.size.boxHeight + GridMetrics.boxInset * 2)
-        let t = thumbFrame
+        let t = metrics.tileRect
+        pickBadge.place(in: t)
+        pickBadge.isHidden = !picking || thumbHidden
         thumbLayer.frame = t
         shadowLayer.frame = t
         shadowLayer.shadowPath = CGPath(roundedRect: CGRect(origin: .zero, size: t.size), cornerWidth: Look.radiusTile,
                                         cornerHeight: Look.radiusTile, transform: nil)
         let failed = thumbnail?.failed == true
-        thumbLayer.contents = thumbnail?.image
+        layoutPhoto(in: t)
         thumbLayer.backgroundColor = (failed ? Look.tilePlaceholderFailed : Look.tilePlaceholder).cgColor
         thumbLayer.borderWidth = thumbnail?.image == nil ? 0 : Look.hairline(window?.backingScaleFactor ?? 2)
         thumbLayer.isHidden = thumbHidden
@@ -305,11 +352,11 @@ final class GridCellView: NSView {
         // 右上角色点：缩略图还没出来、读不出来时不画（TG1-06）；放不下时只有色点让位，和星标、小锁之间至少留 3（TG1-04）
         let leftEdge = !lockBadge.isHidden ? lockBadge.frame.maxX + 3 : ratingBadge.isHidden ? t.minX + 4 : ratingBadge.frame.maxX + 3
         let dotCount = tagColors.isEmpty || thumbnail?.image == nil || failed
-            ? 0 : TagDotStyle.thumbnail.fitting(tagColors.count, in: t.maxX - 4 - leftEdge)
+            ? 0 : TagDotStyle.thumbnail.fitting(tagColors.count, in: t.maxX - (pickBadge.isHidden ? 4 : 34) - leftEdge)
         if dotCount > 0 {
             tagDots.setColors(Array(tagColors.prefix(dotCount)))
             let w = TagDotStyle.thumbnail.width(dotCount), h = TagDotStyle.thumbnail.outer
-            tagDots.frame = CGRect(x: t.maxX - 4 - w, y: t.minY + 4, width: w, height: h)
+            tagDots.frame = CGRect(x: t.maxX - (pickBadge.isHidden ? 4 : 34) - w, y: t.minY + 4, width: w, height: h)
             tagDots.isHidden = false
         } else {
             tagDots.isHidden = true
@@ -358,7 +405,7 @@ final class GridCellView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         boxLayer.backgroundColor = (isHovered && !isSelectedCell ? Look.tileHover : .clear).cgColor
-        ringLayer.strokeColor = Look.AccentMix.ring(.controlAccentColor).cgColor
+        ringLayer.strokeColor = NSColor(Look.accentRing).cgColor
         ringLayer.isHidden = !isSelectedCell || thumbHidden
         nameField.textColor = isSelectedCell ? Look.tileNameSelected : Look.tileName
         alphaValue = isDimmed ? Self.dimmedAlpha : 1
@@ -375,7 +422,7 @@ final class GridCellView: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        applyState()   // 系统强调色变了
+        applyState()
     }
 
     // MARK: - 鼠标
@@ -388,7 +435,7 @@ final class GridCellView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let superview, item != nil, !isHiddenOrHasHiddenAncestor else { return nil }
         let local = convert(point, from: superview)
-        return thumbFrame.insetBy(dx: -2, dy: -2).contains(local) || nameFrame.contains(local) ? self : nil
+        return metrics.tileRect.insetBy(dx: -2, dy: -2).contains(local) || nameFrame.contains(local) ? self : nil
     }
 
     private var mouseDownEvent: NSEvent?
@@ -412,12 +459,12 @@ final class GridCellView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if mouseDownEvent != nil, let item { onMouseUp?(item, event) }
+        if mouseDownEvent != nil, bounds.contains(convert(event.locationInWindow, from: nil)), let item { onMouseUp?(item, event) }
         mouseDownEvent = nil
     }
 
     /// 这块区域（格子自己的坐标）碰没碰到缩略图或文件名（框选用，spec X1-08）
-    func touches(_ rect: CGRect) -> Bool { thumbFrame.intersects(rect) || nameFrame.intersects(rect) }
+    func touches(_ rect: CGRect) -> Bool { metrics.tileRect.intersects(rect) || nameFrame.intersects(rect) }
 
     override func rightMouseDown(with event: NSEvent) {
         guard let item else { return }

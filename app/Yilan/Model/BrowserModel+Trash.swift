@@ -4,7 +4,8 @@ import SwiftUI
 /// 移到废纸篓和撤销（设计稿 08 · 删除到废纸篓）
 extension BrowserModel {
     /// 菜单项和 ⌫ 是否可用：主窗口在前、有当前文件、没有在等确认
-    var canDelete: Bool { current != nil && pendingDelete == nil && mainWindowIsKey && !pairCheckRunning && !updateSheetOpen }
+    var canDelete: Bool { current != nil && canDeleteOne }
+    private var canDeleteOne: Bool { pendingDelete == nil && mainWindowIsKey && !pairCheckRunning && !updateSheetOpen }
     var canUndoDelete: Bool { canUndo }
 
     /// ⌫ / ⌘⌫ / 菜单：按设置先弹确认框，或者直接删。
@@ -54,8 +55,11 @@ extension BrowserModel {
     /// 带相机附带文件的视频：「另有 1 个相机附带文件（.LRF）会跟着视频一起移走。」（PR-256）
     var pendingDeleteNote: String? {
         let unit = pendingDeletePlan?.units.first
-        return OpSummary.singleConfirmNote(unit)
+        let note = OpSummary.singleConfirmNote(unit)
             ?? OpSummary.companionNote(count: unit?.companions.count ?? 0, extensions: OpSummary.companionExtensions(unit.map { [$0] } ?? []), batch: false)
+        // 只删卡片或右键命中的那一张时，勾着的文件夹和这次删除无关，不写「跳过」
+        guard let item = pendingDelete, isGrid, grid.selection.contains(item.url), let skippedFolderNote else { return note }
+        return [note, skippedFolderNote].compactMap { $0 }.joined(separator: "\n")
     }
 
     /// 确认框：移到废纸篓（Return）
@@ -112,7 +116,8 @@ extension BrowserModel {
         let result = await Task.detached(priority: .userInitiated) {
             BatchTrash.run([unit], stop: .init(), trash: trash, restore: restore)
         }.value
-        if let moved = result.moved.first {
+        if var moved = result.moved.first {
+            moved.unpicked = !wasPicked(moved.files.map(\.item.url) + [moved.shown.url])
             undoHistory.push(.trash(moved))
             // 照片进了废纸篓，它的 .xmp 小文件也一起进（spec S-23）
             for side in moved.files.compactMap(\.sidecar) { sidecars.noteRemoved(side.original) }
@@ -124,13 +129,13 @@ extension BrowserModel {
             if plan.splitNow.contains(where: { $0.url == unit.shown.url }) {
                 // 当场验不过：只删了显示的那个，带撤销（PR-21、PR-22）
                 showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitOne(.trash, name: unit.shown.name),
-                          detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
+                          detail: String(localized: "撤销"),
                           action: .undoDelete, tone: .warning, solid: true, duration: 4)
             } else {
                 // 括号里的附带文件数按真的进了废纸篓的算；没跟上的接在后面说明（PR-253、PR-255）
                 let issues = result.companionIssues
                 showToast(symbol: "trash", text: OpSummary.withCompanionIssues(OpSummary.trashedOne(plan, companions: moved.extras.count), issues),
-                          detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
+                          detail: String(localized: "撤销"),
                           action: .undoDelete, tone: issues.isEmpty ? .normal : .warning, solid: !issues.isEmpty, duration: 4)
             }
             return
@@ -154,6 +159,27 @@ extension BrowserModel {
                       text: String(localized: "无法移到废纸篓：\(failure.reason)", comment: "%@ 是原因：没有权限、这个位置没有废纸篓等（和批量删除用同一套说法），认不出时是系统给出的原因"),
                       duration: 4)
         }
+    }
+
+    /// 选片时这些里有没有勾着的。删除、移走之前问，记进撤销记录
+    /// 从选片进了大图时看进来之前存下的那份
+    func wasPicked(_ urls: [URL]) -> Bool {
+        guard let picks = isPicking ? grid.selection : previewSelection?.selection else { return false }
+        return urls.contains(where: picks.contains)
+    }
+
+    /// 撤销放回的这些都选中。选片时是勾回来，别的勾选不动
+    func selectRestored(_ urls: Set<URL>) {
+        var state = GridSelection.replace(with: urls, state: grid, items: itemURLs)
+        if pickingMode { state.selection.formUnion(grid.selection) }
+        setGridSelection(state)
+    }
+
+    /// 撤销放回了选片时没勾的：现有的勾选不动，只把焦点移过去（PR-311）
+    func focusRestored(_ url: URL) {
+        var state = grid
+        state.focus = url
+        setGridSelection(state, scrollToFocus: true)
     }
 
     /// 从列表里拿掉删除的这一项（它的全部文件），显示相邻的一个
@@ -203,7 +229,12 @@ extension BrowserModel {
                 replaceFiles(filesInserting(here, removing: Set(here.map(\.url))), showing: slideshowUndoTarget ?? shown)
                 // 图标视图：只选中放回的这一项并滚到看得见，和画廊视图切回这一张一致（PR-311，2026-12-08）
                 let url = grouping.shownURL(forFile: shown.url)
-                if isGrid, items.contains(where: { $0.url == url }) { setGridSelection(.single(url), scrollToFocus: true) }
+                if isGrid, items.contains(where: { $0.url == url }) {
+                    if isPicking, unit.unpicked { focusRestored(url) } else {
+                        selectRestored([url])
+                        requestGridScroll(to: url)
+                    }
+                }
             }
         }
         // 有文件放不回去（PR-142）；只是小文件放不回去也说明（C9，PR-259：不再悄悄跳过）

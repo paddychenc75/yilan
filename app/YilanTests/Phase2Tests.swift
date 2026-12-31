@@ -21,6 +21,20 @@ private func tempFolder(_ files: [String]) throws -> URL {
 @Suite("设置")
 @MainActor
 struct AppSettingsTests {
+    @Test("VA5-20、MO6-04：系统强制减弱动态时不写入应用偏好，关闭系统设置后恢复个人选择")
+    func motionPreference() {
+        let storage = freshDefaults()
+        let settings = AppSettings(defaults: storage)
+        #expect(!settings.reduceMotion)
+        for wanted in [false, true, false] {
+            settings.reduceMotion = wanted
+            #expect(settings.reducesMotion(system: true))
+            let restored = AppSettings(defaults: storage)
+            #expect(restored.reduceMotion == wanted)
+            #expect(restored.reducesMotion(system: false) == wanted)
+        }
+    }
+
     @Test("默认值：不循环、不自动播放、记住类型、到头停住")
     func defaults() {
         let s = AppSettings(defaults: freshDefaults())

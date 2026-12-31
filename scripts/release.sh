@@ -1,5 +1,5 @@
 #!/bin/bash
-# 构建发布包：Release 构建 -> ad-hoc 签名 -> 打成 dmg 和 zip -> 输出 SHA-256
+# 构建一次 Release，通过检查并签名后生成 ZIP、DMG 和两份 SHA-256
 # 用法：scripts/release.sh
 # 没有 Apple 开发者账号，所以只做 ad-hoc 签名，不做公证。
 set -euo pipefail
@@ -75,30 +75,6 @@ xattr -cr "$APP"   # 清掉扩展属性（来源、隔离标记等）
 codesign --force --deep -s - "$APP"
 codesign --verify --deep --strict "$APP"
 
-# 3. 打包（DMG 附带 Applications 快捷方式；ZIP 保留 App 目录本身且不带资源分支）
-echo "==> 打包"
-mkdir -p "$DIST_DIR"
-
-DMG="$DIST_DIR/Yilan-$VERSION.dmg"
-ZIP="$DIST_DIR/Yilan-$VERSION.zip"
-CHECKSUMS="$DIST_DIR/SHA256SUMS.txt"
-DMG_STAGE="$BUILD_DIR/dmg-stage"
-rm -rf "$DMG_STAGE" "$DMG" "$ZIP" "$CHECKSUMS"
-trap 'rm -rf "$DMG_STAGE"' EXIT
-
-mkdir -p "$DMG_STAGE"
-ditto --norsrc "$APP" "$DMG_STAGE/Yilan.app"
-ln -s /Applications "$DMG_STAGE/Applications"
-hdiutil create \
-  -volname "Yilan $VERSION" \
-  -srcfolder "$DMG_STAGE" \
-  -ov -format UDZO -imagekey zlib-level=9 \
-  "$DMG"
-rm -rf "$DMG_STAGE"
-
-ditto -c -k --norsrc --keepParent "$APP" "$ZIP"
-
-# 4. 校验和
-echo "==> SHA-256"
-(cd "$DIST_DIR" && shasum -a 256 "Yilan-$VERSION.dmg" "Yilan-$VERSION.zip" | tee "$CHECKSUMS")
-ls -lh "$DMG" "$ZIP"
+# 3. 两个包都在临时目录完成验证后才更新 dist，沿用同一个已签名的 App。
+echo "==> 制作并校验 ZIP 和 DMG"
+python3 "$ROOT/scripts/release_package.py" "$APP" "$DIST_DIR" "$VERSION"

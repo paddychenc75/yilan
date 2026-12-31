@@ -9,14 +9,12 @@ extension BrowserModel {
     /// 能不能叫出来（KH-20）：确认框、提示框、更新说明开着，批量进行中，主窗口不在前时都不能。
     /// 「帮助 › 快捷键」的灰不灰、按 ? 有没有反应都看它
     var canToggleCheatSheet: Bool {
-        UpdateChecker.shared.sheetRelease == nil && pendingDelete == nil
-            && !batchModalOpen && !batchRunning && mainWindowIsKey
+        !updateSheetOpen && !menuViewChangeBlocked && mainWindowIsKey
     }
 
     /// 模态层出现了（表开着时更新说明自己弹出来、外部触发了提示框等）：表要让开，不压在框上面
     var cheatSheetBlocked: Bool {
-        UpdateChecker.shared.sheetRelease != nil || pendingDelete != nil
-            || batchModalOpen || batchRunning || pairCheckRunning
+        updateSheetOpen || menuViewChangeBlocked || pairCheckRunning
     }
 
     /// ?、「帮助 › 快捷键」：开着就关，关着就开（KH-01、KH-12）

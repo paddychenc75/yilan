@@ -37,6 +37,49 @@ struct VideoControlBarTests {
         #expect(VideoControlBar.arrangement(width: narrow) == .noVolume)
     }
 
+    @Test("进度条：槽、缓冲、已播放都是 4 高，圆点 12；上下 28 高都能点和拖", arguments: [true, false])
+    func scrubTrack(_ buffer: Bool) async throws {
+        let video = VideoPlayerController(loopAtEnd: { false }, autoplay: { false })
+        video.prepare(try MetaFixtures.item(MetaFixtures.sample.appendingPathComponent("river.mp4")))
+        defer { video.stop() }
+        try #require(await T5.waitFor { video.duration > 0 })
+        if buffer {
+            // 缓冲到哪儿只在播放时更新
+            video.setMuted(true)
+            video.play()
+            try #require(await T5.waitFor { video.bufferedTime > video.duration * 0.9 })
+            video.pause()
+        }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 28), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let host = NSHostingView(rootView: ScrubTrack(video: video, showsBuffer: buffer).frame(width: 200).background(.black))
+        window.contentView = host
+        window.orderBack(nil)
+        func click(_ x: CGFloat, _ y: CGFloat, dragTo end: CGFloat? = nil) async throws {
+            for (type, at) in [(NSEvent.EventType.leftMouseDown, x), (.leftMouseDragged, end ?? x), (.leftMouseUp, end ?? x)] {
+                window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: CGPoint(x: at, y: y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            }
+            try await Task.sleep(for: .milliseconds(120))
+        }
+        for y: CGFloat in [1.5, 14, 26.5] {
+            try await click(40, y)
+            #expect(await T5.waitFor { abs(video.currentTime / video.duration - 0.2) < 0.02 }, "点 \(y)")
+            try await click(40, y, dragTo: 100)
+            #expect(await T5.waitFor { abs(video.currentTime / video.duration - 0.5) < 0.02 }, "拖 \(y)")
+        }
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let k = CGFloat(bitmap.pixelsWide) / 200
+        func height(_ x: CGFloat) -> CGFloat {
+            CGFloat((0..<bitmap.pixelsHigh).count { (bitmap.colorAt(x: Int(x * k), y: $0)?.usingColorSpace(.sRGB)?.greenComponent ?? 0) > 0.15 }) / k
+        }
+        #expect(height(40) == 4 && height(150) == 4, "\(height(40))、\(height(150))")
+        #expect(abs(height(100) - 12) <= 1, "\(height(100))")
+    }
+
     @Test("VX-42 至 VX-44：铺满按钮三种状态的提示和辅助功能名称")
     func fillButtonTexts() {
         #expect(FillButtonState.off.help == String(localized: "铺满窗口（⇧F）"))
@@ -58,18 +101,21 @@ struct VideoControlBarTests {
         #expect(calls == 2)
     }
 
-    @Test("VX-43、VT-05：亮着白 22%（#ffffff39），悬停白 14%（#ffffff24），亮着时悬停不变，平时没有底（v0.8 第二轮 video.css）")
-    func buttonFills() {
-        #expect(FloatingBarButtonFill.opacity(on: false, hovering: false) == 0)
-        #expect(FloatingBarButtonFill.opacity(on: false, hovering: true) == Double(0x24) / 255)
-        #expect(FloatingBarButtonFill.opacity(on: true, hovering: false) == Double(0x39) / 255)
-        #expect(FloatingBarButtonFill.opacity(on: true, hovering: true) == Double(0x39) / 255)
-    }
-
     @Test("VT-01：倍速按钮默认 1×；按钮上的字「0.5×」「1.25×」")
     func speedPlaceholder() {
         #expect(bar().speed == 1 && VideoPlayerController.label(bar().speed) == "1×")
         #expect(VideoPlayerController.speeds.map(VideoPlayerController.label) == ["0.5×", "1×", "1.25×", "1.5×", "2×"])
+    }
+
+    @Test("VT-31 拷贝与铺满共用放映条的 16 点图标槽，切换状态保留原有 27 点热区")
+    func videoActionSizes() {
+        let actions: [VideoActionLabel.Action] = [.copyFrame, .fill(.off), .fill(.on), .fill(.disabled)]
+        for action in actions {
+            let label = VideoActionLabel(action: action)
+            let slot = NSHostingView(rootView: label.glyph).fittingSize
+            #expect(slot == CGSize(width: 16, height: 16))
+            #expect(NSHostingView(rootView: label).fittingSize == CGSize(width: 27, height: 27))
+        }
     }
 
     @Test("铺满按钮的图形：没铺满角标朝外、铺满中朝里，都在 24 × 24 的框里")

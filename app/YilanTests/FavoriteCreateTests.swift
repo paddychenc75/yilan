@@ -199,6 +199,25 @@ struct FavoriteCreateTests {
         #expect(try FV.tree(root) == before && m.current?.name == "aurora.jpg")
     }
 
+    @Test("复制到当前目录里的“喜欢”要防止嵌套，另一路径下同名的固定目标仍可复制（FV-53）")
+    func copyToDifferentFavoriteWithSameName() async throws {
+        let root = try FV.root()
+        defer { FV.cleanup(root) }
+        let here = try FV.folder(root, "旅行/喜欢", [("aurora.jpg", "aurora.jpg")])
+        let destination = try FV.folder(root, "归档/喜欢")
+        let m = try FV.model(here, [FV.inside("喜欢", .copy), FV.fixed(destination, .copy)])
+        let before = try FV.tree(root)
+        m.perform(.copyToFavorite(0))
+        #expect(m.toast?.text == String(localized: "已经在“\("喜欢")”里了"))
+        #expect(!m.favoriteSending)
+        #expect(try FV.tree(root) == before)
+        m.hideToast()
+        m.perform(.copyToFavorite(1))
+        #expect(await FV.settle(m))
+        #expect(FV.listing(here) == ["aurora.jpg"])
+        #expect(FV.listing(destination) == ["aurora.jpg"])
+    }
+
     @Test("检查之后、建之前权限变了：“没能建立“精修”：没有权限。什么都没动。”，什么都不送（FV-61）")
     func createFailsAfterCheck() async throws {
         let root = try FV.root()

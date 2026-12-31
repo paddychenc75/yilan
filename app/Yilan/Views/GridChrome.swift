@@ -24,7 +24,6 @@ struct GridInfoBar: View {
 
     @State private var leftWidth: CGFloat = 0
     @State private var trailingWidth: CGFloat = 0
-    @Environment(\.displayScale) private var displayScale
 
     nonisolated static let height: CGFloat = 40
     /// 滑杆一组：小图标 12、间隔、滑杆 82、间隔、大图标 18（material.css `.gridfoot`）
@@ -34,7 +33,6 @@ struct GridInfoBar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Rectangle().fill(Look.separator).frame(height: Look.hairline(displayScale))
             GeometryReader { geo in
                 let inner = geo.size.width - Self.sidePadding * 2
                 let plan = GridBarLayout.decide(width: inner, left: leftWidth, dims: nil,
@@ -46,8 +44,7 @@ struct GridInfoBar: View {
                         if plan.showTrailing {
                             text(trailing, color: Look.gridBarSecondary).fixedSize()
                         }
-                        Rectangle().fill(Look.toolbarDivider)
-                            .frame(width: Look.toolbarDividerSize.width, height: Look.toolbarDividerSize.height)
+                        YilanDivider(axis: .vertical)
                             .padding(.horizontal, GridBarLayout.dividerMargin)
                         GridSizeSlider(size: size, onSize: onSize)
                     }
@@ -63,7 +60,6 @@ struct GridInfoBar: View {
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
             }
-            .padding(.top, Look.gridBarTopPadding)
         }
         .frame(height: Self.height)
     }
@@ -143,7 +139,7 @@ struct GridSizeSlider: View {
             Button { onSize(size.smaller) } label: {
                 Image(systemName: "square.grid.3x3.fill").font(.system(size: 10)).frame(width: 12, height: 20).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(YilanItemStyle(inset: 0, radius: 5))
             .help(Text(verbatim: Shortcuts.help(String(localized: "缩小缩略图"), .zoomOut)))
             .accessibilityLabel(Text("缩小缩略图"))
             ZStack(alignment: .leading) {
@@ -169,7 +165,7 @@ struct GridSizeSlider: View {
             Button { onSize(size.larger) } label: {
                 Image(systemName: "square.grid.3x3.fill").font(.system(size: 15)).frame(width: 18, height: 20).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(YilanItemStyle(inset: 0, radius: 5))
             .help(Text(verbatim: Shortcuts.help(String(localized: "放大缩略图"), .zoomIn)))
             .accessibilityLabel(Text("放大缩略图"))
         }
@@ -187,6 +183,8 @@ struct GridSummaryPanel: View {
     let totalSize: String
     let onClose: () -> Void
     let onReveal: () -> Void
+    var frameTitle: String?
+    var onFrame: () -> Void = {}
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
@@ -200,30 +198,28 @@ struct GridSummaryPanel: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     ForEach(lines, id: \.self) { line in
-                        Text(verbatim: line).font(.system(size: 11.5)).foregroundStyle(Look.labelSecondary).lineLimit(1)
+                        Text(verbatim: line).font(.system(size: YilanMetrics.captionSize)).foregroundStyle(Look.labelSecondary).lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(Look.labelSecondary)
-                        .frame(width: 24, height: 24)
-                        .background(Circle().fill(Look.fillHover))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .help(Text(verbatim: Shortcuts.help(String(localized: "关闭信息面板", comment: "信息面板关闭按钮的悬停提示（KC-166）"), .info)))
-                .accessibilityLabel(Text("关闭"))
+                YilanCloseButton(hint: Shortcuts.help(String(localized: "关闭信息面板", comment: "信息面板关闭按钮的悬停提示（KC-166）"), .info),
+                                 action: onClose)
             }
-            Rectangle().fill(Look.separator).frame(height: Look.hairline(displayScale))
+            YilanDivider()
             HStack {
-                Text("总大小").font(.system(size: 12)).foregroundStyle(Look.labelSecondary)
+                Text("总大小").font(.system(size: YilanMetrics.smallLabelSize)).foregroundStyle(Look.labelSecondary)
                 Spacer(minLength: 12)
                 Text(verbatim: totalSize).font(Look.numbers(.system(size: 12, weight: .medium))).foregroundStyle(.white)
             }
-            Button(action: onReveal) { Label("在访达中显示", systemImage: "folder").frame(maxWidth: .infinity) }
-                .buttonStyle(SecondaryButtonStyle(height: 32))
+            HStack(spacing: 8) {
+                Button(action: onReveal) { Label("在访达中显示", systemImage: "folder").frame(maxWidth: .infinity) }
+                if let frameTitle {
+                    Button(action: onFrame) { Label(frameTitle, systemImage: "photo.artframe").frame(maxWidth: .infinity) }
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .buttonStyle(YilanActionStyle(.secondary, height: 32))
         }
         .padding(EdgeInsets(top: 16, leading: 16, bottom: 14, trailing: 16))
         .frame(width: InfoPanel.width)

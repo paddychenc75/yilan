@@ -255,7 +255,14 @@ struct PathMenuOpenKeyTests {
     @Test("菜单里照样写着四个键（GO-80）：⌘↑、⌥⌘↑、⌥⌘↓ 带方向键，菜单开着时由菜单自己吃掉；⌃⌘S 不带方向键")
     func shortcutsShown() throws {
         let m = try T5.model(try MetaFixtures.copy(["aurora.jpg"]))
+        let folder = try #require(ToolbarFolder(m))
+        m.toggleFilterPanel()
+        #expect(m.filterPanelOpen)
+        #expect(m.pathMenuWillOpen())
+        #expect(!m.filterPanelOpen)
         let content = try #require(m.pathMenuContent)
+        #expect(folder.path == content.current.url.path && folder.name == content.current.name)
+        #expect(folder.parentName == content.ancestors.first?.name)
         let items = PathMenu.make(content) { _ in }.items
         func item(_ title: String) -> NSMenuItem? { items.first { $0.title == title } }
         let arrows = Set([NSUpArrowFunctionKey, NSDownArrowFunctionKey].compactMap(UnicodeScalar.init).map(String.init))

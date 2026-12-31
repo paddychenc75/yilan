@@ -327,7 +327,7 @@ struct FolderHistoryTests {
         #expect(!h.back.contains(u(59)))
     }
 
-    @Test("GO-37：依次打开 A、B、C，⌘[ 两次回到 A，⌘] 到 B；GO-42：停在上次看的那一张")
+    @Test("GO-37：依次打开 A、B、C，⌘[ 两次回到 A，⌘] 到 B；GO-42、VA5-61：保持浏览位置，沿用 C 里的排序和分组")
     func backAndForward() async throws {
         let parent = try makeParent(["A": ["aurora.jpg", "IMG_2034.jpg"], "B": ["aurora.jpg"], "C": ["IMG_2052.jpg"]])
         let m = try model(parent, "A")
@@ -336,6 +336,9 @@ struct FolderHistoryTests {
         await visit(m, parent, ["B", "C"])
         #expect(name(m.folderURL) == "C")
         #expect(m.canGoBack && !m.canGoForward)
+        let shared = ItemSortOrder(key: .name, ascending: false)
+        m.applySort(shared)
+        m.applyDateGrouping(.year, newestFirst: false)
         #expect(m.handleKey(try T5.key(33, "[", .command)))
         await settleHistory(m)
         #expect(name(m.folderURL) == "B")
@@ -344,11 +347,13 @@ struct FolderHistoryTests {
         await settleHistory(m)
         #expect(name(m.folderURL) == "A")
         #expect(m.current?.url.lastPathComponent == stayA)
+        #expect(m.sortOrder == shared && m.dateGrouping == .year && !m.groupsNewestFirst)
         #expect(!m.canGoBack && m.canGoForward)
         #expect(m.handleKey(try T5.key(30, "]", .command)))
         await settleHistory(m)
         #expect(name(m.folderURL) == "B")
         #expect(m.canGoBack && m.canGoForward)
+        #expect(m.sortOrder == shared && m.dateGrouping == .year && !m.groupsNewestFirst)
     }
 
     @Test("GO-38：后退之后用别的方式打开了新文件夹，能前进的清掉；后退 / 前进打开的不记新的后退记录（GO-36）")

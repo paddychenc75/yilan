@@ -74,6 +74,10 @@ enum VideoTransport {
 final class VideoPlayerController: VideoStageController {
     private(set) var item: MediaItem?
     private(set) var isPlaying = false
+    /// 一览导出的短片，画面里已经有特效：按原片显示，不再套一层
+    private(set) var hasBuiltInEffect = false
+    /// 认出过的短片。翻回来时当场就按原片显示，不先闪一下特效框
+    @ObservationIgnored private var knownMovies: Set<MediaItem> = []
     /// 逐帧（VideoStepping.swift）走完一步时也写它
     var currentTime: Double = 0
     private(set) var duration: Double = 0
@@ -99,6 +103,7 @@ final class VideoPlayerController: VideoStageController {
     var slideshowMode = false { didSet { if slideshowMode != oldValue { applyRate() } } }
     /// 播到结尾时叫一次（幻灯片用来换下一张）；在处理循环之前调
     @ObservationIgnored var onPlayedToEnd: (@MainActor () -> Void)?
+    @ObservationIgnored var onPausedOutside: (@MainActor () -> Void)?
     /// 幻灯片里换到视频时播不播：不看「自动播放」，由幻灯片按暂停与否决定（SL-49、SL-64）
     @ObservationIgnored var slideshowAutoplay = true
     /// 此刻真正生效的倍速
@@ -162,7 +167,16 @@ final class VideoPlayerController: VideoStageController {
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 20), queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
+        // 停下以后上面的计时不再来，另外盯着播放状态
+        stopObservation = player.observe(\.timeControlStatus) { @Sendable [weak self] _, _ in
+            Task { @MainActor in
+                if let self, self.stoppedOutside { self.checkOutsidePause() }
+            }
+        }
     }
+
+    @ObservationIgnored private var outsideCheck: Task<Void, Never>?
+    @ObservationIgnored private var stopObservation: NSKeyValueObservation?
 
     var isActive: Bool { item != nil }
 
@@ -170,8 +184,13 @@ final class VideoPlayerController: VideoStageController {
 
     func prepare(_ item: MediaItem) {
         guard item != self.item else { return }
+        if let previous = self.item, previous.hasSameContent(as: item) {
+            self.item = item
+            return
+        }
         stop()
         self.item = item
+        hasBuiltInEffect = knownMovies.contains(item)
         let playerItem = AVPlayerItem(url: item.url)
         // 只缓冲前面几秒，不把整段读进来
         playerItem.preferredForwardBufferDuration = 5
@@ -201,16 +220,20 @@ final class VideoPlayerController: VideoStageController {
         }
         loadTask = Task { [weak self] in
             let seconds = try? await playerItem.asset.load(.duration).seconds
-            guard let self, !Task.isCancelled, self.item == item else { return }
+            guard let self, !Task.isCancelled, self.player.currentItem === playerItem else { return }
             if let seconds, seconds.isFinite { self.duration = seconds }
+            guard !self.hasBuiltInEffect else { return }
+            let marked = await MovieExporter.hasEffect(at: item.url)
+            guard marked, !Task.isCancelled, self.player.currentItem === playerItem else { return }
+            self.knownMovies.insert(item)
+            self.hasBuiltInEffect = true
         }
         if slideshowMode ? slideshowAutoplay : autoplay() { play() }
     }
 
     func play() {
         guard item != nil else { return }
-        frameAligned = false
-        readout = nil
+        interruptFrameStepping()
         if VideoTransport.isAtEnd(currentTime, duration: duration) {
             wheelHoldsAtEnd = false
             player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
@@ -242,6 +265,7 @@ final class VideoPlayerController: VideoStageController {
         // 释放 AVPlayerItem：停止网络/磁盘读取和解码
         player.replaceCurrentItem(with: nil)
         item = nil
+        hasBuiltInEffect = false
         isPlaying = false
         isScrubbing = false
         currentTime = 0
@@ -257,11 +281,27 @@ final class VideoPlayerController: VideoStageController {
     }
 
     func seek(to seconds: Double, precise: Bool) {
-        frameAligned = false
-        readout = nil
+        seek(toTime: CMTime(seconds: seconds, preferredTimescale: precise ? 1_000_000_000 : 600),
+             seconds: seconds, precise: precise)
+    }
+
+    /// 从主播放器进入选帧时保留原始时基。29.97 fps 等帧边界用 600 重新取整可能落到前一帧。
+    func seekToFrame(_ time: CMTime) {
+        let target: CMTime
+        if !time.isNumeric || time.seconds <= 0 {
+            target = .zero
+        } else if duration > 0 && time.seconds > duration {
+            target = CMTime(seconds: duration, preferredTimescale: 1_000_000_000)
+        } else {
+            target = time
+        }
+        seek(toTime: target, seconds: target.seconds, precise: true)
+    }
+
+    private func seek(toTime time: CMTime, seconds: Double, precise: Bool) {
+        interruptFrameStepping()
         wheelHoldsAtEnd = false
         currentTime = seconds
-        let time = CMTime(seconds: seconds, preferredTimescale: 600)
         let tolerance = precise ? CMTime.zero : CMTime(seconds: 0.1, preferredTimescale: 600)
         player.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance)
     }
@@ -293,6 +333,7 @@ final class VideoPlayerController: VideoStageController {
     /// 拖动进度条开始：暂停，松手后恢复
     func beginScrub() {
         guard !isScrubbing else { return }
+        interruptFrameStepping()
         isScrubbing = true
         wasPlayingBeforeScrub = isPlaying
         player.pause()
@@ -305,7 +346,9 @@ final class VideoPlayerController: VideoStageController {
     func endScrub(atFraction fraction: Double) {
         seek(to: VideoTransport.time(atFraction: fraction, duration: duration), precise: true)
         isScrubbing = false
-        if wasPlayingBeforeScrub { play() }
+        guard wasPlayingBeforeScrub else { return }
+        // 放映中拖到、滑到结尾就是播完。这时播放器是停着的，系统不会再报“播完”
+        if slideshowMode, fraction >= 1 { didReachEnd() } else { play() }
     }
 
     // MARK: - 播放进度
@@ -322,14 +365,31 @@ final class VideoPlayerController: VideoStageController {
             if end.isFinite { bufferedTime = end }
         }
         // 外部原因（例如耳机拔出）暂停时同步状态
-        if !isScrubbing, player.timeControlStatus == .paused, isPlaying, player.rate == 0 { isPlaying = false }
+        if stoppedOutside { checkOutsidePause() }
+    }
+
+    private var stoppedOutside: Bool { isPlaying && !isScrubbing && player.timeControlStatus == .paused && player.rate == 0 }
+
+    /// 不是一览按的暂停：摘下 AirPods、系统的媒体键。放映也要跟着显示暂停。
+    /// 播到结尾、中途读坏了也会先停一下，稍等它们各自的通知先到，仍停着才算
+    private func checkOutsidePause() {
+        guard outsideCheck == nil, let playing = player.currentItem else { return }
+        outsideCheck = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard let self else { return }
+            self.outsideCheck = nil
+            guard self.stoppedOutside, self.player.currentItem === playing, playing.status == .readyToPlay, playing.error == nil else { return }
+            self.isPlaying = false
+            let now = self.player.currentTime().seconds
+            if !VideoTransport.isAtEnd(now, duration: self.duration) { self.onPausedOutside?() }
+        }
     }
 
     private func playbackFailed(_ failed: MediaItem, message: String?) {
         // 已经切到别的视频：旧的错误不管
-        guard failed == item else { return }
+        guard let item, failed.hasSameContent(as: item) else { return }
         stop()
-        onPlaybackFailed?(failed, message)
+        onPlaybackFailed?(item, message)
     }
 
     private func didReachEnd() {

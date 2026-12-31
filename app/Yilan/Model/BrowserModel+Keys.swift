@@ -78,7 +78,7 @@ enum KeyCommand: Hashable, Sendable {
     case selectAll, deselectAll, gridMove(GridSelection.Direction, extend: Bool), gridEdge(first: Bool), gridPage(down: Bool), gridOpen
     // v0.8 新动作（第零部分 1.1、第一部分 3.5）
     /// ⌥⌘C 拷贝文件路径、⇧⌘E 导出为 JPEG：0.7 由菜单执行，v0.8 起分发认领，执行的还是菜单那一项（`perform`）
-    case copyPath, exportJPEG
+    case copyPath, exportJPEG, saveFrame, copyFrame
     /// 拷贝文件名（SP1，第三部分）
     case copyFileNames
     /// 显示或隐藏边栏、上一级文件夹、上一个 / 下一个文件夹、后退 / 前进、新建文件夹、用所选项新建文件夹、刷新（第二部分）
@@ -181,8 +181,9 @@ let gridSwallowedActions: Set<ShortcutAction> = [.zoomToggle, .zoomFit, .zoomAct
 
 extension BrowserModel {
     /// 主窗口的按键；返回 true 表示已处理（吞掉），false 交回系统（菜单栏的快捷键才有机会执行）
-    func handleKey(_ event: NSEvent) -> Bool {
-        let handled = handleKeyCommand(event)
+    func handleKey(_ event: NSEvent, sendToFilterPanel: () -> Void = {}) -> Bool {
+        if frameRequest != nil { return handleFrameKey(event) }
+        let handled = handleKeyCommand(event, sendToFilterPanel: sendToFilterPanel)
         // 键盘操作也算“有动作”：重新开始自动隐藏计时（不主动显示控件）
         if handled { scheduleHide() }
         return handled
@@ -193,8 +194,32 @@ extension BrowserModel {
         keymapStore.match(event.keyCode, KeyChord.Mods(event.modifierFlags))
     }
 
+    /// FR1-07、08：编辑器与浏览器共用主窗口。文字输入优先由 KeyRouter 处理，
+    /// 这里仅认返回和当前绑定的侧栏键，方向键、空格等交给选帧和编辑控件。
+    private func handleFrameKey(_ event: NSEvent) -> Bool {
+        let chord = KeyChord(event, layout: keymapStore.layout)
+        if KeyBindings.command(for: chord, in: .shared)?.command == .escape {
+            if !event.isARepeat {
+                if sidebarShown && frameSidebarEnabled && sidebar.explorer.escape() { return true }
+                // 确认框和提示框开着时，Esc 只关它（VA5-86）
+                if frameRequest?.dismissDialog() != true { frameBack() }
+            }
+            return true
+        }
+        let action = shortcutMatch(event)?.action
+        if action == .sidebarToggle {
+            if !event.isARepeat, isShortcutEnabled(.sidebarToggle) { toggleSidebar() }
+            return true
+        }
+        if KeyRouter.isNavigation(chord) || event.keyCode == KeyCode.returnKey || event.keyCode == KeyCode.keypadEnter {
+            return false
+        }
+        // 其他浏览快捷键不交给菜单。回车、Tab、⌘O 和系统窗口命令仍可用。
+        return action != nil || KeyRouter.textAction(chord) != nil || KeyBindings.command(for: chord, in: .grid) != nil
+    }
+
     /// 分发的层次（先中先走，技术方案第一部分 3.5）
-    private func handleKeyCommand(_ event: NSEvent) -> Bool {
+    private func handleKeyCommand(_ event: NSEvent, sendToFilterPanel: () -> Void) -> Bool {
         // —— 第 1 层：模态层（0.6 的代码原样搬来） ——
         // 更新说明表单打开时：Esc = 稍后，其他单键不起作用（spec U3-01、K-08）
         if UpdateChecker.shared.sheetRelease != nil {
@@ -229,17 +254,47 @@ extension BrowserModel {
         let match = keymapStore.match(event.keyCode, chord.mods)
         let isRepeat = event.isARepeat
 
-        // 自动收起后临时浮出的边栏：Esc 收回（v0.8 SB-46）
-        if event.keyCode == KeyCode.escape, closeSidebarOverlay() { return true }
+        // 拼音还在选字：Esc 只取消候选，交给输入法。已有的搜索文字、面板和选片都不动
+        if event.keyCode == KeyCode.escape, isComposingText { return false }
 
-        // —— 第 2 层：快捷键速查开着（KC-117，0.7 KH-14、KH-15）：只认 Esc 和“快捷键速查”的键，⌘Q 等放行，其余吞掉 ——
+        // —— 第 2 层：快捷键速查盖在边栏上，Esc 不应先收起底下的浮动边栏（KC-117、KH-13） ——
         if let handled = handleCheatSheetKey(chord, match: match, isRepeat: isRepeat) { return handled }
+
+        // VA5-49：从边栏唤出的筛选面板也先关当前层，保留原先的目录探查和键盘落点。
+        if filterPanelOpen, KeyBindings.command(for: chord, in: .shared)?.command == .escape {
+            return run(.escape)
+        }
+
+        // 自动收起后临时浮出的边栏：Esc 收回（v0.8 SB-46）
+        if event.keyCode == KeyCode.escape, sidebarShown, !filterPanelOpen,
+           sidebar.explorer.escape() {
+            sidebar.leaveKeyboardFocus(openPending: false)
+            return true
+        }
+        if event.keyCode == KeyCode.escape, closeSidebarOverlay() { return true }
 
         // —— 第 3 层：焦点在文字输入框里（主窗口里的输入框；别的窗口的由 KeyRouter 先交给输入框） ——
         // 不带 ⌘ 的键留给输入框（Esc 除外）；文字编辑用的 ⌘ 键也留给输入框（KC-105）
         if textFieldHasFocus {
             if !chord.mods.contains(.command), chord.key != .code(KeyCode.escape) { return false }
             if KeyBindings.textEditingChords.contains(chord) { return false }
+        }
+
+        // VA5-48：筛选是主窗内的叠层。导航键先给面板，不能再送到边栏、底图、放映或主菜单。
+        // KC-113：主键盘、小键盘数字 0–5 一律选星级；其他评星绑定不写入文件。
+        if filterPanelOpen {
+            if chord.mods.subtracting(.shift).isEmpty {
+                if let value = Self.ratingKey(event.keyCode) {
+                    if !isRepeat { filterDigit(value) }
+                    return true
+                }
+                let activate = [KeyCode.returnKey, KeyCode.keypadEnter, KeyCode.space].contains(event.keyCode)
+                if activate || event.keyCode == KeyCode.tab || KeyRouter.isNavigation(chord) {
+                    if !activate || !isRepeat { sendToFilterPanel() }
+                    return true
+                }
+            }
+            if let match, match.action.group == .rating { return true }
         }
 
         // —— 第 4 层：键盘焦点在边栏里（KC-114、SB-139、SB-140）；不在边栏时 ⇥ / ⇧⇥ 进入边栏（SB-130、SB-132），
@@ -256,14 +311,11 @@ extension BrowserModel {
             if !chord.mods.contains(.command) { return true }
         }
 
-        // —— 第 5 层：筛选面板开着时的数字（KC-113）：主键盘和小键盘的 0–5 一律选星级，不管这些键现在分给了谁；
-        // ⇧ 加数字一样；评星动作自己的别的键（例如改成的 P）吞掉，不评星也不选星级 ——
-        if filterPanelOpen {
-            if chord.mods.subtracting(.shift).isEmpty, let value = Self.ratingKey(event.keyCode) {
-                if !isRepeat { filterDigit(value) }
-                return true
-            }
-            if let match, match.action.group == .rating { return true }
+        // —— 第 5 层：未勾选项的信息卡优先于网格批量评星，也接住用户改绑和 ⇧ 派生键。
+        if isGrid, infoVisible, let item = gridInfoTarget,
+           let match, case .rate(let value)? = match.action.defaults.command {
+            if !isRepeat { rateInfoItem(item, value: value, fromKeyboard: true) }
+            return true
         }
 
         // —— 第 6 层：标签（TG8）。条件不满足时也吃掉，不让菜单栏再执行一次、不发提示音 ——
@@ -350,16 +402,20 @@ extension BrowserModel {
 
     /// 由菜单那一项执行、按键能不能用跟着菜单项灰不灰的动作
     static let menuExecutedActions: Set<ShortcutAction> = [
+        .videoSaveFrame, .videoCopyFrame,
         .copyPath, .exportJPEG, .copyFileNames, .sidebarToggle, .folderEnclosing, .folderPrevious, .folderNext,
         .folderBack, .folderForward, .folderNew, .folderNewWithSelection, .folderRefresh,
     ]
 
     /// 按键能不能用 = 菜单项灰不灰（第零部分 1.1）。0.7 起就由分发执行的动作不经过这里，沿用各自执行函数里的判断
     func isShortcutEnabled(_ a: ShortcutAction) -> Bool {
-        switch a {
+        if frameRequest != nil { return a == .sidebarToggle && canToggleSidebar }
+        return switch a {
         case .copyPath: fileMenu(.menuBarFile).first { $0.action == .copyPath }?.enabled ?? false
         case .exportJPEG: fileMenu(.menuBarFile).first { $0.action == .exportJPEG }?.enabled ?? false
-        case .copyFileNames: canCopyFileNames
+        case .copyFileNames: fileMenu(.menuBarFile).first { $0.action == .copyFileNames }?.enabled ?? false
+        case .slideshow: slideshow != nil || canStartPresentation
+        case .videoSaveFrame, .videoCopyFrame: !textFieldHasFocus && canGrabFrame
         // 第二部分（边栏、换文件夹、刷新、新建文件夹）：和菜单项灰不灰同一个判断
         case .sidebarToggle: canToggleSidebar
         case .folderEnclosing: canGoEnclosing
@@ -380,15 +436,18 @@ extension BrowserModel {
         switch command {
         case .trash:
             // 图标视图：一张按单张规则，多张一定先确认，没有选中时没有反应（spec K-07）
+            // 信息卡指着没选中的那一张时删它，勾选不动（VA5-17）
             if viewMode == .grid {
-                if isMultiSelection { requestBatchDelete() } else if current != nil { requestDelete() }
+                actingOnInspectedItem {
+                    if isMultiSelection { requestBatchDelete() } else if current != nil { requestDelete() }
+                }
             } else {
                 requestDelete()
             }
         case .escape:
             return viewMode == .grid ? handleEscapeInGrid() : handleEscapeInGallery()
         case .rate(let value):
-            // 图标视图多选时是批量评星（spec X7）；筛选面板开着时在第 5 层就被截走了（KC-113）
+            // 图标视图多选时是批量评星（spec X7）；筛选面板开着时已经截走（KC-113）
             if viewMode == .grid, isMultiSelection {
                 rateSelection(value)
             } else {
@@ -408,16 +467,22 @@ extension BrowserModel {
         case .next: next()
         case .first: first()
         case .last: last()
-        case .strip: withAnimation(.easeInOut(duration: 0.25)) { stripVisible.toggle() }
+        case .strip: effectiveStripVisible.toggle()
         case .rotate(let turns): rotate(turns)
         case .info: toggleInfo()
-        case .fullScreen: toggleFullScreen()
-        case .fillWindow: toggleFillWindow()  // 图标视图、全屏、幻灯片中没有反应（VX-49、VX-59）
-        case .slideshow: toggleSlideshow()    // ⇧⌘F：灰的时候没有反应（SL-14、SL-15）
+        case .fullScreen, .fillWindow:
+            // VA4-14：选片时临览焦点，保留原来的整批勾选。
+            if isGrid, let focus = grid.focus, !isFolderEntry(focus) {
+                openFromGrid(focus)
+                guard !isGrid else { return true }
+            } else if isPicking { return true }
+            if case .fullScreen = command { toggleFullScreen() }
+            else { toggleFillWindow() }
+        case .slideshow: togglePresentation()    // ⇧⌘F：灰的时候没有反应（SL-14、SL-15）
         case .favorite(let index):
             // ⌥1–⌥3（TF-22、KB-07）：没设第 N 个出提示条、受保护出警告条、文件夹不在出警告条；其余不能用时没有反应。
             // v0.8：按这一块选的方式送（FV-49）
-            sendToFavorite(index, source: .key)
+            actingOnInspectedItem { sendToFavorite(index, source: .key) }
         case .viewMode: toggleViewMode()      // G：画廊视图 ↔ 图标视图（spec K-01）
         case .enterFolder:
             // 画廊视图里没有反应（GF-41）；图标视图里由 handleGridKey 执行
@@ -426,10 +491,12 @@ extension BrowserModel {
             // 只在 `.grid` 范围里出现，由 handleGridKey 执行
             return false
         // 0.7 由菜单执行的两个：执行菜单那一项（灰不灰已经在 runShortcut 里问过）
-        case .copyPath: perform(.copyPath)
-        case .exportJPEG: perform(.exportJPEG)
+        case .copyPath: performFromMenuBar(.copyPath)
+        case .saveFrame: perform(.saveFrame)
+        case .copyFrame: perform(.copyFrame)
+        case .exportJPEG: performFromMenuBar(.exportJPEG)
         // 拷贝文件名（第三部分 SP1）：灰不灰已经在 runShortcut 里问过
-        case .copyFileNames: copyFileNames()
+        case .copyFileNames: performFromMenuBar(.copyFileNames)
         // 第二部分：边栏、上一级、上一个 / 下一个文件夹、刷新、新建文件夹（灰不灰已经在 runShortcut 里问过）
         case .sidebar: toggleSidebar()
         case .enclosingFolder: goEnclosingFolder()
@@ -470,6 +537,21 @@ extension BrowserModel {
         return true
     }
 
+    /// 中央播放键与放映条共用暂停状态。确认或短片编辑时不能越过弹窗恢复播放。
+    var canResumeVideoFromPoster: Bool {
+        guard movieRequest == nil, pendingDelete == nil, pendingBatchDelete == nil,
+              !isGrid, current?.kind == .video, failure == nil, !video.isPlaying else { return false }
+        guard let show = slideshow else { return true }
+        return !show.confirmPaused && !show.holds.contains(.movie) && show.phase == .video
+    }
+
+    func resumeVideoFromPoster() {
+        guard canResumeVideoFromPoster else { return }
+        if slideshow?.userPaused == true { setSlideshowPaused(false) }
+        else { video.play() }
+        revealFloatingBarForKey()
+    }
+
     /// 单击视频画面（v0.8 VX16，UI-117、UI-118）：和空格一样播放 / 暂停，控制条出现 2.5 秒（VX-14）。
     /// 点不点得到、算不算点按由大图区判断（StageClick）；这里再挡一次不该切换的情况（UI-123）
     func toggleVideoByClick() {
@@ -495,9 +577,9 @@ extension BrowserModel {
         if cameraPreviewPopoverOpen { closeCameraPreviewPopover(); return true }
         // 关快捷键速查（KH-13）：幻灯片在放、表也开着时，第一次 Esc 只关表
         if cheatSheetOpen { closeCheatSheet(); return true }
-        // 退出幻灯片（SL-67、SL-68）：排在速查表之后、筛选面板之前
-        if slideshow != nil { stopSlideshow(); return true }
+        // VA5-49：放映时可打开筛选，先关闭筛选并继续放映，再按一次才退出。
         if filterPanelOpen { closeFilterPanel(); return true }
+        if slideshow != nil { stopSlideshow(); return true }
         if infoVisible { setInfoVisible(false); return true }
         // 退出铺满（全屏时没有这一步，VX-53、VX-55）
         if !isFullScreen, fillWindow, canToggleFillWindow { toggleFillWindow(); return true }
@@ -519,6 +601,7 @@ extension BrowserModel {
         if cheatSheetOpen { closeCheatSheet(); return true }
         if filterPanelOpen { closeFilterPanel(); return true }
         if infoVisible { setInfoVisible(false); return true }
+        if isPicking { endPicking(); return true }
         if !grid.selection.isEmpty { deselectAllInGrid(); return true }
         if isFullScreen { toggleFullScreen(); return true }
         return false

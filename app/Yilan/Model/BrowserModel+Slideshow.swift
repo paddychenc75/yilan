@@ -20,7 +20,27 @@ extension BrowserModel {
     var slideshowInterval: Double { Double(settings.slideshowInterval) }
 
     /// 「第几张」：当前这一张在当前列表里的位置（SL-92）；随机时是这一轮已经放了几张（SL-113）
-    var slideshowPosition: Int { slideshow?.deck?.position ?? (currentIndex ?? 0) + 1 }
+    var slideshowPosition: Int {
+        if let deck = slideshow?.deck { return deck.position }
+        if let queue = slideshow?.queue, let url = current?.url { return (queue.firstIndex(of: url) ?? 0) + 1 }
+        return (currentIndex ?? 0) + 1
+    }
+
+    var slideshowTotal: Int { slideshow?.queue?.count ?? items.count }
+
+    func jumpInPresentation(toLast: Bool) {
+        guard slideshow != nil else { return }
+        let url: URL?
+        if var deck = slideshow?.deck {
+            url = deck.jumpToBoundary(last: toLast)
+            slideshow?.deck = deck
+        } else if let queue = slideshow?.queue {
+            url = toLast ? queue.last : queue.first
+        } else {
+            url = toLast ? items.last?.url : items.first?.url
+        }
+        if let url, let index = items.firstIndex(where: { $0.url == url }) { select(index) }
+    }
 
     /// 正在按随机顺序放（控制条的计数前画随机标记，SL-113）
     var slideshowShuffling: Bool { slideshow?.deck != nil }
@@ -39,12 +59,12 @@ extension BrowserModel {
         FileMenuItem(kind: .action(.toggleSlideshow),
                      title: slideshow != nil ? String(localized: "退出幻灯片") : String(localized: "幻灯片播放"),
                      shortcut: menuShortcut(.slideshow),
-                     enabled: canToggleSlideshow)
+                     enabled: slideshow != nil || canStartPresentation)
     }
 
     // MARK: - 开始和退出（3.4.2）
 
-    private func startSlideshow(from item: MediaItem?) {
+    func startSlideshow(from item: MediaItem?, plan: PresentationPlan? = nil, origin: PresentationOrigin? = nil) {
         guard slideshow == nil, canToggleSlideshow else { return }
         // 当前列表是空的：不开始（SL-16）
         guard !items.isEmpty else {
@@ -80,16 +100,32 @@ extension BrowserModel {
         video.slideshowMode = true
         video.slideshowAutoplay = true
         video.onPlayedToEnd = { [weak self] in self?.slideshowVideoDidEnd() }
+        video.onPausedOutside = { [weak self] in
+            guard let self, self.slideshow?.phase == .video, self.slideshow?.looksPaused == false else { return }
+            self.setSlideshowPaused(true)
+        }
         if first.kind == .video, video.isActive {
             video.seek(to: 0, precise: true)
             video.play()
         }
+        presentationOptions.endAudition()
+        presentationOptions.records = [:]
+        presentationOptions.cue = PhotoDateCue()
+        presentationOptions.cueURL = nil
+        slideshowRuntime.origin = origin
+        slideshowRuntime.stripCache = nil
         var session = SlideshowSession()
+        if let plan {
+            session.movieRange = MovieRange(urls: Set(plan.movieItems.map(\.url)), picked: plan.picked, skipped: plan.skipped)
+        }
+        session.hasPhotos = plan.map { $0.photoCount > 0 } ?? items.contains { $0.kind == .image }
+        session.queue = plan?.list.map(\.url)
+        session.scope = plan?.scope
         let now = slideshowRuntime.clock.now
         session.load(first.url, isVideo: first.kind == .video, now: now)
         // 勾着随机顺序：从这一张开始打乱（SL-108）
         if settings.slideshowShuffle {
-            session.deck = ShuffleDeck(items: items.map(\.url), current: first.url, using: &slideshowRuntime.random)
+            session.deck = ShuffleDeck(items: session.queue ?? items.map(\.url), current: first.url, using: &slideshowRuntime.random)
         }
         // 出错卡片要是这一张自己的才按出错算（SL-123）：上一张的 failure 换张时已在 loadCurrent 里当场清掉（阶段 5），
         // 这里再按 failureItem 核对一遍，不拿别的一项的出错算这一张失败、1 秒就跳过；没出结果时按等画面处理，
@@ -100,10 +136,11 @@ extension BrowserModel {
             session.shown(isPreview: shown.isPreview, isCameraPreview: shown.isCameraPreview,
                           animation: Self.animationLength(shown), interval: slideshowInterval, now: now)
         }
-        // 没铺满的话进入铺满：和用户自己打开铺满是同一种状态、同一种 0.25 秒过渡（SL-19、SL-20）
-        if stageMode == .normal { resetEdgeReveal() }
-        withAnimation(.easeOut(duration: 0.25)) { slideshow = session }
+        // 没铺满的话进入铺满：和用户自己打开铺满是同一种状态、同一种过渡（SL-19、SL-20）
+        if stageMode == .normal || edgeBottomRevealed { resetEdgeReveal() }
+        withAnimation(StageMotion.animation) { slideshow = session }
         slideshowRuntime.observeGeneration &+= 1
+        syncPresentationSound()
         installSlideshowObservers()
         observeSlideshowSources()
         syncSlideshowSources()
@@ -118,6 +155,13 @@ extension BrowserModel {
     func stopSlideshow(_ reason: SlideshowStop = .user) {
         guard slideshow != nil else { return }
         let rt = slideshowRuntime
+        let origin = rt.origin
+        let total = slideshowTotal
+        let includesVideo = reason == .finished && visibleStripItems.contains { $0.kind == .video }
+        rt.origin = nil
+        rt.stripCache = nil
+        rt.nextInScope = nil
+        rt.options.audio.stop()
         rt.task?.cancel()
         rt.task = nil
         rt.endTask?.cancel()
@@ -129,15 +173,31 @@ extension BrowserModel {
         rt.fadeURL = nil
         setSlideshowSleepBlocked(false)
         setFloatingBarHold(.slideshowPaused, false)
+        setFloatingBarHold(.slideshowStrip, false)
+        // 旧弹层的延迟关闭不能再改下一轮。系统菜单也占用 .menu，仍在跟踪时由其自行释放。
+        if let holds = slideshow?.holds, holds.contains(.intervalMenu), !holds.contains(.menu) {
+            setFloatingBarHold(.menu, false)
+        }
         video.onPlayedToEnd = nil
+        video.onPausedOutside = nil
         video.slideshowMode = false
         video.slideshowAutoplay = true
         if reason == .user, video.isPlaying { video.pause() }
         if stageMode != .normal { resetEdgeReveal() }
-        withAnimation(.easeOut(duration: 0.25)) { slideshow = nil }
+        withAnimation(StageMotion.animation) { slideshow = nil }
+        if let origin {
+            viewingEffect = origin.effect
+            if reason != .auto {
+                restorePresentation(origin)
+            } else if origin.picking, let saved = origin.grid {
+                // 自动退出时停在大图（SL-103）：开播前的整批勾选先放好，回网格时恢复
+                previewSelection = saved
+            }
+        }
         if reason == .finished {
             showToast(symbol: "", text: String(localized: "幻灯片放完了"),
-                      detail: String(localized: "共 \(items.count) 张", comment: "幻灯片放完的提示条后半句；数字是结束时当前列表的项数"),
+                      detail: includesVideo ? String(localized: "\(total) 项") :
+                        String(localized: "共 \(total) 张", comment: "幻灯片放完的提示条后半句；数字是结束时当前列表的项数"),
                       duration: 2)
             // 幻灯片中欠下的「第一次遇到合成一项」提示（PR-271）：等「放完了」这条显示完再出，免得把它顶掉
             Task { @MainActor [weak self] in
@@ -159,6 +219,7 @@ extension BrowserModel {
         let advance = body(&s, slideshowRuntime.clock.now)
         if s != slideshow { slideshow = s }
         video.slideshowAutoplay = s.videoShouldPlay
+        syncPresentationSound()
         // 暂停着（含确认框）控制条一直显示（SL-91）
         if floatingBarHolds.contains(.slideshowPaused) != s.looksPaused { setFloatingBarHold(.slideshowPaused, s.looksPaused) }
         syncSlideshowSleep()
@@ -200,11 +261,21 @@ extension BrowserModel {
     /// （同一个文件被改写、位置变了，SL-77、SL-82）；换了一张 → 重新计时（SL-63、SL-73、SL-83、SL-125）
     func slideshowCurrentDidLoad() {
         guard let s = slideshow else { return }
+        if let queue = s.queue, !queue.contains(where: { $0 == current?.url }) {
+            guard let fallback = slideshowRuntime.nextInScope ?? queue.first,
+                  let index = items.firstIndex(where: { $0.url == fallback }) else {
+                stopSlideshow(.auto)
+                return
+            }
+            currentIndex = index
+        }
+        slideshowRuntime.nextInScope = nil
         guard let item = current else {
             stopSlideshow(.auto)
             return
         }
         guard item.url != s.showing else { return }
+        if let deck = s.deck, deck.current != item.url { slideshowRuntime.stripCache = nil }
         // 还是同一项、只是显示的文件换了（幻灯片中「只删除 JPEG」当前换成 RAW，⌘Z 后一对重新合上、换回 JPEG）：
         // 原来放的那个文件现在藏在这一项里，不算换了一张，不重新计时（SL-77）
         // 「只删除 JPEG」把当前换成留下的 RAW 也一样：还是这一项，不重新计时
@@ -275,6 +346,10 @@ extension BrowserModel {
             case .none: return false
             }
         }
+        if let queue = slideshow?.queue {
+            guard let position = queue.firstIndex(of: items[i].url) else { return false }
+            return settings.slideshowLoop || queue.indices.contains(position + (delta > 0 ? 1 : -1))
+        }
         return settings.slideshowLoop || items.indices.contains(i + (delta > 0 ? 1 : -1))
     }
 
@@ -283,11 +358,21 @@ extension BrowserModel {
         if var deck = slideshow?.deck {
             var step = delta > 0 ? deck.forward() : deck.back()
             if step == .roundEnded, settings.slideshowLoop {
-                step = deck.newRound(items: items.map(\.url), using: &slideshowRuntime.random).map { .show($0) } ?? .none
+                slideshowRuntime.stripCache = nil
+                step = deck.newRound(items: slideshow?.queue ?? items.map(\.url), using: &slideshowRuntime.random).map { .show($0) } ?? .none
             }
             slideshow?.deck = deck
             guard case .show(let url) = step else { return nil }
             return items.firstIndex { $0.url == url }
+        }
+        if let queue = slideshow?.queue {
+            guard let position = queue.firstIndex(of: items[i].url) else { return nil }
+            var next = position + (delta > 0 ? 1 : -1)
+            if !queue.indices.contains(next) {
+                guard settings.slideshowLoop else { return nil }
+                next = next < 0 ? queue.count - 1 : 0
+            }
+            return items.firstIndex { $0.url == queue[next] }
         }
         let target = i + (delta > 0 ? 1 : -1)
         if items.indices.contains(target) { return target }
@@ -338,8 +423,9 @@ extension BrowserModel {
     func slideshowVideoDidEnd() {
         let rt = slideshowRuntime
         rt.endTask?.cancel()
+        let finished = slideshow?.showing
         rt.endTask = Task { [weak self] in
-            guard let self, !Task.isCancelled, self.slideshow != nil else { return }
+            guard let self, !Task.isCancelled, self.slideshow?.showing == finished else { return }
             self.slideshowRuntime.endTask = nil
             self.updateSlideshow { s, _ in s.videoEnded() }
         }
@@ -378,6 +464,8 @@ extension BrowserModel {
     /// 间隔菜单里的「循环播放」（SL-96、SL-98）：之后到头时按它走，不影响这一张的计时
     func toggleSlideshowLoop() {
         settings.slideshowLoop.toggle()
+        // 不循环时从中间开播，前面那一段原来不在队列里：改成循环后要绕回去放（反过来同理）
+        refreshSlideshowQueue(wraps: settings.slideshowLoop || slideshow?.deck != nil)
     }
 
     /// 间隔菜单里的「随机顺序」（SL-108、SL-118 至 SL-120）：全应用记一个。进行中勾上：从这一张起把其余的打乱，
@@ -386,7 +474,9 @@ extension BrowserModel {
         settings.slideshowShuffle.toggle()
         let on = settings.slideshowShuffle
         guard let showing = slideshow?.showing ?? current?.url else { return }
-        let urls = items.map(\.url)
+        refreshSlideshowQueue(wraps: on || settings.slideshowLoop)
+        let urls = slideshow?.queue ?? items.map(\.url)
+        slideshowRuntime.stripCache = nil
         updateSlideshow { s, now in
             if on {
                 s.deck = ShuffleDeck(items: urls, current: showing, using: &slideshowRuntime.random)
@@ -400,9 +490,28 @@ extension BrowserModel {
 
     /// `items` 变了（删除、同步、改筛选，`items.didSet`）：随机时这一轮跟着去掉没了的、插进新来的（SL-115、SL-116）
     func slideshowItemsDidChange() {
+        slideshowRuntime.stripCache = nil
+        refreshSlideshowQueue(wraps: settings.slideshowLoop || slideshow?.deck != nil)
         guard var deck = slideshow?.deck else { return }
-        deck.reconcile(with: items.map(\.url), using: &slideshowRuntime.random)
+        deck.reconcile(with: slideshow?.queue ?? items.map(\.url), using: &slideshowRuntime.random)
         if deck != slideshow?.deck { slideshow?.deck = deck }
+    }
+
+    /// 按开播时的完整顺序和现在的列表重新算队列：撤销删除、放开筛选、改成循环后，该放的都回到原来的位置
+    private func refreshSlideshowQueue(wraps: Bool) {
+        guard var scope = slideshow?.scope else { return }
+        slideshowRuntime.stripCache = nil
+        let position = slideshow?.showing.flatMap(scope.index(of:))
+        if let half = slideshowRuntime.keptHalf { scope.keep(half.to, insteadOf: half.from) }
+        scope.resolve(available: Set(items.map(\.url)), shown: grouping.shownURL(forFile:))
+        let queue = scope.queue(wraps: wraps, showing: position)
+        let present = Set(queue)
+        if let position, let url = slideshow?.showing, !present.contains(url) {
+            slideshowRuntime.nextInScope = scope.neighbor(of: position, in: present)
+        }
+        slideshow?.scope = scope
+        slideshow?.hasPhotos = items.contains { $0.kind == .image && present.contains($0.url) }
+        slideshow?.queue = queue
     }
 
     /// 随机时往后一张不挨着当前这一张：预加载它，并且不让「取消范围以外的解码」误杀（技术方案 3.4.6）
@@ -437,6 +546,11 @@ extension BrowserModel {
     private func observeSlideshowSources() {
         let generation = slideshowRuntime.observeGeneration
         withObservationTracking {
+            _ = viewingEffect
+            _ = presentationOptions.sound
+            _ = presentationOptions.music
+            _ = video.isMuted
+            _ = video.volume
             _ = filterPanelOpen
             _ = pendingDelete
             _ = pendingBatchDelete
@@ -444,6 +558,7 @@ extension BrowserModel {
             Task { @MainActor [weak self] in
                 guard let self, self.slideshow != nil, self.slideshowRuntime.observeGeneration == generation else { return }
                 self.syncSlideshowSources()
+                self.syncPresentationSound()
                 self.observeSlideshowSources()
             }
         }
@@ -510,6 +625,10 @@ extension BrowserModel {
         guard slideshow != nil else { return nil }
         // “播放 / 暂停”的键（默认空格，⇧空格是派生键）：暂停 / 继续，包括从图标视图进来的（SL-60、SL-62）；
         // 换了键就跟着新键，空格不再暂停（8.37 KO-06）
+        if match?.action == .videoMute {
+            if !isRepeat { video.toggleMute(); syncPresentationSound(); revealFloatingBarForKey() }
+            return true
+        }
         if match?.action == .videoPlayPause {
             if !isRepeat { toggleSlideshowPause() }
             return true

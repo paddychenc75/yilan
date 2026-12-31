@@ -134,6 +134,9 @@ extension BrowserModel {
     /// 在 layoutList 里、重算分组之后、生成 items 之前调
     func carrySelectionToShownFiles() {
         guard !grouping.isEmpty else { return }
+        let saved = slideshowRuntime.origin
+        let stored = [previewSelection, saved?.grid, saved?.preview].compactMap { $0?.selection }.reduce(hiddenPicks) { $0.union($1) }
+        carryPicks(Dictionary(uniqueKeysWithValues: stored.filter(grouping.isHidden).map { ($0, grouping.shownURL(forFile: $0)) }))
         if viewMode == .grid {
             // 复用文件夹同步的改名通道：GridSelection.reconcile 按这张表把选中、焦点、锚点换过去，两个都选中的自然并成一个
             var renames = gridPendingRenames.mapValues { grouping.shownURL(forFile: $0) }
@@ -261,8 +264,10 @@ extension BrowserModel {
     }
 
     /// 当前项合成着时的信息面板一组；不是合成的项时 nil（验不过拆开后面板自然变回普通的，PR-82）
-    var currentPair: PairSummary? {
-        guard let current, let group = grouping.group(for: current) else { return nil }
+    var currentPair: PairSummary? { pairSummary(for: current) }
+
+    func pairSummary(for item: MediaItem?) -> PairSummary? {
+        guard let item, let group = grouping.group(for: item) else { return nil }
         var summary = PairSummary(group: group, protected: protectedURLs)
         summary.peeking = peekingOther
         return summary
@@ -284,8 +289,10 @@ extension BrowserModel {
     var currentProtectionText: String? { currentPair?.protectionText }
 
     /// 两个文件星级不一样时评星组下面的小字（PR-149）。实况照片只看照片（PR-305），没有这一行
-    var currentRatingMismatch: String? {
-        guard let current, let group = grouping.group(for: current), group.kind == .rawPlusJPEG,
+    var currentRatingMismatch: String? { ratingMismatch(for: current) }
+
+    func ratingMismatch(for item: MediaItem?) -> String? {
+        guard let item, let group = grouping.group(for: item), group.kind == .rawPlusJPEG,
               let shown = ratings[group.shown.url], let raw = ratings[group.other.url], shown != raw else { return nil }
         let format = PairSummary.isHEIF(group.shown) ? "HEIF" : "JPEG"
         // 有一个是 0 星时写「未评星」，不写「0 星」（v0.7 设计稿对照，负责人 2026-12-07 定）
@@ -643,10 +650,10 @@ extension BrowserModel {
         slideshowRuntime.keptHalf = nil
         if let removed, let survivor, let group {
             showToast(symbol: "trash", text: OpSummary.trashedOnly(removed: removed, kept: survivor, kind: group.kind),
-                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete, duration: 4)
+                      detail: String(localized: "撤销"), action: .undoDelete, duration: 4)
         } else {
             showToast(symbol: "trash", text: OpSummary.trashedOne(OpPlan()),
-                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undoDelete, duration: 4)
+                      detail: String(localized: "撤销"), action: .undoDelete, duration: 4)
         }
     }
 
@@ -658,8 +665,9 @@ extension BrowserModel {
         let pairs = all.filter { grouping.group(for: $0)?.kind == .rawPlusJPEG }
         guard all.count > 1, !pairs.isEmpty else { return }
         let others = all.filter { grouping.group(for: $0)?.kind != .rawPlusJPEG }
+        let folderNote = skippedFolderNote
         if let plan = planUnitsIfReady(for: pairs, action: .trash, scope: .otherOnly, requiredKind: .rawPlusJPEG) {
-            showRawOnlyConfirm(plan, others: others)
+            showRawOnlyConfirm(plan, others: others, folderNote: folderNote)
             return
         }
         trashBusy = true
@@ -668,12 +676,12 @@ extension BrowserModel {
             trashBusy = false
             // 核对中途按了 Esc：不弹确认框、不动文件、选中不变（PR-24）
             guard !plan.cancelled else { return }
-            showRawOnlyConfirm(plan, others: others)
+            showRawOnlyConfirm(plan, others: others, folderNote: folderNote)
         }
     }
 
     /// 弹批量只删除 RAW 的确认框；一个可删的都没有时不弹，出警告条（PR-199、PR-200）
-    private func showRawOnlyConfirm(_ plan: OpPlan, others: [MediaItem]) {
+    private func showRawOnlyConfirm(_ plan: OpPlan, others: [MediaItem], folderNote: String?) {
         var plan = plan
         plan.notApplicable += others
         guard !plan.units.isEmpty else {
@@ -681,7 +689,7 @@ extension BrowserModel {
             return
         }
         withAnimation(.easeOut(duration: 0.15)) {
-            pendingBatchDelete = BatchDeleteRequest(plan: plan, scope: .some)
+            pendingBatchDelete = BatchDeleteRequest(plan: plan, scope: .some, skippedFolderNote: folderNote)
         }
     }
 

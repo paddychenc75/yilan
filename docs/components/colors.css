@@ -1,0 +1,43 @@
+/* 主文档与示例共用原生语义色，生成的 tokens.css 保留原值。 */
+:root {
+  --controlTint:var(--control);
+  --controlMark:var(--onPrimary);
+  --accent:var(--control);
+  --highlightText:var(--textPrimary);
+}
+:root[data-contrast=more]{--actionPrimary:var(--actionPrimaryHighContrast)}
+@media (prefers-contrast:more){
+  :root:not([data-contrast=normal]){--actionPrimary:var(--actionPrimaryHighContrast)}
+}
+
+/* 系统色只用于交互对照。保留主操作、文本链接、访达标签和内容的语义色。 */
+:root:is([data-mode=system],[data-theme=system]){
+  --control:Highlight;
+  --controlMark:HighlightText;
+  --focus:Highlight;
+  --selectionRing:Highlight;
+  --highlightFill:Highlight;
+  --highlightText:HighlightText;
+}
+@supports (color:AccentColor) {
+  :root:is([data-mode=system],[data-theme=system]){
+    --control:AccentColor;
+    --controlMark:AccentColorText;
+    --focus:AccentColor;
+    --selectionRing:AccentColor;
+  }
+}
+@media (forced-colors:active){
+  :root{--control:Highlight;--controlMark:HighlightText;--focus:Highlight;--selectionRing:Highlight}
+}
+input,progress{accent-color:var(--control)}
+::selection{color:var(--highlightText);background:var(--highlightFill)}
+
+/* outline 在 Chromium 可能把 2.5 取整成 2，使用扩展的阴影保留半点描边。 */
+:is(.tile[aria-pressed=true] .pic,.ytfx-picked)::after{
+  content:'';position:absolute;inset:-2.5px;border-radius:9.5px;
+  box-shadow:0 0 0 2.5px var(--selectionRing);pointer-events:none
+}
+@media(forced-colors:active){
+  :is(.tile[aria-pressed=true] .pic,.ytfx-picked)::after{outline:2px solid Highlight}
+}

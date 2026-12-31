@@ -8,6 +8,8 @@ enum OpenRoute: Sendable, Equatable {
     case sidebar
     /// 上一级（GO-29 至 GO-35）：读不了按 0.7（GO-35）
     case enclosing
+    /// 顶部圆箭头、空状态卡片的「返回」：回到父级网格，只定位刚离开的文件夹（VA4-02）
+    case parentGrid
     /// 上一个 / 下一个文件夹（GO-11 至 GO-28）：读不了按 0.7
     case sibling
     /// 后退 / 前进（GO-36 至 GO-44）：成功后不往后退记录里加
@@ -19,7 +21,7 @@ enum OpenRoute: Sendable, Equatable {
 
 /// 换文件夹（v0.8 第二部分 FT5、FT15 至 FT17）
 extension BrowserModel {
-    /// 换了文件夹就立即收起的提示条（GO-45、GO-59）：“已清除筛选 · 恢复”和带“⌘Z 撤销”的
+    /// 换了文件夹就立即收起的提示条（GO-45、GO-59）：“已清除筛选 · 恢复”和带“撤销 ⌘Z”的
     static let folderBoundToastActions: [ToastAction] = [.restoreFilter, .undo, .undoDelete, .undoExport]
 }
 
@@ -42,7 +44,7 @@ extension BrowserModel {
     /// （筛选、排序、停在的那一张、选中的都不变，不算换文件夹）。欢迎页上只刷边栏。不出提示条
     func refresh() {
         guard canRefresh else { return }
-        sidebar.refresh()
+        sidebar.refresh(using: folderNavIO)
         mediaProbeCache.removeAll()
         retryFailedReads()
         if hasOpenedFolder, folderURL != nil, !folderUnreadable { folderDidChange() }
@@ -101,7 +103,19 @@ extension BrowserModel {
         // 连按时从还没打开完的那个接着往上（v0.8.1 BF12）
         guard canGoEnclosing, let folder = openingFolder ?? folderURL, !isVolumeRoot(folder) else { return }
         let parent = folder.standardizedFileURL.deletingLastPathComponent()
-        open(parent, asFolder: true, via: .enclosing)
+        open(parent, asFolder: true, via: isGrid ? .parentGrid : .enclosing)
+    }
+
+    /// 按钮上的名字指向当前目录的父级。扫描期间重复点按不能再上跳一层。
+    func returnFromEmptyFolder() {
+        guard showsEmptyFolderCard else { return }
+        returnToParentGrid()
+    }
+
+    /// 网格上的返回键与 ⌘↑ 都只定位。显式按键可连续向上，单击按钮要等本次加载结束。
+    func returnToParentGrid() {
+        guard isGrid || showsEmptyFolderCard, openingFolder == nil, canGoEnclosing, let folder = folderURL else { return }
+        open(folder.standardizedFileURL.deletingLastPathComponent(), asFolder: true, via: .parentGrid)
     }
 
     /// 上一个 / 下一个文件夹（GO-11 至 GO-28）。正在找时再按：同一轮多找一个；换了方向：从找到的那个（没有就是当前文件夹）重新找

@@ -28,6 +28,7 @@ final class ImageStageView: NSView {
         case zoomed(ZoomCarry)
     }
 
+    var reducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     var onNavigate: ((Int) -> Void)?
     /// 滚轮分流（v0.7 TW1、TW-26）：监听最先问它，返回 true 表示已处理（缩略图栏、控制条上），这里不再管
     var onWheel: ((NSEvent) -> Bool)?
@@ -43,11 +44,14 @@ final class ImageStageView: NSView {
             // 信息面板开关、进出铺满时图片和四周一起动（设计稿：0.25 秒，VX-83、VX-84、VX-90）。
             // 放大着的时候不做动画，直接重排（放大的位置不动，只是可拖动的范围变了）
             let animated = window != nil && scale == nil
-            if animated, NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            // 进出铺满时放大规则同时在变，用和侧栏、顶栏相同的曲线。其余（信息面板）照旧
+            let staging = needsFitRelayout
+            if animated, reducesMotion {
                 // 减弱动态效果：不做位移，改成 0.2 秒的淡入淡出，不允许跳变（VX-86）
                 crossFadeLayout()
             } else {
-                layoutImage(animated: animated, duration: 0.25)
+                layoutImage(animated: animated, duration: staging ? StageMotion.duration : 0.25,
+                            timing: staging ? StageMotion.timing : nil)
             }
         }
     }
@@ -112,7 +116,14 @@ final class ImageStageView: NSView {
     private let container = CALayer()
     private let imageLayer = CALayer()
     /// 视频画面层（AVPlayerLayer），盖在第一帧静帧上面；还没出画面时透出下面的静帧
-    private var videoLayer: CALayer?
+    private weak var mountedVideo: CALayer?
+    private var videoLayer: CALayer? {
+        guard mountedVideo?.superlayer === container else { return nil }
+        return mountedVideo
+    }
+    /// 特效开启时，真实的视频层在取景窗内。原片舞台仍统一处理点击、拖动与滚轮。
+    var effectVideoRect: CGRect?
+    var pictureFrame: CGRect? { effectVideoRect ?? reportedFrame }
     /// 实况照片播放时的画面层（v0.7 C13，LivePhotoPlayer）：和视频那一层分开，盖在照片上、跟着照片摆
     private var liveLayer: CALayer?
     /// 照片在视图里的显示区域变了（左上角为原点）：「实况」标记贴着它摆（v0.7 PR-60、PR-70）。没有画面时 nil
@@ -121,8 +132,10 @@ final class ImageStageView: NSView {
     }
     private var reportedFrame: CGRect?
     private var content: Content?
-    /// 每个原图像素对应多少点（100% = 1 像素对应 1 点，与“预览”一致）；nil 表示适应窗口
+    /// 照片按屏幕物理像素计算，窗口换屏也保持用户选择的倍率。nil 表示适应窗口。
     private var scale: CGFloat?
+    /// 只记手动定位的水平锚点，侧栏开合时即使一度被夹到边界，关上仍回到原处。
+    private var zoomAnchorX: CGFloat?
     /// 放大时图片中心在视图里的位置
     private var zoomCenter: CGPoint = .zero
     private var reportedZoom: ZoomState?
@@ -221,6 +234,13 @@ final class ImageStageView: NSView {
     }
 
     private var backingScale: CGFloat { window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2 }
+    private var isVideoContent: Bool {
+        guard let content else { return false }
+        return SupportedFormats.videos.contains(content.url.pathExtension.lowercased())
+    }
+
+    /// 不挂在窗口上的视图使用自己的单位坐标。视频保持既有 AVPlayerLayer 的点坐标。
+    private var pixelsPerPoint: CGFloat { isVideoContent ? 1 : (window?.backingScaleFactor ?? 1) }
 
     // MARK: - 内容
 
@@ -237,7 +257,9 @@ final class ImageStageView: NSView {
         }
         let sameFile = old?.url == new?.url
         if !sameFile {
+            zoomClickStartedHere = false
             scale = nil
+            zoomAnchorX = nil
             userTouchedZoom = false
             userPanned = false
             carriedIn = nil
@@ -248,7 +270,7 @@ final class ImageStageView: NSView {
         }
 
         // 切换图片：交叉淡入 0.18s；同一文件换成更清晰的版本：0.3s
-        if allowsFade, old != nil, new != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if allowsFade, old != nil, new != nil, !reducesMotion {
             let fade = CATransition()
             fade.type = .fade
             fade.duration = sameFile ? 0.3 : fadeDuration ?? 0.18
@@ -275,8 +297,9 @@ final class ImageStageView: NSView {
         let fit = fitScale
         guard carry.scale > fit * 1.001 || (minScale < fit * 0.999 && carry.scale >= minScale * 0.999) else { return }
         let s = min(carry.scale, maxScale)
-        let rotated = rotatedPixelSize
+        let rotated = rotatedBaseSize
         scale = s
+        zoomAnchorX = carry.anchor.x
         zoomCenter = ZoomGeometry.center(anchor: carry.anchor,
                                          imageSize: CGSize(width: rotated.width * s, height: rotated.height * s), in: fitArea)
     }
@@ -288,7 +311,7 @@ final class ImageStageView: NSView {
         // 不然横图之间夹一张竖图，位置会越带越偏（v0.8.2）
         if !userTouchedZoom, !userPanned, let carriedIn { return .zoomed(carriedIn) }
         if let scale {
-            let rotated = rotatedPixelSize
+            let rotated = rotatedBaseSize
             let size = CGSize(width: rotated.width * scale, height: rotated.height * scale)
             let frame = CGRect(x: zoomCenter.x - size.width / 2, y: zoomCenter.y - size.height / 2,
                                width: size.width, height: size.height)
@@ -303,10 +326,13 @@ final class ImageStageView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         videoLayer?.removeFromSuperlayer()
-        videoLayer = layer
+        mountedVideo = layer
         if let layer {
+            layer.removeFromSuperlayer()
             layer.masksToBounds = true
             layer.cornerRadius = imageLayer.cornerRadius
+            // 特效取景窗自身负责旋转。回到原片后由 container 统一旋转。
+            layer.setAffineTransform(.identity)
             layer.frame = imageLayer.frame
             container.addSublayer(layer)
         }
@@ -373,15 +399,21 @@ final class ImageStageView: NSView {
     /// 转 90° / 270° 时宽高互换
     private var isQuarterTurned: Bool { rotation % 2 != 0 }
 
-    /// 旋转后在屏幕上占的像素尺寸
-    private var rotatedPixelSize: CGSize {
+    /// 100% 时照片在当前屏幕上的点尺寸
+    private var baseSize: CGSize {
         guard let c = content else { return .zero }
-        return isQuarterTurned ? CGSize(width: c.pixelSize.height, height: c.pixelSize.width) : c.pixelSize
+        let density = pixelsPerPoint
+        return CGSize(width: c.pixelSize.width / density, height: c.pixelSize.height / density)
+    }
+
+    private var rotatedBaseSize: CGSize {
+        let size = baseSize
+        return isQuarterTurned ? CGSize(width: size.height, height: size.width) : size
     }
 
     /// 适应窗口的比例。图片（allowsUpscale）比照片区小时也放大到占满（v0.8.2，以前位图最多 100%）；视频平时最多 100%，铺满、全屏时贴边
     private var fitScale: CGFloat {
-        let size = rotatedPixelSize
+        let size = rotatedBaseSize
         guard let c = content, size.width > 0, size.height > 0 else { return 1 }
         let area = fitArea
         let s = min(area.width / size.width, area.height / size.height)
@@ -438,37 +470,43 @@ final class ImageStageView: NSView {
         CATransaction.commit()
     }
 
-    private func layoutImage(animated: Bool, duration: CFTimeInterval = 0.2) {
+    private func layoutImage(animated: Bool, duration: CFTimeInterval = 0.2, timing: CAMediaTimingFunction? = nil) {
         needsFitRelayout = false
         guard let c = content else { return }
         let s = currentScale
-        let rotated = rotatedPixelSize
+        let rotated = rotatedBaseSize
         // size：屏幕上占的区域（已旋转）；图层本身按未旋转的尺寸摆放，再整体转过去
         let size = CGSize(width: rotated.width * s, height: rotated.height * s)
-        let unrotated = CGSize(width: c.pixelSize.width * s, height: c.pixelSize.height * s)
+        let base = baseSize
+        let unrotated = CGSize(width: base.width * s, height: base.height * s)
         let area = fitArea
         var frame: CGRect
         if scale == nil {
+            zoomAnchorX = nil
             frame = CGRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2, width: size.width, height: size.height)
         } else {
             // 放大时 container.frame 已经是旋转后的外框，zoomCenter 用它的中心
+            if let zoomAnchorX { zoomCenter.x = area.midX + (0.5 - zoomAnchorX) * size.width }
             frame = CGRect(x: zoomCenter.x - size.width / 2, y: zoomCenter.y - size.height / 2, width: size.width, height: size.height)
             // 拖动、滚动、缩放、换上带过来的位置、改四边、拉窗口都走这里：按看得见的那块限制位置
             frame = ZoomPan.clamp(frame, clip: zoomClip, centerIn: area)
             zoomCenter = CGPoint(x: frame.midX, y: frame.midY)
+            if zoomAnchorX == nil { zoomAnchorX = ZoomGeometry.anchor(frame: frame, in: area).x }
         }
         frame = frame.integral
 
-        let animates = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let animates = animated && !reducesMotion
         if animates { freezeInFlightLayout() }
         CATransaction.begin()
         if animates {
             CATransaction.setAnimationDuration(duration)
-            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+            CATransaction.setAnimationTimingFunction(timing ?? CAMediaTimingFunction(name: .easeOut))
         } else {
             CATransaction.setDisableActions(true)
         }
-        let bounds = CGRect(origin: .zero, size: CGSize(width: unrotated.width.rounded(), height: unrotated.height.rounded()))
+        let density = pixelsPerPoint
+        let bounds = CGRect(origin: .zero, size: CGSize(width: (unrotated.width * density).rounded() / density,
+                                                       height: (unrotated.height * density).rounded() / density))
         // bounds / position 不受 transform 影响，直接设置即可
         container.bounds = bounds
         container.position = CGPoint(x: frame.midX, y: frame.midY)
@@ -487,7 +525,7 @@ final class ImageStageView: NSView {
         container.shadowPath = CGPath(roundedRect: container.bounds, cornerWidth: 4, cornerHeight: 4, transform: nil)
         // 放大到每个像素 3 个物理像素以上时用最近邻，方便看清像素
         // 小图适应窗口放大上去的不算「看清像素」，照常平滑
-        imageLayer.magnificationFilter = s * backingScale > 3 && !isFit ? .nearest : .linear
+        imageLayer.magnificationFilter = s * backingScale / density > 3 && !isFit ? .nearest : .linear
         imageLayer.contentsScale = backingScale
         CATransaction.commit()
 
@@ -495,7 +533,8 @@ final class ImageStageView: NSView {
         reportFrame(frame)
         layoutLog?.append(isFit)
         let state = ZoomState(percent: max(1, Int((s * 100).rounded())), isFit: isFit,
-                              canZoomIn: s < maxScale * 0.999, canZoomOut: s > minScale * 1.001)
+                              canZoomIn: s < maxScale * 0.999, canZoomOut: s > minScale * 1.001,
+                              fitPercent: window == nil ? nil : max(1, Int((fitScale * 100).rounded())))
         if state != reportedZoom {
             reportedZoom = state
             onZoomChanged?(state)
@@ -511,13 +550,13 @@ final class ImageStageView: NSView {
 
     private var maxScale: CGFloat { 32 }   // 最大 3200%
 
-    private func zoom(to newScale: CGFloat, around point: CGPoint, animated: Bool) {
+    private func zoom(to newScale: CGFloat, around point: CGPoint, animated: Bool, explicit: Bool = false) {
         guard content != nil else { return }
         userTouchedZoom = true
         let fit = fitScale
         // 0 = 回到适应窗口。小图可以缩到比适应窗口小，到 100% 为止
         let target = newScale == 0 ? fit : max(newScale, minScale)
-        if abs(target - fit) <= fit * 0.001 {
+        if !explicit && abs(target - fit) <= fit * 0.001 {
             scale = nil
             layoutImage(animated: animated)
             return
@@ -525,6 +564,7 @@ final class ImageStageView: NSView {
         let s0 = currentScale
         let s1 = min(target, maxScale)
         let c0 = scale == nil ? CGPoint(x: container.frame.midX, y: container.frame.midY) : zoomCenter
+        zoomAnchorX = nil
         zoomCenter = CGPoint(x: point.x + (c0.x - point.x) * s1 / s0, y: point.y + (c0.y - point.y) * s1 / s0)
         scale = s1
         layoutImage(animated: animated)
@@ -534,10 +574,13 @@ final class ImageStageView: NSView {
         let center = CGPoint(x: fitArea.midX, y: fitArea.midY)
         switch action {
         case .fit: zoom(to: 0, around: center, animated: true)
-        case .actualSize: zoom(to: 1, around: center, animated: true)
-        case .percent200: zoom(to: 2, around: center, animated: true)
-        case .zoomIn: zoom(to: currentScale * 1.25, around: center, animated: true)
-        case .zoomOut: zoom(to: currentScale / 1.25, around: center, animated: true)
+        case .actualSize: zoom(to: 1, around: center, animated: true, explicit: !isVideoContent)
+        case .percent200: zoom(to: 2, around: center, animated: true, explicit: !isVideoContent)
+        case .zoomIn, .zoomOut:
+            let increasing = action == .zoomIn
+            let target = isVideoContent ? (increasing ? currentScale * 1.25 : currentScale / 1.25)
+                : AppSettings.shared.photoZoomStep.target(scale: currentScale, fit: fitScale, increasing: increasing)
+            zoom(to: target, around: center, animated: true)
         case .toggle: toggleZoom(at: center)
         }
     }
@@ -565,8 +608,14 @@ final class ImageStageView: NSView {
                 return
             }
             // 缩放（默认是 ⌃ + 滚轮；设置里选了“缩放”时不按 ⌃ 也缩放）
-            let dy = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY * 0.01 : event.scrollingDeltaY * 0.1
-            zoom(to: currentScale * exp(dy), around: point, animated: false)
+            if event.hasPreciseScrollingDeltas || isVideoContent {
+                let dy = event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 0.01 : 0.1)
+                zoom(to: currentScale * exp(dy), around: point, animated: false)
+            } else if event.scrollingDeltaY != 0 {
+                let target = AppSettings.shared.photoZoomStep.target(scale: currentScale, fit: fitScale,
+                                                                     increasing: event.scrollingDeltaY > 0)
+                zoom(to: target, around: point, animated: false)
+            }
             return
         }
         if scale != nil {
@@ -636,7 +685,13 @@ final class ImageStageView: NSView {
         TitleBarDoubleClick.perform(on: window)
     }
 
+    // AppKit 的连击计数跨视图延续。网格第一下已经打开大图，第二下可能落在视频留白。
+    // 只有同一张大图上开始的双击才能切换缩放，不用延时拦截下一次独立点按。
+    private var zoomClickStartedHere = false
+
     override func mouseDown(with event: NSEvent) {
+        let continuesZoomClick = zoomClickStartedHere
+        zoomClickStartedHere = false
         // 上一次按下如果开始了拖出去，系统的拖动接走了松开，这里收不到 mouseUp：先清掉
         clickDown = nil
         // 标题栏区域归窗口：双击缩放窗口、拖动移动窗口，不碰图片的缩放
@@ -649,18 +704,19 @@ final class ImageStageView: NSView {
         // v0.8 VX16：按在视频画面上。单击要等松开时才知道是点按还是拖（UI-120）；
         // 双击的第二下不切换、也不缩放（UI-121）
         let onVideoPicture = onVideoClick != nil
-            && StageClick.isOnVideoPicture(point, pictureFrame: reportedFrame, context: clickContext)
+            && StageClick.isOnVideoPicture(point, pictureFrame: pictureFrame, context: clickContext)
         if onVideoPicture {
             guard event.clickCount == 1 else { return }
             clickDown = event
             clickMoved = 0
         }
         if event.clickCount == 2 {
-            if allowsZoom { toggleZoom(at: point) }
+            if continuesZoomClick && allowsZoom { toggleZoom(at: point) }
             return
         }
+        zoomClickStartedHere = event.clickCount == 1 && allowsZoom && !onVideoPicture
         // v0.8：适应窗口时按在照片上、移动超过 4 点 = 把这一张拖出去（DR-01 至 DR-03，尽量做）；按在照片外面照旧拖动窗口
-        if scale == nil, event.clickCount == 1, onDragOut != nil, let frame = reportedFrame,
+        if scale == nil, event.clickCount == 1, onDragOut != nil, let frame = pictureFrame,
            frame.contains(point) {
             dragOutDown = event   // 真正开始在 mouseDragged 里
             return
@@ -691,7 +747,7 @@ final class ImageStageView: NSView {
             clickDown = nil
             let point = convert(down.locationInWindow, from: nil)
             clickMoved = max(clickMoved, Self.distance(down, event))
-            if StageClick.togglesVideo(at: point, pictureFrame: reportedFrame, moved: clickMoved,
+            if StageClick.togglesVideo(at: point, pictureFrame: pictureFrame, moved: clickMoved,
                                        clickCount: event.clickCount, context: clickContext) {
                 onVideoClick?()
             }
@@ -721,6 +777,7 @@ final class ImageStageView: NSView {
         userPanned = true
         zoomCenter.x += dx
         zoomCenter.y += dy
+        zoomAnchorX = nil
         layoutImage(animated: false)
     }
 
@@ -787,6 +844,7 @@ enum ZoomPan {
 
 /// SwiftUI 包装
 struct ImageStage: NSViewRepresentable {
+    @ViewerReduceMotion private var reduced
     let content: ImageStageView.Content?
     let insets: NSEdgeInsets
     /// 放大着时画面画在哪块里、能拖到哪（距四边，RootView.zoomClipInsets）；铺满、全屏、视频是 0
@@ -794,6 +852,7 @@ struct ImageStage: NSViewRepresentable {
     let zoomCommand: ZoomCommand?
     var rotation = 0
     var videoLayer: CALayer?
+    var effectVideoRect: CGRect?
     /// 换画面时带过去的比例和位置（保持放大 ZM、临时查看 RAW 的 PR-233）；nil = 回到适应窗口
     var carry: ZoomCarry? = nil
     let onNavigate: (Int) -> Void
@@ -838,6 +897,7 @@ struct ImageStage: NSViewRepresentable {
     }
 
     func updateNSView(_ view: ImageStageView, context: Context) {
+        view.reducesMotion = reduced
         view.onNavigate = onNavigate
         view.onWheel = onWheel
         view.onNeedsFullResolution = onNeedsFullResolution
@@ -859,6 +919,7 @@ struct ImageStage: NSViewRepresentable {
         view.onDragOut = onDragOut
         view.onVideoClick = onVideoClick
         view.clickContext = clickContext
+        view.effectVideoRect = effectVideoRect
         // 要在换图、改四边留白之前设好：那两处的布局直接按新的规则算（进出铺满的 0.25 秒过渡也是）
         view.upscalesToEdge = upscalesToEdge
         // 也要在换图之前：带过来的位置（临时看 RAW，PR-233）按看得见的那块限制

@@ -93,3 +93,70 @@ struct SmallImageFitTests {
         #expect(view.zoomSnapshot == .zoomed(half))
     }
 }
+
+extension SmallImageFitTests {
+    @Test("VA5-24 至 VA5-26：窗口内按屏幕像素计，侧栏开合保留 200% 与左右锚点")
+    func devicePixelZoom() throws {
+        let size = NSSize(width: 1000, height: 800)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let (view, report) = stage()
+        window.contentView = view
+        view.setContent(content("landscape.jpg", 1920, 1080))
+        let fit = try #require(report.zoom?.percent)
+        view.apply(.actualSize)
+        #expect(report.zoom?.percent == 100)
+        #expect(report.zoom?.fitPercent == fit)
+        view.apply(.percent200)
+        view.pan(dx: -200, dy: -80)
+        let before = try #require(report.frame)
+        #expect(report.zoom?.percent == 200)
+        #expect(before.width * window.backingScaleFactor == 3840)
+        let inset = view.fitInsets
+        view.fitInsets = NSEdgeInsets(top: inset.top, left: inset.left + 232, bottom: inset.bottom, right: inset.right)
+        let moved = try #require(report.frame)
+        #expect(abs(moved.midX - before.midX - 116) <= 1)
+        view.fitInsets = inset
+        #expect(report.frame == before)
+        #expect(report.zoom?.percent == 200)
+    }
+
+    @Test("VA5-28、VA5-29：常用档和固定步长可逆，跨过适应位置时停在适应")
+    func zoomLadder() {
+        var scale: CGFloat = 1
+        for percent in [125, 150, 175, 200] {
+            scale = PhotoZoomStep.presets.target(scale: scale, fit: 0.42, increasing: true)
+            #expect(scale == CGFloat(percent) / 100)
+        }
+        for percent in [175, 150, 125, 100] {
+            scale = PhotoZoomStep.presets.target(scale: scale, fit: 0.42, increasing: false)
+            #expect(scale == CGFloat(percent) / 100)
+        }
+        for step in [PhotoZoomStep.ten, .quarter, .half] {
+            let next = step.target(scale: 1, fit: 0.42, increasing: true)
+            #expect(next == CGFloat(100 + step.rawValue) / 100)
+            #expect(step.target(scale: next, fit: 0.42, increasing: false) == 1)
+        }
+        #expect(PhotoZoomStep.half.target(scale: 1, fit: 0.64, increasing: false) == 0.64)
+        #expect(PhotoZoomStep.presets.target(scale: 3, fit: 3.5, increasing: true) == 3.5)
+        #expect(PhotoZoomStep.presets.target(scale: 32, fit: 0.42, increasing: true) == 32)
+    }
+
+    @Test("VA5-30：缩放步长单独保存，无法识别的值沿用常用档位")
+    func zoomStepPersistence() throws {
+        let name = "zoom-tests-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.photoZoomStep == .presets)
+        let oldSize = settings.gridSize
+        settings.photoZoomStep = .quarter
+        let restored = AppSettings(defaults: defaults)
+        #expect(restored.photoZoomStep == .quarter)
+        #expect(restored.gridSize == oldSize)
+        defaults.set(44, forKey: AppSettings.Key.photoZoomStep)
+        #expect(AppSettings(defaults: defaults).photoZoomStep == .presets)
+    }
+}

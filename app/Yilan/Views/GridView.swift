@@ -9,22 +9,28 @@ final class GridLayout: NSCollectionViewLayout {
     /// 筛选后只剩文件夹：格子下面多一行说明（v0.8 GF-73，技术方案 3.3 的附加视图）
     var noMatchRow = false { didSet { if noMatchRow != oldValue { invalidateLayout() } } }
 
-    func frame(at index: Int) -> CGRect { metrics.cellFrame(at: index) }
+    var dated: GridDateLayout?
+
+    func frame(at index: Int) -> CGRect {
+        if let dated, dated.cells.indices.contains(index) { return dated.cells[index] }
+        return metrics.cellFrame(at: index)
+    }
 
     var rows: Int { count == 0 ? 0 : (count - 1) / metrics.columns + 1 }
 
     /// 说明行的位置：最后一行格子下面，左右和格子对齐
     var noMatchFrame: CGRect {
-        let y = GridMetrics.topInset + CGFloat(rows) * metrics.rowStride
+        let y = count == 0 ? GridMetrics.topInset : frame(at: count - 1).maxY + GridMetrics.rowGap
         return CGRect(x: metrics.sideMargin, y: y, width: max(0, metrics.width - metrics.sideMargin * 2), height: GridNoMatchRowView.height)
     }
 
     override var collectionViewContentSize: NSSize {
-        NSSize(width: metrics.width, height: metrics.contentHeight(count: count) + (noMatchRow ? GridNoMatchRowView.height : 0))
+        NSSize(width: metrics.width, height: (dated?.height ?? metrics.contentHeight(count: count)) + (noMatchRow ? GridNoMatchRowView.height : 0))
     }
 
     /// 和这块区域相交的格子
     func indexes(in rect: CGRect) -> Range<Int> {
+        if let dated { return GridDateLayout.visible(dated.cells, in: rect) }
         guard count > 0 else { return 0..<0 }
         let cols = metrics.columns
         let first = max(0, Int(floor((rect.minY - GridMetrics.topInset) / metrics.rowStride)))
@@ -35,6 +41,14 @@ final class GridLayout: NSCollectionViewLayout {
 
     override func layoutAttributesForElements(in rect: NSRect) -> [NSCollectionViewLayoutAttributes] {
         var result = indexes(in: rect).compactMap { layoutAttributesForItem(at: IndexPath(item: $0, section: 0)) }
+        if let dated {
+            for index in GridDateLayout.visible(dated.headings, in: rect) {
+                let path = IndexPath(item: index, section: 0)
+                if let header = layoutAttributesForSupplementaryView(ofKind: GridDateHeading.kind, at: path) {
+                    result.append(header)
+                }
+            }
+        }
         if noMatchRow, noMatchFrame.intersects(rect),
            let row = layoutAttributesForSupplementaryView(ofKind: GridNoMatchRowView.kind, at: IndexPath(item: 0, section: 0)) {
             result.append(row)
@@ -44,6 +58,11 @@ final class GridLayout: NSCollectionViewLayout {
 
     override func layoutAttributesForSupplementaryView(ofKind elementKind: NSCollectionView.SupplementaryElementKind,
                                                        at indexPath: IndexPath) -> NSCollectionViewLayoutAttributes? {
+        if elementKind == GridDateHeading.kind, let dated, dated.headings.indices.contains(indexPath.item) {
+            let a = NSCollectionViewLayoutAttributes(forSupplementaryViewOfKind: elementKind, with: indexPath)
+            a.frame = dated.headings[indexPath.item]
+            return a
+        }
         guard noMatchRow, elementKind == GridNoMatchRowView.kind else { return nil }
         let a = NSCollectionViewLayoutAttributes(forSupplementaryViewOfKind: elementKind, with: indexPath)
         a.frame = noMatchFrame
@@ -109,7 +128,7 @@ final class GridCollectionNSView: NSCollectionView {
                 band.zPosition = 100
                 layer?.addSublayer(band)
             }
-            band.borderColor = NSColor.controlAccentColor.cgColor
+            band.borderColor = NSColor(Look.accentRing).cgColor
             band.backgroundColor = Look.marqueeFill.cgColor
             band.frame = rect
         } else {
@@ -123,12 +142,30 @@ final class GridCollectionNSView: NSCollectionView {
 /// 只认手势开头明显往右的那一次（EnclosingGesture.SwipeStart）；上下滚动、往左滑照常交给系统滚动
 final class GridScrollView: NSScrollView {
     weak var model: BrowserModel?
+    /// 切回网格时，SwiftUI 可能先提交选中项、稍后才把实际视口交给 AppKit。
+    /// 只在完成一次有效布局后补定位，不依赖下一轮主队列一定已经排好。
+    fileprivate var revealAfterLayout: (() -> Void)?
+
+    override func layout() {
+        super.layout()
+        guard let revealAfterLayout, window != nil, contentView.bounds.height >= 1,
+              let documentView, documentView.frame.height >= 1 else { return }
+        self.revealAfterLayout = nil
+        revealAfterLayout()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil && revealAfterLayout != nil { needsLayout = true }
+    }
+
     private var swipeStart = EnclosingGesture.SwipeStart()
     /// 正在跟踪一次轻扫：这次手势剩下的滚动事件（含惯性）都吃掉，不滚格子
     private var trackingSwipe = false
     private var trackingSince: TimeInterval = 0
 
     override func scrollWheel(with event: NSEvent) {
+        revealAfterLayout = nil
         if trackingSwipe {
             // 跟踪一直没收尾（例如网格被换掉）：过 3 秒、又开始了新的一次手势时放掉
             if event.phase.contains(.began), event.timestamp - trackingSince > 3 { trackingSwipe = false } else { return }
@@ -178,13 +215,17 @@ final class GridScrollView: NSScrollView {
 
 /// 图标视图的网格（设计稿 11）：NSCollectionView 包一层
 struct GridCollection: NSViewRepresentable {
+    @ViewerReduceMotion private var reduced
+    @AppStorage("AppleShowScrollBars") private var scrollerPreference: String?
     let model: BrowserModel
-    let items: [MediaItem]
-    /// 文件夹格子（v0.8 FT25）：排在照片前面
-    var folders: [Subfolder] = []
+    let entries: GridEntries
     /// 筛选后只剩文件夹：格子下面的说明行（GF-73）
     var noMatchRow = false
+    var dateGrouping: DateGrouping = .none
+    var dateListVersion = 0
     let selection: Set<URL>
+    var picking = false
+    var focus: URL?
     /// 要显示星标的评分；评星关掉时传空
     let ratings: [URL: Int]
     let size: GridSize
@@ -211,10 +252,7 @@ struct GridCollection: NSViewRepresentable {
         let scroll = GridScrollView()
         scroll.model = model
         scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.scrollerStyle = .overlay
-        scroll.scrollerKnobStyle = .light
-        scroll.autohidesScrollers = true
+        YilanScroller.configure(scroll, preference: scrollerPreference)
         scroll.automaticallyAdjustsContentInsets = false
         scroll.scrollerInsets = NSEdgeInsets(top: 60, left: 0, bottom: 64, right: 0)
         let view = GridCollectionNSView()
@@ -224,6 +262,7 @@ struct GridCollection: NSViewRepresentable {
         view.isSelectable = false
         view.register(GridItem.self, forItemWithIdentifier: GridItem.identifier)
         view.register(GridFolderItem.self, forItemWithIdentifier: GridFolderItem.identifier)
+        view.register(GridDateHeading.self, forSupplementaryViewOfKind: GridDateHeading.kind, withIdentifier: GridDateHeading.identifier)
         view.register(GridNoMatchRowView.self, forSupplementaryViewOfKind: GridNoMatchRowView.kind, withIdentifier: GridNoMatchRowView.identifier)
         view.registerForDraggedTypes([.yilanInternalDrag])
         view.dataSource = context.coordinator
@@ -234,6 +273,7 @@ struct GridCollection: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
+        YilanScroller.compact(scroll, preference: scrollerPreference)
         context.coordinator.update(self)
     }
 
@@ -244,9 +284,11 @@ struct GridCollection: NSViewRepresentable {
         let model: BrowserModel
         let layout = GridLayout()
         private weak var view: GridCollectionNSView?
-        private weak var scroll: NSScrollView?
+        private weak var scroll: GridScrollView?
         /// 格子：文件夹在前、照片在后。格子的位置一律经它换算（技术方案 3.3）
         private var entries = GridEntries(folders: [], items: [])
+        private var lastGrouping: DateGrouping = .none
+        private var lastDateVersion = 0
         private var selection: Set<URL> = []
         private var ratings: [URL: Int] = [:]
         private var dimmed: Set<URL> = []
@@ -259,11 +301,12 @@ struct GridCollection: NSViewRepresentable {
         private var lastHeight: CGFloat = 0
         private var boundsObserver: NSObjectProtocol?
         /// 在多选中的一张上按下、没带修饰键：松手时才收成只选它（按住可以拖出去）
-        private var collapseOnMouseUp: URL?
+        private var reduced = false
+        private var pendingClick: URL?
 
         init(model: BrowserModel) { self.model = model }
 
-        func attach(_ view: GridCollectionNSView, scroll: NSScrollView) {
+        func attach(_ view: GridCollectionNSView, scroll: GridScrollView) {
             self.view = view
             self.scroll = scroll
             model.gridGeometry = self
@@ -275,6 +318,7 @@ struct GridCollection: NSViewRepresentable {
         }
 
         func detach() {
+            scroll?.revealAfterLayout = nil
             if let boundsObserver { NotificationCenter.default.removeObserver(boundsObserver) }
             boundsObserver = nil
             // 快速来回切换时，新网格可能已经登记上了：只摘掉自己
@@ -285,11 +329,15 @@ struct GridCollection: NSViewRepresentable {
 
         func update(_ p: GridCollection) {
             guard let view else { return }
+            reduced = p.reduced
             let metrics = GridMetrics(size: p.size, width: max(p.viewport.width, 1), sideMargin: p.sideMargin)
             let metricsChanged = metrics != layout.metrics
-            let fresh = GridEntries(folders: p.folders, items: p.items)
+            let fresh = p.entries
             let itemsChanged = fresh != entries
             let rowChanged = p.noMatchRow != layout.noMatchRow
+            let groupChanged = p.dateGrouping != lastGrouping || (p.dateGrouping != .none && p.dateListVersion != lastDateVersion)
+            lastGrouping = p.dateGrouping
+            lastDateVersion = p.dateListVersion
             // 拆合引起的重排（PR-17）：重排前记下锚点项和它离可见区顶端的距离
             let anchor = itemsChanged ? keptAnchor() : nil
             entries = fresh
@@ -301,11 +349,12 @@ struct GridCollection: NSViewRepresentable {
             protectedURLs = p.protectedURLs
             pairBadges = p.pairBadges
             hiddenThumbnail = p.hiddenThumbnail
-            if itemsChanged || metricsChanged || rowChanged {
+            if itemsChanged || metricsChanged || rowChanged || groupChanged {
+                layout.dated = entries.groups.isEmpty ? nil : GridDateLayout(metrics: metrics, groups: entries.groups)
                 layout.count = entries.count
                 layout.metrics = metrics
                 layout.noMatchRow = p.noMatchRow
-                if itemsChanged || rowChanged {
+                if itemsChanged || rowChanged || groupChanged {
                     view.reloadData()
                 } else {
                     layout.invalidateLayout()
@@ -316,9 +365,11 @@ struct GridCollection: NSViewRepresentable {
                 if let anchor { restore(anchor) }
             }
             // 不重建，只改看得见的格子的状态
-            for case let item as GridItem in view.visibleItems() {
+            let visible = view.visibleItems()
+            for case let item as GridItem in visible {
                 guard let file = item.cell.item else { continue }
                 item.cell.setSelected(selection.contains(file.url))
+                item.cell.setPicking(p.picking, focused: p.focus == file.url)
                 item.cell.setRating(ratings[file.url] ?? 0)
                 item.cell.setDimmed(dimmed.contains(file.url))
                 item.cell.setPreviewSeen(previewSeen.contains(file.url))
@@ -327,16 +378,26 @@ struct GridCollection: NSViewRepresentable {
                 item.cell.setPairBadge(pairBadges[file.url])
                 item.cell.setThumbnailHidden(hiddenThumbnail == file.url)
             }
-            for case let item as GridFolderItem in view.visibleItems() {
+            for case let item as GridFolderItem in visible {
                 guard let folder = item.cell.folder else { continue }
+                item.cell.reducesMotion = reduced
                 item.cell.setSelected(selection.contains(folder.url))
+                item.cell.setPicking(p.picking, focused: p.focus == folder.url)
                 item.cell.setDimmed(dimmed.contains(folder.url))
             }
             model.gridColumns = metrics.columns
             model.gridVisibleRows = metrics.visibleRows(height: p.viewport.height)
             let heightChanged = abs(p.viewport.height - lastHeight) > 0.5
             lastHeight = p.viewport.height
-            if let request = p.scrollRequest, request.serial != lastScrollSerial {
+            let returning = model.isGrid ? model.gridReturnAnchor : nil
+            if let returning, scroll?.contentView.bounds.height ?? 0 >= 1, entries.index(of: returning.url) != nil {
+                scroll?.revealAfterLayout = nil
+                model.gridReturnAnchor = nil
+                lastScrollSerial = p.scrollRequest?.serial
+                view.layoutSubtreeIfNeeded()
+                restore(returning)
+            } else if let request = p.scrollRequest, request.serial != lastScrollSerial {
+                if let returning, entries.index(of: returning.url) == nil { model.gridReturnAnchor = nil }
                 lastScrollSerial = request.serial
                 view.layoutSubtreeIfNeeded()
                 reveal(request.url)
@@ -353,7 +414,12 @@ struct GridCollection: NSViewRepresentable {
         private func keptAnchor() -> (url: URL, minY: CGFloat, scrollY: CGFloat)? {
             guard let version = model.gridKeepAnchor else { return nil }
             model.gridKeepAnchor = nil
-            guard version == model.itemsVersion, let scroll, let view else { return nil }
+            guard version == model.itemsVersion else { return nil }
+            return visibleAnchor()
+        }
+
+        func visibleAnchor() -> (url: URL, minY: CGFloat, scrollY: CGFloat)? {
+            guard let scroll, let view else { return nil }
             let clip = scroll.contentView.bounds
             let visible = view.indexPathsForVisibleItems().map(\.item).filter { $0 >= 0 && $0 < entries.count }.sorted()
             let index: Int?
@@ -381,15 +447,21 @@ struct GridCollection: NSViewRepresentable {
 
         /// 滚到这一张完整露在顶部栏和信息条之间
         private func reveal(_ url: URL) {
-            guard let scroll, let index = entries.index(of: url) else { return }
+            guard let scroll else { return }
+            scroll.revealAfterLayout = nil
+            guard let index = entries.index(of: url) else { return }
             let frame = layout.frame(at: index)
             let clip = scroll.contentView
-            // 网格刚建出来、还没排进窗口：等排好再滚，不然会被当成滚到 0
-            if clip.bounds.height < 1 {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, let clip = self.scroll?.contentView, clip.bounds.height >= 1 else { return }
+            if scroll.window == nil || clip.bounds.height < 1 || (view?.frame.height ?? 0) < 1 {
+                let request = model.gridScrollRequest
+                let focus = model.grid.focus
+                scroll.revealAfterLayout = { [weak self] in
+                    guard let self, self.model.gridGeometry === self, self.model.isGrid,
+                          self.model.gridScrollRequest == request, self.model.grid.focus == focus,
+                          self.model.gridReturnAnchor == nil else { return }
                     self.reveal(url)
                 }
+                scroll.needsLayout = true
                 return
             }
             // 高度用 SwiftUI 给的：这时候 AppKit 那边可能还没按新尺寸排过，clip 的高度是旧的
@@ -430,6 +502,11 @@ struct GridCollection: NSViewRepresentable {
         private func reportVisible() {
             guard let scroll, !entries.isEmpty else { return }
             let y = scroll.contentView.bounds.minY + 56
+            if let dated = layout.dated {
+                let visible = GridDateLayout.visible(dated.cells, in: CGRect(x: 0, y: y, width: 1, height: 1))
+                model.gridFirstVisible = min(visible.lowerBound, entries.count - 1)
+                return
+            }
             let row = max(0, Int(ceil((y - GridMetrics.topInset) / layout.metrics.rowStride)))
             model.gridFirstVisible = min(row * layout.metrics.columns, entries.count - 1)
         }
@@ -453,25 +530,29 @@ struct GridCollection: NSViewRepresentable {
             cell.setLocked(protectedURLs.contains(file.url))
             cell.setPairBadge(pairBadges[file.url])
             cell.setThumbnailHidden(hiddenThumbnail == file.url)
-            cell.onMouseDown = { [weak self] file, event in self?.mouseDown(file, event) }
-            cell.onMouseUp = { [weak self] file, _ in self?.mouseUp(file) }
+            cell.setPicking(model.isPicking, focused: model.grid.focus == file.url)
+            cell.onMouseDown = { [weak self] file, event in self?.mouseDown(file.url, event) }
+            cell.onMouseUp = { [weak self] file, _ in self?.mouseUp(file.url) }
             cell.onContextClick = { [weak self] file, _ in self?.contextClick(file) }
             cell.onDrag = { [weak self, weak cell] file, event in
                 guard let self, let cell else { return }
-                self.collapseOnMouseUp = nil
+                self.pendingClick = nil
                 self.model.beginGridDrag(file, event: event, from: cell)
             }
             return item
         }
 
-        /// 文件夹格子（v0.8 FT25、FT26、FT29、FT30）：不请求缩略图
+        /// 文件夹格子只用已访问目录的直接子文件作封面，不扫描子目录。
         private func folderItem(_ folder: Subfolder, in collectionView: NSCollectionView, at indexPath: IndexPath) -> NSCollectionViewItem {
             let made = collectionView.makeItem(withIdentifier: GridFolderItem.identifier, for: indexPath)
             guard let item = made as? GridFolderItem else { return made }
             let cell = item.cell
+            cell.reducesMotion = reduced
             cell.configure(folder: folder, metrics: layout.metrics, selected: selection.contains(folder.url), dimmed: dimmed.contains(folder.url))
+            cell.showRecentCover(model.recents.folders, memory: model.folderMemory)
             cell.setDropTarget(dropTarget == folder.url)
-            cell.onMouseDown = { [weak self] folder, event in self?.folderMouseDown(folder, event) }
+            cell.setPicking(model.isPicking, focused: model.grid.focus == folder.url)
+            cell.onMouseDown = { [weak self] folder, event in self?.mouseDown(folder.url, event) }
             cell.onMouseUp = { [weak self] folder, _ in self?.mouseUp(folder.url) }
             cell.onContextClick = { [weak self, weak cell] folder, event in
                 guard let self, let cell else { return }
@@ -479,7 +560,7 @@ struct GridCollection: NSViewRepresentable {
             }
             cell.onDrag = { [weak self, weak cell] folder, event in
                 guard let self, let cell else { return }
-                self.collapseOnMouseUp = nil
+                self.pendingClick = nil
                 self.model.beginFolderDrag(folder, event: event, from: cell, image: cell.dragImage())
             }
             cell.onOpen = { [weak self] folder in self?.model.enterFolder(folder) }
@@ -488,6 +569,13 @@ struct GridCollection: NSViewRepresentable {
 
         func collectionView(_ collectionView: NSCollectionView, viewForSupplementaryElementOfKind kind: NSCollectionView.SupplementaryElementKind,
                             at indexPath: IndexPath) -> NSView {
+            if kind == GridDateHeading.kind {
+                let view = collectionView.makeSupplementaryView(ofKind: kind, withIdentifier: GridDateHeading.identifier, for: indexPath)
+                if let heading = layout.dated?.heading(at: indexPath.item) {
+                    (view as? GridDateHeading)?.configure(model: model, heading: heading, entries: entries)
+                }
+                return view
+            }
             let view = collectionView.makeSupplementaryView(ofKind: kind, withIdentifier: GridNoMatchRowView.identifier, for: indexPath)
             (view as? GridNoMatchRowView)?.onClear = { [weak self] in self?.model.clearFilterWithToast() }
             return view
@@ -501,42 +589,38 @@ struct GridCollection: NSViewRepresentable {
 
         // MARK: 鼠标
 
-        private func mouseDown(_ file: MediaItem, _ event: NSEvent) {
-            let command = event.modifierFlags.contains(.command), shift = event.modifierFlags.contains(.shift)
-            collapseOnMouseUp = nil
-            if event.clickCount == 2, !command, !shift {
-                model.openFromGrid(file.url)    // 双击：看大图（spec V3-01）
-            } else if !command, !shift, model.grid.selection.contains(file.url), model.grid.isMultiple {
-                collapseOnMouseUp = file.url
+        /// 先等松手，拖动不切换选择、不打开大图。修饰键沿用原生范围和增减语义。
+        private func mouseDown(_ url: URL, _ event: NSEvent) {
+            pendingClick = nil
+            guard event.clickCount == 1 else { return }
+            let command = event.modifierFlags.contains(.command)
+            let shift = event.modifierFlags.contains(.shift)
+            if command || shift {
+                if command && !shift && !model.isPicking { model.beginPicking() }
+                model.pickingMode = true
+                model.gridClick(url, command: command, shift: shift)
             } else {
-                model.gridClick(file.url, command: command, shift: shift)
+                pendingClick = url
             }
         }
-
-        private func mouseUp(_ file: MediaItem) { mouseUp(file.url) }
 
         private func mouseUp(_ url: URL) {
-            if collapseOnMouseUp == url { model.gridClick(url, command: false, shift: false) }
-            collapseOnMouseUp = nil
-        }
-
-        /// 文件夹格子：双击进去（GF-36、GF-37，带 ⌘ ⇧ 不算双击）；点按、⌘ 点按、⇧ 点按同照片格子（GF-48）
-        private func folderMouseDown(_ folder: Subfolder, _ event: NSEvent) {
-            let command = event.modifierFlags.contains(.command), shift = event.modifierFlags.contains(.shift)
-            collapseOnMouseUp = nil
-            if event.clickCount == 2, !command, !shift {
+            defer { pendingClick = nil }
+            guard pendingClick == url, model.isGrid, !model.batchRunning else { return }
+            if model.isPicking {
+                model.pickingMode = true
+                model.gridClick(url, command: true, shift: false)
+            } else if let folder = model.subfolders.first(where: { $0.url == url }) {
                 model.enterFolder(folder)
-            } else if !command, !shift, model.grid.selection.contains(folder.url), model.grid.isMultiple {
-                collapseOnMouseUp = folder.url
             } else {
-                model.gridClick(folder.url, command: command, shift: shift)
+                model.openFromGrid(url)
             }
         }
 
-        /// 右键文件夹格子（GF-90、GF-91）：不在选中里时先只选中它；菜单只对这一个文件夹
+        /// 文件夹菜单只处理命中目录，选片时不改变正在操作的批次。
         private func folderContextClick(_ folder: Subfolder, event: NSEvent, in cell: NSView) {
             guard model.canShowGridMenu else { return }
-            model.prepareFolderContextMenu(folder)
+            if !model.isPicking { model.prepareFolderContextMenu(folder) }
             ContextMenuPresenter.popUp(Self.folderMenu(model, folder), upward: false)
         }
 
@@ -577,10 +661,9 @@ struct GridCollection: NSViewRepresentable {
         /// 鼠标下面能放的文件夹格子（GF-112、GF-114）
         private func folderUnder(_ info: NSDraggingInfo, in view: GridCollectionNSView) -> Subfolder? {
             let point = view.convert(info.draggingLocation, from: nil)
-            for index in layout.indexes(in: CGRect(origin: point, size: CGSize(width: 1, height: 1))) where index < entries.folders.count {
+            for index in layout.indexes(in: CGRect(origin: point, size: CGSize(width: 1, height: 1))) {
                 let frame = layout.frame(at: index)
-                guard frame.contains(point) else { continue }
-                let folder = entries.folders[index]
+                guard frame.contains(point), case .folder(let folder)? = entries.entry(at: index) else { continue }
                 let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
                 if let cell = (view.item(at: IndexPath(item: index, section: 0)) as? GridFolderItem)?.cell,
                    !cell.touches(CGRect(origin: local, size: CGSize(width: 1, height: 1))) { return nil }
@@ -638,9 +721,14 @@ struct GridCollection: NSViewRepresentable {
 
         /// 在某一张上点右键（spec M2-03、X4-01）
         private func contextClick(_ file: MediaItem) {
-            guard model.canShowGridMenu else { return }
-            if !model.grid.selection.contains(file.url) { model.gridClick(file.url, command: false, shift: false) }
-            ContextMenuPresenter.show(model.fileMenu(.gridItem), openWith: { [model] in model.openWithItems() }) { [model] in model.perform($0) }
+            guard model.canShowGridMenu,
+                  let menu = model.withGridMenuTarget(file, { model.fileMenu(.gridItem) }) else { return }
+            let selection = model.grid.selection
+            ContextMenuPresenter.show(menu, openWith: { [model] in
+                model.withGridMenuTarget(file) { model.openWithItems() } ?? []
+            }) { [model] action in
+                model.performGridContextAction(action, target: file, selection: selection)
+            }
         }
 
         /// 在空白处点右键（spec M5-01）
@@ -687,6 +775,7 @@ struct GridCollection: NSViewRepresentable {
                 let hit = urls(touching: rect, in: view)
                 // ⌘：框内的在原有选择上切换；⇧：加入；都没按：只选框内的
                 let new = command ? base.symmetricDifference(hit) : base.union(hit)
+                if !new.isEmpty { model.pickingMode = true }
                 model.gridViewSelectionChanged(new)
                 view.displayIfNeeded()
             }

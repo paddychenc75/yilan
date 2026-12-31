@@ -7,6 +7,7 @@ import SwiftUI
 /// 标题栏在 RootView+TitleBar.swift（甲），大图区在 RootView+Stage.swift（乙），图标视图和卡片在 RootView+Cards.swift（丙）。
 /// 别的文件要用到的状态和函数不写 private（模块内可见）。body 的层次结构谁都不改，要加一层就并进自己文件里已有的那一层函数
 struct RootView: View {
+    @Environment(\.displayScale) var displayScale
     @State var model = BrowserModel.shared
     @State private var window: NSWindow?
     @State private var monitors = EventMonitors()
@@ -14,15 +15,10 @@ struct RootView: View {
     @State var hoveringFilterButton = ShotHooks.filterHover
     /// 正在拖入文件：遮罩上的说明
     @State private var drop: DropSummary?
-    /// 顶部栏控件的实测宽度（中英文不同），决定收缩到哪一档
-    @State var barWidths = TopBarWidths()
-    /// 图标视图里计数和工具组的实测宽度
-    @State var gridCounterWidth: CGFloat = 96
-    @State var gridCounterShortWidth: CGFloat = 60
-    @State var gridToolsWidth: CGFloat = 70
     @State var updater = UpdateChecker.shared
     /// 系统「减弱动态效果」：视图切换只淡入淡出（spec V2-03）
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    var reduceMotion: Bool { model.settings.reducesMotion(system: systemReduceMotion) }
 
     var body: some View {
         GeometryReader { geo in
@@ -35,7 +31,7 @@ struct RootView: View {
             let inset = stageFrame.contentMinX
             let size = CGSize(width: max(0, full.width - inset), height: full.height)
             let layout = StageLayout(size: size, mode: model.stageMode, panelOpen: showsInfoPanel, stageInset: stageFrame.contentInset,
-                                     windowWidth: full.width)
+                                     windowWidth: full.width, slideshowCount: model.slideshow == nil ? nil : model.slideshowTotal)
             ZStack(alignment: .topLeading) {
             // 背景：铺满整个窗口（边栏下面也是同一片环境光）
             ZStack {
@@ -71,15 +67,12 @@ struct RootView: View {
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
                 topBar(layout)
-                cards(size, docked: stageFrame.docked)
+                cards(size, docked: stageFrame.docked, dropping: drop != nil)
                 overlays(layout)
                 updateSheet(size)
                 // 筛选面板画在提示卡片、提示条上面（spec R5-06）
                 if model.filterPanelOpen && model.hasOpenedFolder && topVisible {
-                    let widths = effectiveBarWidths(size)
-                    let tier = TopBarTier.choose(width: size.width, widths: widths,
-                                                 hasZoom: titleZoom != nil)
-                    filterPanel(size: size, tier: tier, widths: widths, topOffset: layout.fullScreen ? menuBarHeight : 0)
+                    filterPanel(size: size, topOffset: layout.fullScreen ? menuBarHeight : 0)
                         .offset(y: layout.fullScreen ? menuBarHeight : 0)
                 } else if hoveringFilterButton && model.hasOpenedFolder && topVisible {
                     conditionList(size: size)
@@ -87,9 +80,26 @@ struct RootView: View {
                 }
             }
             .frame(width: size.width, height: size.height)
+            .opacity(model.frameRequest == nil ? 1 : 0)
+            .disabled(model.frameRequest != nil)
+            .allowsHitTesting(model.frameRequest == nil)
+            .accessibilityHidden(model.frameRequest != nil)
             .padding(.leading, inset)
+            // 保留下层的网格滚动位置、勾选和大图倍率。编辑器与浏览共用一份目录和窗口控件。
+            if let request = model.frameRequest {
+                FrameEditor(model: model, request: request)
+                    .id(request.id)
+                    .windowDismissBehavior(.disabled)
+                    .frame(width: size.width, height: size.height)
+                    .padding(.leading, inset)
+            }
             // 边栏（停靠、或自动收起时临时浮出）：画在看图区上面，拖入遮罩、速查表下面
-            sidebarLayer(presentation, size: full)
+            // 外面固定套一层：直接放在这里，收起时系统会把正在滑出的边栏排到最底下，被背景盖住，看着像瞬间消失
+            ZStack(alignment: .topLeading) { sidebarLayer(presentation, size: full) }
+                .frame(width: full.width, height: full.height, alignment: .topLeading)
+                .disabled(!model.frameSidebarEnabled)
+                .allowsHitTesting(model.frameSidebarEnabled)
+                .accessibilityHidden(!model.frameSidebarEnabled)
             // 边栏停靠时，标题栏里边栏玻璃上方那一段也能拖窗口、双击照系统设置（SB-205）
             if presentation.docked {
                 WindowDragStrip()
@@ -124,9 +134,20 @@ struct RootView: View {
             .onChange(of: full.width) { _, w in model.sidebarLayoutChanged(windowWidth: w) }
             // 玻璃悬停提示（小漏斗、实况标记、临时看 RAW）画在最上层，按整个窗口算位置、不出窗口边（GlassTip.swift）
             .glassTipLayer()
+            .sheet(item: Binding(get: { model.movieRequest }, set: { request in
+                if request == nil, let current = model.movieRequest { model.closeMovie(current) }
+            })) { session in
+                MovieEditor(model: model, session: session, available: full, reveal: { model.revealSavedMovie(session) }) {
+                    model.closeMovie(session)
+                }
+            }
         }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
+        .environment(\.viewerReduceMotion, model.settings.reduceMotion)
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced, model.viewSwitch != nil { model.endViewSwitch() }
+        }
         .background(WindowAccessor(onWindow: {
             window = $0
             KeyRouter.shared.mainWindow = $0
@@ -140,7 +161,10 @@ struct RootView: View {
             // 边栏：列卷、检查收藏、在后台重读展开过的层（受保护位置一律不碰，SB-91、SB-92）
             model.sidebar.start()
             // 截图参数 `--shot-sidebar=hidden`：边栏收起（会记进 --defaults-suite 指定的独立设置域）
-            if ShotHooks.sidebar == "hidden" { model.sidebar.userWantsVisible = false }
+            if ShotHooks.sidebar == "hidden" {
+                model.sidebar.userWantsVisible = false
+                model.sidebar.welcomeVisible = false
+            }
             if ShotHooks.sidebar == "overlay" {
                 Task {
                     try? await Task.sleep(for: .seconds(1.5))
@@ -203,18 +227,11 @@ struct RootView: View {
 
     // MARK: - 控件显示规则
 
-    /// 顶部一排：窗口里随自动隐藏；全屏时鼠标碰到顶边才出现；
-    /// 铺满时鼠标进入顶部 56 才出现，被筛选面板等钉住时不收回，不看「自动隐藏控件」（VX-63、VX-66、VX-70）
-    var topVisible: Bool {
-        switch model.stageMode {
-        case .normal: return model.chromeVisible
-        case .fill: return model.edgeTopRevealed || model.edgeTopPinned
-        case .fullScreen: return model.edgeTopRevealed
-        }
-    }
+    var topVisible: Bool { model.topToolbarVisible }
 
     /// 缩略图栏：全屏、铺满时鼠标到底部边缘才浮出来（VX-65、VX-70、VX-71）
     var bottomVisible: Bool {
+        if let session = model.slideshow { return session.stripVisible }
         switch model.stageMode {
         case .normal: return model.chromeVisible
         case .fill: return model.edgeBottomRevealed || model.edgeBottomPinned
@@ -243,9 +260,7 @@ struct RootView: View {
     private func updateSheet(_ size: CGSize) -> some View {
         if let release = updater.sheetRelease {
             ZStack(alignment: .top) {
-                Color.black.opacity(0.38)
-                    .contentShape(Rectangle())
-                    .onTapGesture {}
+                YilanDim()
                 UpdateSheet(release: release, current: updater.current.display, language: LanguageSettings.shared.running,
                             maxHeight: min(620, size.height - 80),
                             onSkip: { updater.skip() }, onLater: { updater.later() }, onDownload: { updater.openDownload() })
@@ -346,7 +361,7 @@ final class EventMonitors {
         remove()
         // 大图区的右键菜单（spec M1）。在窗口层面接：箭头、播放按钮、出错卡片这些盖在大图上的控件上点右键也要弹（spec M1-03）
         tokens.append(NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { event in
-            guard ContextClick.matches(event), let w = window(), event.window === w, w.attachedSheet == nil,
+            guard model.frameRequest == nil, ContextClick.matches(event), let w = window(), event.window === w, w.attachedSheet == nil,
                   let content = w.contentView, !model.isGrid, model.canShowContextMenu else { return event }
             model.dismissFillHint()   // 这个监听吃掉事件时后面的监听收不到，在这里也关一次（VX-38）
             // 边栏停靠时看图区从边栏右边开始（v0.8 SB-05）：在边栏上点的不归这里
@@ -355,16 +370,22 @@ final class EventMonitors {
             let p = NSPoint(x: event.locationInWindow.x - inset, y: event.locationInWindow.y)
             guard p.x >= 0, !model.sidebar.overlayOpen else { return event }
             guard StageZones.isStage(x: p.x, yFromTop: size.height - p.y, size: size, mode: model.stageMode,
-                                     stripShown: model.stageMode == .fill ? model.stripVisible && model.edgeBottomRevealed : model.stripVisible,
+                                     stripShown: model.slideshow?.stripVisible ?? (model.stripVisible && (model.stageMode != .fill || model.edgeBottomRevealed)),
                                      topShown: model.stageMode == .fill ? model.edgeTopRevealed || model.edgeTopPinned : true,
-                                     infoVisible: model.infoVisible, stageInset: model.stageContentInset) else { return event }
+                                     infoVisible: model.infoVisible, stageInset: model.stageContentInset,
+                                     slideshowCount: model.slideshow == nil ? nil : model.slideshowTotal,
+                                     slideshowBarWidth: model.floatingBarVisible ? model.wheelBarWidth : nil) else { return event }
             ContextMenuPresenter.show(model.fileMenu(.single), openWith: { model.openWithItems() }) { model.perform($0) }
             return nil
         } as Any)
         tokens.append(NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .scrollWheel, .leftMouseDown, .rightMouseDown]) { event in
-            if let w = window(), event.window === w {
+            if let w = window(), event.window === w, model.frameRequest == nil {
                 // 点一下鼠标铺满的提示立刻消失，这次点击照常起作用（VX-38）
-                if event.type == .leftMouseDown || event.type == .rightMouseDown { model.dismissFillHint() }
+                if event.type == .leftMouseDown || event.type == .rightMouseDown {
+                    model.dismissFillHint()
+                    // 点了搜索框以外的地方：键盘还给照片，搜索文字和结果留着（VA3-25）
+                    model.endSidebarSearch(clickedAt: event.locationInWindow, in: w)
+                }
                 // 用鼠标点了（不论点在哪）：键盘焦点回到图片，强调色的选中行消失（v0.8 SB-82、SB-143）。右键、⌃点按不算（SB-160）
                 if event.type == .leftMouseDown, !event.modifierFlags.contains(.control) { model.sidebar.leaveKeyboardFocus(openPending: false) }
                 model.noteMouseActivity()
@@ -391,6 +412,12 @@ final class EventMonitors {
                 if let item { model.menuItemWillSend(item) }
             }
         })
+        // “按远近”按本地日期分，过了零点、改了时间或时区要重新分（VA5-105）
+        for (name, zone) in [(Notification.Name.NSCalendarDayChanged, false), (.NSSystemClockDidChange, false), (.NSSystemTimeZoneDidChange, true)] {
+            menuObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { model.groupDayDidChange(zoneChanged: zone) }
+            })
+        }
         // 右键菜单、「⋯」菜单等系统菜单开着：控制条不淡出（VX-13）。菜单开着时主线程的计时任务仍会跑，所以要另设
         for (name, on) in [(NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false)] {
             menuObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
@@ -485,7 +512,7 @@ enum WindowStyler {
         window.titlebarAppearsTransparent = true
         window.styleMask.insert(.fullSizeContentView)
         window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(red: 5 / 255, green: 5 / 255, blue: 6 / 255, alpha: 1)
+        window.backgroundColor = NSColor(Theme.stage)
         window.acceptsMouseMovedEvents = true
         window.minSize = NSSize(width: 640, height: 440)
         window.isMovableByWindowBackground = false
@@ -704,32 +731,26 @@ struct FolderSearchChip: View {
     let forward: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
-            ProgressView().controlSize(.small).tint(.white).frame(width: 16, height: 16)
+        YilanToastBar {
+            YilanToastSpinner()
             Text(forward ? String(localized: "正在找下一个文件夹…", comment: "GO-T06 前半句：底部提示，带转圈")
                          : String(localized: "正在找上一个文件夹…", comment: "GO-T07 前半句：往前找时"))
-                .font(.system(size: 12.5, weight: .medium))
             + Text(verbatim: " ")
             + Text(String(localized: "按 Esc 取消", comment: "GO-T06、GO-T07 后半句（灰色）"))
-                .font(.system(size: 12.5, weight: .regular))
-                .foregroundStyle(Theme.text3)
+                .fontWeight(.regular)
+                .foregroundStyle(YilanColor.textTertiary)
         }
-        .lineLimit(1)
-        .foregroundStyle(.white)
-        .padding(.horizontal, 14)
-        .frame(height: 36)
         .fixedSize()
-        .thickGlass(Capsule())
         .allowsHitTesting(false)
     }
 }
 
-/// 标题栏里边栏玻璃上方那一段（v0.8 SB-205）：边栏停靠时这里没有大图区接鼠标，放一块透明的视图——
+/// 侧栏与内容区共用的标题栏空白区域。
 /// 按住拖动移动窗口，双击照系统设置（和大图区的标题栏那一段同一套，TitleBarDoubleClick）
 struct WindowDragStrip: NSViewRepresentable {
     final class StripView: NSView {
         override func mouseDown(with event: NSEvent) {
-            guard let window else { return }
+            guard let window, !window.styleMask.contains(.fullScreen), window.attachedSheet == nil else { return }
             if event.clickCount == 2 { TitleBarDoubleClick.perform(on: window) }
             else if event.clickCount == 1 { window.performDrag(with: event) }
         }

@@ -1,0 +1,58 @@
+/* 对齐以圆的中心为基准。装饰层不参与排版，水平光学校正只做一次。 */
+.pagerFace {
+  --pressedFill:linear-gradient(#ffffff4d,#ffffff2b),#30313385;
+  position:relative; display:grid; place-items:center; flex:none;
+  width:var(--pagerSize); height:var(--pagerSize); border-radius:50%;
+  background:linear-gradient(#ffffff2b,#ffffff12),#26272975;
+  color:var(--pagerArrow); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+  box-shadow:inset 0 0 0 .8px #ffffff21,inset 0 1px #ffffff12,0 2px 5px #0004;
+}
+.pagerFace > .pagerHighlight {
+  position:absolute; inset:0; border-radius:inherit; background:var(--pressedFill);
+}
+:is(.sampleStage,#pagerPhotos) .pagerFace > svg {
+  display:block; position:relative; width:var(--pagerArrowSize); height:var(--pagerArrowSize);
+  stroke-width:1.8; transform:translateX(var(--pagerArrowNudge));
+}
+.pagerFace[data-direction=previous] { scale:-1 1 }
+.pagerFace:is([data-state=hover],[data-state=release]),
+#pagerPhotos button:enabled:hover .pagerFace {
+  color:var(--pagerArrowHover); background:linear-gradient(#ffffff3d,#ffffff1f),#2c2d2f80;
+  box-shadow:inset 0 0 0 .8px #ffffff21,0 2px 6px #0003,0 10px 28px #0004;
+}
+.pagerFace[data-state=press],
+#pagerPhotos button:enabled:active .pagerFace {
+  background:var(--pressedFill); color:var(--pagerArrowHover); transform:scale(var(--pagerPressScale));
+}
+
+/* 交互样本只调整内层图形，焦点和圆形点击区始终固定。 */
+.pagerDemo { padding:12px; background:var(--surfaceSidebar) }
+#pagerPhotos { position:relative; aspect-ratio:1.65; border-radius:10px; overflow:hidden; background:#111 }
+#pagerPhotos img { display:block; width:100%; height:100%; object-fit:cover }
+#pagerPhotos button {
+  position:absolute; top:50%; transform:translateY(-50%); padding:0; border-radius:50%; background:none;
+  transition:opacity var(--pagerFadeIn) ease-out;
+}
+#pagerPhotos button:first-of-type { left:var(--edgeInset) }
+#pagerPhotos button:last-of-type { right:var(--edgeInset) }
+#pagerPhotos button:disabled { cursor:default }
+#pagerPhotos button:disabled .pagerFace { color:var(--pagerArrowDisabled); opacity:var(--pagerDisabledOpacity); box-shadow:none }
+#pagerPhotos button:focus-visible { outline:2px solid var(--focus); outline-offset:3px }
+#pagerPhotos button .pagerFace { transition:transform .2s cubic-bezier(.2,.8,.2,1),color var(--pagerFadeIn) }
+@media (hover:hover) {
+#pagerPhotos.peek button:not(:focus-visible):not(.near) {
+  opacity:0; pointer-events:none; transition:opacity var(--pagerFadeOut) ease-in-out var(--pagerFadeOutDelay)
+}
+}
+.pagerMeta,.pagerDemo label,.pagerSizes button { display:flex; justify-content:space-between; align-items:center }
+.pagerMeta { margin:14px 4px 8px; font-size:14px }
+.pagerMeta output { color:var(--selectionLabel); font-size:12px; font-variant-numeric:tabular-nums }
+.pagerDemo p { margin:4px; color:var(--textSecondary); line-height:1.65 }
+.pagerDemo label { margin:12px 4px 0; padding-top:10px; border-top:1px solid var(--divider); cursor:pointer }
+.pagerSizes { margin-top:18px; border-block:1px solid var(--divider); padding:6px 0 }
+.pagerSizes button { width:100%; padding:0 10px; min-height:32px; color:var(--textSecondary) }
+.pagerSizes span { color:var(--selectionLabel); font:12px var(--mono) }
+#pagerExample>a { color:var(--link); margin-top:14px; padding:4px }
+@media(prefers-reduced-motion:reduce) {
+  #pagerPhotos button .pagerFace { transition:none; transform:none!important }
+}

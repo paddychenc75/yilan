@@ -40,10 +40,27 @@ struct CreatedFolder: Equatable, Sendable {
     /// 建好时所在的卷（st_dev）。卷被拔掉再插上编号会变，那时当成“已经不是当初那个”，留着不删（安全的一边）
     let volumeID: String
 
-    fileprivate init(url: URL, fileID: UInt64, volumeID: String) {
+    let creationDate: Date?
+    let modificationDate: Date?
+    let addedDate: Date?
+
+    fileprivate init(url: URL, attributes: stat) {
         self.url = url
-        self.fileID = fileID
-        self.volumeID = volumeID
+        self.fileID = UInt64(attributes.st_ino)
+        self.volumeID = String(attributes.st_dev)
+        // 新目录尚未出现在下次扫描里。仍在创建队列上取本项日期，文件身份以 mkdir 后的 lstat 为准。
+        let values = try? url.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey, .addedToDirectoryDateKey])
+        creationDate = values?.creationDate
+        modificationDate = values?.contentModificationDate
+        addedDate = values?.directoryAddedDate
+    }
+}
+
+extension URLResourceValues {
+    /// APFS 缺失添加时间时，列目录预取可能得到 Unix 0，单项查询则为空。仅添加时间做此处理。
+    var directoryAddedDate: Date? {
+        guard let date = addedToDirectoryDate, date.timeIntervalSince1970 != 0 else { return nil }
+        return date
     }
 }
 
@@ -67,6 +84,10 @@ struct Subfolder: Equatable, Sendable {
     var name: String { url.lastPathComponent }
     /// 文件编号：当前文件夹在访达里被改名时，靠它在上一级里认出来（SB-127）
     let fileID: UInt64?
+    /// 仅来自列目录时该目录项自己的属性；不遍历目录内的文件。
+    var creationDate: Date? = nil
+    var modificationDate: Date? = nil
+    var addedDate: Date? = nil
 }
 
 /// 列一层子文件夹的结果
@@ -249,15 +270,46 @@ enum FolderIO {
     /// 列一层子文件夹（SB-102 至 SB-105）：“.”开头的、系统标了隐藏的、包、符号链接、访达替身都不要。在 DiskQueues 上调
     static func listSubfolders(_ url: URL, disk: Disk = .live) -> ListOutcome { disk.listSubfolders(url) }
 
+    /// 只探测可见子行的下一层。遇到第一个可列目录即停，普通文件连资源属性也不读。
+    /// 超预算、权限不足和设备断开都返回未知，保留用户主动展开或重试的入口。
+    static func containsSubfolder(_ url: URL, limit: Int = 4096) -> Bool? {
+        let fd = open(url.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        guard let directory = fdopendir(fd) else { close(fd); return nil }
+        defer { closedir(directory) }
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isHiddenKey, .isSymbolicLinkKey, .isAliasFileKey]
+        var remaining = limit
+        while true {
+            errno = 0
+            guard let entry = readdir(directory) else { return errno == 0 ? false : nil }
+            // . 和 .. 不计入预算。隐藏文件也必须计数，不能因不可见而无限遍历。
+            let hidden = entry.pointee.d_name.0 == 46
+            if hidden && (entry.pointee.d_namlen == 1 || (entry.pointee.d_namlen == 2 && entry.pointee.d_name.1 == 46)) { continue }
+            guard remaining > 0 else { return nil }
+            remaining -= 1
+            if hidden { continue }
+            let type = Int32(entry.pointee.d_type)
+            guard type == DT_DIR || type == DT_UNKNOWN else { continue }
+            let name = withUnsafePointer(to: &entry.pointee.d_name) {
+                String(validatingCString: UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self))
+            }
+            guard let name else { return nil }
+            let child = url.appendingPathComponent(name, isDirectory: true)
+            guard let values = try? child.resourceValues(forKeys: keys), values.isDirectory != nil else { return nil }
+            if isListableSubfolder(name: name, values: values) { return true }
+        }
+    }
+
     static func listSubfoldersLive(_ url: URL) -> ListOutcome {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .isHiddenKey, .isSymbolicLinkKey, .isAliasFileKey, .fileIdentifierKey]
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isHiddenKey, .isSymbolicLinkKey, .isAliasFileKey,
+                                         .fileIdentifierKey, .creationDateKey, .contentModificationDateKey, .addedToDirectoryDateKey]
         do {
             let urls = try FileManager.default.contentsOfDirectory(
-                at: url, includingPropertiesForKeys: keys,
+                at: url, includingPropertiesForKeys: Array(keys),
                 options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants, .skipsPackageDescendants])
             var folders: [Subfolder] = []
             for child in urls {
-                guard let v = try? child.resourceValues(forKeys: Set(keys)) else { continue }
+                guard let v = try? child.resourceValues(forKeys: keys) else { continue }
                 if let folder = subfolder(child, v) { folders.append(folder) }
             }
             return .listed(sortSubfolders(folders))
@@ -294,7 +346,8 @@ enum FolderIO {
     /// 替身是文件（实验 X21）
     static func subfolder(_ url: URL, _ v: URLResourceValues) -> Subfolder? {
         guard isListableSubfolder(name: url.lastPathComponent, values: v) else { return nil }
-        return Subfolder(url: url, fileID: v.fileIdentifier)
+        return Subfolder(url: url, fileID: v.fileIdentifier, creationDate: v.creationDate,
+                         modificationDate: v.contentModificationDate, addedDate: v.directoryAddedDate)
     }
 
     // MARK: 探测位置
@@ -373,7 +426,7 @@ enum FolderIO {
         guard lstat(url.path, &st) == 0 else {
             return .failure(.failed(problem(for: posixError(errno), onNetworkVolume: isOnNetworkVolume(parent.path))))
         }
-        return .success(CreatedFolder(url: url, fileID: UInt64(st.st_ino), volumeID: String(st.st_dev)))
+        return .success(CreatedFolder(url: url, attributes: st))
     }
 
     // MARK: 删空文件夹

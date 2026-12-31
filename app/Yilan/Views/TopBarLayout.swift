@@ -191,3 +191,98 @@ struct TopBarTier: Equatable {
         return widths.identity + min(room.rounded(.down), fileLineShortfall)
     }
 }
+
+/// 0.9：把可用宽度留给名称和命令。勾选数量、当前张序号、文件名均不参与工具组的选档。
+/// 传入的 width 已扣除常驻侧栏，返回的位置和筛选浮层都在同一坐标系。
+struct ViewingToolbarLayout: Equatable {
+    struct Labels {
+        var filter: CGFloat = 26
+        var sort: CGFloat = 26
+        var arrange: CGFloat = 65
+        var effect: CGFloat = 26
+        var frame: CGFloat = 52
+        var play: CGFloat = 26
+        var options: CGFloat = 52
+        var select: CGFloat = 26
+    }
+    static let height: CGFloat = 36
+    static let back: CGFloat = height
+    static let utility: CGFloat = 80
+    static let groupInset: CGFloat = 4
+    static let button: CGFloat = 32
+    static let innerGap: CGFloat = 6
+    static let divider: CGFloat = 13     // 两边各 6
+    static let clearSlot: CGFloat = 32
+    let leading, trailing, gap: CGFloat
+    let titleWidth, filterWidth, sortWidth: CGFloat
+    let effectWidth, frameWidth, playWidth, selectionWidth: CGFloat
+    let cover, browseLabels, fullSort, actionLabels: Bool
+    let clearFilter: Bool
+    var browseWidth: CGFloat {
+        guard filterWidth > 0 else { return sortWidth > 0 ? 8 + sortWidth : 0 }
+        return 8 + filterWidth + (clearFilter ? Self.clearSlot : 0) + Self.divider + sortWidth
+    }
+    var actionWidth: CGFloat {
+        guard playWidth > 0 else { return 0 }
+        if frameWidth == 0 { return 8 + playWidth + Self.divider + Self.button }
+        let effect = effectWidth > 0 ? effectWidth + Self.innerGap : 0
+        return 8 + effect + frameWidth + Self.innerGap + playWidth
+    }
+    var filterRight: CGFloat { leading + Self.back + gap + titleWidth + gap + Self.groupInset + filterWidth }
+    var requiredWidth: CGFloat {
+        leading + Self.back + gap + titleWidth + (browseWidth > 0 ? gap + browseWidth : 0)
+        + gap + Self.utility + (actionWidth > 0 ? gap + actionWidth : 0)
+        + (selectionWidth > 0 ? gap + selectionWidth : 0) + trailing
+    }
+
+    init(width: CGFloat, inset: CGFloat, grid: Bool, media: Bool, clear: Bool,
+         name: CGFloat, labels: Labels = .init(), summaryWidth: CGFloat = 0, foldersOnly: Bool = false) {
+        // 停靠时与网格首末列、底栏分隔线共用基线。未停靠时给红绿灯和侧栏开关留出位置。
+        let left: CGFloat = inset > 0 ? StageFrame.gap : 132
+        let compact = width - left < 695
+        let right: CGFloat = inset > 0 ? StageFrame.gap : (compact ? 12 : 32)
+        let space: CGFloat = compact ? 6 : 12
+        let select: CGFloat = grid ? max(compact ? 58 : 74, labels.select + 20) : 0
+        let available = width - left - right - Self.back - Self.utility - 2 * space - select - (grid ? space : 0)
+        // 先保留目录名。筛选、排序同档收起，看图时特效、加框和放映再一起收。
+        let play = grid ? max(labels.play + 42, labels.options + 42 - Self.divider - Self.button) : labels.play + 42
+        let detail = labels.frame + 42 + Self.innerGap + labels.effect + 58 + Self.innerGap
+        let fullActions = 8 + play + (grid ? Self.divider + Self.button : detail)
+        let browseExtras = 8 + Self.divider + (clear ? Self.clearSlot : 0)
+        let iconBrowse = 2 * 36 + browseExtras
+        // 选中状态的英文放映选项比较长。先保证常见的四字目录名不省略，再给它展开文字。
+        let titleReserve = min(116, max(65, name + 25))
+        let canShowActions = media && (grid || !compact) && available >= fullActions + iconBrowse + 2 * space + titleReserve
+        let action: CGFloat = canShowActions ? fullActions : (grid ? 85 : 116)
+        let remaining = media ? available - 2 * space - action - browseExtras : available
+        let canShowBrowse = media && !compact && remaining >= 2 * 58 + labels.filter + labels.sort + 92
+        let useFullTitle = canShowBrowse && grid && remaining >= 2 * 58 + labels.filter + labels.arrange + 130
+        let baseFilter: CGFloat = canShowBrowse ? labels.filter + 58 : 36
+        let sort: CGFloat = canShowBrowse ? (useFullTitle ? labels.arrange : labels.sort) + 58 : 36
+        // 短摘要按实际字宽展开，避免清除键和条件之间空出半个按钮。
+        let summaryRoom = clear && canShowBrowse
+            ? min(104, max(0, summaryWidth - labels.filter), max(0, remaining - baseFilter - sort - 165)) : 0
+        let filter = baseFilter + summaryRoom
+        // 仅有目录时仍能改分组。没有照片和视频可筛选或播放。
+        let sortOnly = grid && foldersOnly && !media
+        let folderLabel = sortOnly && available >= labels.arrange + 58 + 8 + space + titleReserve
+        let folderWidth: CGFloat = folderLabel ? labels.arrange + 58 : 36
+        let titleRoom = media ? remaining - filter - sort : available - (sortOnly ? folderWidth + 8 + space : 0)
+        let showCover = titleRoom >= 132 && !compact
+        leading = left
+        trailing = right
+        gap = space
+        cover = showCover
+        titleWidth = min(max(32, titleRoom), min(238, name + 25 + (showCover ? 58 : 0)))
+        browseLabels = canShowBrowse || folderLabel
+        fullSort = useFullTitle || folderLabel
+        clearFilter = clear && media
+        filterWidth = media ? filter : 0
+        sortWidth = media ? sort : (sortOnly ? folderWidth : 0)
+        actionLabels = canShowActions
+        effectWidth = !grid && media ? (canShowActions ? labels.effect + 58 : 32) : 0
+        frameWidth = !grid && media ? (canShowActions ? labels.frame + 42 : 32) : 0
+        playWidth = media ? (canShowActions ? play : 32) : 0
+        selectionWidth = select
+    }
+}

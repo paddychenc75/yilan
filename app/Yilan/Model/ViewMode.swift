@@ -22,9 +22,9 @@ enum GridSize: Int, Sendable, CaseIterable, Comparable {
 
     static func < (a: GridSize, b: GridSize) -> Bool { a.rawValue < b.rawValue }
 
-    /// 缩略图区宽、高（4:3）
+    /// 缩略图区宽、高（VA4-06，统一 3:2）
     var box: CGFloat { CGFloat(rawValue) }
-    var boxHeight: CGFloat { (box * 0.75).rounded() }
+    var boxHeight: CGFloat { (box * 2 / 3).rounded() }
 
     var larger: GridSize { Self.allCases.first { $0 > self } ?? self }
     var smaller: GridSize { Self.allCases.last { $0 < self } ?? self }
@@ -62,6 +62,13 @@ struct GridSelectionState: Equatable, Sendable {
     static func single(_ url: URL?) -> GridSelectionState {
         guard let url else { return .empty }
         return GridSelectionState(selection: [url], focus: url, anchor: url, lastClicked: url)
+    }
+
+    /// 文件换了地址（改名、合成一项换了显示的文件）：选中、焦点、起点一起换过去
+    func renamed(_ map: [URL: URL]) -> GridSelectionState {
+        let to = { (url: URL) in map[url] ?? url }
+        return GridSelectionState(selection: Set(selection.map(to)), focus: focus.map(to), anchor: anchor.map(to),
+                                  lastClicked: lastClicked.map(to))
     }
 
     var isMultiple: Bool { selection.count > 1 }
@@ -276,11 +283,11 @@ struct GridMetrics: Equatable, Sendable {
         return max(1, Int((usable + Self.minColumnGap) / (cellWidth + Self.minColumnGap)))
     }
 
-    /// 列间距平均分
+    /// 间距保留余数，在列坐标上统一舍入，避免每个间隙都丢掉一截，导致末列偏左。
     var columnGap: CGFloat {
         let n = columns
         guard n > 1 else { return 0 }
-        return max(Self.minColumnGap, ((width - sideMargin * 2 - CGFloat(n) * cellWidth) / CGFloat(n - 1)).rounded(.down))
+        return max(Self.minColumnGap, (width - sideMargin * 2 - CGFloat(n) * cellWidth) / CGFloat(n - 1))
     }
 
     var rowStride: CGFloat { cellHeight + Self.rowGap }
@@ -290,18 +297,25 @@ struct GridMetrics: Equatable, Sendable {
         max(1, Int((height - Self.topInset - Self.bottomInset + Self.rowGap) / rowStride))
     }
 
-    /// 缩略图在缩略图区里的大小：比 4:3 更扁的顶满宽，其余顶满高（spec V1-02）
+    /// 固定外框包含延色区。勾选、命中、框选和拖动都用它，切换大图时只取内部真实画面。
+    var tileRect: CGRect {
+        CGRect(x: Self.boxInset, y: Self.boxInset, width: size.box, height: size.boxHeight)
+    }
+
+    /// 缩略图保持完整构图，极端长宽比也至少保留一点（VA4-06）。
     func thumbnailSize(aspect: CGFloat) -> CGSize {
-        let a = aspect > 0 ? aspect : 1.5
-        if a >= size.box / size.boxHeight { return CGSize(width: size.box, height: (size.box / a).rounded()) }
-        return CGSize(width: (size.boxHeight * a).rounded(), height: size.boxHeight)
+        guard aspect.isFinite, aspect > 0 else { return tileRect.size }
+        if aspect >= size.box / size.boxHeight {
+            return CGSize(width: size.box, height: max(1, (size.box / aspect).rounded()))
+        }
+        return CGSize(width: max(1, (size.boxHeight * aspect).rounded()), height: size.boxHeight)
     }
 
     /// 第 index 个格子在网格内容里的位置（左上为原点，y 向下）
     func cellFrame(at index: Int) -> CGRect {
         let cols = columns
         let row = index / cols, col = index % cols
-        return CGRect(x: sideMargin + CGFloat(col) * (cellWidth + columnGap),
+        return CGRect(x: sideMargin + (CGFloat(col) * (cellWidth + columnGap)).rounded(),
                       y: Self.topInset + CGFloat(row) * rowStride,
                       width: cellWidth, height: cellHeight)
     }
@@ -312,10 +326,10 @@ struct GridMetrics: Equatable, Sendable {
         return max(Self.topInset + CGFloat(rows) * rowStride - (rows > 0 ? Self.rowGap : 0) + Self.bottomInset, 1)
     }
 
-    /// 缩略图在格子里的位置：在 4:3 的缩略图区里居中
+    /// 原画面在统一缩略图区里居中，转场从真实边缘出发。
     func thumbnailRect(aspect: CGFloat) -> CGRect {
         let s = thumbnailSize(aspect: aspect)
-        let box = CGRect(x: Self.boxInset, y: Self.boxInset, width: size.box, height: size.boxHeight)
+        let box = tileRect
         return CGRect(x: (box.midX - s.width / 2).rounded(), y: (box.midY - s.height / 2).rounded(), width: s.width, height: s.height)
     }
 

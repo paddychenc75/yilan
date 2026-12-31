@@ -29,13 +29,16 @@ extension BrowserModel {
     }
 
     /// 菜单里两项能不能用：有文件，没有别的批量操作、确认框（spec X3-08）
-    var canTransfer: Bool {
-        !transferTargets.isEmpty && !batchRunning && !trashBusy && !pairCheckRunning && !batchModalOpen && pendingDelete == nil
+    var canTransfer: Bool { canTransfer(transferTargets) }
+
+    func canTransfer(_ targets: [MediaItem]) -> Bool {
+        !targets.isEmpty && !batchRunning && !trashBusy && !pairCheckRunning && !batchModalOpen && pendingDelete == nil
             && pendingBatchDelete == nil && mainWindowIsKey && !updateSheetOpen
     }
 
     /// 「移动到文件夹…」能不能用：受保护的不移动（系统不让、一览也不为此解锁），只选了受保护的时是灰的（LK8-02）
-    var canMove: Bool { canTransfer && transferTargets.contains { !isProtected($0) } }
+    var canMove: Bool { canMove(transferTargets) }
+    func canMove(_ targets: [MediaItem]) -> Bool { canTransfer(targets) && targets.contains { !isProtected($0) } }
 
     /// 「移动到文件夹…」置灰时的悬停提示：只有一项、是合成的一项时写明哪个文件锁定（PR-211），否则照 0.6
     var moveProtectedHint: String {
@@ -73,7 +76,7 @@ extension BrowserModel {
             ? String(localized: "复制 \(count) 项到…", comment: "选择目标文件夹面板的标题；%lld 是数量")
             : String(localized: "移动 \(count) 项到…", comment: "选择目标文件夹面板的标题；%lld 是数量")
         panel.title = title
-        panel.message = title
+        panel.message = [title, skippedFolderNote].compactMap { $0 }.joined(separator: "\n")
         panel.prompt = mode == .copy ? String(localized: "复制到这里") : String(localized: "移动到这里")
         // 上次选的文件夹还在不在改在读盘队上查，点菜单不等它（v0.8 MN-30）：查到了面板换到那里；查不到（断开的 NAS 上）
         // 就不设，面板停在系统默认的位置。面板开着时主线程照样处理排进来的事，结果回来时面板已经关了就不管
@@ -403,10 +406,13 @@ extension BrowserModel {
         let moved = result.placed
         if !moved.isEmpty {
             // 这一步自己建的文件夹记进撤销记录：撤销后空了就删（NF-43、FV-68）
-            let info = MoveUndoInfo(createdFolder: created, title: origin == .newFolder ? .newFolderWithSelection : .moveToFolder)
+            let info = MoveUndoInfo(createdFolder: created, title: origin == .newFolder ? .newFolderWithSelection : .moveToFolder,
+                                    unpicked: !wasPicked(moved.flatMap(\.files).map(\.item.url) + moved.map(\.shown.url)))
             undoHistory.push(.moveBatch(moved, info))
             for side in moved.flatMap(\.files).compactMap(\.sidecar) { sidecars.noteRemoved(side.source) }
             let gone = Set(moved.flatMap(\.files).map(\.item.url))
+            // 选片时拖走的是没勾的：勾选留着（X8-01）
+            let keepsPicks = isPicking && grid.selection.isDisjoint(with: gone)
             var target: MediaItem?
             if isGrid {
                 // 焦点落在第一个被移走的文件原来的位置上现在的那一张（同 X3-10）
@@ -423,7 +429,7 @@ extension BrowserModel {
             // 列表一次性更新，选中集合里移走的自动去掉（spec R9-08）
             replaceFiles(allFiles.filter { !gone.contains($0.url) }, showing: target)
             // 图标视图里拖动移走（拖到文件夹格子、边栏）：什么都不选，文件夹格子也不选；焦点留在上面定的那一格（GF-115）
-            if isGrid, origin == .drag, !grid.selection.isEmpty {
+            if isGrid, origin == .drag, !keepsPicks, !grid.selection.isEmpty {
                 grid = GridSelection.deselectAll(grid)
                 syncCurrentToGrid()
             }
@@ -433,13 +439,13 @@ extension BrowserModel {
         if !result.untouched.isEmpty {
             showToast(symbol: "stop.circle",
                       text: OpSummary.withCompanionIssues(String(localized: "已停止：\(moved.count) 项已移动，\(result.untouched.count) 项没有移动", comment: "移动到文件夹被停止后的提示条"), result.companionIssues),
-                      detail: moved.isEmpty ? nil : String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"),
+                      detail: moved.isEmpty ? nil : String(localized: "撤销"),
                       action: moved.isEmpty ? nil : .undo, duration: 4)
         } else if !moved.isEmpty {
             if plan.units.count == 1, let only = moved.first, plan.splitNow.contains(where: { $0.url == only.shown.url }) {
                 // 单项当场验不过：只移动了显示的那个，带撤销（PR-21、PR-22）
                 showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitOne(.move, name: only.shown.name),
-                          detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undo,
+                          detail: String(localized: "撤销"), action: .undo,
                           tone: .warning, solid: true, duration: 4)
                 return
             }
@@ -451,9 +457,9 @@ extension BrowserModel {
                                        split: plan.units.count > 1 ? plan.splitNow.count : 0, newFolder: finish.newFolder)
             // 最后接「· 那里现在有 N 项」（FV-67、FV-100、FV-103）
             let (body, note) = OpSummary.withCount(OpSummary.withCompanionIssues(text, issues), count: finish.count)
-            // 送到常用文件夹（设计稿 464）、用所选项新建文件夹（画板 526）的提示条「⌘Z 撤销」前面不画圆点；0.6 的「移动到文件夹…」照旧
+            // 送到常用文件夹（设计稿 464）、用所选项新建文件夹（画板 526）的提示条“撤销 ⌘Z”前面不画圆点；0.6 的「移动到文件夹…」照旧
             showToast(symbol: "folder", text: body,
-                      detail: String(localized: "⌘Z 撤销", comment: "删除后提示条里可以点的链接"), action: .undo,
+                      detail: String(localized: "撤销"), action: .undo,
                       tone: issues.isEmpty ? .normal : .warning, solid: !issues.isEmpty, duration: 4,
                       dotless: origin == .favorite || origin == .newFolder, note: note)
         }
@@ -501,8 +507,13 @@ extension BrowserModel {
                 replaceFiles(newAll, showing: nil)
                 // 移回来的文件全部选中，第一张滚到可见
                 let visible = Set(itemURLs).intersection(urls)
-                setGridSelection(GridSelection.replace(with: visible, state: grid, items: itemURLs))
-                if let first = items.first(where: { visible.contains($0.url) }) { requestGridScroll(to: first.url) }
+                let first = items.first { visible.contains($0.url) }
+                if isPicking, info.unpicked {
+                    if let first { focusRestored(first.url) }
+                } else {
+                    selectRestored(visible)
+                    if let first { requestGridScroll(to: first.url) }
+                }
             } else {
                 replaceFiles(newAll, showing: Self.firstByName(here))
                 showFirstInList(of: here)

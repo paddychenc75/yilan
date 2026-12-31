@@ -31,7 +31,7 @@ struct SortOrderTests {
         #expect(back == ItemSortOrder(key: .captureTime, ascending: true))
         let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(object["key"] as? String == "captureTime" && object["ascending"] as? Bool == true)
-        #expect(SortKey.allCases.map(\.rawValue) == ["name", "captureTime", "modified"])
+        #expect(SortKey.allCases.map(\.rawValue) == ["name", "captureTime", "added", "created", "modified", "rating"])
     }
 }
 

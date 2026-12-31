@@ -1,0 +1,87 @@
+/* 相框示例用正在编辑的照片代替公共背景叠片。 */
+.studio:has(.fpDemo,.fpShelf) .prints { display:none }
+.studio:has(.fpDemo,.fpShelf) .dock { margin-left:0;width:100% }
+.studio:has(.fpDemo,.fpShelf) .partPreview { max-width:none }
+.studio:has(.fpDemo,.fpShelf) .announce { left:25%;width:50% }
+.fpDemo { display:flex;align-items:center;justify-content:center;gap:130px }
+.fpPaper,.fpPrint { filter:drop-shadow(0 4px 6px #0006) }
+.fpPaper { --border:calc(7.5px * var(--fpFactor));padding:var(--border);margin:calc(15px - var(--border));background:#fbfaf6;position:relative }
+.fpPaper img { display:block;width:150px;height:100px;object-fit:cover }
+.fpPaper:has(i) { padding:5px 5px 25px;margin:0 10px }
+.fpPaper i { position:absolute;inset:auto 0 0;line-height:25px;text-align:center;font-family:Georgia,serif;font-size:calc(10px * var(--fpFactor));color:#221f1b }
+.fpPrint { width:200px;height:144px }
+.fpProof { display:block;stroke:none;fill:none;width:100%;height:100% }
+.fpProof text { fill:#221f1b;font-family:ui-monospace,monospace }
+.fpPrint .fpProof text { fill:currentColor }
+.ovSample .fpDemo { gap:9px }
+.ovSample .fpPaper { --border:calc(3.15px * var(--fpFactor));margin:calc(6.3px - var(--border)) }
+.ovSample .fpPaper img { width:63px;height:42px }
+
+/* 盘心是唯一的旋转基点。SVG 刻线可超出热区，事件只落在直径 110 的圆内。 */
+.fpDialWrap { display:grid;justify-items:center;width:116px;gap:2px }
+.fpDial { width:110px;aspect-ratio:1;display:grid;place-items:center;position:relative;border-radius:50%;touch-action:none;cursor:grab }
+.fpDial * { pointer-events:none }
+.fpDial::before { content:"";position:absolute;inset:8.636%;border-radius:50%;background:linear-gradient(135deg,#525252,#1b1b1b);box-shadow:inset 0 0 0 1.5px #ffffff38,0 4px 10px #000d }
+.fpDial svg { position:absolute;inset:0;width:100%;height:100%;overflow:visible;stroke:#ffffff61;stroke-width:1.2 }
+.fpDial .fpLit { stroke:var(--control) }
+.fpDial span { position:absolute;width:1.818%;height:7.273%;top:13.636%;background:var(--control);border-radius:2px;transform-origin:50% 500%;transform:rotate(var(--fpAngle)) }
+.fpDial b { position:relative;font-size:14px;font-weight:400;font-variant-numeric:tabular-nums }
+.fpDial:active { cursor:grabbing }
+.fpDial:focus-visible { outline:2px solid var(--focus);outline-offset:5px }
+.fpDial[aria-disabled=true] { opacity:.45;cursor:default }
+.ovSample .fpDialWrap,.ovSample .fpDial { width:58px }
+.ovSample .fpDial b { font-size:10px }
+
+/* 展开组只改变本组的宽度与三张小样的位置，五个组名始终共用底线。 */
+.fpShelfRoot { container-type:inline-size }
+.fpShelf { --photo:clamp(47px,calc((100cqi - 162px)/7),108px);display:flex;align-items:center;gap:16px;height:116px }
+.fpGroup {
+  display:grid;gap:8px;text-align:center;font-size:12px;width:calc(var(--photo) + 12px);
+  --duration:var(--yl-coverCollapseDuration);transition:width var(--duration) ease-out
+}
+.fpGroup.fpOpen { --duration:var(--yl-coverExpandDuration);width:calc(var(--photo)*3 + 30px) }
+.fpSlot { position:relative;height:90px }
+.fpStyle {
+  width:calc(var(--photo) + 6px);position:absolute;top:0;left:50%;flex-direction:column;gap:3px;border-radius:9px;
+  transform:translateX(-50%);transition:transform var(--duration) ease-out
+}
+.fpStyle[data-layer="0"] { z-index:1 }
+.fpGroup:not(.fpOpen) .fpStyle[data-layer="2"] { pointer-events:none;transform:translateX(calc(-50% - 9px)) rotate(-9deg) }
+.fpGroup:not(.fpOpen) .fpStyle[data-layer="1"] { pointer-events:none;transform:translateX(calc(-50% + 9px)) rotate(8deg) }
+.fpOpen .fpStyle { transform:translateX(calc(-50% + var(--step) * (var(--photo) + 12px))) }
+.fpStyle span {
+  display:block;width:100%;height:70px;border-radius:9px;padding:3px;
+  transition:background var(--yl-feedbackDuration),box-shadow var(--yl-feedbackDuration)
+}
+.fpStyle .fpProof { filter:drop-shadow(0 4px 4px #0008) }
+.fpStyle small { font-size:11px;white-space:nowrap;transition:opacity var(--duration) }
+.fpGroup:not(.fpOpen) small { opacity:0 }
+.fpStyle:hover span { background:var(--hover) }
+.fpStyle:active span { background:var(--pressed) }
+.fpStyle[aria-pressed=true] span { background:var(--selection);box-shadow:inset 0 0 0 1px var(--selectionRing) }
+.fpStyle[aria-pressed=true]:hover span { background:var(--selectionHover) }
+.fpStyle[aria-pressed=true] small { color:var(--selectionLabel) }
+.studio[data-bg="2"] .fpShelf { color:var(--onPrimary);--muted:#374b44;--selectionLabel:#174e45;--selectionRing:#24655a }
+.studio[data-bg="2"] :is(.fpDialWrap,.fpColorSet) small { color:#233830 }
+
+/* 总览只展开一组，左右键换组，三款始终可以分别选择。 */
+.ovSample .fpShelf { --photo:min(48px,calc((100cqi - 62px)/3));height:62px }
+.ovSample .fpGroup:not(.fpOpen),.ovSample .fpStyle small { display:none }
+.ovSample .fpGroup { gap:2px;font-size:11px;color:var(--textSecondary);width:calc(var(--photo)*3 + 24px) }
+.ovSample .fpSlot,.ovSample .fpStyle span { height:40px }
+.ovSample .fpOpen .fpStyle { transform:translateX(calc(-50% + var(--step) * (var(--photo) + 9px))) }
+.ovSample .fpStyle span { border-radius:6px }
+.fpPrev,.fpNext { width:19px;height:28px;margin-bottom:17px;border-radius:6px;color:var(--textSecondary) }
+.fpPrev:hover,.fpNext:hover { color:var(--textPrimary);background:var(--hover) }
+.fpPrev svg,.fpNext svg { width:13px;height:13px }
+
+/* 相框底色是内容色，选中圈与键盘焦点仍取自语义色。 */
+.fpColorSet { display:grid;justify-items:center;gap:19px }
+.fpColorSet div { display:flex;gap:2px }
+.fpColorSet button { width:22px;height:22px;border-radius:50%;position:relative }
+.fpColorSet button::before { content:"";position:absolute;inset:2px;border-radius:50%;background:var(--swatch);box-shadow:0 0 0 1px #ffffff61 }
+.fpColorSet button[aria-pressed=true] { box-shadow:0 0 0 1px var(--selectionRing) }
+.fpColorSet button:hover::before { box-shadow:0 0 0 1.5px #fffb }
+.fpColorSet svg { position:relative;opacity:0;width:12px;height:12px;stroke-width:3.5 }
+.fpColorSet button[aria-pressed=true] svg { opacity:1 }
+.ovSample .fpColorSet { gap:8px }

@@ -16,7 +16,7 @@ extension BrowserModel {
     /// 推出“位置”里的这个盘（SB-153）。不能推（不是可推出的盘、正在推）时什么都不做。
     /// 同一块盘（或同一个 APFS 容器）上的已挂载卷会一起卸下，当成一组看（v0.8 RV-03）：组在系统队上查
     func ejectVolume(_ mountPoint: String) {
-        guard BuildFeature.eject.isBuilt,
+        guard frameRequest == nil, BuildFeature.eject.isBuilt,
               let volume = sidebar.volumes.first(where: { $0.mountPoint == mountPoint }), volume.ejectable,
               !ejectingVolumes.contains(mountPoint) else { return }
         // 点的这个卷自己正在拷：不用等查组，当场拒绝

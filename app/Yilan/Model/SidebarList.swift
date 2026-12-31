@@ -1,7 +1,7 @@
 import Foundation
 
 // 边栏的两组行（v0.8 第六部分，技术方案 3.9；规格 SB-224 至 SB-245）：纯值类型，所有规则在单元测试里测。
-// 边栏只有一层：“个人收藏”的每一项、“位置”的每个盘各一行，没有三角、不展开，不读任何文件夹里面（SB-224、SB-225）。
+// 根列表只有一层：“个人收藏”的每一项、“位置”的每个盘各一行，没有三角、不展开，不读任何文件夹里面（SB-224、SB-225）。
 // 全程只用路径字符串，不碰盘；行下的说明（正在读取、没有权限、连不上、找不到）由打开文件夹的过程告诉边栏（接口 A）。
 
 /// 一行的来源：“个人收藏”的一项，或“位置”的一个盘
@@ -70,6 +70,12 @@ struct SidebarRow: Equatable, Sendable {
     var ejectable = false
     /// 悬停提示；nil 时悬停显示全名
     var hint: String?
+    /// 保留真实深度，缩进在显示时按列宽收紧。
+    var depth = 0
+    var expanded = false
+    var leaf = false
+    var failure: SidebarNote?
+    var reading = false
 
     /// 键盘能走到的行：跳过组标题和说明行（SB-233）
     var isKeyboardSelectable: Bool {

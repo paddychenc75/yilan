@@ -58,7 +58,7 @@ struct StarRow: View {
 
     @State private var hovered: Int?
     @State private var popped: Int?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewerReduceMotion private var reduceMotion
 
     var body: some View {
         HStack(spacing: spacing) {
@@ -110,7 +110,7 @@ struct StarBar: View {
             if let count = flash?.count {
                 Text("\(count) 张图片", comment: "多选的构成；%lld 是数量")
                     .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(Theme.text2)
+                    .foregroundStyle(YilanColor.textSecondary)
                     .fixedSize()
                     .padding(.trailing, 2)
             }
@@ -156,7 +156,6 @@ enum FlashPlacement: Equatable {
 /// 字 10 号半粗、等宽数字。缩略图栏（乙）、标题里的文件名一行（甲）都用它
 struct RatingBadge: View {
     let rating: Int
-    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         let badge = Look.badge
@@ -169,65 +168,37 @@ struct RatingBadge: View {
         .padding(.leading, 4)
         .padding(.trailing, 5)
         .frame(height: 16)
-        .background(Capsule().fill(badge.fill))
-        .overlay(Capsule().strokeBorder(badge.ring, lineWidth: Look.hairline(displayScale)))
-        .lookShadow(badge.shadow, in: Capsule())
+        .lookBadgeCapsule()
         .accessibilityLabel(Text("\(rating) 星", comment: "星级值"))
     }
 }
 
-/// 顶部提示卡片（设计稿 .hint）：宽 430 / 480，圆角 22，左边 34 的图标块，标题 13 粗、正文 12，按钮 26 高
+/// 顶部提示卡片的内容。样子在公用的 YilanNotice
 struct HintCardView: View {
     let card: HintCard
     let onPrimary: () -> Void
     let onClose: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: card == .shortcutsChanged ? "keyboard" : card == .cameraPreview ? "eye" : card == .whatsNew ? "sparkles" : "doc")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(card == .cameraPreview ? Theme.previewTag : .white)
-                .frame(width: 34, height: 34)
-                .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(0.12)))
-            VStack(alignment: .leading, spacing: 3) {
-                title.font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-                message
-                    .font(.system(size: 12))
-                    .lineSpacing(3)
-                    .foregroundStyle(Theme.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    // 每张卡片一个按钮；「0.5 的新变化」只有「知道了」（v0.7 spec SM-25）
-                    Button(action: onPrimary) { primaryTitle }
-                        .buttonStyle(card.usesPrimaryButton ? AnyHintButtonStyle.primary : AnyHintButtonStyle.glass)
-                }
-                .padding(.top, 7)
-            }
-            .padding(.trailing, card.hasCloseButton ? 20 : 0)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        YilanNotice(symbol: symbol, tint: card == .cameraPreview ? Theme.previewTag : YilanColor.textPrimary,
+                    title: title, close: card.hasCloseButton ? onClose : nil) {
+            message
+        } actions: {
+            Button(action: onPrimary) { primaryTitle }.buttonStyle(YilanActionStyle.hint(.secondary))
         }
-        .padding(EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 16))
         .frame(width: card == .shortcutsChanged || card == .whatsNew ? 480 : 430)
-        // v0.8 第二轮：提示卡片和提示条同一种玻璃浮层（VP-11），圆角照旧 22
-        .stateGlass(RoundedRectangle(cornerRadius: 22, style: .continuous), tint: Look.popupTint, shadow: Look.shadowMenu)
-        .overlay(alignment: .topTrailing) {
-            if card.hasCloseButton {
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(Theme.text2)
-                        .frame(width: 22, height: 22)
-                        .background(Circle().fill(Color.white.opacity(0.1)))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .padding(10)
-                .accessibilityLabel(Text("关闭"))
-            }
+    }
+
+    private var symbol: String {
+        switch card {
+        case .shortcutsChanged: "keyboard"
+        case .cameraPreview: "eye"
+        case .whatsNew: "sparkles"
+        case .sidecarCreated, .videoSidecarCreated: "doc"
         }
     }
 
-    @ViewBuilder private var title: some View {
+    private var title: Text {
         switch card {
         case .shortcutsChanged: Text("快捷键有变化")
         case .sidecarCreated(let name, _), .videoSidecarCreated(let name): Text("已在旁边创建 \(name)", comment: "第一次为图片创建 .xmp 的提示；%@ 是小文件名")
@@ -249,7 +220,7 @@ struct HintCardView: View {
             // 第一次给视频建星级小文件（VR-10）
             Text("视频本身不会被改动，星级记在旁边的 .xmp 小文件里。")
         case .cameraPreview:
-            Text("macOS 暂时还不支持这台相机的 RAW，一览改为显示相机存在文件里的 JPEG 预览图。可以照常翻看、放大、评星和删除；也可以“导出为 JPEG”。macOS 支持这台相机后会自动换成完整解码。")
+            Text("macOS 还不支持这台相机的 RAW，这里先显示相机自带的预览图。翻看、评星、导出都照常，系统支持后会自动换成原片。")
         case .whatsNew:
             Text(verbatim: Self.whatsNewText(KeymapStore.shared.keymap, layout: KeymapStore.shared.layout))
         }
@@ -274,21 +245,6 @@ struct HintCardView: View {
         switch card {
         case .shortcutsChanged: Text("查看快捷键")
         case .sidecarCreated, .videoSidecarCreated, .cameraPreview, .whatsNew: Text("知道了")
-        }
-    }
-}
-
-/// 提示卡片里的小按钮：高 26，字 12（设计稿 .hint .btn）。v0.8 第二轮：主按钮是强调色胶囊，其余是次按钮（VP-37）
-enum AnyHintButtonStyle: ButtonStyle {
-    case glass, primary
-
-    @ViewBuilder
-    func makeBody(configuration: Configuration) -> some View {
-        switch self {
-        case .primary:
-            PrimaryCapsuleButtonStyle(height: 26, horizontalPadding: 12, fontSize: 12).makeBody(configuration: configuration)
-        case .glass:
-            SecondaryButtonStyle(height: 26, horizontalPadding: 12, fontSize: 12).makeBody(configuration: configuration)
         }
     }
 }
@@ -323,7 +279,7 @@ struct KeycapText: View {
         guard dimsDots, s.contains("·") else { return Text(verbatim: s) }
         let parts = s.components(separatedBy: "·")
         return parts.dropFirst().reduce(Text(verbatim: parts[0])) { text, part in
-            text + Text(verbatim: "·").foregroundColor(Theme.text3) + Text(verbatim: part)
+            text + Text(verbatim: "·").foregroundColor(YilanColor.textTertiary) + Text(verbatim: part)
         }
     }
 
@@ -349,7 +305,7 @@ struct KeycapText: View {
         let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
         let view = Text(verbatim: key)
             .font(.system(size: 11, weight: unset ? .regular : .medium))
-            .foregroundStyle(unset ? Theme.text3 : .white)
+            .foregroundStyle(unset ? YilanColor.textTertiary : .white)
             .padding(.horizontal, 5)
             .frame(minWidth: 18, minHeight: 18, maxHeight: 18)
             .background(shape.fill(unset ? Color.clear : Color.white.opacity(0.1)))
@@ -368,19 +324,6 @@ struct KeycapText: View {
 }
 
 extension HintCard {
-    /// 右上角有关闭叉的卡片（设计稿：快捷键变化、相机预览图说明）
-    var hasCloseButton: Bool {
-        switch self {
-        case .shortcutsChanged, .cameraPreview, .whatsNew: true
-        case .sidecarCreated, .videoSidecarCreated: false
-        }
-    }
-
-    /// 按钮是白底的主按钮（只有「知道了」一个动作的 .xmp 说明）
-    var usesPrimaryButton: Bool {
-        switch self {
-        case .sidecarCreated, .videoSidecarCreated: true
-        default: false
-        }
-    }
+    /// 按钮去别处看的卡片才有关闭键；只有“知道了”的不重复放一个
+    var hasCloseButton: Bool { self == .shortcutsChanged }
 }

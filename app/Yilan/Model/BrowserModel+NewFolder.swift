@@ -31,6 +31,7 @@ struct FolderDialog: Equatable {
     var creating = false
     /// 每变一次把光标放进名字框、全选（打开时、默认名字换成“未命名文件夹 2”时）
     var focusToken = 1
+    var skippedFolderNote: String? = nil
 
     /// 名字的问题（边打边算，NF-10 至 NF-17、NF-48、NF-49）。探测回来之前只按名字本身检查
     var nameProblem: FolderName.Problem? {
@@ -96,9 +97,10 @@ struct FolderDialog: Equatable {
     var detail: String? {
         guard case .withSelection(let plan, _, _) = kind else { return nil }
         let units = plan.units.count, files = plan.mediaFileCount
-        return files > units
+        let line = files > units
             ? String(localized: "\(units) 项（\(files) 个文件）会移到新文件夹里。", comment: "用所选项新建文件夹对话框说明（NF-T21）；项数、文件数")
             : String(localized: "\(units) 项会移到新文件夹里。", comment: "用所选项新建文件夹对话框说明（NF-T22）；项数")
+        return [line, skippedFolderNote].compactMap { $0 }.joined(separator: "\n")
     }
 
     /// 用所选项新建、对象里有受保护的：说明下面带小锁的一行（NF-34、NF-T24，0.7 已有的那一句）
@@ -188,8 +190,9 @@ extension BrowserModel {
         }
         guard canNewFolderWithSelection, let parent = folderURL else { return }
         let targets = transferTargets
+        let folderNote = skippedFolderNote
         if let plan = planUnitsIfReady(for: targets, action: .move) {
-            openWithSelection(plan, targets: targets, parent: parent)
+            openWithSelection(plan, targets: targets, parent: parent, folderNote: folderNote)
             return
         }
         trashBusy = true
@@ -197,11 +200,11 @@ extension BrowserModel {
             let plan = await planUnits(for: targets, action: .move)
             trashBusy = false
             guard !plan.cancelled, canNewFolder else { return }
-            openWithSelection(plan, targets: targets, parent: parent)
+            openWithSelection(plan, targets: targets, parent: parent, folderNote: folderNote)
         }
     }
 
-    private func openWithSelection(_ plan: OpPlan, targets: [MediaItem], parent: URL) {
+    private func openWithSelection(_ plan: OpPlan, targets: [MediaItem], parent: URL, folderNote: String?) {
         guard !plan.units.isEmpty else {
             // 当场验完全都受保护（PR-211 的写法同 performTransfer）
             if !plan.protected.isEmpty {
@@ -210,11 +213,11 @@ extension BrowserModel {
             }
             return
         }
-        openFolderDialog(.withSelection(plan: plan, selectedCount: targets.count, targets: targets), parent: parent)
+        openFolderDialog(.withSelection(plan: plan, selectedCount: targets.count, targets: targets), parent: parent, folderNote: folderNote)
     }
 
     /// 打开对话框，同时在后台看“建在哪”（NF-20）。不再问能不能用（调用方问过；截图钩子直接调）
-    func openFolderDialog(_ kind: FolderDialog.Kind, parent: URL) {
+    func openFolderDialog(_ kind: FolderDialog.Kind, parent: URL, folderNote: String? = nil) {
         closeCheatSheet()
         folderDialogSerial += 1
         let serial = folderDialogSerial
@@ -222,7 +225,7 @@ extension BrowserModel {
         folderDialog = FolderDialog(kind: kind, parent: parent, serial: serial,
                                     placeName: Self.placeName(parent: parent, volumes: volumes),
                                     volumeName: Self.volume(of: parent, in: volumes)?.name ?? FolderDisplayName.name(of: parent),
-                                    name: FolderName.baseName)
+                                    name: FolderName.baseName, skippedFolderNote: folderNote)
         let probe = folderProbe
         Task {
             let result = await DiskQueues.shared.run(for: parent) { probe(parent) }

@@ -135,17 +135,26 @@ struct EdgeRevealTests {
         #expect(m.edgeBottomRevealed)
     }
 
-    @Test("幻灯片里按当前这一张算：视频 12、照片 120（SL-29）")
+    @Test("1077：放映时照片和视频均不触底唤出，下沿移动不影响手动展开的底片")
     func slideshowBottom() throws {
         let m = try model(fill: false)
+        defer { m.stopSlideshow(); m.video.stop() }
         m.slideshow = SlideshowSession()
         #expect(m.stageMode == .fill)
-        try show(m, "river.mp4")
-        bottom(m, 100)
-        #expect(!m.edgeBottomRevealed)
-        try show(m, "aurora.jpg")
-        bottom(m, 100)
-        #expect(m.edgeBottomRevealed)
+        for full in [false, true] {
+            m.isFullScreen = full
+            for name in ["river.mp4", "aurora.jpg"] {
+                try show(m, name)
+                for visible in [false, true] {
+                    m.effectiveStripVisible = visible
+                    for distance: CGFloat in [120, 100, 67, 16, 12, 0, 250] {
+                        bottom(m, distance)
+                        #expect(!m.edgeBottomRevealed)
+                        #expect(m.slideshow?.stripVisible == visible)
+                    }
+                }
+            }
+        }
     }
 
     @Test("VX-69：铺满时用 T 收起了缩略图栏，底部什么都不浮出，控制条留在 16")

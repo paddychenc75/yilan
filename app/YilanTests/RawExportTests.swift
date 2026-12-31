@@ -256,7 +256,7 @@ struct RawExportModelTests {
         await T5.waitFor { m.showingCameraPreview }
         let single = m.fileMenu(.single).compactMap(\.action)
         // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：「显示信息」后面插入铺满窗口、幻灯片播放
-        #expect(single == [.reveal, .copy, .setWallpaper, .share, .rotateLeft, .rotateRight, .exportJPEG, .toggleInfo, .toggleFill, .toggleSlideshow, .copyTo, .moveTo, .tagsPanel, .trash])
+        #expect(single == [.reveal, .copy, .setWallpaper, .share, .rotateLeft, .rotateRight, .addFrame, .exportJPEG, .toggleInfo, .toggleFill, .toggleSlideshow, .copyTo, .moveTo, .tagsPanel, .trash])
         let row = try #require(m.fileMenu(.single).first { $0.action == .exportJPEG })
         #expect(row.title == String(localized: "导出为 JPEG") && row.enabled)
         #expect(row.shortcut == MenuShortcut(key: "e", command: true, shift: true))
@@ -278,7 +278,7 @@ struct RawExportModelTests {
         m.gridClick(try #require(m.items.first { $0.name == "DSC_0011.x3f" }).url, command: false, shift: false)
         #expect(m.current?.name == "DSC_0011.x3f")
         // v0.7 菜单总表 MN-20 / MN-26 加项，负责人 2026-12-07 同意：单张时「显示信息」后面插入幻灯片播放
-        #expect(m.fileMenu(.gridItem).compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .exportJPEG, .toggleInfo, .toggleSlideshow, .copyTo, .moveTo, .tagsPanel, .trash])
+        #expect(m.fileMenu(.gridItem).compactMap(\.action) == [.reveal, .copy, .setWallpaper, .share, .addFrame, .exportJPEG, .toggleInfo, .toggleSlideshow, .copyTo, .moveTo, .tagsPanel, .trash])
         #expect(m.canExportCurrent)
     }
 

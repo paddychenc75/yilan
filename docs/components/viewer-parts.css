@@ -1,0 +1,77 @@
+@import url("../pager.css");
+@import url("../token-effect.css");
+
+/* 翻页键的材质、点击区和靠近逻辑与设计语言页共用。 */
+.vbStage { display:grid;justify-items:center;gap:7px;width:min(100%,225px) }
+.vbStage #pagerPhotos { width:100%;height:102px;aspect-ratio:auto }
+.vbStage #pagerPhotos button:disabled { opacity:1 }
+.vbStage a { color:var(--jade);font-size:12px }
+.vbStage a:hover { text-decoration:underline }
+.ovSample .vbStage { width:min(100%,166px) }
+.ovSample .vbStage #pagerPhotos { height:60px }
+.ovCards[data-state=pressed] .vbStage .simulated .pagerFace { transform:scale(var(--pagerPressScale)) }
+.still .vbStage #pagerPhotos button .pagerFace { transform:none }
+
+/* 画廊和图标视图之间只移动选中底，不挪动按钮。 */
+.vbModes { display:flex;align-items:center;position:relative;gap:2px;height:32px;isolation:isolate }
+.vbModes::before,.vbModes::after { content:"";position:absolute;z-index:-1 }
+.vbModes::after { left:-8px;top:8px;width:1px;height:16px;background:#ffffff32 }
+.vbModes::before {
+  width:33px;height:29px;border-radius:8px;background:var(--selection);
+  box-shadow:inset 0 1px #ffffff21,0 1px 2px #0002;transition:transform .2s cubic-bezier(.25,.8,.32,1.1)
+}
+.vbModes[data-mode="1"]::before { transform:translateX(35px) }
+.vbModes button { width:33px;height:29px;border-radius:8px }
+.vbModes button[aria-pressed=true],.vbTool[aria-pressed=true] { color:var(--jade) }
+.vbModes button[aria-pressed=false]:enabled:hover,.vbTool:enabled:hover,.vbTitleZoom .vbValue:enabled:hover { background:var(--hover) }
+.vbTool { width:34px;height:32px;border-radius:9px }
+.vbTool[aria-pressed=true] { background:var(--chosen) }
+.vbTool svg,.vbModes button svg { width:19px;height:19px }
+.vbModes button:enabled:active,.vbTool:enabled:active { background:var(--pressed) }
+.vbModes button:disabled,.vbTitleZoom:has(:disabled) { opacity:.32 }
+
+.lib .vbZoom>button:not(.icon,.vbValue) { min-width:0;width:30px;height:28px;padding:0;border-radius:14px }
+.lib .vbZoom button::before { content:none }
+.lib .vbZoom>button:not(.icon,.vbValue) svg:not(.sm) { width:14px;height:14px;stroke-width:2.6 }
+.vbZoom>button:disabled { opacity:.3 }
+.vbValue { display:flex;align-items:center;justify-content:center;position:relative;gap:4px }
+.lib .vbZoom .vbValue,.vbZoom .vbValue { min-width:62px;height:28px;padding:0 8px 0 10px;border-radius:14px;color:white }
+.vbZoom .vbValue:only-child { min-width:58px }
+.vbZoom .vbValue:not(.vbFit) span { font:12px ui-monospace,monospace }
+.vbZoom .vbValue:hover,.vbZoom>button:enabled:hover,
+.ovCards[data-state=hover] .vbZoom button.simulated { background:#ffffff14 }
+.vbZoom>button:enabled:active,.vbZoom .vbValue[aria-expanded=true],.ovCards[data-state=pressed] .vbZoom button.simulated { background:#ffffff33 }
+.vbTitleZoom .vbValue { font-variant-numeric:tabular-nums;height:32px;border-radius:9px;padding:0 8px;gap:5px }
+.vbTitleZoom svg:first-child { color:var(--textSecondary);margin-right:1px }
+.vbValue svg.sm { width:11px;height:11px;opacity:.6 }
+
+/* 玻璃组中只改变按钮槽宽，反馈圆仍为 28 pt。 */
+.lib .vbTools { gap:0 }
+.lib .vbTools i { width:1px;height:16px;margin:0 6px;background:#ffffff24 }
+.lib .vbTools button:not(.icon) { width:36px;padding:0 }
+.lib .vbTools.vbWide button { width:84px }
+.lib .vbTools.vbUtility { gap:4px }
+.lib .vbTools.vbUtility button { width:34px }
+.lib .vbTools.vbUtility button:not(.icon) svg { width:19px;height:19px }
+.lib .vbTools.vbAlone { padding:0 }
+.lib .vbTools.vbAlone button { width:40px;height:36px }
+.lib .vbTools:not(.vbWide) button::before { inset:50% auto auto 50%;width:28px;height:28px;transform:translate(-50%,-50%);border-radius:50% }
+.vbTools svg.sm { transition:transform .16s ease-out }
+.vbTools button[aria-pressed=true] svg.sm { transform:rotate(180deg) }
+.ovCards[data-state=hover] .vbTools button.simulated::before { background:var(--hover) }
+.ovCards[data-state=pressed] .vbTools button.simulated::before { background:var(--pressed) }
+
+/* 素面和照片封皮保持共用的三层相纸轮廓。 */
+.vbCover { border-radius:6px;transition:filter var(--yl-feedbackDuration) }
+.vbCover:hover { filter:brightness(1.09) }
+.vbCover:active { filter:brightness(.92) }
+.vbCover .ytfx-stack { width:144px;height:96px }
+.ovSample .vbCover .ytfx-stack { width:90px;height:60px }
+.vbCover .vbBlank { width:clamp(40px,33%,125px);filter:saturate(.5) drop-shadow(0 2px 4px #0004) }
+.vbCover .ytfx-photo { object-fit:cover;min-width:0;min-height:0 }
+.vbStack { display:block;position:relative;width:84px;height:64px }
+.vbStack i { display:grid;place-items:center;position:absolute;inset:0;border-radius:12px;background:#ffffff0d;box-shadow:inset 0 0 0 1.5px #ffffff4d }
+.vbStack i:first-child { transform:translate(-12px,4px) rotate(-10deg) }
+.vbStack i:nth-child(2) { transform:translate(10px,-2px) rotate(8deg) }
+.vbStack i:last-child { background:#ffffff1f;box-shadow:inset 0 0 0 1.5px #ffffff99 }
+.vbStack svg { width:26px;height:26px }

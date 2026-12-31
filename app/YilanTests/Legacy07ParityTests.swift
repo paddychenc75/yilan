@@ -263,7 +263,8 @@ private let gridSwallowed: Set<ShortcutAction> = [.zoomToggle, .zoomFit, .zoomAc
 
 /// 这一版新增的默认键（KA-27 至 KA-35）
 private let newDefaultActions: Set<ShortcutAction> = [.sidebarToggle, .folderEnclosing, .folderPrevious, .folderNext, .folderBack,
-                                                      .folderForward, .folderNew, .folderNewWithSelection, .folderRefresh]
+                                                      .folderForward, .folderNew, .folderNewWithSelection, .folderRefresh,
+                                                      .videoSaveFrame, .videoCopyFrame]
 
 /// 16 种修饰键组合
 private let allMods: [M] = (0..<16).map { M(rawValue: UInt8($0)) }

@@ -103,6 +103,8 @@ struct TrashedUnit: Equatable, Sendable {
     let shown: MediaItem
     var files: [TrashEntry]
     var extras: [MovedFile] = []
+    /// 选片时它没勾：撤销后也不勾（PR-311）
+    var unpicked = false
 }
 
 /// 移动或复制到文件夹的一项

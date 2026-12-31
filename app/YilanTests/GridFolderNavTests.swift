@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import Yilan
 
-// v0.8 第六部分（技术方案 8.1）：双击 / 回车 / ⌘↓ 进文件夹、⌘↑ 回来选中刚才的格子、只有子文件夹时强制图标视图、⌘↓ 固定键（FT26、FT27、FT16、FT17）。甲
+// v0.8 第六部分（技术方案 8.1）：双击 / 回车 / ⌘↓ 进文件夹、⌘↑ 回来定位刚才的格子但不勾选、只有子文件夹时强制图标视图、⌘↓ 固定键（FT26、FT27、FT16、FT17）。甲
 
 private func name(_ url: URL?) -> String? { url?.standardizedFileURL.lastPathComponent }
 
@@ -19,7 +19,7 @@ struct GridFolderNavTests {
         return s
     }
 
-    @Test("双击（enterFolder）进去：留在图标视图、清掉筛选、不记“上次的视图”；⌘↑ 回来选中刚才的格子（GF-36、GF-42、GF-43、GF-45）")
+    @Test("双击（enterFolder）进去：留在图标视图、清掉筛选、不记“上次的视图”；⌘↑ 回来定位刚才的格子但不勾选（GF-36、GF-42、GF-43、GF-45）")
     func enterAndBack() async throws {
         let folder = try GridFolderFixture.make(subfolders: ["1 初选", "2 精修"], photos: photos)
         defer { GridFolderFixture.cleanup(folder) }
@@ -39,7 +39,8 @@ struct GridFolderNavTests {
         await m.scanTask?.value
         #expect(name(m.folderURL) == "02 海岸")
         #expect(m.isGrid)
-        #expect(m.grid.selection == [m.subfolders[1].url] && m.grid.focus == m.subfolders[1].url)
+        #expect(m.grid.selection.isEmpty && m.grid.focus == m.subfolders[1].url)
+        #expect(m.focusedFolderToEnter?.url == m.subfolders[1].url)
         #expect(m.current == nil && !m.browseFilter.isActive)
         // 后退回到刚才的上一级也选中格子（GF-46）
         m.goBack()

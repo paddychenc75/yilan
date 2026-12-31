@@ -88,13 +88,17 @@ struct BrowseFilterModelTests {
         var f = BrowseFilter()
         f.rating.mode = .stars(3)
         f.format.selected = [.raw, .jpeg]
-        let start = ContinuousClock.now
-        let result = many.filter { f.matches(ItemFacts(item: $0, rating: ratings[$0.url])) }
-        let facets = FilterFacets.compute(items: many, ratings: ratings, type: .all, filter: f)
-        _ = FilterFacets.typeCounts(items: many, ratings: ratings, filter: f)
-        let elapsed = ContinuousClock.now - start
-        #expect(result.count == facets.resultCount)
-        #expect(elapsed < .milliseconds(20), "用了 \(elapsed)")
+        // 连跑 5 次取中位数：机器一忙，单独一次可能被别的程序抢走时间。平时约 12 毫秒
+        var times: [Duration] = []
+        for _ in 0..<5 {
+            let start = ContinuousClock.now
+            let result = many.filter { f.matches(ItemFacts(item: $0, rating: ratings[$0.url])) }
+            let facets = FilterFacets.compute(items: many, ratings: ratings, type: .all, filter: f)
+            _ = FilterFacets.typeCounts(items: many, ratings: ratings, filter: f)
+            times.append(ContinuousClock.now - start)
+            #expect(result.count == facets.resultCount)
+        }
+        #expect(times.sorted()[2] < .milliseconds(20), "五次分别用了 \(times)")
     }
 }
 
@@ -192,6 +196,7 @@ struct BrowseFilterBrowserTests {
         m.ratings[m.current!.url] = 2
         m.ratingsDidChange()
         #expect(m.items.map(\.name) == ["a.jpg", "b.jpg", "c.jpg"])   // b 暂留
+        #expect(ToolbarFilterSummary(m).counts == "2/3")             // 暂留不能算作符合项
         #expect(m.current?.name == "b.jpg")
         m.next()
         #expect(m.current?.name == "c.jpg")

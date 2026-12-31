@@ -9,16 +9,45 @@ extension RootView {
     /// 大图区：照片后面的环境光（UI-50）和大图本身
     func stage(_ layout: StageLayout) -> some View {
         let clip = stageClip(layout)
+        let effectImage = model.activeEffectImage
+        let usesEffect = model.usesPrintStage
         return ZStack(alignment: .topLeading) {
             ambientGlow(layout)
-            imageStage(layout)
+            if model.presentationDateKey.scene == .hall, ambientOn { HallDateWall() }
+            imageStage(layout, coveredByEffect: usesEffect)
                 // 放大着时照片只画在照片区里（画板 555）：不伸到标题栏和缩略图栏下面，信息行的字不压在照片上。
                 // 只裁画出来的样子，整块照旧接拖动、滚轮；能拖到哪按同一块算（zoomClipInsets → ImageStageView）
                 .mask(alignment: .topLeading) {
                     Rectangle().frame(width: clip.width, height: clip.height).offset(x: clip.minX, y: clip.minY)
                 }
+            if usesEffect, !hidesStageForSwitch(layout) {
+                let area = effectArea(layout)
+                ViewingEffectStage(model: model, image: effectImage)
+                    .frame(width: area.width, height: area.height)
+                    .position(x: area.midX, y: area.midY)
+            }
+            TitleDateLayer(model: model, photo: fittedPhotoRect(layout), size: layout.size, covers: dateCovers(layout))
         }
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+        .onChange(of: model.presentationDateKey, initial: true) { model.turnPresentationDate(from: $0, to: $1, reduced: reduceMotion) }
+        .task(id: model.presentationDateNeeds) { await model.readPresentationDates(model.presentationDateNeeds) }
+    }
+
+    /// 放映中此刻盖在画面上的控制条和底片
+    private func dateCovers(_ layout: StageLayout) -> [CGRect] {
+        guard let show = model.slideshow else { return [] }
+        return [model.floatingBarVisible ? layout.presentationBar(width: model.slideshowRuntime.barWidth) : .zero,
+                show.stripVisible ? layout.presentationStrip : .zero].filter { !$0.isEmpty }
+    }
+
+    private func effectArea(_ layout: StageLayout) -> CGRect {
+        layout.effectRect(model.presentedViewingEffect, stripVisible: model.stripVisible)
+    }
+
+    private func effectVideoRect(_ layout: StageLayout) -> CGRect? {
+        guard isVideo, let poster = model.activeEffectImage else { return nil }
+        return EffectPhoto(image: poster, rotation: model.stageRotation)
+            .videoRect(in: effectArea(layout), effect: model.presentedViewingEffect)
     }
 
     /// 大图画在哪块里：平时放大着（不是视频）是照片区；其余是整个这一层
@@ -34,7 +63,7 @@ extension RootView {
         return layout.zoomedClipInsets(stripVisible: model.stripVisible, hasCurrent: model.current != nil)
     }
 
-    private func imageStage(_ layout: StageLayout) -> ImageStage {
+    private func imageStage(_ layout: StageLayout, coveredByEffect: Bool) -> ImageStage {
         // 信息面板浮在照片上，照片区不跟着面板变（SB-21）；解码尺寸只看屏幕（displayDidChange）
         return ImageStage(
             content: stageContent,
@@ -42,7 +71,8 @@ extension RootView {
             zoomClip: zoomClipInsets(layout),
             zoomCommand: model.zoomCommand,
             rotation: model.stageRotation,
-            videoLayer: showsVideoLayer ? model.video.layer : nil,
+            videoLayer: showsVideoLayer && !coveredByEffect ? model.video.layer : nil,
+            effectVideoRect: effectVideoRect(layout),
             // 换图保持放大（ZM）；临时查看 RAW 的 JPEG ↔ RAW 按切换那一下的比例和位置（C17，PR-233）
             carry: model.stageCarry,
             onNavigate: { $0 > 0 ? model.next() : model.previous() },   // 和按键一样：先关筛选面板（v0.8.1 BF19）
@@ -50,7 +80,8 @@ extension RootView {
             onZoomChanged: { model.zoomState = $0 },
             onNeedsFullResolution: { model.requestFullResolution() },
             onDisplayChanged: { model.displayDidChange(maxPixel: $0) },
-            contentHidden: hidesStageForSwitch(layout),
+            // 保留 AppKit 舞台的滚轮、缩放和解码回调，完全隐藏底图，避免在相纸空隙透出重影。
+            contentHidden: coveredByEffect || hidesStageForSwitch(layout),
             flat: layout.edgeless,
             upscalesToEdge: model.displayedItem.map { BrowserModel.upscalesToEdge(mode: layout.mode, kind: $0.kind) } ?? false,
             fadeDuration: model.slideshowFade(for: model.displayedItem?.url),   // 幻灯片自动换张 0.3 秒（SL-24）
@@ -100,6 +131,7 @@ extension RootView {
 
     /// 当前照片适应窗口时在这一层里的位置：按像素尺寸和旋转算，不看大图区回报（放大、拖动时翻页键的判断不跟着跑）
     func fittedPhotoRect(_ layout: StageLayout) -> CGRect? {
+        if let frame = effectVideoRect(layout) { return frame }
         guard let content = stageContent else { return nil }
         let turns = model.stageRotation
         let px = turns % 2 != 0 ? CGSize(width: content.pixelSize.height, height: content.pixelSize.width) : content.pixelSize
@@ -143,19 +175,24 @@ extension RootView {
     /// 过渡图的起点和终点。算不出来（那一张不在列表里、矩形不在窗口里）时为 nil，这次只淡入淡出
     func viewSwitchRects(_ t: ViewSwitchTransition, _ layout: StageLayout) -> (from: CGRect, to: CGRect)? {
         let size = layout.size
-        let insets = layout.viewSwitchGalleryInsets(toGrid: t.toGrid, fromFill: t.fromFill, stripVisible: model.stripVisible)
-        let area = ViewSwitchGeometry.galleryArea(size: size, insets: insets)
+        let area = layout.viewSwitchGalleryArea(toGrid: t.toGrid, fromFill: t.fromFill, stripVisible: model.stripVisible)
         let gallery = ViewSwitchGeometry.galleryRect(area: area, pixelSize: t.galleryPixelSize, aspect: t.thumbnailAspect,
                                                      allowsUpscale: t.galleryAllowsUpscale)
         let grid: CGRect
         if let source = t.gridSourceRect {
-            grid = source
+            grid = source.offsetBy(dx: t.sourceInset - ((layout.windowWidth ?? size.width) - size.width), dy: 0)
         } else {
-            guard let index = model.items.firstIndex(where: { $0.url == t.url }) else { return nil }
+            // 日期标题不占媒体下标，尚未布局时退回淡入淡出，避免飞到错误分组。
+            guard model.dateGrouping == .none else { return nil }
+            let entries = model.gridEntries
+            guard let index = entries.index(of: t.url) else { return nil }
+            let anchor = t.returnAnchor.flatMap { saved in
+                entries.index(of: saved.url).map { (index: $0, minY: saved.minY, scrollY: saved.scrollY) }
+            }
             let metrics = GridMetrics(size: model.gridSize, width: max(gridWidth(size), 1),
                                       sideMargin: DockGeometry.gridSideMargin(docked: layout.docked))
-            grid = ViewSwitchGeometry.predictedGridRect(index: index, count: model.items.count, metrics: metrics,
-                                                        viewportHeight: size.height, aspect: t.thumbnailAspect)
+            grid = ViewSwitchGeometry.predictedGridRect(index: index, count: entries.count, metrics: metrics,
+                                                        viewportHeight: size.height, aspect: t.thumbnailAspect, anchor: anchor)
         }
         guard ViewSwitchGeometry.isUsable(gallery, in: size), ViewSwitchGeometry.isUsable(grid, in: size) else { return nil }
         return t.toGrid ? (gallery, grid) : (grid, gallery)
@@ -178,12 +215,13 @@ extension RootView {
 
     /// 缩略图栏此刻真的在屏幕上（StageLayout.floatingBarBottom 的 stripShown）
     func stripShown(_ layout: StageLayout) -> Bool {
-        layout.edgeless ? model.stripVisible && model.edgeBottomRevealed : model.stripVisible
+        model.slideshow?.stripVisible ?? (model.stripVisible && (!layout.edgeless || model.edgeBottomRevealed))
     }
 
     /// 视频控制条底边离窗口底边：144 / 36 / 16（VX-03）
     func videoBarBottom(_ layout: StageLayout) -> CGFloat {
-        StageLayout.floatingBarBottom(mode: layout.mode, stripShown: stripShown(layout), short: layout.short)
+        if model.slideshow != nil { return StageLayout.barGap }
+        return StageLayout.floatingBarBottom(mode: layout.mode, stripShown: stripShown(layout), short: layout.short)
     }
 
     /// 播放器画面盖在当前视频的静帧上
@@ -210,12 +248,13 @@ extension RootView {
 
     /// 大播放按钮：视频停着时显示，和其他控件一起自动隐藏
     var showsVideoGlyph: Bool {
-        isVideo && model.displayedItem == model.current && model.displayed != nil && !model.video.isPlaying
+        isVideo && model.displayedItem == model.current && model.displayed != nil && model.canResumeVideoFromPoster
     }
 
     /// 画面区的中心（大播放钮）
     func stageCenter(_ layout: StageLayout) -> CGPoint {
-        layout.stageCenter(stripVisible: model.stripVisible, hasCurrent: model.current != nil)
+        if let frame = effectVideoRect(layout) { return CGPoint(x: frame.midX, y: frame.midY) }
+        return layout.stageCenter(stripVisible: model.stripVisible, hasCurrent: model.current != nil)
     }
 
     // MARK: - 图片区里的控件：箭头、播放按钮、视频控制条、缩略图栏
@@ -229,7 +268,7 @@ extension RootView {
                 arrows(layout)
                 // 暂停着时画面中间的播放钮一直在，不跟控件一起淡出（VX-11）
                 if showsVideoGlyph {
-                    VideoPosterOverlay { model.video.play() }
+                    VideoPosterOverlay { model.resumeVideoFromPoster() }
                         .onHover { model.setHovering("bigplay", $0) }
                         .position(stageCenter(layout))
                 }
@@ -293,9 +332,10 @@ extension RootView {
     func floatingBarLayer(_ layout: StageLayout) -> some View {
         ZStack(alignment: .bottom) {
             if let show = model.slideshow {
-                // 内容定宽，在控制条那块区域里水平居中（信息面板让开时是面板左边，SL-84）；左右各留至少 32
+                // 1077：信息浮层和底片都不改变放映条的位置。
+                let width = layout.slideshowWidth
                 SlideshowBar(video: model.video, isVideo: isVideo, paused: show.looksPaused,
-                             position: model.slideshowPosition, total: model.items.count,
+                             position: model.slideshowPosition, total: model.slideshowTotal,
                              interval: model.settings.slideshowInterval, loop: model.settings.slideshowLoop,
                              shuffle: model.slideshowShuffling,
                              onHold: { model.setFloatingBarHold($0, $1) },
@@ -305,19 +345,17 @@ extension RootView {
                              onInterval: { model.setSlideshowInterval($0) },
                              onToggleLoop: { model.toggleSlideshowLoop() },
                              onToggleShuffle: { model.toggleSlideshowShuffle() },
-                             onClose: { model.stopSlideshow() })
-                    .frame(maxWidth: max(0, layout.barRegion.width - 64))
+                             onClose: { model.stopSlideshow() }, model: model,
+                             availableWidth: width)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.slideshowRuntime.barWidth = $0 }
+                    .frame(maxWidth: width)
                     .onHover {
                         model.setHovering("sbar", $0)
                         model.setEdgeDockHover($0)
                         model.setFloatingBarHold(.hover, $0)
                     }
-                    .padding(.bottom, videoBarBottom(layout))
-                    .frame(width: layout.barRegion.width)
-                    .offset(x: layout.barRegion.minX)
-                    .frame(width: layout.size.width, alignment: .leading)
-                    .animation(.easeOut(duration: 0.25), value: videoBarBottom(layout))
+                    .padding(.bottom, StageLayout.barGap)
+                    .frame(width: layout.size.width)
                     .transition(.opacity)
             } else if isVideo {
                 // 浮在画面上，按窗口（铺满让开面板时按面板左边那块）水平居中（VX-02、VX-89）
@@ -325,6 +363,8 @@ extension RootView {
                                 onHold: { model.setFloatingBarHold($0, $1) },
                                 fill: model.isFullScreen ? .disabled : model.fillWindow ? .on : .off,
                                 onToggleFill: { model.toggleFillWindow() },
+                                onCopyFrame: model.showsFrameActions ? { model.perform(.copyFrame) } : nil,
+                                canCopyFrame: model.canGrabFrame,
                                 speed: model.video.speed,
                                 onSpeed: { model.toggleSpeedMenu() },
                                 speedMenu: model.speedMenuOpen
@@ -340,7 +380,7 @@ extension RootView {
                     .padding(.bottom, videoBarBottom(layout))
                     .frame(width: layout.size.width, alignment: .leading)
                     .offset(x: layout.floatingBarCenterX - layout.floatingBarWidth / 2)
-                    .animation(.easeOut(duration: 0.25), value: videoBarBottom(layout))
+                    .animation(reduceMotion ? nil : StageMotion.animation, value: videoBarBottom(layout))
                     .transition(.opacity)
             }
         }
@@ -350,29 +390,38 @@ extension RootView {
     /// 缩略图栏那一层：跟 bottomVisible（平时随自动隐藏，铺满、全屏随边缘唤出）。
     /// 不带玻璃（UI-53）：后面的衬底（VP-27）只在铺满、全屏和打不开的图时画（UI-131）
     func dockLayer(_ layout: StageLayout) -> some View {
-        ZStack(alignment: .bottom) {
-            if model.stripVisible {
+        let presenting = layout.isSlideshow
+        let rail = layout.presentationStrip
+        return ZStack(alignment: .bottom) {
+            if model.effectiveStripVisible {
                 // 平时看照片、视频时不画（换成压暗的底或纯黑，UI-131）；铺满、全屏叫出缩略图栏时照旧画（UI-134）；
                 // 打不开的图开着环境光时照旧画
-                if layout.edgeless || (ambientOn && !usesStageScrims(layout)) {
+                if !presenting && (layout.edgeless || (ambientOn && !usesStageScrims(layout))) {
                     Look.stripBackdrop
                         .frame(height: layout.stripBottomInset)
                         .frame(maxWidth: .infinity)
                         .allowsHitTesting(false)
                         .transition(.opacity)
                 }
+                let stripItems = model.visibleStripItems
                 ThumbnailDock(
-                    items: model.items,
+                    items: stripItems,
                     current: model.current,
                     meta: dockMeta,
-                    width: layout.dockWidth,
+                    width: presenting ? rail.width : layout.dockWidth,
+                    metaInset: showsZoomControl && !isVideo && model.slideshow == nil ? (layout.barRegion.width < 730 ? 80 : 150) : 0,
                     short: layout.short,
+                    presentation: presenting,
                     fresh: model.freshURLs,
                     ratings: model.displayRatings,
-                    onSelect: { model.select($0) },
+                    onSelect: { index in
+                        guard stripItems.indices.contains(index) else { return }
+                        if let actual = model.items.firstIndex(of: stripItems[index]) { model.select(actual) }
+                    },
                     // 缩略图上点右键：先切到那一张，再弹菜单（spec M2-01）
-                    onContext: { index in
-                        guard model.canShowContextMenu else { return }
+                    onContext: { target in
+                        guard model.canShowContextMenu, stripItems.indices.contains(target),
+                              let index = model.items.firstIndex(of: stripItems[target]) else { return }
                         // 点的是别的视频时菜单里没有「存当前画面」两项（VT-33），见 stripContextMenu
                         ContextMenuPresenter.show(model.stripContextMenu(at: index), upward: true, openWith: { model.openWithItems() }) { model.perform($0) }
                     },
@@ -386,14 +435,36 @@ extension RootView {
                     onStripScroller: { model.stripScroller = $0 },
                     onPeek: { model.togglePeekOther() },
                     // 缩略图拖到边栏的文件夹、访达（DR-01，尽量做）
-                    onDragOut: BuildFeature.dragToSidebar.isBuilt ? { model.beginStripDrag(at: $0) } : nil
+                    onDragOut: BuildFeature.dragToSidebar.isBuilt && model.slideshow == nil ? { model.beginStripDrag(at: $0) } : nil
                 )
+                .background {
+                    if presenting { Color.clear.modifier(YilanPanel(radius: 15)) }
+                }
                 .onHover {
                     model.setHovering("dock", $0)
-                    model.setEdgeDockHover($0)
+                    if !presenting { model.setEdgeDockHover($0) }
                 }
-                .padding(.bottom, layout.dockBottom)
-                .transition(.opacity.combined(with: .offset(y: 12)))
+                .onDisappear {
+                    model.setHovering("dock", false)
+                    model.setEdgeDockHover(false)
+                }
+                .padding(.bottom, presenting ? layout.size.height - rail.maxY : layout.dockBottom)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
+            }
+            if showsZoomControl, !isVideo, model.slideshow == nil, let state = titleZoom?.state {
+                ZoomControl(state: state, percentOnly: layout.barRegion.width < 730, note: cameraPreviewZoomNote,
+                            onZoom: { model.zoom($0) })
+                    .frame(width: layout.dockWidth, alignment: .trailing)
+                    .padding(.bottom, layout.dockBottom + (model.stripVisible ? layout.dockHeight - 38 : 6))
+                    .onHover { model.setHovering("zoomBar", $0) }
+                    .onDisappear { model.setHovering("zoomBar", false) }
+            }
+            if let saved = model.previewSelection, model.slideshow == nil {
+                Text(String(format: String(localized: "已选 %lld 项"), saved.selection.count))
+                    .font(.system(size: YilanMetrics.smallLabelSize)).padding(.horizontal, 9).frame(height: 32)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .frame(width: layout.dockWidth, alignment: .leading)
+                    .padding(.bottom, layout.dockBottom + (model.stripVisible ? layout.dockHeight - 36 : 8))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -426,60 +497,70 @@ extension RootView {
     @ViewBuilder
     func overlays(_ layout: StageLayout) -> some View {
         let size = layout.size
+        let toastBottom = model.isGrid ? StageLayout.gridBarBottom + GridInfoBar.height + 16
+            : layout.bottomToastOffset(isVideo: isVideo, stripVisible: model.effectiveStripVisible,
+                                       barBottom: videoBarBottom(layout))
         // 提示条离窗口顶 65（UI-88）
-        let toastTop: CGFloat = layout.fullScreen ? (model.edgeTopRevealed ? menuBarHeight + 65 : 24) : 65
+        let toastTop: CGFloat = layout.fullScreen ? (model.showsTopBar ? menuBarHeight + 65 : 24) : 65
         ZStack(alignment: .top) {
             if showsInfoPanel {
                 // 上边离窗口顶 64，矮窗 56（UI-63）
-                let panelTop = layout.short ? InfoPanel.topShort : InfoPanel.top
-                let top = layout.fullScreen ? (model.edgeTopRevealed ? menuBarHeight + panelTop : 16) : panelTop
+                let top = layout.panelTop(showsTopBar: model.showsTopBar, menuBarHeight: menuBarHeight)
                 // 面板浮在上面，但不能盖住缩略图栏和视频控制条：最多到它们上沿再留 12；
                 // 缩略图栏关掉、或全屏时底部控件没出现，可以到距底 16。放不下的内容在面板里滚动
                 // 图标视图：到底栏上沿（距底 12 + 高 40，UI-73）
                 let chromeTop = model.isGrid ? StageLayout.gridBarBottom + GridInfoBar.height
-                    : layout.bottomChromeTop(isVideo: isVideo, stripShown: stripShown(layout), barBottom: videoBarBottom(layout))
-                if model.isGrid, model.current == nil {
+                    : layout.bottomChromeTop(isVideo: isVideo, stripShown: stripShown(layout),
+                                             barBottom: videoBarBottom(layout))
+                if model.isGrid, model.infoItem == nil {
                     gridSummaryPanel
                         .onHover { model.setHovering("info", $0) }
+                        .onDisappear { model.setHovering("info", false) }
                         .padding(.top, top)
                         .padding(.trailing, InfoPanel.trailing)
                         .frame(maxWidth: .infinity, alignment: .trailing)
-                        .transition(.opacity.combined(with: .offset(x: 24)))
-                } else {
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(x: 24)))
+                } else if let item = model.infoItem {
+                let locked = model.isProtected(item)
+                let pair = model.pairSummary(for: item)
+                let ratable = RatingFileIO.isRatable(item)
                 InfoPanel(
-                    item: model.current,
+                    item: item,
                     content: model.info,
                     short: layout.short,
                     failed: model.failure != nil,
-                    maxHeight: max(160, size.height - top - StageLayout.panelBottomMargin(chromeTop: chromeTop)),
+                    maxHeight: layout.panelBounds(top: top, chromeTop: chromeTop).height,
                     onClose: { model.setInfoVisible(false) },
-                    onReveal: model.revealCurrentInFinder,
+                    onReveal: { model.revealInfoItem(item) },
                     onCopy: model.copyInfo,
                     onCopyCoordinates: model.copyCoordinates,
-                    rating: model.currentRating,
-                    showsRating: model.currentIsRatable,
-                    ratingLocation: model.current.map { model.ratingLocationDescription(for: $0) } ?? "",
-                    canRate: model.canRateCurrent,
-                    onRate: { model.rateCurrent($0, fromKeyboard: false) },
+                    rating: model.displayRating(for: item),
+                    showsRating: ratable,
+                    ratingLocation: model.ratingLocationDescription(for: item),
+                    canRate: ratable && model.failure == nil && model.folderWritable,
+                    onRate: { model.rateInfoItem(item, value: $0) },
                     cameraPreview: model.showingCameraPreview ? model.displayed.map(CameraPreviewNote.make)
-                        : model.gridCameraPreviewSize.map { CameraPreviewNote(size: $0, hasOriginalSize: false, isSmall: false) },
-                    tags: model.currentTags,
-                    protected: model.currentShowsProtected,
-                    protectionText: model.currentProtectionText,
-                    pair: model.currentPair,
-                    ratingNote: model.currentRatingMismatch,
+                        : model.infoCameraPreviewSize.map { CameraPreviewNote(size: $0, hasOriginalSize: false, isSmall: false) },
+                    tags: model.displayedTags(for: item),
+                    protected: locked,
+                    protectionText: pair?.protectionText,
+                    pair: pair,
+                    ratingNote: model.ratingMismatch(for: item),
                     // 受保护的照片上悬停不出现 ×（LK7-01）
-                    onRemoveTag: !model.currentIsProtected ? { tag in
-                        if let item = model.current { model.removeTag(tag.key, from: item) }
+                    onRemoveTag: !locked ? { tag in
+                        if model.infoVisible, model.infoItem == item { model.removeTag(tag.key, from: item) }
                     } : nil,
                     funnels: model.funnels,
-                    onFunnel: { model.toggleFunnel($0) }
+                    onFunnel: { model.toggleFunnel($0) },
+                    frameTitle: model.infoFrameTitle,
+                    onFrame: { model.frameInfoItem(item) }
                 )
                 .onHover { model.setHovering("info", $0) }
+                .onDisappear { model.setHovering("info", false) }
                 .padding(.top, top)
                 .padding(.trailing, InfoPanel.trailing)
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .transition(.opacity.combined(with: .offset(x: 24)))
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(x: 24)))
                 }
             }
 
@@ -492,7 +573,7 @@ extension RootView {
                 }, onClose: { model.dismissHintByUser() })
                 .onHover { model.setHovering("hint", $0) }
                 .padding(.top, toastTop)
-                .transition(.opacity.combined(with: .offset(y: -8)))
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
             }
 
             // 新版本提示（spec U2-01、U2-02）：一次只显示一个卡片，快捷键 / .xmp 卡片优先
@@ -502,7 +583,7 @@ extension RootView {
                     .onHover { model.setHovering("update", $0) }
                     .padding(.horizontal, size.width < 760 ? 16 : 0)
                     .padding(.top, size.width < 760 ? (layout.fullScreen ? toastTop - 6 : 60) : toastTop)
-                    .transition(.opacity.combined(with: .offset(y: -8)))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
             }
             if updater.checking {
                 UpdateCheckingChip().padding(.top, toastTop).transition(.opacity)
@@ -511,26 +592,25 @@ extension RootView {
             // 提示条画在信息面板上面：窄窗口里居中的提示条可能和面板重叠，不能被盖住
             if let toast = model.toast, toast.bottom {
                 // 底部提示条：缩略图栏上方 16
-                BottomToastView(toast: toast, maxWidth: size.width - 64) { model.performToastAction($0) }
+                BottomToastView(toast: toast, onAction: { model.performToastAction($0, of: toast) }, onFocus: { model.toastFocused = $0 })
                     .onHover { model.toastHovered = $0 }
-                    .padding(.bottom, model.isGrid ? StageLayout.gridBarBottom + GridInfoBar.height + 16
-                             : layout.bottomToastOffset(isVideo: isVideo, stripVisible: model.stripVisible, barBottom: videoBarBottom(layout)))
+                    .padding(.horizontal, 32)
+                    .padding(.bottom, toastBottom)
                     .frame(width: size.width, height: size.height, alignment: .bottom)
                     .transition(.opacity)
                     .id(toast.serial)
             } else if let forward = model.folderSearchChip {
                 // 找上一个 / 下一个文件夹超过 0.5 秒：底部带转圈的提示，位置同底部提示条（GO-19，设计稿 523）
                 FolderSearchChip(forward: forward)
-                    .padding(.bottom, model.isGrid ? StageLayout.gridBarBottom + GridInfoBar.height + 16
-                             : layout.bottomToastOffset(isVideo: isVideo, stripVisible: model.stripVisible, barBottom: videoBarBottom(layout)))
+                    .padding(.bottom, toastBottom)
                     .frame(width: size.width, height: size.height, alignment: .bottom)
                     .transition(.opacity)
             }
             if let toast = model.toast, !toast.bottom {
                 // 窗口很窄时提示条两边至少留 24，放不下就截短正文（撤销链接始终完整）
-                ToastView(toast: toast) { model.performToastAction($0) }
-                    // 第一次遇到合成一项的提示：鼠标停着不消失、移开重新计时（PR-267）；别的顶部提示条照 0.6 不管悬停
-                    .onHover { if toast.action == .openPairSettings { model.toastHovered = $0 } }
+                ToastView(toast: toast, onAction: { model.performToastAction($0, of: toast) }, onFocus: { model.toastFocused = $0 })
+                    // 鼠标停在上面时不消失（VA5-82）；第一次遇到同名文件的提示移开后重新计时（PR-267）
+                    .onHover { model.toastHovered = $0 }
                     // 会折行的警告条按「窗口宽度减 32」算（PR-145），别的照 0.6 两边各留 24
                     .frame(maxWidth: max(0, size.width - (toast.wraps ? 32 : 48)))
                     .padding(.top, toastTop)
@@ -554,14 +634,14 @@ extension RootView {
             if let check = model.pairCheck {
                 PairCheckBanner(progress: check)
                     .padding(.top, toastTop)
-                    .transition(.opacity.combined(with: .offset(y: -8)))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
             }
 
             // 批量操作：进度条在顶部栏下面（spec X3-07）
             if let progress = model.batchProgress, progress.visible {
                 BatchProgressBar(progress: progress, counter: model.batchCounter) { model.stopBatch() }
                     .padding(.top, toastTop)
-                    .transition(.opacity.combined(with: .offset(y: -8)))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
             }
             if let request = model.pendingBatchDelete {
                 BatchDeleteConfirm(request: request, onCancel: model.cancelBatchDelete, onConfirm: model.confirmBatchDelete)
@@ -670,7 +750,7 @@ enum PagerMode: Equatable, Sendable {
 
 /// 舞台布局规则。平时：照片区上 64、左右 32（边栏停靠时离看图区边 32）、下 132 或 24（UI-52）；
 /// 平时信息面板浮在照片上，照片区不变（SB-21；UI-60 的让位 2026-12-19 取消）。
-/// 铺满窗口（v0.7 VX-89 至 VX-92）：面板开着、面板左边还够 320 时，画面和控制条让到面板左边那块里居中。
+/// 普通铺满窗口（VX-89 至 VX-92）给面板让位。放映（1077）也使用 .fill，但信息浮在画面上，底片和放映条始终居中。
 /// 所有数字集中在这里（纯计算，能单独测），RootView 不再自己加减
 struct StageLayout {
     let size: CGSize
@@ -680,6 +760,9 @@ struct StageLayout {
     var stageInset: CGFloat = 0
     /// 整个窗口的宽（停靠时比这一层宽一个边栏）；不给时当作和这一层一样宽（没有停靠的边栏）
     var windowWidth: CGFloat?
+    /// 普通浏览为 nil；放映共用这一项来计算画面、底片、控制条和命中范围。
+    var slideshowCount: Int?
+    var isSlideshow: Bool { slideshowCount != nil }
 
     /// 全屏特有的处理（菜单栏高度的偏移、缩略图栏用全屏的宽度、顶部栏滑入滑出）仍按这个判断
     var fullScreen: Bool { mode == .fullScreen }
@@ -740,7 +823,7 @@ struct StageLayout {
 
     /// 铺满且画面让开信息面板（VX-89、VX-91）。全屏、平时都不让（VX-92、VX-97）
     var avoidsPanel: Bool {
-        mode == .fill && panelOpen && size.width - Self.fillPanelAvoid >= Self.fillMinRegion
+        mode == .fill && !isSlideshow && panelOpen && size.width - Self.fillPanelAvoid >= Self.fillMinRegion
     }
 
     /// 接口 C（v0.8 第二轮界面，技术方案第五部分 8.5）：照片区，这一层的坐标（左上角为原点）。丙的卡片按它居中。
@@ -749,6 +832,18 @@ struct StageLayout {
         let insets = stageInsets(stripVisible: stripVisible, hasCurrent: true)
         return CGRect(x: insets.left, y: insets.top, width: max(0, size.width - insets.left - insets.right),
                       height: max(0, size.height - insets.top - insets.bottom))
+    }
+
+    /// 特效画在哪块里。放映时放映机、相机、环幕让开底部的放映条，上下各隔 16；
+    /// 放映条自动隐藏时也留着，画面不跳（VA2-24）
+    func effectRect(_ effect: ViewingEffect, stripVisible: Bool) -> CGRect {
+        let media = mediaRect(stripVisible: stripVisible)
+        // 悬影的吊线从窗口顶部垂下，侧片一直延伸到内容区外沿，主片仍与原图同心。相纸本身离放映条足够远。
+        if effect == .paper { return mode == .normal ? CGRect(x: 0, y: 0, width: size.width, height: 2 * media.midY) : media }
+        guard isSlideshow, effect != .plain else { return media }
+        let bottom = 2 * Self.barGap + SlideshowBar.height
+        return CGRect(x: media.minX, y: media.minY + Self.barGap, width: media.width,
+                      height: max(0, media.height - Self.barGap - bottom))
     }
 
     /// 画面可以占的区域离窗口四边（给 ImageStage 的 insets）。和「是不是视频」「在不在播」无关（VX-01、VX-08）；
@@ -833,9 +928,19 @@ struct StageLayout {
 
     /// 切换视图的过渡图在画廊那一端的画面区（VX-88）：铺满时按 G 回图标视图，开关在那一刻已经关掉，
     /// 但画面还在铺满的位置上，过渡图要从铺满的画面区起飞；其余照当前形态
+    /// 回网格时边栏已恢复，铺满时的原图仍要按整个窗口计算，再换算到当前内容层。
+    func viewSwitchGalleryArea(toGrid: Bool, fromFill: Bool, stripVisible: Bool) -> CGRect {
+        let width = toGrid && fromFill ? (windowWidth ?? size.width) : size.width
+        let insets = viewSwitchGalleryInsets(toGrid: toGrid, fromFill: fromFill, stripVisible: stripVisible)
+        return ViewSwitchGeometry.galleryArea(size: CGSize(width: width, height: size.height), insets: insets)
+            .offsetBy(dx: size.width - width, dy: 0)
+    }
+
     func viewSwitchGalleryInsets(toGrid: Bool, fromFill: Bool, stripVisible: Bool) -> NSEdgeInsets {
         let mode: StageMode = toGrid && fromFill ? .fill : self.mode
-        return StageLayout(size: size, mode: mode, panelOpen: panelOpen, stageInset: stageInset, windowWidth: windowWidth)
+        let width = toGrid && fromFill ? (windowWidth ?? size.width) : size.width
+        return StageLayout(size: CGSize(width: width, height: size.height), mode: mode, panelOpen: panelOpen,
+                           stageInset: stageInset, windowWidth: windowWidth, slideshowCount: slideshowCount)
             .stageInsets(stripVisible: stripVisible, hasCurrent: true)
     }
 
@@ -843,6 +948,31 @@ struct StageLayout {
     /// 铺满且让开面板时是面板左边那块（VX-89）
     var barRegion: (minX: CGFloat, width: CGFloat) {
         avoidsPanel ? (0, size.width - Self.fillPanelAvoid) : (0, size.width)
+    }
+
+    /// 底片浮在固定播放条上方。绘制、右键与滚轮统一用窗口左上角为原点。
+    static let presentationStripGap: CGFloat = 12
+    static var presentationStripBottom: CGFloat { barGap + SlideshowBar.height + presentationStripGap }
+    static var presentationStripTop: CGFloat { presentationStripBottom + StripMetrics.presentation.railHeight }
+
+    var presentationStrip: CGRect {
+        guard let count = slideshowCount, count > 0 else { return .zero }
+        let metrics = StripMetrics.presentation
+        let content = CGFloat(count) * (metrics.thumb.width + metrics.spacing) - metrics.spacing + 2 * metrics.sidePadding
+        let width = min(max(0, size.width - 32), content)
+        return CGRect(x: (size.width - width) / 2, y: size.height - Self.presentationStripTop,
+                      width: width, height: metrics.railHeight)
+    }
+
+    var slideshowWidth: CGFloat {
+        max(0, size.width - (size.width < 680 ? 32 : 64))
+    }
+
+    /// 放映条按内容定宽。未测得宽度或控件隐藏时，不占用视频条原来的热区。
+    func presentationBar(width: CGFloat?) -> CGRect {
+        guard let width, width > 0 else { return .zero }
+        return CGRect(x: (size.width - width) / 2, y: size.height - Self.barGap - SlideshowBar.height,
+                      width: width, height: SlideshowBar.height)
     }
 
     /// 控制条宽：最多 640，区域宽 − 64（VX-04、VX-89）
@@ -880,6 +1010,7 @@ struct StageLayout {
     /// 底部控件（缩略图栏、视频控制条）上沿离窗口底边的距离；都没有时是 0。
     /// stripShown 同 floatingBarBottom；barBottom 是控制条此刻的底边距。铺满且让开面板时控制条在面板左边，不算
     func bottomChromeTop(isVideo: Bool, stripShown: Bool, barBottom: CGFloat) -> CGFloat {
+        if isSlideshow { return stripShown ? Self.presentationStripTop : Self.barGap + SlideshowBar.height }
         let dock = stripShown ? stripBottomInset : 0
         let bar = isVideo && !avoidsPanel ? barBottom + floatingBarHeight : 0
         return max(dock, bar)
@@ -888,6 +1019,7 @@ struct StageLayout {
     /// 底部提示条（存当前画面等）底边离窗口底边（VX-33、VT-39）：视频上在控制条上方 12
     /// （平时 202、T 收起 94、铺满 74、缩略图栏浮出来时 202），控制条淡没淡出都是这里；照片上照 0.6（缩略图栏上方 16，否则 40）
     func bottomToastOffset(isVideo: Bool, stripVisible: Bool, barBottom: CGFloat) -> CGFloat {
+        if isSlideshow { return bottomChromeTop(isVideo: isVideo, stripShown: stripVisible, barBottom: barBottom) + 12 }
         if isVideo { return barBottom + floatingBarHeight + 12 }
         return stripVisible && !edgeless ? stripBottomInset + 16 : 40
     }
@@ -895,6 +1027,17 @@ struct StageLayout {
     /// 信息面板底边离窗口底边至少多少：在底部控件上面留 12；没有底部控件时距底 16
     static func panelBottomMargin(chromeTop: CGFloat) -> CGFloat {
         chromeTop > 0 ? chromeTop + 12 : 16
+    }
+
+    func panelTop(showsTopBar: Bool, menuBarHeight: CGFloat) -> CGFloat {
+        let top = short ? InfoPanel.topShort : InfoPanel.top
+        return fullScreen ? (showsTopBar ? menuBarHeight + top : 16) : top
+    }
+
+    /// 面板最大可用区域。底部留给底片和放映条，右键也按同一边界判断。
+    func panelBounds(top: CGFloat, chromeTop: CGFloat) -> CGRect {
+        CGRect(x: size.width - InfoPanel.trailing - InfoPanel.width, y: top, width: InfoPanel.width,
+               height: max(160, size.height - top - Self.panelBottomMargin(chromeTop: chromeTop)))
     }
 }
 
@@ -926,8 +1069,20 @@ private struct FlashPlacing: ViewModifier {
 enum StageZones {
     /// stageInset：看图区离这一层左右两边（边栏停靠时 16，StageLayout.stageInset）
     static func isStage(x: CGFloat, yFromTop: CGFloat, size: CGSize, mode: StageMode,
-                        stripShown: Bool, topShown: Bool, infoVisible: Bool, stageInset: CGFloat = 0) -> Bool {
+                        stripShown: Bool, topShown: Bool, infoVisible: Bool, stageInset: CGFloat = 0,
+                        slideshowCount: Int? = nil, slideshowBarWidth: CGFloat? = nil) -> Bool {
         guard x >= 0, x <= size.width, yFromTop >= 0, yFromTop <= size.height else { return false }
+        if let slideshowCount {
+            let layout = StageLayout(size: size, mode: mode, panelOpen: infoVisible, stageInset: stageInset,
+                                     slideshowCount: slideshowCount)
+            let point = CGPoint(x: x, y: yFromTop)
+            if stripShown, layout.presentationStrip.contains(point) { return false }
+            if layout.presentationBar(width: slideshowBarWidth).contains(point) { return false }
+            guard infoVisible else { return true }
+            let top = layout.panelTop(showsTopBar: false, menuBarHeight: 0)
+            let chromeTop = layout.bottomChromeTop(isVideo: false, stripShown: stripShown, barBottom: StageLayout.barGap)
+            return !layout.panelBounds(top: top, chromeTop: chromeTop).contains(point)
+        }
         let fullScreen = mode == .fullScreen
         // 顶部栏
         if !fullScreen, topShown, yFromTop < Theme.titleBarHeight { return false }
@@ -951,18 +1106,24 @@ extension StageZones {
     /// 滚轮分流，只在这一处判断。用几何位置，不用悬停状态：控制条淡出后它原来的位置算画面（TW-23）。
     /// stripVisible = T 的开关；dockShown = 缩略图栏此刻浮出来了（铺满、全屏看底部边缘，平时为真）；
     /// barShown = 有控制条且没淡出
-    /// barWidth：控制条此刻的宽；nil = 视频控制条的宽（layout.floatingBarWidth）。幻灯片控制条按内容定宽，由它报上来（TW-25）
+    /// barWidth：放映控制条按内容定宽，由它报上来（TW-25）。普通视频用 layout.floatingBarWidth。
     static func wheelTarget(x: CGFloat, yFromTop: CGFloat, layout: StageLayout,
                             dockShown: Bool, stripVisible: Bool, barShown: Bool, barWidth: CGFloat? = nil) -> WheelTarget {
         let size = layout.size
         guard x >= 0, x <= size.width, yFromTop >= 0, yFromTop <= size.height else { return .stage }
+        if layout.isSlideshow {
+            let point = CGPoint(x: x, y: yFromTop)
+            if stripVisible, layout.presentationStrip.contains(point) { return .strip }
+            if barShown, layout.presentationBar(width: barWidth).contains(point) { return .floatingBar }
+            return .stage
+        }
         let stripShown = stripVisible && dockShown
         let fromBottom = size.height - yFromTop
         // 控制条：整条（按钮、音量都算）
         if barShown {
             let bottom = StageLayout.floatingBarBottom(mode: layout.mode, stripShown: stripShown, short: layout.short)
-            let half = (barWidth ?? layout.floatingBarWidth) / 2
-            if abs(x - layout.floatingBarCenterX) <= half, fromBottom >= bottom, fromBottom <= bottom + layout.floatingBarHeight {
+            if abs(x - layout.floatingBarCenterX) <= layout.floatingBarWidth / 2,
+               fromBottom >= bottom, fromBottom <= bottom + layout.floatingBarHeight {
                 return .floatingBar
             }
         }
@@ -993,7 +1154,7 @@ struct AmbientBackground: View {
 struct AmbientBackdrop: View {
     let image: CGImage?
     let id: URL?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewerReduceMotion private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in

@@ -200,13 +200,40 @@ struct GridMetricsTests {
         #expect(GridMetrics(size: .m, width: 964).columns == 5)
     }
 
-    @Test("缩略图保持原比例：比 4:3 扁的顶满宽，其余顶满高（spec V1-02）")
+    @Test("混排、未分组共用整点列位置，末列缩略图和顶栏同为 16 点边距")
+    func evenGaps() {
+        for width: CGFloat in [640, 805, 1152, 1280, 1511, 1728] {
+            let m = GridMetrics(size: .m, width: width, sideMargin: 8)
+            let grid = GridDateLayout(metrics: m, groups: [MediaDateSection(title: "A", range: 0..<m.columns)])
+            #expect(m.cellFrame(at: 0).minX + GridMetrics.boxInset == 16)
+            #expect(m.cellFrame(at: m.columns - 1).maxX - GridMetrics.boxInset == width - 16)
+            for i in 1..<m.columns {
+                let x = m.cellFrame(at: i).minX
+                #expect(grid.cells[i].minX == x && x == x.rounded())
+                #expect(abs(x - m.cellFrame(at: i - 1).maxX - m.columnGap) < 1)
+            }
+        }
+    }
+
+    @Test("VA4-06：3:2 外框内完整显示横屏视频、方图和竖图")
     func thumbnailSize() {
         let m = GridMetrics(size: .m, width: 1280)
         #expect(m.thumbnailSize(aspect: 1.5) == CGSize(width: 160, height: 107))
-        #expect(m.thumbnailSize(aspect: 4.0 / 3) == CGSize(width: 160, height: 120))
-        #expect(m.thumbnailSize(aspect: 2.0 / 3) == CGSize(width: 80, height: 120))
-        #expect(m.thumbnailSize(aspect: 0).height <= 120)
+        #expect(m.thumbnailSize(aspect: 4.0 / 3) == CGSize(width: 143, height: 107))
+        #expect(m.thumbnailSize(aspect: 2.0 / 3) == CGSize(width: 71, height: 107))
+        #expect(m.thumbnailSize(aspect: 0) == m.tileRect.size)
+        #expect(m.thumbnailRect(aspect: 16.0 / 9) == CGRect(x: 8, y: 17, width: 160, height: 90))
+        #expect(m.thumbnailRect(aspect: 1) == CGRect(x: 35, y: 8, width: 107, height: 107))
+        for size in GridSize.allCases {
+            let metrics = GridMetrics(size: size, width: 1280)
+            #expect(metrics.thumbnailRect(aspect: 1.5) == metrics.tileRect)
+            for aspect: CGFloat in [16.0 / 9, 1, 2.0 / 3, 0.0001, 10000] {
+                let frame = metrics.thumbnailRect(aspect: aspect)
+                #expect(!frame.isEmpty && metrics.tileRect.contains(frame))
+                #expect(abs(frame.midX - metrics.tileRect.midX) <= 0.5)
+                #expect(abs(frame.midY - metrics.tileRect.midY) <= 0.5)
+            }
+        }
     }
 
     @Test("缩略图大小 5 档，滑块吸附到最近一档（spec V5-01）")

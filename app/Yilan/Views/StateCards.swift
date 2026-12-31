@@ -40,38 +40,66 @@ struct ErrorCard: View {
             StateCardMessage(text: message)
         } buttons: {
             Button(String(localized: "在访达中显示"), action: onReveal)
-                .buttonStyle(SecondaryButtonStyle())
+                .buttonStyle(YilanActionStyle(.secondary))
             if hasNext {
                 Button(String(localized: "下一个"), action: onNext)
-                    .buttonStyle(SecondaryButtonStyle())
+                    .buttonStyle(YilanActionStyle(.secondary))
             }
         }
     }
 }
 
-/// 空文件夹（画板 563，GF-70）：青色文件夹插画、标题（SB-T29）、说明 UI-T22、主按钮“打开其他文件夹”
+/// 只有本层没有媒体、也没有可进入的子目录时才显示。路径按钮沿用「上一级」的导航。
 struct EmptyFolderCard: View {
-    var folderName = ""
+    let parentName: String?
+    let hasOtherFiles: Bool
+    let size: CGSize
+    let onBack: () -> Void
     let onOpen: () -> Void
 
-    /// v0.8 第六部分（GF-70、UI7）：有子文件夹的不再出这张卡片（图标视图显示文件夹格子），
-    /// 所以不再有“显示文件夹边栏”按钮，说明只写 UI-T22（UI-85 作废）
     var body: some View {
-        StateCardStack {
-            EmptyFolderArt()
-            StateCardTitle(text: String(localized: "“\(folderName)”里没有图片或视频",
-                                        comment: "空文件夹卡片标题，边栏开着时（SB-T29）；%@ 是文件夹名"))
-            StateCardMessage(text: String(localized: "试试打开其他文件夹。", comment: "空文件夹说明，没有子文件夹时（UI-T22）"))
-        } buttons: {
-            // 只剩这一个按钮，画板 563 上是强调色胶囊（主按钮）
-            Button(String(localized: "打开其他文件夹", comment: "空文件夹卡片的按钮。按钮上不写省略号（2026-12-19 负责人）"), action: onOpen)
-                .buttonStyle(PrimaryCapsuleButtonStyle())
+        let open = String(localized: "打开其他文件夹")
+        let back = parentName.map { String(localized: "返回“\($0)”") }
+        let font = NSFont.systemFont(ofSize: YilanMetrics.labelSize, weight: .medium)
+        // 两侧内距各 15，系统胶囊另留一点。窄窗先省略目录名，再改上下排。
+        func width(_ title: String, _ limit: CGFloat) -> CGFloat {
+            min(limit, Self.buttonLimit, max(YilanMetrics.actionWidth, ceil((title as NSString).size(withAttributes: [.font: font]).width) + 34))
         }
+        let available = max(0, size.width - 32)
+        let openWidth = width(open, available)
+        let horizontal = back == nil || available >= 2 * openWidth + 10
+        let limit = horizontal ? available - openWidth - 10 : available
+        return StateCardStack(margin: 16, vertical: !horizontal) {
+            Image("VacantFolder")
+                .resizable().scaledToFit()
+                .frame(width: min(158, max(110, size.height * 0.16)))
+                .shadow(color: Look.EmptyFolderArt.illustrationShadow, radius: 9, y: 5)
+                .padding(.bottom, 6)
+                .accessibilityHidden(true)
+            StateCardTitle(text: hasOtherFiles ? String(localized: "没有可显示的照片或视频") : String(localized: "此文件夹为空"))
+            if hasOtherFiles { StateCardMessage(text: String(localized: "这里的文件暂不支持预览。")) }
+        } buttons: {
+            if let back { button(back, width: width(back, limit), action: onBack) }
+            button(open, width: openWidth, action: onOpen)
+        }
+    }
+
+    /// 按钮最宽，再长就省略名字中间
+    static let buttonLimit: CGFloat = 250
+
+    private func button(_ title: String, width: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(verbatim: title).truncationMode(.middle).minimumScaleFactor(1) }
+            .buttonStyle(YilanActionStyle(.secondary, expand: true))
+            .frame(width: width)
+            .help(Text(verbatim: title))
     }
 }
 
 /// 状态卡片的排法（style.css `.statecard`）：上下排，间隔 10；标题前多 4；按钮一排上下各多 10、按钮间隔 10
 struct StateCardStack<Top: View, Buttons: View>: View {
+    var margin: CGFloat = 32
+    /// 窗口很窄时按钮上下排
+    var vertical = false
     @ViewBuilder let top: () -> Top
     @ViewBuilder let buttons: () -> Buttons
 
@@ -79,12 +107,12 @@ struct StateCardStack<Top: View, Buttons: View>: View {
         VStack(spacing: 10) {
             top()
             // 上沿多 2：设计稿 .buttons{margin:10px 0}，加上浏览器里中文行高比系统排版高出的一点（对照画板 547、553 量）
-            HStack(spacing: 10) { buttons() }
+            (vertical ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) { buttons() }
                 .padding(.top, 12)
                 .padding(.bottom, 10)
         }
         .multilineTextAlignment(.center)
-        .padding(.horizontal, 32)
+        .padding(.horizontal, margin)
         .padding(.vertical, 12)
     }
 }
@@ -110,12 +138,36 @@ struct StateCardMessage: View {
 
     var body: some View {
         Text(verbatim: text)
-            .font(.system(size: 13))
+            .font(.system(size: YilanMetrics.labelSize))
             .foregroundStyle(Look.cardText)
             .lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)
             // 补浏览器里标题和说明之间多出的行高（对照画板 547、553 量）
             .padding(.top, 3)
+    }
+}
+
+/// 空状态的一行：图标视图里只剩文件夹时放在格子下面，字 13，按钮高 28，间距 14
+struct StateCardLine: View {
+    let text: String
+    let button: String
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Text(verbatim: text).font(.system(size: YilanMetrics.labelSize)).foregroundStyle(YilanColor.textSecondary)
+            Button(button, action: action).buttonStyle(YilanActionStyle(.secondary, height: 28))
+        }
+    }
+}
+
+/// 空状态只有字：侧栏列表
+struct StateCardText: View {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: text).font(.system(size: YilanMetrics.smallLabelSize)).foregroundStyle(YilanColor.textSecondary)
+            .multilineTextAlignment(.center).padding(.vertical, 8)
     }
 }
 
@@ -176,124 +228,6 @@ struct StackedPhotosIcon: View {
     }
 }
 
-// MARK: - 按钮（VP-37，参数表 primaryButton、fillButton、buttonSheen）
-
-/// 主按钮：强调色胶囊（accentFill 上叠白 10% → 0），白字中等，上沿 0.5 点白 28%，外沿 0.5 点黑 25%，`0 1 3 黑 30%`；
-/// 悬停亮 8%，按下暗 10%。欢迎页“打开…”（高 36、最小宽 125）、空文件夹“显示文件夹边栏”、筛选为空“清除筛选”
-struct PrimaryCapsuleButtonStyle: ButtonStyle {
-    var height: CGFloat = 34
-    var minWidth: CGFloat = 0
-    var horizontalPadding: CGFloat = 18
-    var fontSize: CGFloat = 13
-
-    func makeBody(configuration: Configuration) -> some View {
-        PrimaryCapsuleBody(configuration: configuration, height: height, minWidth: minWidth, horizontalPadding: horizontalPadding,
-                           fontSize: fontSize)
-    }
-}
-
-private struct PrimaryCapsuleBody: View {
-    let configuration: ButtonStyleConfiguration
-    let height: CGFloat
-    let minWidth: CGFloat
-    let horizontalPadding: CGFloat
-    let fontSize: CGFloat
-    @State private var hovering = false
-    @Environment(\.isEnabled) private var enabled
-
-    var body: some View {
-        let spec = Look.primaryButton
-        let brightness = configuration.isPressed ? -spec.pressDarken : hovering ? spec.hoverBrighten : 0
-        configuration.label
-            .labelStyle(ButtonIconLabelStyle())
-            .font(.system(size: fontSize, weight: spec.weight))
-            .foregroundStyle(spec.text)
-            .padding(.horizontal, horizontalPadding)
-            .frame(minWidth: minWidth, minHeight: height, maxHeight: height)
-            .background {
-                ZStack {
-                    Capsule().fill(spec.fill)
-                    Capsule().fill(spec.gloss)
-                }
-                .brightness(brightness)
-                .overlay(ButtonSheen(color: Look.buttonSheenPrimary))
-                .lookShadow(spec.shadow, in: Capsule())
-            }
-            .opacity(enabled ? 1 : 0.5)
-            .contentShape(Capsule())
-            .onHover { hovering = $0 }
-    }
-}
-
-/// 次按钮：白 10% 底，上沿 0.5 点白 12%，下方 `0 0.5 1.5 黑 25%`；悬停白 14%，按下白 18%（细节稿第 40 条）。
-/// minor 为真：欢迎页“快捷键”那种平时没有底、悬停白 8% 的（polish.css `.welcome .buttons button.minor`）
-struct SecondaryButtonStyle: ButtonStyle {
-    var height: CGFloat = 34
-    var minor = false
-    var horizontalPadding: CGFloat = 18
-    var fontSize: CGFloat = 13
-
-    func makeBody(configuration: Configuration) -> some View {
-        SecondaryBody(configuration: configuration, height: height, minor: minor, horizontalPadding: horizontalPadding,
-                      fontSize: fontSize)
-    }
-}
-
-private struct SecondaryBody: View {
-    let configuration: ButtonStyleConfiguration
-    let height: CGFloat
-    let minor: Bool
-    let horizontalPadding: CGFloat
-    let fontSize: CGFloat
-    @State private var hovering = false
-
-    var body: some View {
-        let fill = configuration.isPressed ? Look.secondaryPress
-            : hovering ? (minor ? Look.fillHover : Look.secondaryHover)
-            : (minor ? Color.clear : Look.fillButton)
-        configuration.label
-            .labelStyle(ButtonIconLabelStyle())
-            .font(.system(size: fontSize, weight: .medium))
-            .foregroundStyle(Look.secondaryText)
-            .padding(.horizontal, horizontalPadding)
-            .frame(minHeight: height, maxHeight: height)
-            .background {
-                if minor {
-                    Capsule().fill(fill)
-                } else {
-                    Capsule().fill(fill)
-                        .overlay(ButtonSheen(color: Look.buttonSheen))
-                        .lookShadow([Look.buttonDrop], in: Capsule())
-                }
-            }
-            .contentShape(Capsule())
-            .onHover { hovering = $0 }
-    }
-}
-
-/// 按钮里的图标：16 点，和字隔 7，图标线宽照 iconStrokeList（SF Symbols 用常规字重）
-private struct ButtonIconLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 7) {
-            configuration.icon.font(.system(size: 14, weight: .regular))
-            configuration.title
-        }
-    }
-}
-
-/// 按钮上沿的 0.5 点高光（css `inset 0 .5px 0`）
-private struct ButtonSheen: View {
-    let color: Color
-
-    var body: some View {
-        Capsule()
-            .strokeBorder(LinearGradient(stops: [.init(color: color, location: 0), .init(color: .clear, location: 0.08)],
-                                         startPoint: .top, endPoint: .bottom),
-                          lineWidth: Look.buttonSheenWidth)
-            .allowsHitTesting(false)
-    }
-}
-
 // MARK: - 玻璃浮层（VP-11、VP-41）
 
 extension View {
@@ -325,24 +259,13 @@ private struct GlassTopSheen<S: InsettableShape>: View {
 
 // MARK: - 欢迎页、空文件夹的底（VP-36）
 
-/// 欢迎页的底（material.css `#app.vacant` 里有欢迎页时）：深色底上一团品牌青的光（横半径 450、竖半径 360），
-/// 中心在看图区横向中间、上下 27% 处
 struct WelcomeBackdrop: View {
     var body: some View {
-        GeometryReader { geo in
-            let glow = Look.welcomeGlowSize
-            ZStack {
-                Look.welcomeBase
-                Rectangle()
-                    .fill(EllipticalGradient(colors: [Look.welcomeGlow, Look.welcomeGlow.opacity(0)], center: .center,
-                                             startRadiusFraction: 0, endRadiusFraction: 0.5))
-                    .frame(width: glow.width * 2, height: glow.height * 2)
-                    .position(x: geo.size.width / 2, y: geo.size.height * Look.welcomeGlowCenterY)
-            }
-            .clipped()
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        Rectangle()
+            .fill(EllipticalGradient(colors: Look.welcomeLight, center: UnitPoint(x: 0.5, y: 0.35),
+                                     startRadiusFraction: 0, endRadiusFraction: 0.62))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -370,12 +293,11 @@ struct VacantBackdrop: View {
 struct ToastView: View {
     let toast: Toast
     var onAction: ((ToastAction) -> Void)? = nil
+    var onFocus: (Bool) -> Void = { _ in }
 
     var body: some View {
-        if toast.action == .openPairSettings, let detail = toast.detail {
-            linkWrapping(detail)
-        } else if toast.wraps {
-            // 最长的几条警告条（PR-145）：放得下时和 0.6 一样一行；超过「窗口宽度减 32」时折成两行
+        if toast.wraps || toast.action == .openPairSettings {
+            // 出问题的长句（PR-145）、第一次遇到同名文件的提示（PR-272）：放得下时一行，放不下时折成两行
             ViewThatFits(in: .horizontal) {
                 singleLine.fixedSize(horizontal: true, vertical: false)
                 twoLines
@@ -385,168 +307,94 @@ struct ToastView: View {
         }
     }
 
-    /// 折成两行的警告条（PR-145）：图标在左，正文最多两行，后面跟着补充说明（圆点和可以点的链接照一行时的写法）；
-    /// 深色实底，高随文字（两行时约 50，同 PR-272 的两行提示条）
+    /// 折成两行：图标在左，正文最多两行、行高 17，按钮在右边上下居中（VA5-82）。两行时高 50
     private var twoLines: some View {
-        var body = AttributedString(toast.text)
-        body.font = .system(size: 12, weight: .medium)
-        if let note = toast.note {
-            // 「· 那里现在有 N 项」：次要文字色（v0.8 FV-100，画板 535）
-            var tail = AttributedString("  " + note)
-            tail.font = .system(size: 12, weight: .regular)
-            tail.foregroundColor = Theme.text2
-            body += tail
-        }
-        if let detail = toast.detail {
-            if !toast.dotless, toast.action != .copyFrame, toast.action != .openSettings {
-                var dot = AttributedString("  ·  ")
-                dot.font = .system(size: 12, weight: .medium)
-                dot.foregroundColor = Theme.text3
-                body += dot
-            } else {
-                body += AttributedString("  ")
-            }
-            var link = AttributedString(detail)
-            link.font = .system(size: 12, weight: toast.action == nil ? .medium : .semibold)
-            link.foregroundColor = toast.action == nil ? Theme.text2 : Look.accentTint
-            if toast.action != nil { link.link = Self.actionURL }
-            body += link
-        }
-        return HStack(spacing: 8) {
-            if !toast.symbol.isEmpty {
-                Image(systemName: toast.symbol).font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(toast.tone == .warning ? Theme.yellow : .white)
-            }
-            Text(body)
+        HStack(spacing: 8) {
+            icon
+            Text(sentence)
                 .lineLimit(2)
                 .lineSpacing(2)
                 .truncationMode(.tail)
                 .fixedSize(horizontal: false, vertical: true)
-                .tint(Look.accentTint)
-                .environment(\.openURL, OpenURLAction { _ in
-                    if let action = toast.action { onAction?(action) }
-                    return .handled
-                })
+            action.padding(.leading, 4)
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16)
+        .foregroundStyle(YilanColor.textPrimary)
+        .padding(.leading, YilanToast.inset)
+        .padding(.trailing, toast.action == nil ? YilanToast.inset : YilanToast.wrappedTrailing)
         .padding(.vertical, 8)
-        .frame(minHeight: 34)
-        .modifier(ToastSurface(solid: toast.solid))
+        .frame(minHeight: YilanToast.height)
+        .modifier(YilanToastSurface(solid: toast.solid))
     }
-
-    /// 第一次遇到合成一项的提示（v0.7 设计稿 451，PR-263 至 PR-272）：正文后面直接跟蓝色「设置…」，没有圆点；
-    /// 窄窗口放不下时折成两行（高 50），「设置…」跟在第二行末尾（PR-272）
-    private func linkWrapping(_ detail: String) -> some View {
-        var body = AttributedString(toast.text + "\u{2003}")
-        body.font = .system(size: 12, weight: .medium)
-        var link = AttributedString(detail)
-        link.font = .system(size: 12, weight: .semibold)
-        link.foregroundColor = Look.accentTint
-        link.link = Self.actionURL
-        return HStack(spacing: 8) {
-            Image(systemName: toast.symbol).font(.system(size: 13, weight: .medium))
-            Text(body + link)
-                .lineLimit(2)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .tint(Look.accentTint)
-                .environment(\.openURL, OpenURLAction { _ in
-                    if let action = toast.action { onAction?(action) }
-                    return .handled
-                })
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .frame(minHeight: 34)
-        .modifier(ToastSurface(solid: false))
-    }
-
-    private static let actionURL = URL(string: "yilan-toast:action")!
 
     private var singleLine: some View {
-        HStack(spacing: 8) {
-            // symbol 为空：不画图标（「已清除筛选 · 恢复」，设计稿 420）
-            if !toast.symbol.isEmpty {
-                Image(systemName: toast.symbol).font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(toast.tone == .warning ? Theme.yellow : .white)
-            }
-            // 放不下时只截短这一段（尾部省略号）；后面的「·」和「⌘Z 撤销」等始终完整
-            Text(verbatim: toast.text).font(.system(size: 12, weight: .medium))
-                .truncationMode(.tail)
+        YilanToastBar(trailing: toast.action == nil ? YilanToast.inset : 4, solid: toast.solid) {
+            icon
+            // 放不下时只截短这一段（尾部省略号），后面的补充说明和按钮始终完整
+            Text(verbatim: toast.text).truncationMode(.tail)
             if let note = toast.note {
-                // 「· 那里现在有 N 项」：接在正文后面，次要文字色（v0.8 FV-100，画板 535）；放不下时先截短正文，这半句完整
-                Text(verbatim: note).font(.system(size: 12, weight: .regular)).foregroundStyle(Theme.text2)
+                // “· 那里现在有 N 项”：接在正文后面，次要文字色（v0.8 FV-100，画板 535）
+                Text(verbatim: note).font(.system(size: YilanToast.fontSize)).foregroundStyle(YilanColor.textSecondary)
                     .fixedSize()
                     .layoutPriority(1)
             }
-            if let detail = toast.detail {
-                // 设计稿：圆点白 44%，补充说明白 68%；可以点的是蓝色链接（#64B5FF，600 字重）
-                Group {
-                    // 存不了的警告条：正文后面直接跟「拷贝当前画面」，没有圆点（设计稿 436）；
-                    // 常用文件夹的「打开设置」、送到常用文件夹之后的「⌘Z 撤销」也一样（v0.7 设计稿 464）
-                    if toast.action != .copyFrame, toast.action != .openSettings, !toast.dotless {
-                        Text(verbatim: "·").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text3)
-                    }
-                    detailView(detail)
-                }
-                .fixedSize()
-                .layoutPriority(1)
+            if let detail = plainDetail {
+                Text(detail).fixedSize().layoutPriority(1)
             }
+            action
         }
-        .lineLimit(1)
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16)
-        .frame(height: 34)
-        .modifier(ToastSurface(solid: toast.solid))
     }
 
-    @ViewBuilder
-    private func detailView(_ detail: String) -> some View {
+    /// symbol 为空时不画图标（“已清除筛选”，设计稿 420）
+    @ViewBuilder private var icon: some View {
+        if !toast.symbol.isEmpty {
+            Image(systemName: toast.symbol).font(.system(size: 13, weight: .medium))
+                .foregroundStyle(toast.tone == .warning ? Theme.yellow : YilanColor.textPrimary)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private var action: some View {
         if let action = toast.action {
-            Button { onAction?(action) } label: {
-                Text(verbatim: detail)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Look.accentTint)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .pointerStyle(.link)
-        } else {
-            Text(verbatim: detail).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text2)
+            YilanToastAction(title: toast.detail ?? String(localized: "撤销"), shortcut: action.shortcut, onFocus: onFocus) { onAction?(action) }
         }
     }
-}
 
-/// 提示条的底：平时是玻璃浮层（VP-11），警告条是深色实底（0.7 PR-145 的写法，描边改成 glassStroke）
-private struct ToastSurface: ViewModifier {
-    let solid: Bool
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Look.toastRadius, style: .continuous)
-        if solid {
-            content
-                .background(shape.fill(Look.toastSolid))
-                .overlay(shape.strokeBorder(Look.glassStroke, lineWidth: Look.glassStrokeWidth))
-                .lookShadow(Look.shadowMenu, in: shape)
-        } else {
-            content.stateGlass(shape, tint: Look.popupTint, shadow: Look.shadowMenu)
+    /// 不能点的补充说明：“· 已显示下一个”。圆点第三级文字色，说明次要文字色
+    private var plainDetail: AttributedString? {
+        guard toast.action == nil, let detail = toast.detail else { return nil }
+        var text = AttributedString(detail)
+        text.foregroundColor = YilanColor.textSecondary
+        guard !toast.dotless else { return text }
+        var dot = AttributedString("·  ")
+        dot.foregroundColor = YilanColor.textTertiary
+        return dot + text
+    }
+
+    /// 折行时正文、“那里现在有 N 项”和补充说明接成一段
+    private var sentence: AttributedString {
+        var body = AttributedString(toast.text)
+        body.font = .system(size: YilanToast.fontSize, weight: .medium)
+        if let note = toast.note {
+            var tail = AttributedString("  " + note)
+            tail.font = .system(size: YilanToast.fontSize)
+            tail.foregroundColor = YilanColor.textSecondary
+            body += tail
         }
+        if var detail = plainDetail {
+            detail.font = .system(size: YilanToast.fontSize, weight: .medium)
+            body += AttributedString("  ") + detail
+        }
+        return body
     }
 }
 
 /// RAW 解码中提示（设计稿 .chip）。系统 API 不提供解码进度，所以只显示转圈
 struct RawDecodingChip: View {
     var body: some View {
-        HStack(spacing: 9) {
-            ProgressView().controlSize(.small).tint(.white)
-            Text("RAW · 正在解码高清版本").font(.system(size: 12, weight: .medium))
+        YilanToastBar {
+            YilanToastSpinner()
+            Text("RAW · 正在解码高清版本")
         }
-        .foregroundStyle(.white)
-        .padding(.leading, 10)
-        .padding(.trailing, 14)
-        .frame(height: 34)
-        .stateGlass(RoundedRectangle(cornerRadius: Look.toastRadius, style: .continuous), tint: Look.popupTint, shadow: Look.shadowMenu)
     }
 }
 
@@ -566,16 +414,11 @@ struct EmptyFilterResultCard: View {
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
             StateCardTitle(text: String(localized: "没有符合条件的文件"))
-            (Text("当前筛选：\(condition)", comment: "空结果卡片；%@ 是类型和条件，例如“视频 · ≥5 星”") + Text(verbatim: "\n")
-             + Text("放宽条件，或清除筛选后查看全部文件。"))
-                .font(.system(size: 13))
-                .lineSpacing(3)
-                .foregroundStyle(Look.cardText)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 3)
+            StateCardMessage(text: String(localized: "当前筛选：\(condition)", comment: "空结果卡片；%@ 是类型和条件，例如“视频 · ≥5 星”")
+                             + "\n" + String(localized: "放宽条件，或清除筛选后查看全部文件。"))
         } buttons: {
             Button(String(localized: "清除筛选"), action: onClear)
-                .buttonStyle(PrimaryCapsuleButtonStyle())
+                .buttonStyle(YilanActionStyle(.primary))
         }
     }
 }

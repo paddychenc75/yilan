@@ -269,7 +269,7 @@ struct EnclosingButtonModelTests {
         #expect(EnclosingFolderButton.help(keymap: none, layout: layout) == EnclosingFolderButton.title)
     }
 
-    @Test("点“‹”（goEnclosingFolder）和按 ⌘↑ 结果一样：回到上一级、留在图标视图、选中刚才的格子（GO-95、GF-45）")
+    @Test("点“‹”（goEnclosingFolder）和按 ⌘↑ 结果一样：回到上一级、留在图标视图、只定位刚才的目录（VA4-02）（GO-95、GF-45）")
     func clickEqualsCommandUp() async throws {
         let folder = try GridFolderFixture.make(subfolders: ["01 准备", "02 仪式"], photos: photos, name: "婚礼")
         defer { GridFolderFixture.cleanup(folder) }
@@ -287,14 +287,16 @@ struct EnclosingButtonModelTests {
             }
             await m.scanTask?.value
             #expect(m.isGrid)
-            #expect(m.grid.selection == [m.subfolders[1].url] && m.grid.focus == m.subfolders[1].url)
-            results.append([name(m.folderURL), "\(m.viewMode)", m.grid.selection.first.flatMap { name($0) }])
+            #expect(m.grid == GridSelectionState(focus: m.subfolders[1].url))
+            #expect(m.focusedFolderToEnter?.url == m.subfolders[1].url)
+            #expect(m.gridScrollRequest?.url == m.subfolders[1].url)
+            results.append([name(m.folderURL), "\(m.viewMode)", name(m.grid.focus)])
         }
         #expect(results[0] == results[1])
         #expect(results[0][0] == "婚礼")
     }
 
-    @Test("两指右滑（goEnclosingByGesture）：图标视图里回到上一级并选中格子；画廊视图、筛选面板开着、速查表开着时不做事（GO-102、GO-106、GO-108、8.34 GO-112）")
+    @Test("两指右滑（goEnclosingByGesture）：图标视图里回到上一级，只定位原目录（VA4-02）；画廊视图、筛选面板开着、速查表开着时不做事（GO-102、GO-106、GO-108、8.34 GO-112）")
     func gesture() async throws {
         let folder = try GridFolderFixture.make(subfolders: ["01 准备", "02 仪式"], photos: photos, name: "婚礼")
         defer { GridFolderFixture.cleanup(folder) }
@@ -319,11 +321,12 @@ struct EnclosingButtonModelTests {
         #expect(m.toast == nil)
         m.batchProgress = nil
         #expect(name(m.folderURL) == "02 仪式")
-        // 图标视图：回到上一级、选中刚才的格子
+        // 图标视图：回到上一级、只定位刚才的目录（VA4-02）
         #expect(m.goEnclosingByGesture())
         await m.scanTask?.value
         #expect(name(m.folderURL) == "婚礼" && m.isGrid)
-        #expect(m.grid.selection == [m.subfolders[1].url])
+        #expect(m.grid == GridSelectionState(focus: m.subfolders[1].url))
+        #expect(m.focusedFolderToEnter?.url == m.subfolders[1].url)
     }
 }
 
@@ -385,7 +388,7 @@ struct EnclosingButtonGalleryTests {
         #expect(m.isGrid && name(m.folderURL) == "空")
     }
 
-    @Test("婚礼 › 02 仪式 › 点一张进画廊：“‹”一次回 02 仪式的图标视图，再一次回婚礼，02 仪式格子被选中（GO-108）")
+    @Test("婚礼 › 02 仪式 › 点一张进画廊：“‹”一次回 02 仪式的图标视图，再一次回婚礼，只定位 02 仪式，不勾选（GO-108）")
     func twoSteps() async throws {
         let folder = try GridFolderFixture.make(subfolders: ["01 准备", "02 仪式"], photos: photos, name: "婚礼")
         defer { GridFolderFixture.cleanup(folder) }
@@ -402,7 +405,8 @@ struct EnclosingButtonGalleryTests {
         m.pressEnclosingButton()
         await m.scanTask?.value
         #expect(m.isGrid && name(m.folderURL) == "婚礼")
-        #expect(m.grid.selection == [ceremony] && m.grid.focus == ceremony)
+        #expect(m.grid == GridSelectionState(focus: ceremony))
+        #expect(m.focusedFolderToEnter?.url == ceremony)
     }
 
     @Test("盘的根上看照片：“‹”能点，点了回图标视图；图标视图里照旧灰（GO-109）")
@@ -472,7 +476,9 @@ struct EnclosingButtonGalleryTests {
         // 图标视图：回上一级
         #expect(m.pressBackMouseButton())
         await m.scanTask?.value
-        #expect(m.isGrid && name(m.folderURL) == "婚礼" && m.grid.selection == [ceremony])
+        #expect(m.isGrid && name(m.folderURL) == "婚礼")
+        #expect(m.grid == GridSelectionState(focus: ceremony))
+        #expect(m.focusedFolderToEnter?.url == ceremony)
     }
 
     @Test("⌘↑ 不变：画廊视图里按 ⌘↑ 仍是回上一级（GO-111）")

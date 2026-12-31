@@ -1,0 +1,204 @@
+.lib.overview{display:flex;flex-direction:column;height:auto;padding:0;gap:16px;background:var(--surfaceCanvas)}
+.ovTitle{height:34px;gap:14px}
+.ovTitle h2{font-size:18px;letter-spacing:.04em}
+.ovTitle small{font-size:12px}
+.ovTitle .segs{width:320px}
+.ovTitle .segs:before{inset:1px 0;background:#242829;border-radius:9px}
+.ovTitle .segs button{height:28px;flex:1;font-size:12px;border-radius:8px}
+.ovTitle .opt.tick{font-size:12px;color:var(--textSecondary)}
+.ovTitle .ghost{font-size:12px;color:var(--jade)}
+.ovStage{position:relative;height:188px;isolation:isolate;display:flex;align-items:center;padding:0 33px;border-radius:14px;overflow:hidden;background:#111615;box-shadow:var(--edge)}
+.ovStage:after,.ovStage:before{position:absolute;content:'';inset:0;z-index:-1;pointer-events:none}
+.ovStage:before{background:var(--scenery) center 53%/cover;filter:blur(24px) saturate(.85);transform:scale(1.15);opacity:.83;transition:opacity .18s}
+.ovStage.noLight:before{opacity:0}
+.ovStage:after{background:linear-gradient(92deg,#081613e0,transparent 55%,#14201d36 72%,#06171593);border-radius:inherit;box-shadow:inset 0 0 0 1px #fff2}
+.ovText{position:relative;z-index:2;max-width:345px;text-shadow:0 1px 9px #04121066}
+.ovText strong{display:block;font-size:23px;letter-spacing:.04em;margin:6px 0 3px}
+.ovText small{font-size:12px;color:#dae9e4}
+.ovText .sub{display:flex;gap:9px;align-items:center;font-size:12px;color:#bcf3e4}
+.ovText .sub span{font:11px ui-monospace,Menlo;color:#dce8e3}
+.ovText [role=status]{color:#e2ebe9;height:18px;font-size:12px}
+.ovText a{margin-top:18px;font-size:12px;color:#eef7f4;border-bottom:1px solid #fff6;padding-bottom:2px}
+.ovText a:hover{border-color:currentColor}
+.ovStage .prints{left:51%;width:201px;height:134px;top:48%}
+.ovStage .prints img{border-width:3px;box-shadow:0 5px 19px #0c191764}
+.ovStage .prints.framed img:last-child{border-width:7px 7px 16px}
+.ovStage .prints[data-effect="1"] img:first-child,.ovStage .prints[data-effect="2"] img:first-child{transform:translateX(-136px) perspective(340px) rotateY(48deg) scale(.78)}
+.ovStage .prints[data-effect="1"] img:nth-child(2),.ovStage .prints[data-effect="2"] img:nth-child(2){transform:translateX(136px) perspective(340px) rotateY(-48deg) scale(.78)}
+.ovStage .prints[data-effect="2"]:before{height:62px;top:-60px;z-index:2}
+.ovStage .prints[data-effect="2"] img{box-shadow:0 10px 24px #0005}
+.ovStage .prints[data-effect="4"] img:last-child{box-shadow:0 0 0 10px #141617,0 8px 60px #ffcc84bd}
+.ovRight{margin-left:auto;display:grid;justify-items:end;gap:13px}
+.ovRight .glass{background:#172322ae}
+.ovRight output{color:#f3f8f6;font:12px ui-monospace,monospace}
+.ovCards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:102px;gap:12px;flex:none}
+.ovCard{background:#1d2122;border-radius:12px;box-shadow:inset 0 0 0 1px #ffffff0f;padding:5px 13px 6px;display:flex;flex-direction:column;min-width:0;transition:box-shadow .14s}
+.ovCards[data-state=live] .ovCard:is(:hover,:focus-within),.ovCard:has(>a:is(:hover,:focus-visible)){box-shadow:inset 0 0 0 1px #90d9c466;background:#202626}
+.ovCard>a{height:21px;justify-content:start;gap:7px;font-size:12px;font-weight:500;color:var(--textSecondary)}
+.ovCard>a span{font:10px ui-monospace,monospace;color:#95a5a1}
+.ovCard>a svg{margin-left:auto;color:#acbdb6}
+.ovCard>a:hover,.ovCard>a:hover svg{color:var(--jade)}
+.ovSample{position:relative;display:flex;align-items:center;justify-content:center;flex:1;min-height:0;gap:5px}
+.ovSample .opt.lever{width:155px}
+.ovSample .tick+.tick{margin-left:10px}
+.ovSample .pick{max-width:164px}
+.ovSample .glass button:not(.icon){padding:0 11px;gap:5px}
+.ovSample .segs{max-width:179px}
+.ovSample .search{width:174px;max-width:100%;margin:0}
+.ovSample .search button{width:21px;height:24px}
+.ovSample .search input{width:0}
+.ovSample .nativeScroll{width:176px;height:64px;background:#14171899}
+.ovSample .nativeScroll>div{font-size:12px}
+.ovSample .nativeScroll button{width:100%;height:32px;justify-content:start;padding-left:10px;border-radius:6px;font-size:12px}
+.ovSample .nativeScroll button:is(:hover,:focus-visible){background:var(--hover)}
+.ovSample .nativeScroll button:focus-visible{outline-offset:-2px}
+.ovSample .nativeScroll button[aria-current=true]{color:var(--selectionLabel);background:var(--selection)}
+.ovSample .nativeScroll:empty:after{content:'未找到文件夹';display:block;color:var(--muted);text-align:center;line-height:64px}
+.ovSample .controlPanel{max-width:100%;padding:0;width:172px}
+.ovSample .controlPanel .row{font-size:12px}
+.ovSample .controlPanel progress[value]{margin:6px 0 8px}
+.ovSample .controlPanel button{font-size:12px;color:var(--jade)}
+.ovSample .controlPanel button:hover{text-decoration:underline}
+.ovSample .formatRadio{gap:17px;justify-content:center}
+.ovSample .coverFlip{gap:8px;height:48px;padding:0 7px;border-radius:8px}
+.ovSample .stack{width:52px;height:34px;position:relative}
+.ovSample .stack img{position:absolute;left:6.5px;top:4px;width:39px;height:26px;object-fit:cover;outline:1px solid #fff;outline-offset:-1px;border-radius:4px;transform:rotate(calc(var(--side) * 9deg)) translateX(calc(var(--side) * 4px));box-shadow:0 3px 4px #0006;transition:transform var(--yl-coverCollapseDuration) ease-out}
+.ovSample .stack img:last-child{transform:translateY(2px)}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.still) .ovSample .coverFlip:hover img{transform:translateX(calc(var(--side) * 8px)) rotate(calc(var(--side) * 15deg)) scale(.94);transition-duration:var(--yl-coverExpandDuration)}
+ body:not(.still) .ovSample .coverFlip:hover img:last-child{transform:translateY(-1px) scale(1.04)}
+}
+.ovTree{width:170px}
+.ovTree .row{height:30px;gap:4px}
+.ovTree button{font-size:12px;padding:0 6px;height:28px;border-radius:6px}
+.ovTree .branch{margin-left:30px}
+.ovTree .row button[aria-expanded=true] svg{transform:rotate(90deg)}
+.ovTree button:hover,.coverFlip:hover{background:var(--hover)}
+.ovTree .row:has(button:is(:focus-visible,.keyFocus)),.ovTree .branch:focus-visible{
+  background:var(--highlightFill);color:var(--highlightText);border-radius:8px
+}
+.ovFloat{position:absolute;width:190px;left:50%;transform:translateX(-50%);bottom:calc(50% + 24px);padding:10px 13px;z-index:4}
+.ovFloat .paneTitle{height:25px;margin:0}
+.ovFloat .opt.lever{width:100%}
+.ovCards[data-state=focus] .ovSample :is(.nativeScroll,.coverFlip,.ovTree button:first-child,.formatRadio label input,.controlPanel input[type=range],.controlPanel button):is(.keyFocus){outline:3px solid var(--ring);outline-offset:1px}
+.ovCards[data-state=disabled] .ovSample{opacity:.5}
+.ovCards[data-state=disabled] .ovSample *{pointer-events:none}
+.ovCards[data-state=hover]{--feedback:var(--hover);--lightness:1.12}
+.ovCards[data-state=pressed]{--feedback:var(--pressed);--lightness:.84}
+.ovCards:is([data-state=hover],[data-state=pressed]){
+  & .glass .simulated:before,& :is(.pick,.coverFlip,.ovTree button,.nativeScroll button:first-child).simulated{background:var(--feedback)}
+  & .simulated:is(.action,input,.segs button,.search,.controlPanel button){filter:brightness(var(--lightness))}
+  & .simulated.nativeScroll button:first-child{background:var(--feedback)}
+  & .simulated.search{background-color:var(--feedback)}
+  & .simulated.controlPanel button{color:var(--selectionLabel)}
+}
+.ovCards[data-state=hover] .pick.chosen{background:var(--selectionHover)}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.still) .ovCards[data-state=hover] .coverFlip img{transform:translateX(calc(var(--side) * 8px)) rotate(calc(var(--side) * 15deg)) scale(.94)}
+ body:not(.still) .ovCards[data-state=hover] .coverFlip img:last-child{transform:translateY(-1px) scale(1.04)}
+}
+.ovCards[data-state=pressed] .coverFlip img{filter:brightness(.86)}
+/* 与播放条共用 36 高胶囊、32 热区。下拉箭头和左图标均保留内边距。 */
+.ovRight{justify-items:center;gap:10px}
+.ovRight .glass{width:126px;display:flex;justify-content:space-evenly;align-items:center;background:linear-gradient(162deg,#ffffff12,#ffffff03),#101918aa;box-shadow:inset 0 1px 1px #ffffff25,inset 0 0 0 .75px #ffffff25,0 3px 8px #0002}
+.ovRight>.glass button.icon:nth-child(2)::before{display:none}
+.ovRight>.glass button.icon:nth-child(2):focus-visible{outline-offset:1px}
+.ovRight .ovFX .glass button{width:100%;padding:0 10px;display:grid;grid-template-columns:18px 1fr 12px;gap:4px}
+.ovFX{position:relative}
+.ovFX [aria-expanded=true] .sm{transform:rotate(180deg)}
+.ovFX .glass .sm{transition:transform .15s}
+.ovFX .glass button span{font-size:13px;letter-spacing:.025em}
+#fxChoices{position:absolute;top:-36px;right:calc(100% + 12px);width:149px;padding:6px;z-index:4;border-radius:17px;background:linear-gradient(165deg,#353c3ae8,#202423f2);backdrop-filter:blur(24px);box-shadow:inset 0 .8px .5px #ffffff38,inset 0 0 0 .8px #ffffff20,0 5px 23px #0004}
+#fxChoices button{display:flex;width:100%;height:32px;gap:9px;padding:0 10px;border-radius:11px}
+#fxChoices button svg{height:15px;width:15px}
+#fxChoices button:not([aria-checked=true]) svg:last-child{visibility:hidden}
+#fxChoices button[aria-checked=true]{color:var(--selectionLabel)}
+#fxChoices button.current{background:var(--highlightFill);color:var(--highlightText)}
+#fxChoices button:active{background:var(--pressed)}
+#fxChoices button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.ovStage .prints[data-effect="0"]{top:50%;width:231px;height:154px}
+.ovStage .prints[data-effect="0"]:not(.framed) img:last-child{border:0;border-radius:8px}
+.ovStage .prints:is([data-effect="1"],[data-effect="2"]){top:50%}
+.ovStage .prints[data-effect="2"]:before{height:43px;top:-40px;left:21px;right:21px;box-shadow:inset 0 0 0 .5px #0002;background:linear-gradient(#f7dc99,#886024) bottom left/11px 10px no-repeat,linear-gradient(#f7dc99,#886024) bottom right/11px 10px no-repeat}
+.ovStage .prints[data-effect="2"] img:not(:last-child){transform:translate(-129px,-3px) rotate(-6deg) scale(.82)}
+.ovStage .prints[data-effect="2"] img:nth-child(2){transform:translate(129px,1px) rotate(6deg) scale(.82)}
+.ovStage .prints[data-effect="3"]{width:188px;height:124px;top:51%;border-radius:6px;box-shadow:0 0 0 4px #151616,0 0 0 5px #62655f}
+.ovStage .prints[data-effect="3"]:before{content:'';position:absolute;inset:-17px -43px -15px -20px;background:radial-gradient(circle at 92% 48%,#272725 9px,#acaaa1 10px,#151513 11px,transparent 12px),linear-gradient(#bbb8ab,#d7d4ca 9%,#302f2c 10%,#1e1f1d 94%,#c9c7bc 95%,#747467);border-radius:12px;box-shadow:0 8px 16px #0004,inset 0 0 0 1px #fff5}
+.ovStage .prints[data-effect="4"]:before{content:'';position:absolute;inset:-14px -16px;background:repeating-linear-gradient(to right,#dac69c 0 6px,transparent 6px 14px) center 4px/94% 5px no-repeat,repeating-linear-gradient(to right,#dac69c 0 6px,transparent 6px 14px) center calc(100% - 4px)/94% 5px no-repeat,#171718;border-radius:6px}
+@media(prefers-contrast:more){#fxChoices,.ovRight .glass{background:#171c1c;outline:1px solid #fff9}}
+.modalSamples{gap:12px;align-items:center}
+.modalSamples .action{min-width:128px}
+.companion,.brandDemo{display:flex;align-items:center;gap:16px}
+.companion .search{margin:0;width:196px}
+.lib .companion .search:has([aria-invalid=true]){outline:3px solid color-mix(in srgb,var(--actionDestructive),white 25%)}
+.smallPrint{display:inline-block;width:68px;height:46px;border-radius:var(--yl-thumbnailRadius);overflow:hidden;background:#1c1d21;outline:1.5px solid #ffffffd9;box-shadow:0 6px 7px #0007;flex:none}
+.smallPrint img{width:100%;height:100%;object-fit:cover}
+.smallPrint.portraitSample img{transform:scale(1.65)}
+.brandDemo{border-radius:14px;background:#111817a6;padding:18px 24px;min-width:172px;justify-content:center}
+.brandDemo b{font-size:22px;color:white}
+.sampleBrand{width:36px;height:36px}
+.brandGlyph{filter:brightness(0) invert(1)}
+.ovSample .sampleBrand{width:30px;height:30px}
+.ovSample .ovMark{gap:10px;height:44px;padding-inline:12px;border-radius:10px}
+.ovMark:hover,.ovPreviewButton:hover{background:var(--hover)}
+.ovSample .ovPreviewButton{display:flex;gap:12px;padding:5px 9px;border-radius:9px}
+.ovSample :is(.ovMark,.ovPreviewButton).keyFocus{outline:3px solid var(--ring);outline-offset:1px}
+.ovSample :is(.ovMark,.ovPreviewButton).simulated{background:var(--feedback)}
+
+.previewNotice{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3}
+.ovStage .prints[data-caption]:after{max-width:calc(100% - 16px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;transform:none}
+.previewNotice{width:470px}
+.ovText [role=status]{max-width:302px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ovSample .search:has(input[aria-label="照片署名"]) input{flex:1}
+
+/* 总览自然排版，只有带窗口尺寸的区块和用法示例按比例缩放。 */
+:root[data-overview=true] main{width:100%;height:auto;border-radius:0;box-shadow:none}
+@media(max-width:1080px){
+  .ovCards{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .ovTitle small:last-of-type{display:none}
+}
+@media(max-width:848px){
+  .ovCards{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .ovStage{padding-inline:18px}
+  .ovStage .prints{transform:translate(-50%,-50%) scale(.76)}
+  .ovTitle{height:auto;min-height:34px;flex-wrap:wrap;gap:8px}
+}
+@media(max-width:675px){
+  .ovCards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .ovTitle .segs{order:1;width:100%}
+  .ovStage{height:260px;align-items:start;padding:16px}
+  .ovText{position:absolute;inset:16px;max-width:none;pointer-events:none}
+  .ovStage .prints[data-effect]{left:38%;top:62%;transform:translate(-50%,-50%) scale(.60)}
+  .ovText strong{font-size:19px}
+  .ovText [role=status]{max-width:calc(100% - 128px)}
+  .ovText a{position:absolute;bottom:0;left:0;white-space:nowrap;pointer-events:auto}
+  .ovRight{position:absolute;right:14px;top:24px}
+}
+@media(max-width:445px){
+  .ovCard{padding-inline:7px}
+  .ovSample{zoom:.83}
+  .ovStage .prints[data-effect]{left:37%;top:62%;transform:translate(-50%,-50%) scale(.49)}
+  .ovText .sub{gap:5px}
+  .ovText .sub span{font-size:10px}
+  .ovRight{right:8px}
+}
+@media(max-width:365px){.ovCards{grid-template-columns:1fr}.ovSample{zoom:1}}
+
+/* 只剩一张卡时和上一排合并。只调整网格列宽，保留预览内部的原生尺寸。 */
+@media (min-width:1081px) {
+  .ovCards:has(>.ovCard:last-child:nth-child(5n+6)){
+    grid-template-columns:repeat(30,minmax(0,1fr));
+    & > .ovCard{grid-column:span 6}
+    & > .ovCard:nth-last-child(-n+6){grid-column:span 5}
+  }
+}
+@media (min-width:849px) and (max-width:1080px) {
+  .ovCards:has(>.ovCard:last-child:nth-child(4n+5)){
+    grid-template-columns:repeat(20,minmax(0,1fr));
+    & > .ovCard{grid-column:span 5}
+    & > .ovCard:nth-last-child(-n+5){grid-column:span 4}
+  }
+}
+@media (min-width:366px) and (max-width:675px) {
+  .ovCard:last-child:nth-child(odd){grid-column:1/-1}
+}
