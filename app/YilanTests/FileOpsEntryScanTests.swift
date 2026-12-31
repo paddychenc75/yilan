@@ -91,28 +91,31 @@ struct FileOpsEntryScanTests {
         "Export/MovieExporter.swift": 1,   // 导出短片结束时删自己的临时文件
         "Export/RawExport.swift": 3,
         "Export/RotationLeftovers.swift": 2,   // 旧版留在缓存里的副本
-        "Imaging/ThumbnailCache.swift": 5,
+        "Imaging/ThumbnailCache.swift": 2,
         "Metadata/RatingFileIO.swift": 1,
         "Metadata/SafeReplace.swift": 6,
-        "Model/BatchTransfer.swift": 6,
+        "Model/BatchTransfer.swift": 5,
         "Model/FrameSession.swift": 1,   // 清除署名：删一览自己存的那份
-        "Model/Trash.swift": 4,
+        "Model/Trash.swift": 3,
         "Model/Wallpaper.swift": 2,
         "Stage/FrameGrabber.swift": 1,   // v0.7 A11：存当前画面失败时删自己的临时文件
         "Views/ContextMenu.swift": 1,   // NSMenu.removeItem，不是文件
     ]
 
-    @Test("removeItem( / moveItem( / copyItem( / trashItem( / replaceItemAt( 不比基线多（防线 D5）")
+    @Test("removeItem( / moveItem( / copyItem( / trashItem( / replaceItemAt( 和基线一样（防线 D5）")
     func fileSystemCallsBaseline() throws {
         let regex = try Self.scan(#"\b(removeItem|moveItem|copyItem|trashItem|replaceItemAt)\("#)
-        var over: [String] = []
+        var over: [String] = [], loose: [String] = []
         var total = 0
         for file in try T5.sources() {
             let count = file.lines.reduce(0) { $0 + $1.matches(of: regex).count }
             total += count
             let limit = Self.baseline[file.path] ?? 0
             if count > limit { over.append("\(file.path)：\(count) 处，基线 \(limit)") }
+            if count < limit { loose.append("\(file.path)：\(count) 处，基线 \(limit)") }
         }
+        // 基线偏大时，以后多出来的调用不会被发现
+        #expect(loose.isEmpty, "调用少了，把基线改小：\n\(loose.joined(separator: "\n"))")
         #expect(total > 0, "一处都没数到，是扫描坏了")
         #expect(over.isEmpty, "新增了直接动文件的系统调用，看过之后再改基线：\n\(over.joined(separator: "\n"))")
     }

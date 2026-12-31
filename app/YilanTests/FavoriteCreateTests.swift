@@ -463,7 +463,9 @@ struct FavoriteCreateTests {
         let createAllowed: Set<String> = ["Model/FolderIO.swift", "Model/BrowserModel+Transfer.swift", "Model/BrowserModel+NewFolder.swift"]
         let favoriteFiles: Set<String> = ["Model/BrowserModel+Favorites.swift", "Model/FavoriteFolders.swift", "Views/FavoriteFoldersSettings.swift",
                                           "Model/BrowserModel+Transfer.swift"]
-        let rawCalls = try Regex(#"\b(mkdir|rmdir)\(|createDirectory"#)
+        let rawCalls = try Regex(#"\b(mkdir|rmdir)\(|createDirectory"#).wordBoundaryKind(.simple)
+        // 默认的单词边界把 Darwin.mkdir 当成一个词，会漏数
+        #expect("Darwin.mkdir(path, 0o777)".contains(rawCalls) && "FileManager.default.createDirectory(at: url)".contains(rawCalls))
         for file in sources {
             for (i, line) in file.lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
                 if line.contains("FolderIO.createFolder(") && !createAllowed.contains(file.path) {
