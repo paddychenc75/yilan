@@ -347,4 +347,45 @@ struct MovieExporterTests {
             #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["film.mp4"])
         }
     }
+
+    @Test("VX3：存到 exFAT、FAT32 盘也能写成，不留临时文件，同名仍不覆盖", arguments: ["ExFAT", "MS-DOS FAT32"])
+    func foreignVolume(format: String) async throws {
+        let root = try CaptureFixtures.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        func hdiutil(_ args: [String]) throws -> (Int32, String) {
+            let process = Process(), pipe = Pipe()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+            process.arguments = args
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            process.waitUntilExit()
+            return (process.terminationStatus, text)
+        }
+        let image = root.appendingPathComponent("movie.dmg"), mount = root.appendingPathComponent("mnt")
+        try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
+        try #require(try hdiutil(["create", "-size", "64m", "-fs", format, "-volname", "YILANMOVIE", image.path]).0 == 0)
+        let attached = try hdiutil(["attach", "-nobrowse", "-mountpoint", mount.path, image.path])
+        try #require(attached.0 == 0)
+        let device = attached.1.split(separator: "\n").first?.split(whereSeparator: { $0 == " " || $0 == "\t" }).first.map(String.init)
+        defer { if let device { _ = try? hdiutil(["detach", device, "-force"]) } }
+
+        let url = mount.appendingPathComponent("movie.mp4")
+        let movie = try plan()
+        try await MovieExporter.write(movie, to: url) { _ in }
+        #expect(try await AVURLAsset(url: url).load(.isPlayable))
+        let data = try Data(contentsOf: url)
+        await #expect(throws: CocoaError.self) { try await MovieExporter.write(movie, to: url) { _ in } }
+        #expect(try Data(contentsOf: url) == data)
+        // 编码期间才出现的同名文件也不替换
+        let late = mount.appendingPathComponent("late.mp4")
+        let error = await #expect(throws: CocoaError.self) {
+            try await MovieExporter.write(movie, to: late) { if $0 == 0 { try? Data("keep".utf8).write(to: late) } }
+        }
+        #expect(error?.code == .fileWriteFileExists)
+        #expect(try Data(contentsOf: late) == Data("keep".utf8))
+        let names = try FileManager.default.contentsOfDirectory(atPath: mount.path)
+        #expect(!names.contains { $0.hasPrefix(".yilan-") })
+    }
 }

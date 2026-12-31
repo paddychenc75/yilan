@@ -143,6 +143,9 @@ extension BrowserModel {
     }
 
     /// 存不了的文字（VT-63）
+    /// 要存的文件夹不见了，多半是盘断开。相框和短片也用这句（EX5-01）
+    nonisolated static var folderVanishedText: String { String(localized: "找不到这个文件夹，它所在的磁盘可能没有接上。") }
+
     nonisolated static func frameSaveFailureText(_ failure: FrameGrabber.Failure) -> String {
         switch failure {
         case .undecodable:
@@ -154,8 +157,7 @@ extension BrowserModel {
         case .write(.other(let reason)), .write(.unsupported(let reason)):
             return String(localized: "无法存为图片：\(reason)", comment: "存当前画面失败；%@ 是系统给的原因（VT-63）")
         case .write(.vanished):
-            // 文件夹在存的过程中不见了：接系统给的「找不到文件」
-            let reason = String(cString: strerror(ENOENT))
+            let reason = folderVanishedText
             return String(localized: "无法存为图片：\(reason)", comment: "存当前画面失败；%@ 是系统给的原因（VT-63）")
         }
     }

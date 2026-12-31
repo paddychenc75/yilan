@@ -55,7 +55,11 @@ struct MovieEditor: View {
         .background(Look.editorSurface)
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled()
-        .onExitCommand(perform: back)
+        // 导出时控件都停用，焦点落在窗口上，onExitCommand 收不到 Esc。用“取消”快捷键，焦点在哪都能按（VX3）
+        .background {
+            Button("", action: back).keyboardShortcut(.cancelAction)
+                .frame(width: 0, height: 0).opacity(0).focusable(false).accessibilityHidden(true)
+        }
         .task(id: DateRequest(order: session.order, style: session.dateStyle)) { await session.updateOrder() }
         .onChange(of: session.interval) { session.seek(to: 0) }
         .onChange(of: session.effect) { refresh() }
@@ -213,7 +217,7 @@ struct MovieEditor: View {
                     else if session.image == nil { YilanProgress().accessibilityLabel(Text("正在读取照片…")) }
                 default:
                     Color.black.opacity(0.45)
-                    MovieExportCard(phase: session.phase, progress: session.progress, name: session.outputName, note: session.substitution)
+                    MovieExportCard(phase: session.phase, progress: session.progress, name: session.outputName, note: session.exportNote)
                 }
             }
             .overlay(alignment: .top) {
@@ -313,7 +317,7 @@ struct MovieExportCard: View {
     let phase: MovieSession.Phase
     let progress: Double
     let name: String
-    /// 途中换了配乐时代替文件名
+    /// 途中换了配乐、跳过了照片时代替文件名
     var note: String? = nil
 
     var body: some View {

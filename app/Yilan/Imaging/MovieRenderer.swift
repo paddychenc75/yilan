@@ -3,6 +3,16 @@ import CoreImage
 import CoreText
 import CoreVideo
 
+/// 短片里有一张照片打不开。调用方据此跳过它，不让整部失败（VX1-02）
+struct MoviePhotoUnreadable: LocalizedError, CustomNSError {
+    let item: MediaItem
+    let underlying: any Error
+    var errorDescription: String? { String(localized: "无法打开“\(item.name)”") }
+    var errorUserInfo: [String: Any] {
+        [NSUnderlyingErrorKey: underlying, NSLocalizedDescriptionKey: errorDescription ?? ""]
+    }
+}
+
 /// 每个预览或编码任务独占一个实例，串行使用。位置只由帧号决定，拖动后不依赖上次渲染的画面。
 /// 以 1920 × 1080 为设计坐标系，原点在左下。照片只来自本次冻结的清单，邻片也不向浏览器取图。
 final class MovieRenderer {
@@ -231,19 +241,37 @@ final class MovieRenderer {
         let limit = max(plan.width, plan.height)
         let image: CGImage
         do {
-            image = try decode(source.item, limit: limit)
+            image = try Self.decode(source.item, limit: limit)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            let message = String(localized: "无法打开“\(source.item.name)”")
-            throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: message, NSUnderlyingErrorKey: error])
+            throw MoviePhotoUnreadable(item: source.item, underlying: error)
         }
         let rotated = source.rotation == 0 ? image : try WallpaperRenderer.rotate(image, clockwiseQuarterTurns: source.rotation)
         photos[index] = rotated
         return rotated
     }
 
-    private func decode(_ item: MediaItem, limit: Int) throws -> CGImage {
+    /// 导出前先用小尺寸逐张试开，一次找出全部打不开的，不必做到一半才发现。几张同时查，取消时立刻停
+    static func unreadable(_ items: [MediaItem]) async throws -> Set<URL> {
+        try await withThrowingTaskGroup(of: URL?.self) { group in
+            var rest = items.makeIterator(), bad = Set<URL>()
+            func check(_ item: MediaItem) {
+                group.addTask(priority: .userInitiated) {
+                    try Task.checkCancellation()
+                    return autoreleasepool { (try? decode(item, limit: 256)) == nil ? item.url : nil }
+                }
+            }
+            for _ in 0..<4 { if let item = rest.next() { check(item) } }
+            while let result = try await group.next() {
+                if let result { bad.insert(result) }
+                if let item = rest.next() { check(item) }
+            }
+            return bad
+        }
+    }
+
+    private static func decode(_ item: MediaItem, limit: Int) throws -> CGImage {
         switch item.format {
         case .raw:
             return try WallpaperRenderer.rawImage(item, maxLongSide: limit, cameraPreview: false)

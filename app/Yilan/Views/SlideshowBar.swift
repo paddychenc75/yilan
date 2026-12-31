@@ -27,6 +27,8 @@ struct SlideshowBar: View {
 
     /// 轮到视频时进度条的宽：设计稿 190；放不下时变短，最短 80（SL-130）
     nonisolated static let height: CGFloat = 51
+    /// 玻璃上再压的一层黑。实测玻璃压在纯白照片上是 180 的灰，压到这么深，计数的白字才有 4.5∶1（VA2-15）
+    nonisolated static let shade = 0.48
     nonisolated static let trackWidth: CGFloat = 190
     nonisolated static let minTrackWidth: CGFloat = 80
 
@@ -74,7 +76,7 @@ struct SlideshowBar: View {
                         if isVideo {
                             Text(verbatim: "\(Formatting.clock(video.currentTime)) / \(Formatting.duration(video.duration))")
                                 .font(.system(size: YilanMetrics.captionSize)).monospacedDigit()
-                                .foregroundStyle(YilanColor.textSecondary)
+                                .foregroundStyle(YilanColor.textPrimary)
                         }
                     }
                     .lineLimit(1)
@@ -120,7 +122,7 @@ struct SlideshowBar: View {
                         .foregroundStyle(.white)
                         .monospacedDigit()
                 }
-                ScrubTrack(video: video, onHold: onHold)
+                ScrubTrack(video: video, showsBuffer: false, onHold: onHold)
                     .frame(minWidth: Self.minTrackWidth, idealWidth: layout.trackWidth, maxWidth: layout.trackWidth)
                     .padding(.horizontal, layout.trackInset)
                 if model == nil {
@@ -165,7 +167,7 @@ struct SlideshowBar: View {
         }
         .padding(.horizontal, layout.narrow ? 5 : 7)
         .frame(height: Self.height)
-        .background(Color.black.opacity(0.14), in: Capsule())
+        .background(Color.black.opacity(Self.shade), in: Capsule())
         .regularGlass(Capsule())
         // 轮到视频时滚轮在控制条上调进度，边缘亮起，和视频控制条一样（TW-17、TW-25）；停止滚动 0.8 秒后熄灭
         .overlay {
@@ -232,7 +234,8 @@ private struct SlideshowRoundButton: View {
                     Text(verbatim: title).font(.system(size: YilanMetrics.labelSize, weight: .medium)).lineLimit(1)
                 }
             }
-            .foregroundStyle(selected ? Look.jade : Look.paper)
+            // 压在照片上，选中时用纯白才够清楚，靠青绿底和描边表示开着（设计师 2026-12-31）
+            .foregroundStyle(selected ? .white : Look.paper)
             .padding(.horizontal, title == nil ? 0 : 12)
             .frame(minWidth: compact ? YilanMetrics.row : YilanMetrics.playbackHeight, minHeight: YilanMetrics.playbackHeight)
             .contentShape(Capsule())

@@ -203,6 +203,8 @@ actor MoviePreviewAudio {
 
     private func prepare() throws {
         guard engine == nil else { return }
+        // 一个输出设备都没有时连接引擎会直接抛系统异常，先问一下
+        guard offlineEngine != nil || AudioDevice.hasOutput else { throw AudioDevice.NoOutput() }
         let engine = try offlineEngine?() ?? AVAudioEngine()
         // 测试工厂只能提供手动离线引擎，不接受会连接到扬声器的配置。
         if offlineEngine != nil {

@@ -45,6 +45,8 @@ struct MoveUndoInfo: Equatable, Sendable {
     /// 这一步自己建的文件夹（用所选项新建、常用文件夹自动新建）：撤销后空了就删掉（NF-43、FV-68）
     var createdFolder: CreatedFolder? = nil
     var title: Title = .moveToFolder
+    /// 选片时移走的这些都没勾：撤销后也不勾（PR-311）
+    var unpicked = false
 }
 
 /// 边栏里“设为常用文件夹”的一次替换（v0.8 FV-93、FV-94）：撤销时第 index 个变回 before；before 为 nil（原来是空位）时去掉 after
@@ -75,6 +77,10 @@ struct UndoHistory: Equatable {
     }
 
     private(set) var entries: [Entry] = []
+    /// 每条记录的编号，和 entries 一一对应。提示条上的“撤销”靠它认出自己是哪一步（MO4-02）
+    private var ids: [Int] = []
+    private var pushed = 0
+    var lastID: Int? { ids.last }
     static let limit = 100
 
     var canUndo: Bool { !entries.isEmpty }
@@ -82,25 +88,41 @@ struct UndoHistory: Equatable {
 
     mutating func push(_ entry: Entry) {
         entries.append(entry)
-        if entries.count > Self.limit { entries.removeFirst(entries.count - Self.limit) }
+        pushed += 1
+        ids.append(pushed)
+        if entries.count > Self.limit {
+            ids.removeFirst(entries.count - Self.limit)
+            entries.removeFirst(entries.count - Self.limit)
+        }
     }
 
     @discardableResult
-    mutating func pop() -> Entry? { entries.popLast() }
+    mutating func pop() -> Entry? {
+        ids.removeLast(min(1, ids.count))
+        return entries.popLast()
+    }
 
-    mutating func removeAll() { entries.removeAll() }
+    mutating func removeAll() {
+        entries.removeAll()
+        ids.removeAll()
+    }
+
+    private mutating func remove(at i: Int) {
+        entries.remove(at: i)
+        ids.remove(at: i)
+    }
 
     /// 写盘失败时：去掉这个文件最近一条评星记录（spec S-14：失败的操作不进撤销记录）
     mutating func removeLastRating(for url: URL) {
         guard let i = entries.lastIndex(where: { if case .rating(let c) = $0 { c.item.url == url } else { false } }) else { return }
-        entries.remove(at: i)
+        remove(at: i)
     }
 
     /// 合成一项的打星（C10）：按编号改这条记录；body 返回 false 时整条拿掉（两个都没写上，PR-153）
     mutating func updateRating(op: Int, _ body: (inout RatingChange) -> Bool) {
         guard let i = entries.lastIndex(where: { if case .rating(let c) = $0 { c.op == op } else { false } }),
               case .rating(var change) = entries[i] else { return }
-        if body(&change) { entries[i] = .rating(change) } else { entries.remove(at: i) }
+        if body(&change) { entries[i] = .rating(change) } else { remove(at: i) }
     }
 
     /// 批量评星里有的文件没写成：从那条记录里拿掉它们（spec X7-04）；全都没写成时整条拿掉
@@ -108,6 +130,6 @@ struct UndoHistory: Equatable {
         guard let i = entries.firstIndex(where: { if case .ratingBatch(let b) = $0 { b.id == id } else { false } }),
               case .ratingBatch(var batch) = entries[i] else { return }
         batch.changes.removeAll { urls.contains($0.item.url) }
-        if batch.changes.isEmpty { entries.remove(at: i) } else { entries[i] = .ratingBatch(batch) }
+        if batch.changes.isEmpty { remove(at: i) } else { entries[i] = .ratingBatch(batch) }
     }
 }

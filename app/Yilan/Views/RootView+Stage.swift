@@ -592,7 +592,7 @@ extension RootView {
             // 提示条画在信息面板上面：窄窗口里居中的提示条可能和面板重叠，不能被盖住
             if let toast = model.toast, toast.bottom {
                 // 底部提示条：缩略图栏上方 16
-                BottomToastView(toast: toast, onAction: { model.performToastAction($0) }, onFocus: { model.toastFocused = $0 })
+                BottomToastView(toast: toast, onAction: { model.performToastAction($0, of: toast) }, onFocus: { model.toastFocused = $0 })
                     .onHover { model.toastHovered = $0 }
                     .padding(.horizontal, 32)
                     .padding(.bottom, toastBottom)
@@ -608,7 +608,7 @@ extension RootView {
             }
             if let toast = model.toast, !toast.bottom {
                 // 窗口很窄时提示条两边至少留 24，放不下就截短正文（撤销链接始终完整）
-                ToastView(toast: toast, onAction: { model.performToastAction($0) }, onFocus: { model.toastFocused = $0 })
+                ToastView(toast: toast, onAction: { model.performToastAction($0, of: toast) }, onFocus: { model.toastFocused = $0 })
                     // 鼠标停在上面时不消失（VA5-82）；第一次遇到同名文件的提示移开后重新计时（PR-267）
                     .onHover { model.toastHovered = $0 }
                     // 会折行的警告条按「窗口宽度减 32」算（PR-145），别的照 0.6 两边各留 24

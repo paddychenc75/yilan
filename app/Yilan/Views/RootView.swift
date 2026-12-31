@@ -381,7 +381,11 @@ final class EventMonitors {
         tokens.append(NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .scrollWheel, .leftMouseDown, .rightMouseDown]) { event in
             if let w = window(), event.window === w, model.frameRequest == nil {
                 // 点一下鼠标铺满的提示立刻消失，这次点击照常起作用（VX-38）
-                if event.type == .leftMouseDown || event.type == .rightMouseDown { model.dismissFillHint() }
+                if event.type == .leftMouseDown || event.type == .rightMouseDown {
+                    model.dismissFillHint()
+                    // 点了搜索框以外的地方：键盘还给照片，搜索文字和结果留着（VA3-25）
+                    model.endSidebarSearch(clickedAt: event.locationInWindow, in: w)
+                }
                 // 用鼠标点了（不论点在哪）：键盘焦点回到图片，强调色的选中行消失（v0.8 SB-82、SB-143）。右键、⌃点按不算（SB-160）
                 if event.type == .leftMouseDown, !event.modifierFlags.contains(.control) { model.sidebar.leaveKeyboardFocus(openPending: false) }
                 model.noteMouseActivity()

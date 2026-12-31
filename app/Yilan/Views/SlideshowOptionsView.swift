@@ -176,7 +176,8 @@ struct PresentationChoice: View {
                 }
             }
             .font(.system(size: narrow ? YilanMetrics.smallLabelSize : YilanMetrics.labelSize, weight: .medium))
-            .foregroundStyle(presented != nil ? Look.jade : Look.paper)
+            // 放映条压在照片上，打开时用纯白；选项面板是深色底，照旧青绿（设计师 2026-12-31）
+            .foregroundStyle(presented == nil ? Look.paper : above ? .white : Look.jade)
             .padding(.horizontal, narrow ? (compact ? 2 : 5) : 9)
             .frame(minWidth: above && narrow && compact ? 32 : kind == .interval && !narrow ? 62 : 36,
                    minHeight: above ? YilanMetrics.playbackHeight : YilanMetrics.row)

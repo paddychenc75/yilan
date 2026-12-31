@@ -14,7 +14,8 @@ struct FolderDiff: Equatable {
     /// 改名：旧 → 新（同一个文件编号）
     var renamed: [MediaItem: MediaItem] = [:]
 
-    init(old: [MediaItem], new: [MediaItem]) {
+    /// written：一览自己写过的文件现在的编号，旧条目里记的是写之前的
+    init(old: [MediaItem], new: [MediaItem], written: (URL) -> UInt64? = { _ in nil }) {
         let oldByPath = Dictionary(old.map { ($0.url.path, $0) }, uniquingKeysWith: { a, _ in a })
         let newByPath = Dictionary(new.map { ($0.url.path, $0) }, uniquingKeysWith: { a, _ in a })
         var gone = old.filter { newByPath[$0.url.path] == nil }
@@ -30,8 +31,10 @@ struct FolderDiff: Equatable {
             }
         }
         for g in gone {
-            guard let id = g.fileID, let i = appeared.firstIndex(where: { $0.fileID == id }) else { continue }
-            renamed[g] = appeared.remove(at: i)
+            // 先认列表里现在的编号：一览写过以后别的软件可能又存过，记下的那个就旧了
+            let match = [g.fileID, written(g.url)].lazy.compactMap { $0 }
+                .compactMap { id in appeared.firstIndex { $0.fileID == id } }.first
+            if let match { renamed[g] = appeared.remove(at: match) }
         }
         gone.removeAll { renamed[$0] != nil }
         added = appeared

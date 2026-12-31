@@ -254,6 +254,9 @@ extension BrowserModel {
         let match = keymapStore.match(event.keyCode, chord.mods)
         let isRepeat = event.isARepeat
 
+        // 拼音还在选字：Esc 只取消候选，交给输入法。已有的搜索文字、面板和选片都不动
+        if event.keyCode == KeyCode.escape, isComposingText { return false }
+
         // —— 第 2 层：快捷键速查盖在边栏上，Esc 不应先收起底下的浮动边栏（KC-117、KH-13） ——
         if let handled = handleCheatSheetKey(chord, match: match, isRepeat: isRepeat) { return handled }
 
@@ -410,7 +413,7 @@ extension BrowserModel {
         return switch a {
         case .copyPath: fileMenu(.menuBarFile).first { $0.action == .copyPath }?.enabled ?? false
         case .exportJPEG: fileMenu(.menuBarFile).first { $0.action == .exportJPEG }?.enabled ?? false
-        case .copyFileNames: canCopyFileNames
+        case .copyFileNames: fileMenu(.menuBarFile).first { $0.action == .copyFileNames }?.enabled ?? false
         case .slideshow: slideshow != nil || canStartPresentation
         case .videoSaveFrame, .videoCopyFrame: !textFieldHasFocus && canGrabFrame
         // 第二部分（边栏、换文件夹、刷新、新建文件夹）：和菜单项灰不灰同一个判断
@@ -433,8 +436,11 @@ extension BrowserModel {
         switch command {
         case .trash:
             // 图标视图：一张按单张规则，多张一定先确认，没有选中时没有反应（spec K-07）
+            // 信息卡指着没选中的那一张时删它，勾选不动（VA5-17）
             if viewMode == .grid {
-                if isMultiSelection { requestBatchDelete() } else if current != nil { requestDelete() }
+                actingOnInspectedItem {
+                    if isMultiSelection { requestBatchDelete() } else if current != nil { requestDelete() }
+                }
             } else {
                 requestDelete()
             }
@@ -476,7 +482,7 @@ extension BrowserModel {
         case .favorite(let index):
             // ⌥1–⌥3（TF-22、KB-07）：没设第 N 个出提示条、受保护出警告条、文件夹不在出警告条；其余不能用时没有反应。
             // v0.8：按这一块选的方式送（FV-49）
-            sendToFavorite(index, source: .key)
+            actingOnInspectedItem { sendToFavorite(index, source: .key) }
         case .viewMode: toggleViewMode()      // G：画廊视图 ↔ 图标视图（spec K-01）
         case .enterFolder:
             // 画廊视图里没有反应（GF-41）；图标视图里由 handleGridKey 执行
@@ -485,12 +491,12 @@ extension BrowserModel {
             // 只在 `.grid` 范围里出现，由 handleGridKey 执行
             return false
         // 0.7 由菜单执行的两个：执行菜单那一项（灰不灰已经在 runShortcut 里问过）
-        case .copyPath: perform(.copyPath)
+        case .copyPath: performFromMenuBar(.copyPath)
         case .saveFrame: perform(.saveFrame)
         case .copyFrame: perform(.copyFrame)
-        case .exportJPEG: perform(.exportJPEG)
+        case .exportJPEG: performFromMenuBar(.exportJPEG)
         // 拷贝文件名（第三部分 SP1）：灰不灰已经在 runShortcut 里问过
-        case .copyFileNames: copyFileNames()
+        case .copyFileNames: performFromMenuBar(.copyFileNames)
         // 第二部分：边栏、上一级、上一个 / 下一个文件夹、刷新、新建文件夹（灰不灰已经在 runShortcut 里问过）
         case .sidebar: toggleSidebar()
         case .enclosingFolder: goEnclosingFolder()

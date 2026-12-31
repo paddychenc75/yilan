@@ -558,7 +558,6 @@ extension Look {
     static let gridFadeBottomShort = LinearGradient(colors: [gridStage, gridStage.opacity(0)], startPoint: .bottom, endPoint: .top)
     /// 图标视图底栏：离窗口底 12，高 40，上沿一条 separator，线下空 6（UI-73）
     static let gridBarBottom: CGFloat = 12
-    static let gridBarTopPadding: CGFloat = 6
     /// 底栏的字：12 号，主文字 #E9EAEC，次要（尺寸、合计）#B7B8BB（style.css `.details`、`.dimension`）
     static let gridBarText = Color(red: 0xE9 / 255, green: 0xEA / 255, blue: 0xEC / 255)
     static let gridBarSecondary = Color(red: 0xB7 / 255, green: 0xB8 / 255, blue: 0xBB / 255)

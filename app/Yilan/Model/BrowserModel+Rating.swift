@@ -209,9 +209,12 @@ extension BrowserModel {
             if plan.splitNow.contains(where: { $0.url == item.url }) {
                 restoreOther()
                 writeItemRating(value, shown: item, files: [item], recordUndo: recordUndo, refresh: true, op: recordUndo ? op : nil)
+                // 核对期间又做了别的：最近一步已经不是这次评星，不给撤销按钮
+                var canUndoThis = false
+                if recordUndo, case .rating(let last)? = undoHistory.last { canUndoThis = last.op == op }
                 showToast(symbol: "exclamationmark.triangle", text: OpSummary.splitRated(name: item.name),
-                          detail: recordUndo ? String(localized: "撤销") : nil,
-                          action: recordUndo ? .undo : nil, tone: .warning, solid: true, duration: 4)
+                          detail: canUndoThis ? String(localized: "撤销") : nil,
+                          action: canUndoThis ? .undo : nil, tone: .warning, solid: true, duration: 4)
                 return
             }
             let files = plan.units.first { $0.shown.url == item.url }?.files.map(\.item) ?? [item]

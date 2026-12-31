@@ -224,9 +224,12 @@ struct FileStamp: Hashable, Sendable {
     let exists: Bool
     let size: Int64
     let modificationDate: Date
+    /// 只有 init(url:) 读它：写完替换原文件后编号会变，同步时靠它认出是自己换的
+    private(set) var fileID: UInt64?
 
     init(url: URL) {
-        let v = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let v = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .fileIdentifierKey])
+        fileID = v?.fileIdentifier
         path = url.resolvingSymlinksInPath().path
         exists = v != nil && FileManager.default.fileExists(atPath: url.path)
         size = Int64(v?.fileSize ?? 0)
@@ -267,6 +270,22 @@ struct OwnWriteLedger: Sendable {
         stamps[key] = nil
         return true
     }
+
+    /// 文件现在就是一览写完时的样子。不消掉记录：列表沿用旧条目，之后每次扫描都要再认一遍
+    func owns(_ item: MediaItem) -> Bool {
+        guard let s = stamps[Self.key(item.url)], s.exists, s.size == item.fileSize,
+              abs(s.modificationDate.timeIntervalSince(item.modificationDate)) < 0.001 else { return false }
+        return s.fileID == nil || item.fileID == nil || s.fileID == item.fileID
+    }
+
+    /// 一览写过之后的文件编号。列表里的条目还记着旧编号，认改名时用这个
+    /// 改了名的文件原来的路径已经不在，解析不了它自己，只解析所在的文件夹
+    func fileID(of url: URL) -> UInt64? {
+        let folder = url.deletingLastPathComponent().resolvingSymlinksInPath()
+        return (stamps[Self.key(url)] ?? stamps[folder.appendingPathComponent(url.lastPathComponent).path])?.fileID
+    }
+
+    private static func key(_ url: URL) -> String { url.resolvingSymlinksInPath().path }
 
     /// 这个文件是一览自己删掉的
     mutating func consumeRemoval(path: String) -> Bool {

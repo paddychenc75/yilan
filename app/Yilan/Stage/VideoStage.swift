@@ -103,6 +103,7 @@ final class VideoPlayerController: VideoStageController {
     var slideshowMode = false { didSet { if slideshowMode != oldValue { applyRate() } } }
     /// 播到结尾时叫一次（幻灯片用来换下一张）；在处理循环之前调
     @ObservationIgnored var onPlayedToEnd: (@MainActor () -> Void)?
+    @ObservationIgnored var onPausedOutside: (@MainActor () -> Void)?
     /// 幻灯片里换到视频时播不播：不看「自动播放」，由幻灯片按暂停与否决定（SL-49、SL-64）
     @ObservationIgnored var slideshowAutoplay = true
     /// 此刻真正生效的倍速
@@ -166,7 +167,16 @@ final class VideoPlayerController: VideoStageController {
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 20), queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
+        // 停下以后上面的计时不再来，另外盯着播放状态
+        stopObservation = player.observe(\.timeControlStatus) { @Sendable [weak self] _, _ in
+            Task { @MainActor in
+                if let self, self.stoppedOutside { self.checkOutsidePause() }
+            }
+        }
     }
+
+    @ObservationIgnored private var outsideCheck: Task<Void, Never>?
+    @ObservationIgnored private var stopObservation: NSKeyValueObservation?
 
     var isActive: Bool { item != nil }
 
@@ -336,7 +346,9 @@ final class VideoPlayerController: VideoStageController {
     func endScrub(atFraction fraction: Double) {
         seek(to: VideoTransport.time(atFraction: fraction, duration: duration), precise: true)
         isScrubbing = false
-        if wasPlayingBeforeScrub { play() }
+        guard wasPlayingBeforeScrub else { return }
+        // 放映中拖到、滑到结尾就是播完。这时播放器是停着的，系统不会再报“播完”
+        if slideshowMode, fraction >= 1 { didReachEnd() } else { play() }
     }
 
     // MARK: - 播放进度
@@ -353,7 +365,24 @@ final class VideoPlayerController: VideoStageController {
             if end.isFinite { bufferedTime = end }
         }
         // 外部原因（例如耳机拔出）暂停时同步状态
-        if !isScrubbing, player.timeControlStatus == .paused, isPlaying, player.rate == 0 { isPlaying = false }
+        if stoppedOutside { checkOutsidePause() }
+    }
+
+    private var stoppedOutside: Bool { isPlaying && !isScrubbing && player.timeControlStatus == .paused && player.rate == 0 }
+
+    /// 不是一览按的暂停：摘下 AirPods、系统的媒体键。放映也要跟着显示暂停。
+    /// 播到结尾、中途读坏了也会先停一下，稍等它们各自的通知先到，仍停着才算
+    private func checkOutsidePause() {
+        guard outsideCheck == nil, let playing = player.currentItem else { return }
+        outsideCheck = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard let self else { return }
+            self.outsideCheck = nil
+            guard self.stoppedOutside, self.player.currentItem === playing, playing.status == .readyToPlay, playing.error == nil else { return }
+            self.isPlaying = false
+            let now = self.player.currentTime().seconds
+            if !VideoTransport.isAtEnd(now, duration: self.duration) { self.onPausedOutside?() }
+        }
     }
 
     private func playbackFailed(_ failed: MediaItem, message: String?) {

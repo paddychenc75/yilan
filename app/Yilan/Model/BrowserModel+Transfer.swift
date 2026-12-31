@@ -29,13 +29,16 @@ extension BrowserModel {
     }
 
     /// 菜单里两项能不能用：有文件，没有别的批量操作、确认框（spec X3-08）
-    var canTransfer: Bool {
-        !transferTargets.isEmpty && !batchRunning && !trashBusy && !pairCheckRunning && !batchModalOpen && pendingDelete == nil
+    var canTransfer: Bool { canTransfer(transferTargets) }
+
+    func canTransfer(_ targets: [MediaItem]) -> Bool {
+        !targets.isEmpty && !batchRunning && !trashBusy && !pairCheckRunning && !batchModalOpen && pendingDelete == nil
             && pendingBatchDelete == nil && mainWindowIsKey && !updateSheetOpen
     }
 
     /// 「移动到文件夹…」能不能用：受保护的不移动（系统不让、一览也不为此解锁），只选了受保护的时是灰的（LK8-02）
-    var canMove: Bool { canTransfer && transferTargets.contains { !isProtected($0) } }
+    var canMove: Bool { canMove(transferTargets) }
+    func canMove(_ targets: [MediaItem]) -> Bool { canTransfer(targets) && targets.contains { !isProtected($0) } }
 
     /// 「移动到文件夹…」置灰时的悬停提示：只有一项、是合成的一项时写明哪个文件锁定（PR-211），否则照 0.6
     var moveProtectedHint: String {
@@ -403,10 +406,13 @@ extension BrowserModel {
         let moved = result.placed
         if !moved.isEmpty {
             // 这一步自己建的文件夹记进撤销记录：撤销后空了就删（NF-43、FV-68）
-            let info = MoveUndoInfo(createdFolder: created, title: origin == .newFolder ? .newFolderWithSelection : .moveToFolder)
+            let info = MoveUndoInfo(createdFolder: created, title: origin == .newFolder ? .newFolderWithSelection : .moveToFolder,
+                                    unpicked: !wasPicked(moved.flatMap(\.files).map(\.item.url) + moved.map(\.shown.url)))
             undoHistory.push(.moveBatch(moved, info))
             for side in moved.flatMap(\.files).compactMap(\.sidecar) { sidecars.noteRemoved(side.source) }
             let gone = Set(moved.flatMap(\.files).map(\.item.url))
+            // 选片时拖走的是没勾的：勾选留着（X8-01）
+            let keepsPicks = isPicking && grid.selection.isDisjoint(with: gone)
             var target: MediaItem?
             if isGrid {
                 // 焦点落在第一个被移走的文件原来的位置上现在的那一张（同 X3-10）
@@ -423,7 +429,7 @@ extension BrowserModel {
             // 列表一次性更新，选中集合里移走的自动去掉（spec R9-08）
             replaceFiles(allFiles.filter { !gone.contains($0.url) }, showing: target)
             // 图标视图里拖动移走（拖到文件夹格子、边栏）：什么都不选，文件夹格子也不选；焦点留在上面定的那一格（GF-115）
-            if isGrid, origin == .drag, !grid.selection.isEmpty {
+            if isGrid, origin == .drag, !keepsPicks, !grid.selection.isEmpty {
                 grid = GridSelection.deselectAll(grid)
                 syncCurrentToGrid()
             }
@@ -501,8 +507,13 @@ extension BrowserModel {
                 replaceFiles(newAll, showing: nil)
                 // 移回来的文件全部选中，第一张滚到可见
                 let visible = Set(itemURLs).intersection(urls)
-                setGridSelection(GridSelection.replace(with: visible, state: grid, items: itemURLs))
-                if let first = items.first(where: { visible.contains($0.url) }) { requestGridScroll(to: first.url) }
+                let first = items.first { visible.contains($0.url) }
+                if isPicking, info.unpicked {
+                    if let first { focusRestored(first.url) }
+                } else {
+                    selectRestored(visible)
+                    if let first { requestGridScroll(to: first.url) }
+                }
             } else {
                 replaceFiles(newAll, showing: Self.firstByName(here))
                 showFirstInList(of: here)

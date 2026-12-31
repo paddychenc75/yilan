@@ -76,7 +76,8 @@ enum MovieExporter {
         // 两条轨道独立施加背压。只等待一条会让另一条一直拿不到需要的数据。
         var frame = 0
         var sample = 0
-        var lastPush = ContinuousClock.now
+        // 睡眠的时间不算卡住：只数醒着的
+        var lastPush = SuspendingClock.now
         while frame < plan.frameCount || sample < (mix?.length ?? 0) {
             try Task.checkCancellation()
             guard writer.status == .writing else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
@@ -121,10 +122,11 @@ enum MovieExporter {
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
         try Task.checkCancellation()
-        // 在目的卷内原子改名，即使编码期间出现同名文件也不替换。
-        guard renamex_np(temporary.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
-            if errno == EEXIST { throw CocoaError(.fileWriteFileExists) }
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        // 在目的卷内改名，编码期间出现同名文件也不替换。exFAT、FAT32 没有“不覆盖改名”，和相框一样先查再改。
+        do {
+            try BatchTransfer.renameExclusive(temporary, to: url)
+        } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(EEXIST) {
+            throw CocoaError(.fileWriteFileExists)
         }
         progress(1)
     }

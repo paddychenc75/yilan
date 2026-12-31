@@ -17,6 +17,7 @@ extension BrowserModel {
     /// 整个窗口会卡上一两秒。所以算一次存起来，列表和选中集合不变就直接用
     var selectedItems: [MediaItem] {
         let all = items, selection = grid.selection      // 照常读一下，界面才知道它依赖这两样
+        if let menuBarSelection { return menuBarSelection }
         if let c = selectedItemsCache, c.items == itemsVersion, c.grid == gridVersion { return c.value }
         let value = Self.selectedInOrder(all, selection)
         selectedItemsCache = (itemsVersion, gridVersion, value)
@@ -82,9 +83,12 @@ extension BrowserModel {
             noteMouseActivity()   // 图标视图里控件始终显示（spec V1-18）
             // 选中集合变成只有当前这一张，并滚到完整可见（spec SEL-03）
             if let saved = previewSelection {
-                grid = GridSelection.reconcile(saved, items: gridEntryURLs, oldItems: gridKnownURLs)
+                // 进大图之后筛选、类型可能变过：藏起来的已勾项和重新出现的都在这里收拾，和退出放映同一套
+                grid = restoredPresentationGrid(saved, picking: true)
                 previewSelection = nil
                 pickingMode = true
+            } else if pickingMode {
+                grid = GridSelectionState(focus: cur?.url)   // 选片时只勾用户勾过的，刚看的这张不算
             } else {
                 grid = .single(cur?.url)
             }
@@ -95,6 +99,7 @@ extension BrowserModel {
             // 切到图标视图：「相机预览图」说明卡收起（spec PV3-01）
             collapseCameraPreviewHintIfNeeded()
         case .gallery:
+            endSidebarSearch()
             // 显示选中的那一张；多选时显示最后点的那一张，选中收成它（spec SEL-04）。
             // 只在照片里挑：最后点的是文件夹时取选中照片里排最前的；只选了文件夹时取焦点所在的照片或第一张（GF-34）
             gridReturnAnchor = isPicking ? gridGeometry?.visibleAnchor() : nil
@@ -133,10 +138,18 @@ extension BrowserModel {
         let mode: ViewMode = stayInGrid ? .grid : forFolder ? settings.viewModeForFolder : .gallery
         cameFromGrid = false
         viewSwitch = nil
+        if mode == .gallery { endSidebarSearch() }
         guard mode != viewMode else { return }
         if mode == .grid {
             if isFullScreen { toggleFullScreen() }
             suspendStage()
+            if let saved = previewSelection {
+                previewSelection = nil
+                grid = restoredPresentationGrid(saved, picking: true)
+            }
+        } else if pickingMode, previewSelection == nil {
+            // 选片时从访达打开了同一个文件夹里的一张：整批勾选先存着，回网格时放回（换了文件夹由 apply 清掉）
+            previewSelection = grid
         }
         viewMode = mode
     }
@@ -145,7 +158,12 @@ extension BrowserModel {
     func selectInGridAfterOpen(_ index: Int?) {
         gridInfoTarget = nil
         let url = index.flatMap { items.indices.contains($0) ? items[$0].url : nil }
-        grid = .single(url)
+        // 选片时重新打开同一个文件夹：只把焦点移过去，勾选不动
+        if pickingMode {
+            if let url { grid.focus = url }
+        } else {
+            grid = .single(url)
+        }
         gridKnownURLs = gridEntryURLs
         syncCurrentToGrid()
         if let url { requestGridScroll(to: url) }
@@ -171,6 +189,16 @@ extension BrowserModel {
     }
 
     // MARK: - 选中集合
+
+    /// 文件换了地址：没有显示在网格里的那几份勾选（筛选藏起的、进大图或开播前存下的、勾选的先后）跟着换。
+    /// 网格里看得见的由 gridPendingRenames 处理
+    func carryPicks(_ map: [URL: URL]) {
+        guard !map.isEmpty else { return }
+        hiddenPicks = Set(hiddenPicks.map { map[$0] ?? $0 })
+        previewSelection = previewSelection?.renamed(map)
+        moviePicks.rename(map)
+        slideshowRuntime.origin?.rename(map)
+    }
 
     /// 列表变了（筛选、同步、删除）：不在列表里的从选中里去掉（items 的 didSet 调用）
     func gridListChanged(old: [MediaItem]) {
@@ -346,7 +374,7 @@ extension BrowserModel {
         case .zoomOut: stepGridSize(larger: false)
         case .selectAll: pickAllVisibleMedia()
         case .deselectAll: cancelVisibleSelection()
-        case .copy: copySelection()
+        case .copy: actingOnInspectedItem { copySelection() }
         case .gridMove(let direction, let extend):
             if direction == .up || direction == .down,
                let target = groupedGridTarget(urls, rows: direction == .up ? -1 : 1) {

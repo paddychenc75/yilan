@@ -239,7 +239,15 @@ extension BrowserModel {
 
     /// 这个场合的菜单清单：写出全部项目，再统一整理分隔线（spec CM-16）
     func fileMenu(_ context: FileMenuContext) -> [FileMenuItem] {
-        Self.tidy(fileMenuDescription(context))
+        guard context == .menuBarFile else { return Self.tidy(fileMenuDescription(context)) }
+        // 「用所选项新建文件夹…」写明了是所选项，不跟信息卡
+        let folders = newFolderMenuItems()
+        return Self.tidy(folders + [.separator] + describingMenuBar { fileMenuDescription(context) })
+    }
+
+    /// 菜单栏「打开方式」子菜单的内容，作用对象和那一项一样
+    func menuBarOpenWithItems() -> [FileMenuItem] {
+        describingMenuBar { openWithItems(cached: true) }
     }
 
     /// 去掉多余的分隔线：不连续出现、不在首尾（spec CM-16）；子菜单里同样处理
@@ -412,8 +420,8 @@ extension BrowserModel {
                    .separator, item(.tagsPanel, String(localized: "标签…"), nil, canTag)]),
             title: String(localized: "标签"), enabled: hasFile)
         let gallery = current != nil && !isGrid
-        // 「打开最近使用」后面的分隔线由菜单栏自己加。v0.8 MN-01、MN-02：最前面单独一组「新建文件夹…」「用所选项新建文件夹…」
-        return newFolderMenuItems() + [.separator] + [
+        // 「打开最近使用」后面的分隔线由菜单栏自己加。v0.8 MN-01、MN-02：最前面单独一组「新建文件夹…」「用所选项新建文件夹…」，由 fileMenu 加
+        return [
             rating,
             tags,
             .separator,
@@ -631,14 +639,54 @@ extension BrowserModel {
     /// 键盘焦点在文字输入框里（设置里的搜索框）：这时 ⌘C、⌘A 是文字的拷贝和全选（spec K-21）
     var textFieldHasFocus: Bool { NSApp.keyWindow?.firstResponder is NSText }
 
+    /// 输入法正在组字（候选窗开着）
+    var isComposingText: Bool { ((NSApp.keyWindow ?? window)?.firstResponder as? NSTextView)?.hasMarkedText() == true }
+
+    /// 边栏的「查找文件夹」不再占着键盘：点了框外、进了大图。文字和结果不清，只让出焦点；
+    /// 不让出的话评星、翻页、⌫ 都会打进搜索框。clickedAt 是窗口坐标，点在框里（含清除键）时不动
+    func endSidebarSearch(clickedAt point: NSPoint? = nil, in host: NSWindow? = nil) {
+        guard sidebar.explorer.editing else { return }
+        let host = host ?? window
+        let editor = host?.firstResponder as? NSTextView
+        if let point, let field = editor?.delegate as? NSView,
+           field.convert(field.bounds, to: nil).insetBy(dx: -28, dy: -8).contains(point) { return }
+        sidebar.explorer.editing = false
+        if editor != nil { host?.makeFirstResponder(nil) }
+    }
+
     /// 菜单栏「编辑 › 拷贝」（spec MB-02）：主窗口在前且焦点不在文字上时拷贝文件，否则交给文字
     func copyFromMenu() {
         if mainWindowIsKey, !textFieldHasFocus {
-            if isGrid { copySelection() } else { copyCurrentFile() }
+            if isGrid { actingOnInspectedItem { copySelection() } } else { copyCurrentFile() }
         } else {
             NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
         }
     }
+
+    /// 菜单栏「文件」里的各项。凡是作用于照片的都跟着信息卡走（VA5-17），只有写明“所选项”的新建文件夹例外
+    func performFromMenuBar(_ action: FileAction) {
+        switch action {
+        case .newFolder, .newFolderWithSelection: perform(action)
+        // 「文件 › 共享…」在窗口中间弹出（SH1-02）
+        case .share: actingOnInspectedItem { shareTargets(from: .windowCenter) }
+        case .rate(let value):
+            guard let item = inspectedItem else { perform(action); return }
+            closeCheatSheet()
+            rateInfoItem(item, value: value)
+        case .tagsPanel:
+            guard let item = inspectedItem else { perform(action); return }
+            closeCheatSheet()
+            openGridTagsPanel(for: item)
+        default: actingOnInspectedItem { perform(action) }
+        }
+    }
+
+    /// 编辑 › 拷贝 的文字和能不能用
+    var copyMenuTitle: String {
+        guard copyActsOnFiles, inspectedItem == nil else { return String(localized: "拷贝", comment: "菜单：把文件拷贝到剪贴板") }
+        return menuTitle(.copy)
+    }
+    var canCopyFromMenu: Bool { !copyActsOnFiles || selectionCount > 0 || inspectedItem != nil }
 
     func selectAllFromMenu() {
         if copyActsOnFiles {

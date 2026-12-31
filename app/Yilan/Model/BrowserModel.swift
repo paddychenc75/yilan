@@ -42,6 +42,8 @@ struct Toast: Equatable {
     /// 正文后面次要文字色（t2）的半句：送到常用文件夹之后的「· 那里现在有 N 项」（v0.8 FV-100）。nil = 没有
     var note: String? = nil
     let serial: Int
+    /// 按钮是“撤销”时，撤的是撤销记录里的哪一条。那一条不再是最近一步，提示条就收起
+    var undoID: Int? = nil
 
     /// symbol 是它时图标画成转圈（「正在设为桌面壁纸…」，设计稿 311）
     static let progressSymbol = "yilan.progress"
@@ -139,6 +141,7 @@ final class BrowserModel {
     private(set) var openError: String?
 
     var current: MediaItem? {
+        if let menuBarTarget { return menuBarTarget }
         guard let i = currentIndex, items.indices.contains(i) else { return nil }
         return items[i]
     }
@@ -314,6 +317,18 @@ final class BrowserModel {
     /// 用于区分右键命中和实际选区，使菜单的显示／隐藏文案与信息卡一致。
     @ObservationIgnored private(set) var temporaryGridMenuTarget: MediaItem?
 
+    /// 正在拼菜单栏的「文件」，信息卡指着没选中的这一张（VA5-17）。current 和 selectedItems 先看它，
+    /// 所以每一项的文字、灰不灰、打不打勾都跟着卡片，不用逐项写。拼菜单在画界面时进行，不能像下面那样临时改 grid
+    @ObservationIgnored private var menuBarTarget: MediaItem?
+
+    var menuBarSelection: [MediaItem]? { menuBarTarget.map { [$0] } }
+
+    func describingMenuBar<T>(_ body: () -> T) -> T {
+        menuBarTarget = inspectedItem
+        defer { menuBarTarget = nil }
+        return body()
+    }
+
     /// VA4-20：仅拼菜单或同步派发动作时临时指向命中项，在系统弹出菜单前即恢复。
     /// 不调用 gridClick，防止取消菜单时丢失焦点、筛选暂留、信息面板或已勾选的批次。
     func withGridMenuTarget<T>(_ item: MediaItem, _ body: () -> T) -> T? {
@@ -409,7 +424,9 @@ final class BrowserModel {
     var pendingDelete: MediaItem?
     /// 确认对话框里“不再询问”的勾选
     var deleteDontAsk = false
-    var undoHistory = UndoHistory()
+    var undoHistory = UndoHistory() {
+        didSet { if let id = toast?.undoID, id != undoHistory.lastID { hideToast() } }
+    }
     /// 一览自己改动文件夹（删除、撤销）的次数：文件夹同步据此丢弃过期的扫描结果
     @ObservationIgnored var localChangeSerial = 0
     /// 正在移到废纸篓或放回：期间再按 ⌫ / ⌘Z 不重复执行
@@ -469,6 +486,8 @@ final class BrowserModel {
 
     /// 每个文件的拍摄信息（只放内存）。不被观察：界面只通过 factsRevision 知道它变了
     @ObservationIgnored var captureRecords: [URL: CaptureRecord] = [:]
+    /// 上一次排列表时用的那份拍摄信息。读取途中列表不重排，标题也按它分，两边才对得上
+    @ObservationIgnored var arrangedCapture: [URL: CaptureRecord] = [:]
     /// 每条记录是文件哪个版本的（大小 + 修改时间）
     @ObservationIgnored var captureStamps: [URL: CaptureStamp] = [:]
     /// 还没读到的文件和要读的版本
@@ -1674,7 +1693,8 @@ final class BrowserModel {
         // 顶部深色警告条（受保护、拆成两项等长句）：放不下「窗口宽度减 32」时折成两行（PR-145）；放得下时和 0.6 一样
         let wraps = solid && tone == .warning && !bottom
         toast = Toast(symbol: symbol, text: text, detail: detail, action: action, tone: tone, solid: solid,
-                      bottom: bottom, dotless: dotless, wraps: wraps, note: note, serial: serial)
+                      bottom: bottom, dotless: dotless, wraps: wraps, note: note, serial: serial,
+                      undoID: action?.shortcut == nil ? nil : undoHistory.lastID)
         toastHovered = false
         toastFocused = false
         // 读屏读一遍，出问题的优先
@@ -1721,7 +1741,9 @@ final class BrowserModel {
         showQueuedHint()
     }
 
-    func performToastAction(_ action: ToastAction) {
+    /// shown：点的是哪一条提示。正在淡出时又点到的，不能撤掉后来的操作
+    func performToastAction(_ action: ToastAction, of shown: Toast? = nil) {
+        if let id = shown?.undoID, id != undoHistory.lastID { return }
         switch action {
         case .undoDelete, .undoExport, .undo: Task { await undoLast() }
         case .reveal(let urls):

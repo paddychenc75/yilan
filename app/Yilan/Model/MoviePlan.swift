@@ -34,6 +34,8 @@ struct MoviePlan: Sendable, Equatable {
 struct MoviePickOrder {
     private(set) var urls: [URL] = []
 
+    mutating func rename(_ map: [URL: URL]) { urls = urls.map { map[$0] ?? $0 } }
+
     mutating func record(_ selected: Set<URL>, hidden: Set<URL>, in items: [MediaItem]) {
         urls.removeAll { !selected.contains($0) && !hidden.contains($0) }
         let added = selected.subtracting(urls)

@@ -419,6 +419,39 @@
         }
       }
     },
+    "跳过 %lld 张打不开的" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unreadable photos skipped: %lld"
+          }
+        }
+      }
+    },
+    "跳过 %lld 张打不开的照片。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unreadable photos skipped: %lld."
+          }
+        }
+      }
+    },
+    "%lld 张照片都打不开" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos that could not be opened: %lld"
+          }
+        }
+      }
+    },
     "跳过 %lld 段视频" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4967,13 +5000,13 @@
         }
       }
     },
-    "点一个键可以换成别的键。改过的键是蓝色的，旁边的箭头可以改回默认。" : {
+    "点一个键可以换成别的键。改过的键是绿色的，旁边的箭头可以改回默认。" : {
       "comment" : "设置 › 快捷键页标题下的小字（v0.8 8.37 KO-T01）",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Click a key to change it. Changed keys are blue; click the arrow next to one to restore its default."
+            "value" : "Click a key to change it. Changed keys are green; click the arrow next to one to restore its default."
           }
         }
       }

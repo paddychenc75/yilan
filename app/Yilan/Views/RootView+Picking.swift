@@ -48,7 +48,7 @@ extension RootView {
             if model.visiblePickCount > 0 {
                 let title = all ? String(localized: "取消全选") : String(localized: "全选")
                 ViewingButton(symbol: all ? "square.dashed" : "square.grid.2x2",
-                              title: compact && picking ? nil : title, help: title, width: compact && picking ? 32 : 98) {
+                              title: title, help: title) {
                     if !picking { model.beginPicking() }
                     model.changeVisiblePicks(Set(model.visiblePickURLs))
                 }
@@ -75,7 +75,7 @@ extension RootView {
                         Text(verbatim: parts.compactMap { $0 }.joined(separator: " · "))
                             .font(.system(size: YilanMetrics.captionSize)).foregroundStyle(YilanColor.textSecondary)
                     }
-                }.lineLimit(1).modifier(TagsPanelAnchor(hook: tagsPanelHook))
+                }.lineLimit(1).modifier(TagsPanelAnchor(hook: tagsPanelHook)).padding(.leading, compact ? 4 : 0)
                 Spacer(minLength: 0)
                 if width > 970 { GridSizeSlider(size: model.gridSize, onSize: model.setGridSize) }
                 if selected.isEmpty {

@@ -207,6 +207,8 @@ final class PresentationOptions {
     /// 本次放映里环幕和无特效的日期进行到哪了，每次开播从头记
     var cue = PhotoDateCue()
     @ObservationIgnored var cueURL: URL?
+    /// 测试里换成“没有声音设备”
+    @ObservationIgnored var hasOutput: () -> Bool = { AudioDevice.hasOutput }
     /// 选完音乐后加一，放映选项重新打开
     var reopened = 0
     @ObservationIgnored var settings: AppSettings?
@@ -240,6 +242,8 @@ final class PresentationOptions {
 struct PresentationPlan {
     let list: [MediaItem]
     let movieItems: [MediaItem]
+    /// 从起点绕一圈的完整一轮，放映中改成循环、随机时用；前 tail 项是不循环时要放的
+    let scope: SlideshowScope
     let offset: Int
     let picked: Bool
     let skipped: Int
@@ -256,11 +260,10 @@ struct PresentationPlan {
         // 起点按原队列定位，再过滤视频。否则从视频开始「只放照片」会跳回之前的照片。
         let first = start.flatMap { url in visible.firstIndex { $0.url == url } } ?? 0
         offset = first
-        let ordered: [MediaItem]
-        if first == 0 { ordered = visible }
-        else if wraps { ordered = Array(visible[first...] + visible[..<first]) }
-        else { ordered = Array(visible[first...]) }
-        list = photosOnly ? ordered.filter { $0.kind == .image } : ordered
+        let usable = { (items: ArraySlice<MediaItem>) in photosOnly ? items.filter { $0.kind == .image } : Array(items) }
+        let ahead = usable(visible[first...]), before = usable(visible[..<first])
+        scope = SlideshowScope(urls: (ahead + before).map(\.url), tail: wraps ? ahead.count + before.count : ahead.count)
+        list = wraps ? ahead + before : ahead
         photoCount = list.count { $0.kind == .image }
     }
 
@@ -280,14 +283,20 @@ struct PresentationPlan {
 }
 
 struct PresentationOrigin {
-    let grid: GridSelectionState?
+    private(set) var grid: GridSelectionState?
     let gridAnchor: (url: URL, minY: CGFloat, scrollY: CGFloat)?
     let picking: Bool
-    let preview: GridSelectionState?
+    private(set) var preview: GridSelectionState?
     let effect: ViewingEffect
-    let pausedVideo: URL?
+    private(set) var pausedVideo: URL?
     let time: Double
     let fill: Bool
+
+    mutating func rename(_ map: [URL: URL]) {
+        grid = grid?.renamed(map)
+        preview = preview?.renamed(map)
+        pausedVideo = pausedVideo.map { map[$0] ?? $0 }
+    }
 }
 
 extension BrowserModel {
@@ -369,6 +378,7 @@ extension BrowserModel {
         if let saved = origin.grid {
             let restored = restoredPresentationGrid(saved, picking: origin.picking)
             gridReturnAnchor = origin.gridAnchor
+            previewSelection = origin.picking ? saved : nil
             setViewMode(.grid, remember: false, returningFromShow: true)
             pickingMode = origin.picking
             setGridSelection(restored, scrollToFocus: true)
@@ -403,9 +413,15 @@ extension BrowserModel {
     }
 
     func presentationAudioFailed(_ music: URL? = nil) {
-        if let music {
+        // 没有出声的设备时怪不到音乐文件：用户选的那首留着，接上设备就能放
+        if let music, presentationOptions.hasOutput() {
             Task { presentationMusicFailed(music, missing: await MusicFile.missing(music)) }
             return
+        }
+        if slideshow != nil {
+            // 每换一张都会再试一次，提示一次放映只出一回
+            guard slideshow?.audioNoticed == false else { return }
+            slideshow?.audioNoticed = true
         }
         showToast(symbol: "speaker.slash", text: String(localized: "暂时无法播放背景音乐"), tone: .warning, duration: 3)
     }
@@ -437,7 +453,7 @@ extension BrowserModel {
         options.audio.send(.play(presentationScore, volume: video.volume, image: nil, music: music)) { [weak self, weak options] in
             guard let options, options.auditioning else { return }
             // 自己的音乐放不出来时换回自带的，试听不停
-            if let music { self?.presentationAudioFailed(music); return }
+            if let music, options.hasOutput() { self?.presentationAudioFailed(music); return }
             options.endAudition()
             self?.presentationAudioFailed()
         }

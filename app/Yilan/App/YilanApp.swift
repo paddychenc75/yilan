@@ -200,10 +200,7 @@ struct AppCommands: Commands {
         // 「文件」里针对文件的那一段（评星、在访达中显示 … 移到废纸篓）和右键菜单出自同一份清单（spec MB-01、MB-04、MB-11）
         CommandGroup(after: .newItem) {
             Divider()
-            // 「文件 › 共享…」在窗口中间弹出（spec SH1-02）
-            FileMenuCommandItems(items: model.fileMenu(.menuBarFile), openWith: { model.openWithItems(cached: true) }) { action in
-                if action == .share { model.shareTargets(from: .windowCenter) } else { model.perform(action) }
-            }
+            FileMenuCommandItems(items: model.fileMenu(.menuBarFile), openWith: { model.menuBarOpenWithItems() }) { model.performFromMenuBar($0) }
         }
         // 编辑 › 撤销“移到废纸篓”（⌘Z）。设置窗口在前时交给输入框自己撤销
         CommandGroup(replacing: .undoRedo) {
@@ -217,9 +214,9 @@ struct AppCommands: Commands {
         // 编辑 › 拷贝、全选（spec MB-01、MB-02）：换掉系统默认的剪切 / 拷贝 / 粘贴 / 删除 / 全选一组。
         // 焦点在文字输入框里时照样是文字的拷贝和全选
         CommandGroup(replacing: .pasteboard) {
-            Button(model.copyActsOnFiles ? model.menuTitle(.copy) : String(localized: "拷贝", comment: "菜单：把文件拷贝到剪贴板")) { model.copyFromMenu() }
+            Button(model.copyMenuTitle) { model.copyFromMenu() }
                 .keyboardShortcut("c")
-                .disabled(model.copyActsOnFiles && model.selectionCount == 0)
+                .disabled(!model.canCopyFromMenu)
             Divider()
             // 画廊视图里全选和取消全选置灰（spec MB-02）；焦点在文字上时交给文字
             Button("全选") { model.selectAllFromMenu() }

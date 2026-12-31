@@ -16,6 +16,17 @@ extension BrowserModel {
 
     var infoItem: MediaItem? { isGrid && infoVisible ? gridInfoTarget ?? current : current }
 
+    /// 信息卡正指着、却没有选中的那一张。右键命中了别的项时以命中项为准
+    var inspectedItem: MediaItem? {
+        guard isGrid, infoVisible, temporaryGridMenuTarget == nil, let item = gridInfoTarget, items.contains(item) else { return nil }
+        return item
+    }
+
+    /// VA5-17：⌫、⌘C、⌥1–⌥3 和菜单栏里对应的几项跟着信息卡走，原来的选中和勾选不动。没有指着别的项时照常执行
+    func actingOnInspectedItem(_ body: () -> Void) {
+        if let item = inspectedItem { withGridMenuTarget(item, body) } else { body() }
+    }
+
     func showGridInfo(for item: MediaItem) {
         guard isGrid, items.contains(item), !grid.selection.contains(item.url) else { return }
         gridInfoTarget = item

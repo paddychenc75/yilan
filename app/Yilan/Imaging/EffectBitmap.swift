@@ -61,9 +61,33 @@ final class EffectBitmapStore {
         func matches(_ r: Request) -> Bool { url == r.url && limit == r.limit && source != nil && source === r.image }
     }
 
-    /// 最近几张画好的，新的在后。来回翻时直接用，不再先闪一下缩略图；一张约 17 MB
+    /// 最近几张画好的，新的在后。来回翻时直接用，不再先闪一下缩略图；一张约 17 MB，5K 屏全屏约 70 MB
     private var ready: [Ready] = []
     static let keep = 4
+    /// 总共最多占多少。正在看的那张不受限
+    nonisolated static let maxBytes = 160 << 20
+    /// 窗口里的那几份，内存紧张时一起收
+    private static let live = NSHashTable<EffectBitmapStore>.weakObjects()
+
+    init() { Self.live.add(self) }
+
+    /// 系统内存紧张：只留正在看的那张
+    static func trimMemory() { live.allObjects.forEach { $0.trim(count: 1) } }
+
+    private func trim(count: Int = keep, bytes: Int = maxBytes) {
+        var used = 0, kept: [Ready] = []
+        for one in ready.reversed() {
+            used += one.image.bytesPerRow * one.image.height
+            guard kept.isEmpty || (kept.count < count && used <= bytes) else { break }
+            kept.insert(one, at: 0)
+        }
+        if kept.count != ready.count { ready = kept }
+    }
+
+    /// 特效先垫的那张：有大缩略图用大的，没有就用小的，不直接搬 16 位的大图
+    static func thumbnail(_ item: MediaItem) -> CGImage? {
+        (ThumbnailStore.large.cached(item) ?? ThumbnailStore.shared.cached(item))?.image
+    }
 
     /// 画好之前先用同一张的上一份，再用缩略图，都没有才用原来的大图。
     func image(for request: Request, thumbnail: () -> CGImage?) -> CGImage? {
@@ -73,6 +97,8 @@ final class EffectBitmapStore {
     }
 
     func prepare(_ request: Request) async {
+        // 正在看的挪到最后，收的时候留下它
+        if let index = ready.lastIndex(where: { $0.url == request.url }), index != ready.count - 1 { ready.append(ready.remove(at: index)) }
         guard let source = request.image, EffectBitmap.needsWork(source, limit: request.limit), !ready.contains(where: { $0.matches(request) }) else { return }
         let limit = request.limit
         // 快速翻过去的不再画，免得几张大图同时占着内存
@@ -81,6 +107,6 @@ final class EffectBitmapStore {
         guard !Task.isCancelled, let made else { return }
         ready.removeAll { $0.url == request.url }
         ready.append(Ready(url: request.url, source: source, limit: limit, image: made))
-        if ready.count > Self.keep { ready.removeFirst(ready.count - Self.keep) }
+        trim()
     }
 }

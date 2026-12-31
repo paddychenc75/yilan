@@ -299,7 +299,7 @@ extension BrowserModel {
             withAnimation(.easeOut(duration: 0.2)) { batchProgress?.visible = true }
         }
         let throttle = ProgressThrottle(total: units.count)
-        let result = await Task.detached(priority: .userInitiated) {
+        var result = await Task.detached(priority: .userInitiated) {
             BatchTrash.run(units, stop: stop, trash: trash, restore: restore, progress: { [weak self] done in
                 guard throttle.shouldReport(done) else { return }
                 Task { @MainActor in self?.batchCounter.done = done }
@@ -310,6 +310,10 @@ extension BrowserModel {
         withAnimation(.easeOut(duration: 0.2)) { batchProgress = nil }
         trashBusy = false
         localChangeSerial += 1
+        for i in result.moved.indices {
+            let unit = result.moved[i]
+            result.moved[i].unpicked = !wasPicked(unit.files.map(\.item.url) + [unit.shown.url])
+        }
         finishBatchDelete(result, plan: plan)
         batchDidEnd()
     }
@@ -498,8 +502,13 @@ extension BrowserModel {
                 replaceFiles(newAll, showing: nil)
                 // 放回的文件全部选中，第一张滚到可见。放回来的 RAW 又合进了一项（批量只删 RAW 的撤销，PR-204）：选中显示的那个
                 let visible = Set(itemURLs).intersection(Set(urls.map { grouping.shownURL(forFile: $0) }))
-                setGridSelection(GridSelection.replace(with: visible, state: grid, items: itemURLs))
-                if let first = items.first(where: { visible.contains($0.url) }) { requestGridScroll(to: first.url) }
+                let first = items.first { visible.contains($0.url) }
+                if isPicking, entries.allSatisfy(\.unpicked) {
+                    if let first { focusRestored(first.url) }
+                } else {
+                    selectRestored(visible)
+                    if let first { requestGridScroll(to: first.url) }
+                }
             } else {
                 replaceFiles(newAll, showing: Self.firstByName(here))
                 showFirstInList(of: here)
@@ -590,12 +599,19 @@ extension BrowserModel {
         return entries
     }
 
-    /// 把选中的文件拖出窗口（spec X8）：被拖的没选中时先改为只选中它；拖出去是拷贝，原文件不动，不带 .xmp。
+    /// 把选中的文件拖出窗口（spec X8）：被拖的没选中时先改为只选中它，选片时例外；拖出去是拷贝，原文件不动，不带 .xmp。
     /// v0.8：拖到边栏的文件夹上是移动或拷贝（DR-01，BrowserModel+SidebarDrop）
     func beginGridDrag(_ item: MediaItem, event: NSEvent, from view: NSView) {
         guard isGrid, canBeginItemDrag else { return }
-        if !grid.selection.contains(item.url) { gridClick(item.url, command: false, shift: false) }
-        beginItemDrag(selectedItems, lead: item, event: event, from: view)
+        beginItemDrag(gridDragItems(for: item), lead: item, event: event, from: view)
+    }
+
+    /// 从这一张开始拖，拖走的是哪几张。选片时拖没勾的只拖它，勾选不动（X8-01）
+    func gridDragItems(for item: MediaItem) -> [MediaItem] {
+        if grid.selection.contains(item.url) { return selectedItems }
+        if isPicking { return [item] }
+        gridClick(item.url, command: false, shift: false)
+        return selectedItems
     }
 
     // MARK: - 批量评星（spec X7）

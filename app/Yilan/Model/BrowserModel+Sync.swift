@@ -131,11 +131,12 @@ extension BrowserModel {
         if let companions { companionNames = companions }
         // 子文件夹先跟上（GF-100 至 GF-102）：照片没变时下面会提前返回
         if let newSubfolders { syncSubfolders(newSubfolders) }
-        // 一览自己写星级改了的文件（大小变了、修改时间没变）：当作没变，沿用原来的条目（技术方案 3.4、4.5）
+        // 一览自己写星级改了的文件（大小变了，或只是换了文件编号）：当作没变，沿用原来的条目（技术方案 3.4、4.5）
         let oldByPath = Dictionary(allFiles.map { ($0.url.path, $0) }, uniquingKeysWith: { a, _ in a })
         let scanned = scannedItems.map { item -> MediaItem in
-            guard let old = oldByPath[item.url.path], old.fileSize != item.fileSize || old.modificationDate != item.modificationDate,
-                  ownWrites.consume(path: item.url.path, size: item.fileSize, modificationDate: item.modificationDate)
+            guard let old = oldByPath[item.url.path],
+                  old.fileSize != item.fileSize || old.modificationDate != item.modificationDate || old.fileID != item.fileID,
+                  ownWrites.owns(item)
             else { return item }
             return old
         }
@@ -150,7 +151,7 @@ extension BrowserModel {
             }
             sidecars = newSidecars
         }
-        let diff = FolderDiff(old: allFiles, new: scanned)
+        let diff = FolderDiff(old: allFiles, new: scanned, written: ownWrites.fileID(of:))
         // 内容被其他程序改了的文件、新出现的文件：重读星级
         reread += diff.modified + diff.added + diff.renamed.values
         rereadRatings(Array(Set(reread)))
@@ -182,6 +183,10 @@ extension BrowserModel {
         }
         // 改名的文件如果在选中里，改名后仍然选中（spec V8-04）
         if viewMode == .grid { gridPendingRenames = Dictionary(uniqueKeysWithValues: diff.renamed.map { ($0.key.url, $0.value.url) }) }
+        let renames = Dictionary(diff.renamed.map { ($0.key.url, $0.value.url) }, uniquingKeysWith: { a, _ in a })
+        carryPicks(renames)
+        // 放映中整批改名：队列、这一轮放过的跟着换，接着放，不当成全没了
+        if !renames.isEmpty { slideshow?.rename(renames) }
         // 改名的文件拍摄信息不重读：记录先搬到新地址，replaceFiles 末尾的对账就认得它（B4，FL-23）
         moveCaptureRecords(Dictionary(diff.renamed.map { ($0.key.url, $0.value.url) }, uniquingKeysWith: { a, _ in a }))
         replaceFiles(scanned, showing: target)

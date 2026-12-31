@@ -45,7 +45,7 @@ struct ViewingEffectStage: View {
             let request = EffectBitmapStore.Request(url: model.stageItem?.url, image: video ? nil : self.image,
                                                     limit: EffectBitmap.limit(size, scale: displayScale))
             let image = video ? self.image : bitmaps.image(for: request) {
-                model.stageItem.flatMap { ThumbnailStore.large.cached($0) }?.image
+                model.stageItem.flatMap(EffectBitmapStore.thumbnail)
             }
             ZStack {
                 switch model.presentedViewingEffect {

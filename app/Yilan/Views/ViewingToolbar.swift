@@ -71,7 +71,8 @@ struct ViewingButton: View {
     var customHint = false
     /// 提示本身已写全时直接用它，不再加按钮名
     var tooltip: String? = nil
-    let width: CGFloat
+    /// 不写就按内容定宽，左右各留 10
+    var width: CGFloat? = nil
     /// 独立按钮把整颗玻璃纳入 Button 的热区，内部图文、悬停底仍保持 32pt 高。
     var glassWidth: CGFloat? = nil
     var menu = false
@@ -116,6 +117,7 @@ struct ViewingButton: View {
                 }
             }
             .foregroundStyle(active ? Look.jade : Look.paper)
+            .padding(.horizontal, width == nil ? 10 : 0)
             .frame(width: width, height: ViewingToolbarLayout.button)
             .overlay(alignment: .bottom) {
                 if display.markSelection && active {

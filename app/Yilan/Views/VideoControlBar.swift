@@ -375,9 +375,13 @@ struct FillGlyph: Shape {
 /// 进度条：高 4，已缓冲浅色、已播放白色、12pt 圆点；悬停或拖动时上方显示时间
 struct ScrubTrack: View {
     let video: VideoPlayerController
+    /// 放映条压在照片上，缓冲那层会让已播放和未播放分不清，不画（设计师 2026-12-31）
+    var showsBuffer = true
     var onHold: (FloatingBarHold, Bool) -> Void = { _, _ in }
     @State private var hoverX: CGFloat?
     @State private var dragX: CGFloat?
+
+    nonisolated static let trackHeight: CGFloat = 4
 
     var body: some View {
         GeometryReader { geo in
@@ -395,16 +399,17 @@ struct ScrubTrack: View {
             }
             // v0.8 第二轮（video.css、细节稿第 42 条）：槽 4 高，白 31%；圆点 12，外沿 0.5 点黑 18% + `0 1 3 黑 45%`
             ZStack(alignment: .leading) {
-                Capsule().fill(Look.videoTrack)
-                Capsule().fill(Look.videoBuffered).frame(width: w * buffered)
-                Capsule().fill(YilanColor.control).frame(width: w * played)
+                // 三层各自写明高 4：只限外面的话，会跟着圆点撑到 12
+                Capsule().fill(Look.videoTrack).frame(height: Self.trackHeight)
+                if showsBuffer { Capsule().fill(Look.videoBuffered).frame(width: w * buffered, height: Self.trackHeight) }
+                Capsule().fill(YilanColor.control).frame(width: w * played, height: Self.trackHeight)
                 Circle()
                     .fill(.white)
                     .frame(width: 12, height: 12)
                     .lookShadow(Look.videoKnobShadow, in: Circle())
                     .offset(x: w * played - 6)
             }
-            .frame(height: 4)
+            .frame(height: Self.trackHeight)
             .frame(maxHeight: .infinity)
             // 时间气泡不在这里画：进度条在控制条的玻璃里面，气泡画在这里会被控制条的玻璃边缘（macOS 26 的
             // Liquid Glass 高光边、macOS 15 的 1pt 描边）压住。这里只报出气泡的文字和位置，

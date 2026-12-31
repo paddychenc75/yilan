@@ -59,6 +59,8 @@ final class MovieSession: Identifiable {
     var music: URL? { options.sound == .music ? options.music : nil }
     /// 导出途中文件不见了，成片换用的说明，写在“短片已导出”下面（VX2-11）
     private(set) var substitution: String?
+    /// 打不开、不放进短片的照片。预览碰到或导出前查到就记下
+    private(set) var unreadable = Set<URL>()
     /// 画面上方的提示条，按钮是“选择音乐”
     private(set) var toast: String?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
@@ -73,7 +75,7 @@ final class MovieSession: Identifiable {
     private(set) var loadingDates = false
     private(set) var photos = [MoviePhoto]()
     var writing: Bool { phase == .writing || phase == .stopping }
-    var duration: Double { Double(scope.source.count * interval) }
+    var duration: Double { Double(photos.count * interval) }
     var resolvedScore: PresentationScore { score ?? PresentationScore(effect: effect) }
     var fileName: String {
         var stem = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -107,9 +109,32 @@ final class MovieSession: Identifiable {
     }
 
     private func arrange() {
-        photos = scope.arranged(order, dates: dates).map { item in
+        photos = scope.arranged(order, dates: dates).filter { !unreadable.contains($0.url) }.map { item in
             MoviePhoto(item: item, date: PhotoDate(clock: dates[item.url], style: dateStyle), rotation: item.url == rotated ? rotation : 0)
         }
+    }
+
+    /// 忘掉之前打不开的，重新从全部照片查起：盘接好以后它们又能打开了
+    private func recheckPhotos() {
+        guard !unreadable.isEmpty else { return }
+        unreadable.removeAll()
+        arrange()
+    }
+
+    /// 跳过打不开的照片。一张都不剩时不动，返回 false，由调用方报错
+    private func skip(_ bad: Set<URL>) -> Bool {
+        guard !bad.isEmpty else { return true }
+        guard photos.contains(where: { !bad.contains($0.item.url) }) else { return false }
+        unreadable.formUnion(bad)
+        arrange()
+        return true
+    }
+
+    /// 导出完成后写在“短片已导出”下面：换了配乐、跳过了照片。都没有就写文件名
+    var exportNote: String? {
+        let skipped = unreadable.isEmpty ? nil : String(localized: "跳过 \(unreadable.count) 张打不开的照片。")
+        let lines = [substitution, skipped].compactMap { $0 }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
     /// 未读过的元数据只在显示日期或按拍摄时间排列时读取，不拖慢默认预览。
@@ -126,6 +151,7 @@ final class MovieSession: Identifiable {
             }
         }
         loadingDates = false
+        unreadable.removeAll()
         arrange()
         seek(to: 0)
     }
@@ -178,6 +204,14 @@ final class MovieSession: Identifiable {
     }
 
     func seek(to time: Double, play: Bool = false) {
+        guard !loadingDates, phase == .editing else { return pause() }
+        // 从头播放才重新查。拖动、接着放不查，免得总时长跳来跳去
+        let restart = play && (time <= 0 || time >= duration)
+        if restart { recheckPhotos() }
+        show(at: restart ? 0 : time, play: play)
+    }
+
+    private func show(at time: Double, play: Bool) {
         pause()
         guard !loadingDates, phase == .editing else { return }
         notice = nil
@@ -196,7 +230,13 @@ final class MovieSession: Identifiable {
                 guard play else { return }
                 await self?.pendingAudioPause?.value
                 try Task.checkCancellation()
-                try await self?.audio.play(plan, at: start)
+                do {
+                    try await self?.audio.play(plan, at: start)
+                } catch let error where !(error is MusicFile.Unreadable || error is CancellationError) {
+                    // 没有声音设备，或设备起不来：不是照片和音乐的问题，画面照常放
+                    Log.app.error("短片预览没有声音：\(error.localizedDescription, privacy: .public)")
+                    if !Task.isCancelled { self?.showNotice(String(localized: "暂时无法播放背景音乐")) }
+                }
                 try Task.checkCancellation()
                 let clock = ProcessInfo.processInfo.systemUptime
                 while !Task.isCancelled {
@@ -214,7 +254,11 @@ final class MovieSession: Identifiable {
                 if let lost = error as? MusicFile.Unreadable {
                     // 画面照常，声音换回自带的，接着放
                     self?.musicFailed(lost.url, await MusicFile.missing(lost.url))
-                    self?.seek(to: start, play: play)
+                    self?.show(at: start, play: play)
+                    return
+                }
+                if let lost = error as? MoviePhotoUnreadable, self?.skip([lost.item.url]) == true {
+                    self?.show(at: start, play: play)
                     return
                 }
                 self?.image = nil
@@ -228,33 +272,50 @@ final class MovieSession: Identifiable {
         pause()
         progress = 0
         substitution = nil
+        recheckPhotos()
         phase = .writing
+        // 从逐张试开照片到写完都不让 Mac 自动睡眠（人离开也能写完）；屏幕照常熄灭，结束、取消、失败都放开
+        let awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Exporting movie")
         exportTask = Task { [weak self] in
+            defer { ProcessInfo.processInfo.endActivity(awake) }
             do {
                 // 点导出时发现文件不见了：先换回自带配乐，照常导出
                 await self?.checkMusic()
-                guard let snapshot = self?.plan() else { return }
+                guard let items = self?.photos.map(\.item) else { return }
+                let bad = try await MovieRenderer.unreadable(items)
+                guard self?.skip(bad) == true else {
+                    guard items.count > 1 else { throw MoviePhotoUnreadable(item: items[0], underlying: CocoaError(.fileReadCorruptFile)) }
+                    throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: String(localized: "\(items.count) 张照片都打不开")])
+                }
                 let report: @Sendable (Double) -> Void = { [weak self] fraction in
                     Task { @MainActor in
                         guard let self, self.phase == .writing else { return }
                         self.progress = max(self.progress, fraction)
                     }
                 }
-                do {
-                    try await MovieExporter.write(snapshot, to: url, progress: report)
-                } catch let lost as MusicFile.Unreadable {
-                    // 途中读不到了：用自带配乐从头做完，成片里不会前后两首混在一起
-                    var fallback = snapshot
-                    fallback.music = nil
-                    try await MovieExporter.write(fallback, to: url, progress: report)
-                    self?.substituted(lost.url, by: snapshot.score)
+                var lost: MusicFile.Unreadable?
+                while true {
+                    guard var snapshot = self?.plan() else { return }
+                    if lost != nil { snapshot.music = nil }
+                    do {
+                        try await MovieExporter.write(snapshot, to: url, progress: report)
+                        if let lost { self?.substituted(lost.url, by: snapshot.score) }
+                        break
+                    } catch let error as MusicFile.Unreadable where lost == nil {
+                        // 途中读不到了：用自带配乐从头做完，成片里不会前后两首混在一起
+                        lost = error
+                    } catch let error as MoviePhotoUnreadable {
+                        // 查过之后才坏的（盘断开、文件被删）：去掉它从头做
+                        guard self?.skip([error.item.url]) == true else { throw error }
+                    }
                 }
                 self?.progress = 1
                 self?.phase = .saved(url)
             } catch is CancellationError {
                 self?.phase = .editing
             } catch {
-                self?.phase = .failed(error.localizedDescription)
+                let gone = !FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path)
+                self?.phase = .failed(gone ? BrowserModel.folderVanishedText : error.localizedDescription)
             }
             self?.exportTask = nil
         }
@@ -274,7 +335,9 @@ final class MovieSession: Identifiable {
     }
 
     func backToEditing() {
-        if case .failed = phase { phase = .editing }
+        guard case .failed = phase else { return }
+        phase = .editing
+        recheckPhotos()
     }
 }
 
@@ -287,6 +350,8 @@ extension BrowserModel {
             return
         }
         presentationOptions.endAudition()
+        // 和相框一样：没读完的打开到此为止，不然关掉窗口后突然跳到刚才点的文件夹
+        cancelNavigationForFrame()
         let session = MovieSession(model: self, scope: scope, reduceMotion: settings.reducesMotion(
             system: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
         setSlideshowHold(.movie, true)
@@ -341,10 +406,12 @@ extension MovieSession {
     }
 
     var summary: String {
-        var parts = [String(localized: "\(scope.source.count) 张照片")]
-        if scope.wrappedPhotos > 0, order == .grid, !scope.shuffled {
-            parts.append(String(localized: "含前 \(scope.wrappedPhotos) 张"))
+        var parts = [String(localized: "\(photos.count) 张照片")]
+        let wrapped = scope.source.suffix(scope.wrappedPhotos).filter { !unreadable.contains($0.url) }.count
+        if wrapped > 0, order == .grid, !scope.shuffled {
+            parts.append(String(localized: "含前 \(wrapped) 张"))
         }
+        if !unreadable.isEmpty { parts.append(String(localized: "跳过 \(unreadable.count) 张打不开的")) }
         if scope.skippedVideos > 0 { parts.append(String(localized: "跳过 \(scope.skippedVideos) 段视频")) }
         if scope.skippedOthers > 0 { parts.append(String(localized: "另跳过 \(scope.skippedOthers) 项")) }
         return parts.joined(separator: " · ")

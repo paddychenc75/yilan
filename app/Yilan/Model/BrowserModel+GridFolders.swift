@@ -139,7 +139,7 @@ extension BrowserModel {
         }
         let rule = groupRule
         if let cached = groupedGridCache, cached.rule == rule, cached.sort == listSortOrder { return cached.entries }
-        let result = GridEntries(folders: folders, items: media, rule: rule, capture: captureRecords,
+        let result = GridEntries(folders: folders, items: media, rule: rule, capture: arrangedCapture,
                                  sort: listSortOrder,
                                  ratings: listSortOrder.key == .rating ? displayRatings : [:])
         groupedGridCache = (rule, listSortOrder, result)
@@ -256,6 +256,10 @@ extension BrowserModel {
         viewSwitch = nil
         viewMode = .grid
         grid = .empty
+        if let saved = previewSelection {
+            previewSelection = nil
+            grid = restoredPresentationGrid(saved, picking: true)
+        }
         gridKnownURLs = gridEntryURLs
         syncCurrentToGrid()
     }

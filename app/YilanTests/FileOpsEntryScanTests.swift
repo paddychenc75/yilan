@@ -7,10 +7,23 @@ import Testing
 
 @Suite("源码扫描：列表和按项显示的统一入口")
 struct FileOpsEntryScanTests {
+    /// Swift 正则的 `\b` 默认按自然语言分词，`default.removeItem` 的点后面不算词边界，会漏数；扫源码一律用简单边界
+    private static func scan(_ pattern: String) throws -> Regex<AnyRegexOutput> {
+        try Regex(pattern).wordBoundaryKind(.simple)
+    }
+
+    @Test("扫描本身：点后面的调用、后面还跟着点的名字都认得出来")
+    func scannerSeesDottedNames() throws {
+        #expect("try FileManager.default.removeItem(at: url)".contains(try Self.scan(#"\bremoveItem\("#)))
+        #expect("model.tags.count".contains(try Self.scan(#"model\.tags\b"#)))
+        #expect("Yilan.OpUnit(".contains(try Self.scan(#"\bOpUnit\("#)))
+        #expect(!"menu.tryRemoveItem(x) xremoveItem(y)".contains(try Self.scan(#"\bremoveItem\("#)))
+    }
+
     /// 第 2 条：Views/ 下不直接读按文件记的星级、标签、锁定表，一律读 display*（骨架 1.4）
     @Test("Views/ 下不出现 model.ratings、model.tags、model.thumbnailTags、model.protectedURLs")
     func viewsReadDisplayTables() throws {
-        let pattern = try Regex(#"model\.(ratings|tags|thumbnailTags|protectedURLs)\b"#)
+        let pattern = try Self.scan(#"model\.(ratings|tags|thumbnailTags|protectedURLs)\b"#)
         var hits: [String] = []
         for file in try T5.sources() where file.path.hasPrefix("Views/") {
             for (i, line) in file.lines.enumerated() where line.contains(pattern) {
@@ -44,8 +57,9 @@ struct FileOpsEntryScanTests {
         // 磁盘那一层的入口：只在上层的删除、移动、复制（以后加 +Pairs 的只删一半）
         (#"BatchTrash\.(run|restore)\(|BatchTransfer\.(run|moveBack)\("#,
          ["Model/BrowserModel+Trash.swift", "Model/BrowserModel+Batch.swift", "Model/BrowserModel+Transfer.swift", "Model/BrowserModel+Pairs.swift"]),
-        // 放一个文件、不覆盖的改名：只在 BatchTransfer 里（以后加 A 的存当前画面 FrameGrabber）
-        (#"BatchTransfer\.place\(|renameExclusive\("#, ["Model/BatchTransfer.swift", "Stage/FrameGrabber.swift"]),
+        // 放一个文件、不覆盖的改名：只在 BatchTransfer 里（以后加 A 的存当前画面 FrameGrabber；
+        // 导出短片把自己的临时文件改成正式名字，不覆盖同名文件）
+        (#"BatchTransfer\.place\(|renameExclusive\("#, ["Model/BatchTransfer.swift", "Stage/FrameGrabber.swift", "Export/MovieExporter.swift"]),
         (#"FinderTagWriter\.apply\("#, ["Model/BrowserModel+TagEditing.swift"]),
         (#"(ratingWriter|writer)\.enqueue\("#, ["Model/BrowserModel+Rating.swift"]),
         // 改锁定：只给复制时一览自己的副本
@@ -61,7 +75,7 @@ struct FileOpsEntryScanTests {
         #expect(sources.contains { $0.path == "Model/FileOps.swift" })
         var hits: [String] = []
         for rule in Self.allowed {
-            let regex = try Regex(rule.pattern)
+            let regex = try Self.scan(rule.pattern)
             for file in sources where !rule.files.contains(file.path) {
                 for (i, line) in file.lines.enumerated() where line.contains(regex) {
                     hits.append("\(file.path):\(i + 1): \(line.trimmingCharacters(in: .whitespaces))")
@@ -74,12 +88,14 @@ struct FileOpsEntryScanTests {
     /// 系统的删除、移动、复制调用每个文件里的次数（v0.7 C3 时的基线，和 0.6.0 相同：BatchTransfer 里少了一处无条件删副本，
     /// 多了 Disk.remove 的默认实现，只经 removeOwnCopy / removeMovedOriginal 调用）。多出一处就失败：要人看过再改基线
     private static let baseline: [String: Int] = [
+        "Export/MovieExporter.swift": 1,   // 导出短片结束时删自己的临时文件
         "Export/RawExport.swift": 3,
-        "Export/RotationLeftovers.swift": 1,
+        "Export/RotationLeftovers.swift": 2,   // 旧版留在缓存里的副本
         "Imaging/ThumbnailCache.swift": 5,
         "Metadata/RatingFileIO.swift": 1,
         "Metadata/SafeReplace.swift": 6,
         "Model/BatchTransfer.swift": 6,
+        "Model/FrameSession.swift": 1,   // 清除署名：删一览自己存的那份
         "Model/Trash.swift": 4,
         "Model/Wallpaper.swift": 2,
         "Stage/FrameGrabber.swift": 1,   // v0.7 A11：存当前画面失败时删自己的临时文件
@@ -88,13 +104,16 @@ struct FileOpsEntryScanTests {
 
     @Test("removeItem( / moveItem( / copyItem( / trashItem( / replaceItemAt( 不比基线多（防线 D5）")
     func fileSystemCallsBaseline() throws {
-        let regex = try Regex(#"\b(removeItem|moveItem|copyItem|trashItem|replaceItemAt)\("#)
+        let regex = try Self.scan(#"\b(removeItem|moveItem|copyItem|trashItem|replaceItemAt)\("#)
         var over: [String] = []
+        var total = 0
         for file in try T5.sources() {
             let count = file.lines.reduce(0) { $0 + $1.matches(of: regex).count }
+            total += count
             let limit = Self.baseline[file.path] ?? 0
             if count > limit { over.append("\(file.path)：\(count) 处，基线 \(limit)") }
         }
+        #expect(total > 0, "一处都没数到，是扫描坏了")
         #expect(over.isEmpty, "新增了直接动文件的系统调用，看过之后再改基线：\n\(over.joined(separator: "\n"))")
     }
 }

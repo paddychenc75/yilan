@@ -64,6 +64,13 @@ struct GridSelectionState: Equatable, Sendable {
         return GridSelectionState(selection: [url], focus: url, anchor: url, lastClicked: url)
     }
 
+    /// 文件换了地址（改名、合成一项换了显示的文件）：选中、焦点、起点一起换过去
+    func renamed(_ map: [URL: URL]) -> GridSelectionState {
+        let to = { (url: URL) in map[url] ?? url }
+        return GridSelectionState(selection: Set(selection.map(to)), focus: focus.map(to), anchor: anchor.map(to),
+                                  lastClicked: lastClicked.map(to))
+    }
+
     var isMultiple: Bool { selection.count > 1 }
     /// 恰好选中一张时是它
     var only: URL? { selection.count == 1 ? selection.first : nil }

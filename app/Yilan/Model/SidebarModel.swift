@@ -785,9 +785,11 @@ final class SidebarModel {
 
     // MARK: - 刷新（SB-240）
 
-    /// 重新列卷、检查收藏在不在、看连不上的网络盘回来了没有（只看盘的根在不在）。不读任何文件夹里面：边栏本来就没有读过的层
-    func refresh() {
+    /// 重新列卷、检查收藏在不在、看连不上的网络盘回来了没有（只看盘的根在不在）。
+    /// 文件夹里面只重读已经展开、读过的那几层（SB-117），没读过的不碰
+    func refresh(using nav: FolderNavIO = .live) {
         explorer.invalidateLeaves()
+        explorer.reload(using: nav)
         refreshVolumes()
         checkFavorites()
         for mountPoint in unreachableVolumes {
@@ -858,6 +860,8 @@ final class SidebarExplorer {
     private var temporary: NodeID?
     var folded: NodeID? { didSet { if folded != oldValue { treeRevision &+= 1 } } }
     @ObservationIgnored private var loading: [NodeID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var reloads: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var edits = 0
 
     var searching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var showingOverlay: Bool { searching || recent }
@@ -936,7 +940,7 @@ final class SidebarExplorer {
             loading.removeValue(forKey: id)?.cancel()
             let expanded = order.filter { isDirectChild($0, of: id) }
             if !expanded.isEmpty {
-                let children = Set(entries.map { $0.url.path })
+                let children = Set(entries.map { VolumeTable.normalized($0.url.standardizedFileURL.path) })
                 for child in expanded where !children.contains(child.path) { collapse(child) }
             }
             branches[id] = Level(id: id, content: .listed(entries))
@@ -1059,8 +1063,27 @@ final class SidebarExplorer {
         treeRevision &+= 1
     }
 
+    /// ⌘R：已展开、读过的目录各重读一遍。别处改名、新建、删掉的跟着变，展开着的保持展开；这次读不出来就先留着原样
+    func reload(using io: FolderNavIO) {
+        let paths = Set(order.filter { branches[$0]?.content != nil && loading[$0] == nil }.map(\.path))
+        for path in paths {
+            reloads[path]?.cancel()
+            let started = edits
+            reloads[path] = Task { [weak self] in
+                let url = URL(fileURLWithPath: path, isDirectory: true)
+                let children = await DiskQueues.shared.run(for: url) { io.listSubfolders(url) }
+                guard !Task.isCancelled, let self else { return }
+                self.reloads[path] = nil
+                // 读的时候又在一览里新建、撤销了文件夹：这份已经旧了
+                guard case .listed(let entries) = children, self.edits == started else { return }
+                self.recordSubfolders(in: url, entries: entries, roots: [])
+            }
+        }
+    }
+
     /// 在应用里新建或撤销的目录更新已展开父项，不额外访问磁盘。
     func folderChanged(_ url: URL, created: Bool) {
+        edits += 1
         let path = url.standardizedFileURL.path
         let parent = (path as NSString).deletingLastPathComponent
         checks.removeValue(forKey: parent)?.cancel()

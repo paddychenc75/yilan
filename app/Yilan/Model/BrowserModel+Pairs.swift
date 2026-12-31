@@ -134,6 +134,9 @@ extension BrowserModel {
     /// 在 layoutList 里、重算分组之后、生成 items 之前调
     func carrySelectionToShownFiles() {
         guard !grouping.isEmpty else { return }
+        let saved = slideshowRuntime.origin
+        let stored = [previewSelection, saved?.grid, saved?.preview].compactMap { $0?.selection }.reduce(hiddenPicks) { $0.union($1) }
+        carryPicks(Dictionary(uniqueKeysWithValues: stored.filter(grouping.isHidden).map { ($0, grouping.shownURL(forFile: $0)) }))
         if viewMode == .grid {
             // 复用文件夹同步的改名通道：GridSelection.reconcile 按这张表把选中、焦点、锚点换过去，两个都选中的自然并成一个
             var renames = gridPendingRenames.mapValues { grouping.shownURL(forFile: $0) }

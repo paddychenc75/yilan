@@ -63,6 +63,12 @@ extension VideoPlayerController {
         let target = VideoTransport.time(atFraction: fraction, duration: duration)
         if phase == .ended {
             wheelSwipe = nil
+            // 放映中滑到结尾当作播完，换下一张（SL-54）；提示跟着这段视频一起收掉
+            if fraction >= 1, slideshowMode, wasPlayingBeforeScrub {
+                endScrub(atFraction: fraction)
+                endWheelScrub(force: true)
+                return
+            }
             // 滑到结尾就停住：不从头再播、不循环（TW-16）
             if fraction >= 1 { wasPlayingBeforeScrub = false }
             endScrub(atFraction: fraction)

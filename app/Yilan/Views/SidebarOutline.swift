@@ -994,9 +994,11 @@ final class SidebarFolderCell: NSTableCellView {
             accessory.frame = NSRect(x: auxLeft, y: (h - side) / 2, width: side, height: side)
         }
         if !count.isHidden {
+            // intrinsicContentSize 不含文字框左右的留白，框要各往外让一份，不然最后一位右边会被切掉
             let size = count.intrinsicContentSize
             auxLeft -= size.width + (eject.isHidden && accessory.isHidden ? 0 : 4)
-            count.frame = NSRect(x: auxLeft, y: ((h - size.height) / 2).rounded(), width: size.width, height: size.height)
+            count.frame = NSRect(x: auxLeft - Self.textFieldInset, y: ((h - size.height) / 2).rounded(),
+                                 width: size.width + 2 * Self.textFieldInset, height: size.height)
         }
         let hasAux = !count.isHidden || !eject.isHidden || !accessory.isHidden || !retry.isHidden
         let nameRight = hasAux ? auxLeft - (compact ? 4 : 8) : auxLeft

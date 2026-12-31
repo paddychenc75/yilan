@@ -179,7 +179,7 @@ enum ShortcutTableModel {
 
     /// 页标题下的小字（8.37 KO-T01）
     static var headerText: String {
-        String(localized: "点一个键可以换成别的键。改过的键是蓝色的，旁边的箭头可以改回默认。",
+        String(localized: "点一个键可以换成别的键。改过的键是绿色的，旁边的箭头可以改回默认。",
                comment: "设置 › 快捷键页标题下的小字（v0.8 8.37 KO-T01）")
     }
 

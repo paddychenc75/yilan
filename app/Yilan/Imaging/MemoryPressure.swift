@@ -23,6 +23,7 @@ enum MemoryPressureMonitor {
     static func trim() {
         ThumbnailStore.shared.trimMemory()
         ThumbnailStore.large.trimMemory()
+        EffectBitmapStore.trimMemory()
         Task { await ImagePipeline.shared.trimMemory() }
     }
 }

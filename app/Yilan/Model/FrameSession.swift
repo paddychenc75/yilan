@@ -112,6 +112,7 @@ struct FrameSource: Identifiable, Sendable {
     static func error(_ error: Error) -> String {
         // 结果框里另有一段说明怎么办，清单里只写原因
         if error as? FrameGrabber.Failure == .write(.diskFull) { return String(localized: "frame.export.diskFull") }
+        if error as? FrameGrabber.Failure == .write(.vanished) { return BrowserModel.folderVanishedText }
         if let failure = error as? FrameGrabber.Failure { return BrowserModel.frameSaveFailureText(failure) }
         if let failure = error as? DecodeFailure { return failure.reason }
         return error.localizedDescription

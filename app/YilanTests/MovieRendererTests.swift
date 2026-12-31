@@ -215,7 +215,7 @@ struct MovieRendererTests {
         #expect(throws: CocoaError.self) { try renderer.image(frame: -1) }
         #expect(throws: CocoaError.self) { try renderer.image(frame: movie.frameCount) }
         let video = try source("river.mp4")
-        #expect(throws: CocoaError.self) { try MovieRenderer(plan: plan([video], .plain)).image(frame: 0) }
+        #expect(throws: MoviePhotoUnreadable.self) { try MovieRenderer(plan: plan([video], .plain)).image(frame: 0) }
         let broken = try source("broken.jpg")
         do {
             _ = try MovieRenderer(plan: plan([broken], .plain)).image(frame: 0)

@@ -100,6 +100,10 @@ extension BrowserModel {
         video.slideshowMode = true
         video.slideshowAutoplay = true
         video.onPlayedToEnd = { [weak self] in self?.slideshowVideoDidEnd() }
+        video.onPausedOutside = { [weak self] in
+            guard let self, self.slideshow?.phase == .video, self.slideshow?.looksPaused == false else { return }
+            self.setSlideshowPaused(true)
+        }
         if first.kind == .video, video.isActive {
             video.seek(to: 0, precise: true)
             video.play()
@@ -116,6 +120,7 @@ extension BrowserModel {
         }
         session.hasPhotos = plan.map { $0.photoCount > 0 } ?? items.contains { $0.kind == .image }
         session.queue = plan?.list.map(\.url)
+        session.scope = plan?.scope
         let now = slideshowRuntime.clock.now
         session.load(first.url, isVideo: first.kind == .video, now: now)
         // 勾着随机顺序：从这一张开始打乱（SL-108）
@@ -174,6 +179,7 @@ extension BrowserModel {
             setFloatingBarHold(.menu, false)
         }
         video.onPlayedToEnd = nil
+        video.onPausedOutside = nil
         video.slideshowMode = false
         video.slideshowAutoplay = true
         if reason == .user, video.isPlaying { video.pause() }
@@ -181,7 +187,12 @@ extension BrowserModel {
         withAnimation(StageMotion.animation) { slideshow = nil }
         if let origin {
             viewingEffect = origin.effect
-            if reason != .auto { restorePresentation(origin) }
+            if reason != .auto {
+                restorePresentation(origin)
+            } else if origin.picking, let saved = origin.grid {
+                // 自动退出时停在大图（SL-103）：开播前的整批勾选先放好，回网格时恢复
+                previewSelection = saved
+            }
         }
         if reason == .finished {
             showToast(symbol: "", text: String(localized: "幻灯片放完了"),
@@ -453,6 +464,8 @@ extension BrowserModel {
     /// 间隔菜单里的「循环播放」（SL-96、SL-98）：之后到头时按它走，不影响这一张的计时
     func toggleSlideshowLoop() {
         settings.slideshowLoop.toggle()
+        // 不循环时从中间开播，前面那一段原来不在队列里：改成循环后要绕回去放（反过来同理）
+        refreshSlideshowQueue(wraps: settings.slideshowLoop || slideshow?.deck != nil)
     }
 
     /// 间隔菜单里的「随机顺序」（SL-108、SL-118 至 SL-120）：全应用记一个。进行中勾上：从这一张起把其余的打乱，
@@ -461,6 +474,7 @@ extension BrowserModel {
         settings.slideshowShuffle.toggle()
         let on = settings.slideshowShuffle
         guard let showing = slideshow?.showing ?? current?.url else { return }
+        refreshSlideshowQueue(wraps: on || settings.slideshowLoop)
         let urls = slideshow?.queue ?? items.map(\.url)
         slideshowRuntime.stripCache = nil
         updateSlideshow { s, now in
@@ -477,24 +491,27 @@ extension BrowserModel {
     /// `items` 变了（删除、同步、改筛选，`items.didSet`）：随机时这一轮跟着去掉没了的、插进新来的（SL-115、SL-116）
     func slideshowItemsDidChange() {
         slideshowRuntime.stripCache = nil
-        if let queue = slideshow?.queue {
-            let available = Set(items.map(\.url))
-            var seen = Set<URL>()
-            let remaining = queue.compactMap { url -> URL? in
-                let retained = slideshowRuntime.keptHalf.flatMap { $0.from == url ? $0.to : nil }
-                let shown = retained ?? grouping.shownURL(forFile: url)
-                guard available.contains(shown), seen.insert(shown).inserted else { return nil }
-                return shown
-            }
-            if let url = slideshow?.showing, !seen.contains(url), !remaining.isEmpty {
-                slideshowRuntime.nextInScope = remaining[min(queue.firstIndex(of: url) ?? 0, remaining.count - 1)]
-            }
-            slideshow?.hasPhotos = items.contains { $0.kind == .image && seen.contains($0.url) }
-            slideshow?.queue = remaining
-        }
+        refreshSlideshowQueue(wraps: settings.slideshowLoop || slideshow?.deck != nil)
         guard var deck = slideshow?.deck else { return }
         deck.reconcile(with: slideshow?.queue ?? items.map(\.url), using: &slideshowRuntime.random)
         if deck != slideshow?.deck { slideshow?.deck = deck }
+    }
+
+    /// 按开播时的完整顺序和现在的列表重新算队列：撤销删除、放开筛选、改成循环后，该放的都回到原来的位置
+    private func refreshSlideshowQueue(wraps: Bool) {
+        guard var scope = slideshow?.scope else { return }
+        slideshowRuntime.stripCache = nil
+        let position = slideshow?.showing.flatMap(scope.index(of:))
+        if let half = slideshowRuntime.keptHalf { scope.keep(half.to, insteadOf: half.from) }
+        scope.resolve(available: Set(items.map(\.url)), shown: grouping.shownURL(forFile:))
+        let queue = scope.queue(wraps: wraps, showing: position)
+        let present = Set(queue)
+        if let position, let url = slideshow?.showing, !present.contains(url) {
+            slideshowRuntime.nextInScope = scope.neighbor(of: position, in: present)
+        }
+        slideshow?.scope = scope
+        slideshow?.hasPhotos = items.contains { $0.kind == .image && present.contains($0.url) }
+        slideshow?.queue = queue
     }
 
     /// 随机时往后一张不挨着当前这一张：预加载它，并且不让「取消范围以外的解码」误杀（技术方案 3.4.6）

@@ -196,6 +196,45 @@ struct SidebarRowGeometryTests {
         }
     }
 
+    @Test("行尾的数量：一到四位数、当前和非当前、最窄侧栏，数字都画得全，不压文件夹名")
+    @MainActor
+    func countIsNotClipped() throws {
+        // 有字的列数：框只要窄一点，最后一位就会少几列
+        func ink(_ field: NSTextField) throws -> Int {
+            let rep = try #require(field.bitmapImageRepForCachingDisplay(in: field.bounds))
+            field.cacheDisplay(in: field.bounds, to: rep)
+            return (0..<rep.pixelsWide).filter { x in
+                (0..<rep.pixelsHigh).contains { (rep.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.05 }
+            }.count
+        }
+        let (sidebar, _) = makeSidebar(FakeSidebarDisk())
+        let id = try #require(sidebar.list.roots.first?.nodeID)
+        for width: CGFloat in [143, 147, 160, 212] {
+            for current in [true, false] {
+                for value in [9, 48, 128, 2048] {
+                    let cell = SidebarFolderCell()
+                    cell.configureEject(mountPoint: nil, name: "")
+                    cell.frame = NSRect(x: 0, y: 0, width: width, height: 32)
+                    cell.configure(SidebarRow(kind: .folder(id), name: "海岸漫游的一个很长的名字", isCurrent: current, depth: 2), note: nil)
+                    cell.setCount(value)
+                    cell.layoutSubtreeIfNeeded()
+                    let name = try #require(cell.textField)
+                    let count = try #require(cell.subviews.compactMap { $0 as? NSTextField }.first { $0 !== name && !$0.isHidden })
+                    let roomy = NSTextField(labelWithString: count.stringValue)
+                    roomy.font = count.font
+                    roomy.textColor = count.textColor
+                    roomy.frame = NSRect(x: 0, y: 0, width: count.frame.width + 20, height: count.frame.height)
+                    let drawn = try ink(count)
+                    #expect(drawn > 0)
+                    #expect(drawn == (try ink(roomy)), "宽 \(width)，数量 \(value)")
+                    #expect(name.frame.maxX <= count.frame.minX)
+                    #expect(name.frame.width >= 40)
+                    #expect(count.frame.maxX <= width)
+                }
+            }
+        }
+    }
+
     @Test("VA3-20：深层目录只缩进内容，空白处没有连接竖线，当前行仍整行高亮")
     @MainActor
     func clearBranchGutter() throws {

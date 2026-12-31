@@ -32,7 +32,8 @@ final class FrameSessionRequest {
 
 extension BrowserModel {
     func requestFrames(_ sources: [MediaItem], skipping folders: [Subfolder] = []) {
-        guard frameRequest == nil, !sources.isEmpty, canSwitchView, slideshow == nil else { return }
+        // 删除、移动前还在核对，或正在动文件：等它完，不然确认框会被相框盖住
+        guard frameRequest == nil, !sources.isEmpty, canSwitchView, slideshow == nil, !trashBusy, !pairCheckRunning else { return }
         closeFilterPanel()
         cancelNavigationForFrame()
         let resume = video.isPlaying ? video.item?.url : nil

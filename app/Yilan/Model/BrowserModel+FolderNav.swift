@@ -44,7 +44,7 @@ extension BrowserModel {
     /// （筛选、排序、停在的那一张、选中的都不变，不算换文件夹）。欢迎页上只刷边栏。不出提示条
     func refresh() {
         guard canRefresh else { return }
-        sidebar.refresh()
+        sidebar.refresh(using: folderNavIO)
         mediaProbeCache.removeAll()
         retryFailedReads()
         if hasOpenedFolder, folderURL != nil, !folderUnreadable { folderDidChange() }

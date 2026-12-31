@@ -162,6 +162,8 @@ enum FrameGrabber {
     /// 任何一步失败都删掉临时文件，文件夹里不留东西（VT-63、VT-64）。writeTemp 只给测试注入写到一半失败用
     static func write(_ data: Data, named name: String, in folder: URL,
                       writeTemp: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .withoutOverwriting) }) throws -> URL {
+        // 盘断开以后文件夹整个不见，不能说成“只读”（EX5-01）
+        guard FileManager.default.fileExists(atPath: folder.path) else { throw Failure.write(.vanished) }
         guard SafeReplace.isWritable(folder: folder) else { throw Failure.write(.notWritable) }
         let temp = SafeReplace.tempURL(for: folder.appendingPathComponent(name))
         do {
@@ -185,6 +187,7 @@ enum FrameGrabber {
             throw Failure.write(SafeReplace.map(posix: EEXIST))   // 一万个序号都被占用：实际遇不到
         } catch {
             try? FileManager.default.removeItem(at: temp)   // 只删自己的临时文件
+            guard FileManager.default.fileExists(atPath: folder.path) else { throw Failure.write(.vanished) }
             if let failure = error as? Failure { throw failure }
             throw Failure.write(SafeReplace.map(error))
         }

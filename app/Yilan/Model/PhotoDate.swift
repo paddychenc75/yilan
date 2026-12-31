@@ -120,6 +120,15 @@ nonisolated struct PhotoDateCue: Equatable {
         }
     }
 
+    /// 放映中关掉了日期：墙上不留字，再打开时直接是那一张的日期
+    mutating func hush() {
+        lit = nil
+        dimming = nil
+        title = nil
+        cut = nil
+        turns = 0
+    }
+
     /// 中途换了特效：墙上直接是当前日期，无特效不补放
     mutating func settle() {
         litBase = 1
@@ -189,7 +198,9 @@ extension BrowserModel {
     }
 
     func turnPresentationDate(from old: PresentationDateKey, to new: PresentationDateKey, reduced: Bool) {
-        guard slideshow != nil, let url = new.url else { return }
+        guard slideshow != nil else { return }
+        if presentationOptions.date == .none { presentationOptions.cue.hush() }
+        guard let url = new.url else { return }
         guard presentationOptions.cueURL != url || old.date != new.date else {
             if old.scene != new.scene { presentationOptions.cue.settle() }
             return

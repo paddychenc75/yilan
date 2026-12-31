@@ -60,7 +60,6 @@ struct GridInfoBar: View {
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
             }
-            .padding(.top, Look.gridBarTopPadding)
         }
         .frame(height: Self.height)
     }

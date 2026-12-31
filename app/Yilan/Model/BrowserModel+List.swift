@@ -152,6 +152,7 @@ extension BrowserModel {
     /// 按列表现在实际的顺序（listSortOrder）排。visible 保持 allFiles 的名称顺序，按名称时不做字符串比较
     private func sortedForList(_ visible: [MediaItem]) -> [MediaItem] {
         let order = listSortOrder
+        arrangedCapture = captureRecords
         let ranked = ItemSorter.sorted(visible, by: order, capture: captureRecords,
                                        ratings: order.key == .rating ? displayRatings : [:])
         groupToday = GroupRule.day(of: groupNow())

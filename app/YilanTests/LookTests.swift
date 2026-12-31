@@ -47,7 +47,7 @@ struct LookTests {
     @MainActor
     func gridAndVideoNumbers() {
         #expect(Look.radiusTile == 7 && GridCellView.nameGap == 9)
-        #expect(Look.gridBarBottom == 12 && GridInfoBar.height == 40 && Look.gridBarTopPadding == 6)
+        #expect(Look.gridBarBottom == 12 && GridInfoBar.height == 40)
         #expect(Look.tileSelected.ringWidth == 2.5 && Look.tileSelected.ringGap == 2.5)
         #expect(Look.videoBarRadius == 25 && Look.videoBarHidesVolumeBelow == 524 && Look.videoBarTwoRowsBelow == 378)
         #expect(Look.videoBarTwoRowHeight == 70 && Look.toastRadius == 20)
