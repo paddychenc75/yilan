@@ -63,7 +63,7 @@ enum OpSummary {
         let paren = parenthetical(units: units, files: files, companions: companions)
         // 送到常用文件夹有重名：「已移动 N 项到“精选”，其中 R 项重名，已加序号（M 个文件）」，括号接在这一整句最后（TF-82）
         let withRenamed = origin == .favorite && renamed > 0
-        if withRenamed { text += renamedClause(renamed) + paren } else { text += paren }
+        if withRenamed { text += closing(renamedClause(renamed), paren) } else { text += paren }
         // 拖到边栏有重名：括号后面接「，其中 R 项重名，已加序号」（DR-24、DR-T03）
         let dragRenamed = origin == .drag && renamed > 0
         if dragRenamed { text += renamedClause(renamed) }
@@ -120,7 +120,7 @@ enum OpSummary {
         let head = newFolder
             ? String(localized: "已复制 \(units) 项到“\(folder)”（新建）", comment: "送到常用文件夹、目标是这次新建的（FV-71、FV-T21）；%lld 是数量，%@ 是文件夹名")
             : String(localized: "已复制 \(units) 项到“\(folder)”", comment: "复制到文件夹完成；%lld 是数量，%@ 是文件夹名")
-        let text = head + alreadyThereClause(alreadyThere) + paren + (renamed > 0 ? renamedClause(renamed) : "") + splitClause(split)
+        let text = head + closing(alreadyThereClause(alreadyThere), paren) + (renamed > 0 ? renamedClause(renamed) : "") + splitClause(split)
         // 接了半句就是多句：中文整句末尾加一次「。」（CW-33）
         return renamed > 0 || split > 0 || alreadyThere > 0 ? endSentence(text) : text
     }
@@ -157,6 +157,11 @@ enum OpSummary {
     static func endSentence(_ text: String) -> String {
         let mark = sentenceEnd
         return text.hasSuffix(mark) ? text : text + mark
+    }
+
+    /// 半句和括号接起来：中文括号在半句后面；英文的半句自带句号，括号放在它前面，不落在句号后头（0.9.1 B5）
+    private static func closing(_ clause: String, _ paren: String) -> String {
+        clause.hasSuffix(sentenceEnd) ? paren + clause : clause + paren
     }
 
     /// 句末的句号：中文「。」，英文「.」

@@ -137,7 +137,7 @@ struct FavoriteCopyTests {
         #expect(m.handleKey(try FV.optionDigit(0)))
         #expect(await FV.settle(m))
         let text = OpSummary.copied(units: 1, files: 1, folder: "精修", renamed: 0, alreadyThere: 2)
-        #expect(text == String(localized: "已复制 \(1) 项到“\("精修")”") + String(localized: "，另有 \(2) 项那里已经有了") + OpSummary.sentenceEnd)
+        #expect(text == OpSummary.endSentence(String(localized: "已复制 \(1) 项到“\("精修")”") + String(localized: "，另有 \(2) 项那里已经有了")))
         #expect(m.toast?.text == OpSummary.withCount(text, count: 3).text)
         #expect(m.toast?.note == OpSummary.countNote(3))
         #expect(FV.listing(dest) == ["p01.jpg", "p02.jpg", "p03.jpg"])

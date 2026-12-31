@@ -102,9 +102,9 @@ struct PathMenuContentTests {
         let dump = PathMenu.describe(make(home + "/Pictures/旅行"))
         let lines = dump.split(separator: "\n").map(String.init)
         #expect(lines.first == "✓ 旅行")
-        #expect(lines.contains("## 上层文件夹"))
-        #expect(lines.last?.contains("显示文件夹边栏") == true)
-        let header = lines.firstIndex(of: "## 上层文件夹")!
+        #expect(lines.contains(T5.ui("## 上层文件夹", "## Enclosing Folders")))
+        #expect(lines.last?.contains(T5.ui("显示文件夹边栏", "Show Folder Sidebar")) == true)
+        let header = lines.firstIndex(of: T5.ui("## 上层文件夹", "## Enclosing Folders"))!
         // 上层第一项（上一级）带 ⌘↑
         #expect(lines[header + 1].contains("[⌘↑]"))
         #expect(!lines[header + 2].contains("[⌘↑]"))

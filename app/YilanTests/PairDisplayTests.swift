@@ -52,45 +52,45 @@ struct PairDisplayTests {
     func formatSegment() {
         #expect(PairSummary.formatSegment(group("A.JPG", "A.ARW", kind: .rawPlusJPEG)) == "RAW + JPEG")
         #expect(PairSummary.formatSegment(group("A.heic", "A.ARW", kind: .rawPlusJPEG)) == "RAW + HEIF")
-        #expect(PairSummary.formatSegment(group("C.HEIC", "C.MOV", kind: .livePhoto)) == "实况 · HEIF")
-        #expect(PairSummary.formatSegment(group("C.JPG", "C.MOV", kind: .livePhoto)) == "实况 · JPEG")
-        #expect(PairSummary.formatSegment(group("D.DNG", "D.MOV", kind: .livePhoto)) == "实况 · RAW")
+        #expect(PairSummary.formatSegment(group("C.HEIC", "C.MOV", kind: .livePhoto)) == T5.ui("实况 · HEIF", "Live · HEIF"))
+        #expect(PairSummary.formatSegment(group("C.JPG", "C.MOV", kind: .livePhoto)) == T5.ui("实况 · JPEG", "Live · JPEG"))
+        #expect(PairSummary.formatSegment(group("D.DNG", "D.MOV", kind: .livePhoto)) == T5.ui("实况 · RAW", "Live · RAW"))
     }
 
     @Test("PR-74 至 PR-78、PR-80：标题下的小字、两行的类型和顺序、合计、说明、拷贝信息一行")
     func summary() {
         let raw = PairSummary(group: group("DSC_0812.JPG", "DSC_0812.ARW", kind: .rawPlusJPEG), protected: [])
         // v0.7 CW-42 文案统一，负责人 2026-12-08 同意
-        #expect(raw.subtitle == "照片 · RAW + JPEG")
+        #expect(raw.subtitle == T5.ui("照片 · RAW + JPEG", "Photo · RAW + JPEG"))
         #expect(raw.files.map(\.label) == ["JPEG", "RAW"] && raw.files.map(\.item.name) == ["DSC_0812.JPG", "DSC_0812.ARW"])
-        #expect(raw.totalBytes == 79_600_000 && raw.totalText == "共 \(Formatting.fileSize(79_600_000))")
-        #expect(raw.note == "显示的是 JPEG。删除、移动、复制到文件夹时两个文件一起走。")
-        #expect(raw.copyLine == "文件：DSC_0812.JPG（\(Formatting.fileSize(18_400_000))）、DSC_0812.ARW（\(Formatting.fileSize(61_200_000))）")
+        #expect(raw.totalBytes == 79_600_000 && raw.totalText == T5.ui("共 \(Formatting.fileSize(79_600_000))", "\(Formatting.fileSize(79_600_000)) total"))
+        #expect(raw.note == T5.ui("显示的是 JPEG。删除、移动、复制到文件夹时两个文件一起走。", "Showing the JPEG. Both files are deleted, moved, or copied to a folder together."))
+        #expect(raw.copyLine == T5.ui("文件：DSC_0812.JPG（\(Formatting.fileSize(18_400_000))）、DSC_0812.ARW（\(Formatting.fileSize(61_200_000))）", "Files: DSC_0812.JPG (\(Formatting.fileSize(18_400_000))), DSC_0812.ARW (\(Formatting.fileSize(61_200_000)))"))
         #expect(raw.protectionText == nil)
         let heif = PairSummary(group: group("DSC_0842.HIF", "DSC_0842.ARW", kind: .rawPlusJPEG), protected: [])
         // v0.7 CW-42 文案统一，负责人 2026-12-08 同意
-        #expect(heif.subtitle == "照片 · RAW + HEIF" && heif.files[0].label == "HEIF")
-        #expect(heif.note == "显示的是 HEIF。删除、移动、复制到文件夹时两个文件一起走。")
+        #expect(heif.subtitle == T5.ui("照片 · RAW + HEIF", "Photo · RAW + HEIF") && heif.files[0].label == "HEIF")
+        #expect(heif.note == T5.ui("显示的是 HEIF。删除、移动、复制到文件夹时两个文件一起走。", "Showing the HEIF. Both files are deleted, moved, or copied to a folder together."))
         let live = PairSummary(group: group("IMG_2034.HEIC", "IMG_2034.MOV", kind: .livePhoto), protected: [])
         // v0.7 CW-42 文案统一，负责人 2026-12-08 同意
-        #expect(live.subtitle == "照片 · 实况照片" && live.files.map(\.label) == ["照片", "视频"])
+        #expect(live.subtitle == T5.ui("照片 · 实况照片", "Photo · Live Photo") && live.files.map(\.label) == [T5.ui("照片", "Photo"), T5.ui("视频", "Video")])
         #expect(live.files[1].isVideo && !live.files[0].isVideo)
-        #expect(live.note == "显示的是照片。删除、移动、复制到文件夹时两个文件一起走。")
+        #expect(live.note == T5.ui("显示的是照片。删除、移动、复制到文件夹时两个文件一起走。", "Showing the photo. Both files are deleted, moved, or copied to a folder together."))
     }
 
     @Test("PR-208：保护一行写明哪个文件锁定；两个都锁定另一种写法")
     func protection() {
         let g = group("DSC_0815.JPG", "DSC_0815.ARW", kind: .rawPlusJPEG)
-        #expect(PairSummary(group: g, protected: [g.other.url]).protectionText == "已保护（DSC_0815.ARW 已锁定）")
-        #expect(PairSummary(group: g, protected: [g.shown.url]).protectionText == "已保护（DSC_0815.JPG 已锁定）")
-        #expect(PairSummary(group: g, protected: [g.shown.url, g.other.url]).protectionText == "已保护（两个文件都已锁定）")
+        #expect(PairSummary(group: g, protected: [g.other.url]).protectionText == T5.ui("已保护（DSC_0815.ARW 已锁定）", "Protected (DSC_0815.ARW is locked)"))
+        #expect(PairSummary(group: g, protected: [g.shown.url]).protectionText == T5.ui("已保护（DSC_0815.JPG 已锁定）", "Protected (DSC_0815.JPG is locked)"))
+        #expect(PairSummary(group: g, protected: [g.shown.url, g.other.url]).protectionText == T5.ui("已保护（两个文件都已锁定）", "Protected (both files are locked)"))
         let s = PairSummary(group: g, protected: [g.other.url])
         #expect(s.files.map(\.locked) == [false, true])
     }
 
     @Test("实况小视频的时长：一位小数加单位")
     func seconds() {
-        #expect(PairFormatting.seconds(2.83, locale: Locale(identifier: "zh-Hans")) == "2.8 秒")
+        #expect(PairFormatting.seconds(2.83, locale: Locale(identifier: "zh-Hans")) == T5.ui("2.8 秒", "2.8 s"))
     }
 
     @Test("文案表的英文：格式段、小字、说明、保护、拷贝信息、星级不一致（1 星单数）")
@@ -98,7 +98,7 @@ struct PairDisplayTests {
         #expect(try en("实况 · %@", "HEIF") == "Live · HEIF")
         #expect(try en("badge.live") == "LIVE")
         // v0.7 CW-42 文案统一，负责人 2026-12-08 同意
-        #expect(try en("照片 · 实况照片") == "Photo · Live Photo")
+        #expect(try en(T5.ui("照片 · 实况照片", "Photo · Live Photo")) == "Photo · Live Photo")
         #expect(try en("这一项的两个文件") == "Files in This Item")
         #expect(try en("共 %@", "79.6 MB") == "79.6 MB total")
         #expect(try en("已保护（%@ 已锁定）", "DSC_0815.ARW") == "Protected (DSC_0815.ARW is locked)")
@@ -170,8 +170,8 @@ struct PairDisplayModelTests {
         #expect(m.currentPairFormat?.text == "RAW + JPEG" && m.currentPairFormat?.live == false)
         #expect(m.gridItemTrailing?.rest.hasSuffix("RAW + JPEG") == true)
         m.select(1)
-        #expect(m.currentPairFormat?.text == "实况 · HEIF" && m.currentPairFormat?.live == true)
-        #expect(m.gridItemTrailing?.live == "实况 · HEIF")
+        #expect(m.currentPairFormat?.text == T5.ui("实况 · HEIF", "Live · HEIF") && m.currentPairFormat?.live == true)
+        #expect(m.gridItemTrailing?.live == T5.ui("实况 · HEIF", "Live · HEIF"))
         m.settings.pairRawJPEG = false
         m.settings.pairLivePhoto = false
         m.rebuildList()
@@ -187,7 +187,7 @@ struct PairDisplayModelTests {
         m.ratings[jpg.url] = 4
         m.ratings[raw.url] = 2
         #expect(m.displayRating(for: jpg) == 4)
-        #expect(m.currentRatingMismatch == "RAW 是 2 星，JPEG 是 4 星，显示较高的。下次改星级时两个文件写成一样。")
+        #expect(m.currentRatingMismatch == T5.ui("RAW 是 2 星，JPEG 是 4 星，显示较高的。下次改星级时两个文件写成一样。", "The RAW has 2 stars and the JPEG has 4. The higher rating is shown. Both files will match the next time you change it."))
         m.ratings[raw.url] = 4
         #expect(m.currentRatingMismatch == nil)
         let heic = try #require(m.allFiles.first { $0.name == "B.HEIC" }), mov = try #require(m.allFiles.first { $0.name == "B.MOV" })
@@ -204,11 +204,11 @@ struct PairDisplayModelTests {
         let jpg = try #require(m.allFiles.first { $0.name == "A.JPG" }), raw = try #require(m.allFiles.first { $0.name == "A.ARW" })
         m.ratings[jpg.url] = 0
         m.ratings[raw.url] = 3
-        #expect(m.currentRatingMismatch == "RAW 是 3 星，JPEG 未评星，显示较高的。下次改星级时两个文件写成一样。")
+        #expect(m.currentRatingMismatch == T5.ui("RAW 是 3 星，JPEG 未评星，显示较高的。下次改星级时两个文件写成一样。", "The RAW has 3 stars and the JPEG is not rated. The higher rating is shown. Both files will match the next time you change it."))
         m.ratings[jpg.url] = 4
         m.ratings[raw.url] = 0
-        #expect(m.currentRatingMismatch == "RAW 未评星，JPEG 是 4 星，显示较高的。下次改星级时两个文件写成一样。")
-        #expect(m.currentRatingMismatch?.contains("0 星") == false)
+        #expect(m.currentRatingMismatch == T5.ui("RAW 未评星，JPEG 是 4 星，显示较高的。下次改星级时两个文件写成一样。", "The RAW is not rated and the JPEG has 4 stars. The higher rating is shown. Both files will match the next time you change it."))
+        #expect(m.currentRatingMismatch?.contains(T5.ui("0 星", "0 stars")) == false)
     }
 
     @Test("PR-206 至 PR-208、PR-80：任何一个文件锁定就显示小锁；保护一行和拷贝信息写明哪个文件；拷贝信息多一行两个文件")
@@ -219,18 +219,18 @@ struct PairDisplayModelTests {
         #expect(!m.currentShowsProtected && m.currentProtectionText == nil)
         m.protectedURLs = [raw.url]
         #expect(m.currentShowsProtected && m.displayProtected.contains(jpg.url))
-        #expect(m.currentProtectionText == "已保护（A.ARW 已锁定）")
+        #expect(m.currentProtectionText == T5.ui("已保护（A.ARW 已锁定）", "Protected (A.ARW is locked)"))
         m.info = InfoContent.make(MetadataReader.basic(jpg))
         let text = try #require(m.copyInfoText())
         let lines = text.components(separatedBy: "\n")
-        let header = try #require(lines.firstIndex(of: "文件"))
-        #expect(lines[header + 1] == "文件：A.JPG（\(Formatting.fileSize(100))）、A.ARW（\(Formatting.fileSize(300))）")
-        #expect(lines.last == "保护：已保护（A.ARW 已锁定）")
+        let header = try #require(lines.firstIndex(of: T5.ui("文件", "File")))
+        #expect(lines[header + 1] == T5.ui("文件：A.JPG（\(Formatting.fileSize(100))）、A.ARW（\(Formatting.fileSize(300))）", "Files: A.JPG (\(Formatting.fileSize(100))), A.ARW (\(Formatting.fileSize(300)))"))
+        #expect(lines.last == T5.ui("保护：已保护（A.ARW 已锁定）", "Protection: Protected (A.ARW is locked)"))
         // 普通文件：和 0.6 一样，没有多出来的一行
         m.select(2)
         m.info = InfoContent.make(MetadataReader.basic(try #require(m.current)))
         #expect(m.currentPair == nil)
-        #expect(m.copyInfoText()?.contains("文件：") == false)
+        #expect(m.copyInfoText()?.contains(T5.ui("文件：", "Files:")) == false)
     }
 
     @Test("选中合计：多选里合成的一项算两个文件（PR-55）")

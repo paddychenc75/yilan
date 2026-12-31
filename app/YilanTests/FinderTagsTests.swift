@@ -184,7 +184,7 @@ struct TagModelTests {
         m.select(m.items.firstIndex { $0.name == "aurora.jpg" })
         _ = await T5.waitFor { m.info != nil && m.ratingsLoaded }
         let lines = try #require(m.copyInfoText()).components(separatedBy: "\n")
-        let tagLine = String(localized: "标签：\("红色、代码")", comment: "拷贝信息里的标签行（TX-G30）；%@ 是标签名")
+        let tagLine = String(localized: "标签：\(T5.ui("红色、代码", "红色, 代码"))", comment: "拷贝信息里的标签行（TX-G30）；%@ 是标签名")
         let ratingLine = String(localized: "评星：\(String(localized: "未评星"))", comment: "拷贝信息里的星级行；%@ 是“4 星”或“未评星”")
         let r = try #require(lines.firstIndex(of: ratingLine))
         #expect(lines.firstIndex(of: tagLine) == r + 1)
@@ -220,7 +220,9 @@ struct TagFilterTests {
     func facets() async throws {
         let m = try await loaded(try taggedFolder())
         let facets = m.filterFacets
-        #expect(facets.presentTags.map(\.key) == [.color(.red), .color(.orange), .color(.green), .name("代码"), .name("书籍")])
+        // 其余标签按系统语言的顺序排，中文名在英文界面下先后不同
+        let named = ["代码", "书籍"].sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map(TagKey.name)
+        #expect(facets.presentTags.map(\.key) == [.color(.red), .color(.orange), .color(.green)] + named)
         #expect(facets.presentTags.first?.name == "红色")
         #expect(facets.tagCounts[.color(.red)] == 2)
         #expect(facets.tagCounts[.color(.orange)] == 1)   // 视频也算

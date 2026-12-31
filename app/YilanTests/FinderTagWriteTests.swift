@@ -447,7 +447,8 @@ struct TagEntryPointTests {
         #expect(m.tagsPanelOpen)
         let rows = m.tagsPanelRows
         #expect(rows.prefix(7).map(\.key) == TagColor.displayOrder.map { TagKey.color($0) })
-        #expect(rows.dropFirst(7).map(\.name) == ["代码", "书籍"])
+        // 其余标签按系统语言的顺序排，中文名在英文界面下先后不同
+        #expect(rows.dropFirst(7).map(\.name) == ["代码", "书籍"].sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         #expect(rows.first?.name == TagNaming.current.name(.red) && rows.first?.shortcut == 1)
         m.tagsPanelToggle(.name("代码"))
         await settle(m)

@@ -153,7 +153,7 @@ struct PairMenuTests {
         #expect(items.count == 2 && items.allSatisfy { !$0.enabled })
         // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
         #expect(items.allSatisfy {
-            $0.help == String(localized: "这一项受保护（A.ARW 已锁定），先在访达的“显示简介”里取消“已锁定”。")
+            $0.help == String(localized: "这一项受保护（\("A.ARW") 已锁定），先在访达的“显示简介”里取消“已锁定”。")
         })
         m.protectedURLs = [file(m, "A.ARW"), file(m, "A.JPG")]
         // v0.7 CW-31 文案统一，负责人 2026-12-08 同意
@@ -176,7 +176,7 @@ struct PairMenuTests {
         m.selectAllInGrid()
         m.protectedURLs = [file(m, "C.ARW")]
         let items = m.trashOnlyMenuItems(.gridItem)
-        #expect(titles(items) == [String(localized: "只删除 RAW（2 个）")])
+        #expect(titles(items) == [String(localized: "只删除 RAW（\(2) 个）")])
         #expect(items.first?.action == .trashOnlyRAWBatch && items.first?.enabled == true)
         #expect(m.trashOnlyMenuItems(.menuBarFile) == items)
         // 只选实况和单独的
@@ -221,7 +221,7 @@ struct PairMenuTests {
         m.selectAllInGrid()
         #expect(ends(m.fileMenu(.gridItem), with: [.trashOnlyRAWBatch]))
         #expect(ends(m.fileMenu(.menuBarFile), with: [.trashOnlyRAWBatch]))
-        #expect(m.fileMenu(.gridItem).last?.title == String(localized: "只删除 RAW（2 个）"))
+        #expect(m.fileMenu(.gridItem).last?.title == String(localized: "只删除 RAW（\(2) 个）"))
         #expect(!m.fileMenu(.more).contains(where: trashOnly))
         click(m, "B.HEIC")
         click(m, "D.jpg", command: true)

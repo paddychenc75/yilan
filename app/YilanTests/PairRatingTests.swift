@@ -155,7 +155,7 @@ struct PairRatingTests {
         let text = try #require(m.toast?.text)
         #expect(text.hasPrefix(String(localized: "\("A.JPG") 的星级没写上：\("Ω")。").components(separatedBy: "Ω")[0]))
         // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
-        #expect(text.hasSuffix(String(localized: "\("A.ARW") 已记为 \(2) 星") + "。"))
+        #expect(text.hasSuffix(OpSummary.endSentence(String(localized: "\("A.ARW") 已记为 \(2) 星"))))
         #expect(m.toast?.tone == .warning)
         guard case .rating(let change)? = m.undoHistory.last else {
             Issue.record("这一次仍然进撤销记录（PR-152）")
@@ -176,10 +176,10 @@ struct PairRatingTests {
     func partialText() {
         let text = BrowserModel.pairRatingPartialText(failed: "DSC_0812.ARW", reason: "R", written: "DSC_0812.JPG", value: 1)
         // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
-        #expect(text == String(localized: "\("DSC_0812.ARW") 的星级没写上：\("R")。") + String(localized: "\("DSC_0812.JPG") 已记为 \(1) 星") + "。")
+        #expect(text == OpSummary.endSentence(String(localized: "\("DSC_0812.ARW") 的星级没写上：\("R")。") + String(localized: "\("DSC_0812.JPG") 已记为 \(1) 星")))
         let cleared = BrowserModel.pairRatingPartialText(failed: "DSC_0812.ARW", reason: "R", written: "DSC_0812.JPG", value: 0)
         // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
-        #expect(cleared.hasSuffix(String(localized: "\("DSC_0812.JPG") 的星级已清除") + "。"))
+        #expect(cleared.hasSuffix(OpSummary.endSentence(String(localized: "\("DSC_0812.JPG") 的星级已清除"))))
     }
 
     @Test("PR-153：两个都没写上：0.6 的「无法保存星级」，显示不变，不进撤销记录")

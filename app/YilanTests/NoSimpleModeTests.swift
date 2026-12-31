@@ -153,7 +153,7 @@ private let entryRows: [EntryRow] = [
     EntryRow(entry: "「拷贝信息」里的标签一行", tagged: true, check: { m in
         m.setInfoVisible(true)
         _ = await T5.waitFor { m.info != nil }
-        return m.copyInfoText()?.contains(String(localized: "标签：\("红色、代码")", comment: "拷贝信息里的标签行（TX-G30）；%@ 是标签名")) == true
+        return m.copyInfoText()?.contains(String(localized: "标签：\(T5.ui("红色、代码", "红色, 代码"))", comment: "拷贝信息里的标签行（TX-G30）；%@ 是标签名")) == true
     }),
     EntryRow(entry: "筛选面板的「标签」分区；正在生效的标签条件", tagged: true, prepare: { m in
         if let red = m.filterFacets.presentTags.first { m.toggleTagFilter(red) }

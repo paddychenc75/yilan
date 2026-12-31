@@ -6,6 +6,11 @@ import Testing
 
 /// v0.5 测试的公共工具
 enum T5 {
+    /// 界面上应当出现的字：按测试正在用的语言取中文或英文。写成字面量，两种语言的文案都核对得到（0.9.1 B5）
+    static func ui(_ zh: String, _ en: String) -> String {
+        Bundle.main.preferredLocalizations.first == "zh-Hans" ? zh : en
+    }
+
     /// 一份独立的偏好存储，三个合成开关显式关掉：0.6 的测试按 0.6 的行为跑（不合成）。
     /// 合成开关默认是开（PR-36），v0.7 合成相关的测试自己把开关打开（pairSettings）。技术方案第四部分 3.20
     static func suite() -> (defaults: UserDefaults, name: String) {

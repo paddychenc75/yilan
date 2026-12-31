@@ -416,7 +416,7 @@ struct MenuTotalTableTests {
     @MainActor
     func viewMenu() async throws {
         try? await Task.sleep(for: .milliseconds(300))
-        let menu = try #require(NSApp.mainMenu?.items.first { $0.title == String(localized: "显示") }?.submenu)
+        let menu = try #require(NSApp.mainMenu?.items.first { $0.title == T5.ui("显示", "View") }?.submenu)
         menu.delegate?.menuNeedsUpdate?(menu)
         menu.delegate?.menuWillOpen?(menu)
         menu.update()

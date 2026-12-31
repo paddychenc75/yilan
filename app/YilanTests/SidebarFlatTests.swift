@@ -18,7 +18,7 @@ struct SidebarFlatTests {
         let (m, _) = makeSidebar(disk)
         m.adopt(disk.snapshot)
         m.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Pictures/2026 秋/精修"))
-        #expect(sidebarNames(m) == ["#收藏", "t", "桌面", "下载", "图片", "#位置", m.bootVolume.name, "EOS"])
+        #expect(sidebarNames(m) == ["#收藏", "t", T5.ui("桌面", "Desktop"), T5.ui("下载", "Downloads"), T5.ui("图片", "Pictures"), "#位置", m.bootVolume.name, "EOS"])
         // 每一行的路径就是那一项自己的路径（没有路径经过的那几层）
         let paths = m.list.rows().compactMap { row -> String? in
             if case .folder(let id) = row.kind { return id.path }
@@ -45,7 +45,7 @@ struct SidebarFlatTests {
         #expect(!m.volumesKnown)
         #expect(sidebarNames(m).suffix(2) == ["#位置", FolderDisplayName.bootVolumeName])
         m.adopt(disk.snapshot)
-        #expect(sidebarNames(m) == ["#收藏", "t", "桌面", "下载", "图片", "#位置", Self.boot.name])
+        #expect(sidebarNames(m) == ["#收藏", "t", T5.ui("桌面", "Desktop"), T5.ui("下载", "Downloads"), T5.ui("图片", "Pictures"), "#位置", Self.boot.name])
         let row = m.list.rows().first { $0.nodeID == Self.bootRow }
         #expect(row != nil)
         #expect(row?.symbol == "internaldrive")
@@ -308,7 +308,7 @@ struct SidebarFlatTests {
     func insertAtSlot() {
         let (m, defaults) = makeSidebar(FakeSidebarDisk())
         #expect(m.addFavorites([URL(fileURLWithPath: "/Users/t/Work/初选", isDirectory: true)], at: 2) == 1)
-        #expect(sidebarNames(m).prefix(6) == ["#收藏", "t", "桌面", "初选", "下载", "图片"])
+        #expect(sidebarNames(m).prefix(6) == ["#收藏", "t", T5.ui("桌面", "Desktop"), "初选", T5.ui("下载", "Downloads"), T5.ui("图片", "Pictures")])
         #expect(m.addFavorites([URL(fileURLWithPath: "/Users/t/Work/初选", isDirectory: true)], at: 0) == 0)
         let again = SidebarModel(store: SidebarStore(defaults: defaults), io: FakeSidebarDisk().io, home: "/Users/t")
         #expect(again.favorites.map(\.name)[2] == "初选")

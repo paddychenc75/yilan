@@ -131,11 +131,11 @@ struct PairFilterTests {
         #expect(m.filterFacets.pairCounts == [.rawPlusJPEG: 2, .livePhoto: 1])
         m.togglePairKind(.livePhoto)
         #expect(m.items.map(\.name) == ["B.HEIC"])
-        #expect(m.filterSummary.parts == ["实况"])
+        #expect(m.filterSummary.parts == [T5.ui("实况", "Live")])
         m.toggleFormat(.png)
         #expect(m.items.map(\.name) == ["B.HEIC", "C.png"])
         m.togglePairKind(.rawPlusJPEG)
-        #expect(m.filterSummary.lines.first?.values == ["PNG", "实况、RAW + JPEG"])
+        #expect(m.filterSummary.lines.first?.values == ["PNG", T5.ui("实况、RAW + JPEG", "Live, RAW + JPEG")])
     }
 
     @Test("PR-104 至 PR-106：「视频」下不出；关掉开关不出；正在生效的保留到取消（数量为 0 也在）")
@@ -210,6 +210,6 @@ struct PairSyncTests {
         try Data(repeating: 1, count: 10).write(to: folder.appendingPathComponent("A.JPG"))
         m.applySync(try FolderScanner.scan(folder: folder))
         #expect(m.items.map(\.name) == ["A.JPG", "B.JPG"] && m.current?.name == "A.JPG")
-        #expect(m.toast?.text == "新增 1 个文件")   // 0.6 的同步提示照常
+        #expect(m.toast?.text == T5.ui("新增 1 个文件", "1 new file"))   // 0.6 的同步提示照常
     }
 }

@@ -472,7 +472,7 @@ struct ShortcutTableModelTests {
         let en = try #require(Bundle.main.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)))
         let zh = try #require(Bundle.main.path(forResource: "zh-Hans", ofType: "lproj").flatMap(Bundle.init(path:)))
         let header = "点一个键可以换成别的键。改过的键是绿色的，旁边的箭头可以改回默认。"
-        #expect(ShortcutTableModel.headerText == header)
+        #expect(ShortcutTableModel.headerText == String(localized: String.LocalizationValue(header)))
         let pairs: [(String, String)] = [
             (header, "Click a key to change it. Changed keys are green; click the arrow next to one to restore its default."),
             ("删掉“%@”", "Remove “%@”"),

@@ -112,16 +112,16 @@ struct OpSummaryTests {
                 == String(localized: "已复制 \(2) 项到“\("待修")”，其中 \(1) 项重名，已加序号。"))
         // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
         #expect(OpSummary.copied(units: 1, files: 2, folder: "待修", renamed: 1)
-                == String(localized: "已复制 \(1) 项到“\("待修")”") + OpSummary.parenthetical(units: 1, files: 2) + OpSummary.renamedClause(1) + "。")
+                == OpSummary.endSentence(String(localized: "已复制 \(1) 项到“\("待修")”") + OpSummary.parenthetical(units: 1, files: 2) + OpSummary.renamedClause(1)))
         // 常用文件夹才说重名（TF-82）；面板移动和 0.6 一样不说
         #expect(OpSummary.moved(units: 1, files: 1, folder: "F", renamed: 1) == String(localized: "已移动 \(1) 项到“\("F")”"))
         // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
         #expect(OpSummary.moved(units: 1, files: 1, folder: "F", renamed: 1, origin: .favorite)
-                == String(localized: "已移动 \(1) 项到“\("F")”") + OpSummary.renamedClause(1) + "。")
+                == OpSummary.endSentence(String(localized: "已移动 \(1) 项到“\("F")”") + OpSummary.renamedClause(1)))
         // 批量、没有确认框时拆开的半句（PR-26）
         // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
         #expect(OpSummary.moved(units: 3, files: 3, folder: "F", split: 2)
-                == String(localized: "已移动 \(3) 项到“\("F")”") + String(localized: "，\(2) 项不是同一张照片，已拆成两项") + "。")
+                == OpSummary.endSentence(String(localized: "已移动 \(3) 项到“\("F")”") + String(localized: "，\(2) 项不是同一张照片，已拆成两项")))
     }
 
     @Test("确认框标题：「个项目」改成「项」，带文件数时括号接在「N 项」后面（PR-129、PR-132）")

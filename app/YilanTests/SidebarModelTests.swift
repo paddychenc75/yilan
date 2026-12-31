@@ -116,7 +116,7 @@ struct SidebarModelTests {
     func defaultFavorites() {
         let (m, _) = makeSidebar(FakeSidebarDisk())
         #expect(m.favorites.map(\.id) == ["home", "desktop", "downloads", "pictures"])
-        #expect(names(m).prefix(5) == ["#收藏", "t", "桌面", "下载", "图片"])
+        #expect(names(m).prefix(5) == ["#收藏", "t", T5.ui("桌面", "Desktop"), T5.ui("下载", "Downloads"), T5.ui("图片", "Pictures")])
         // 没插外接盘：“位置”下面只有启动盘一行，用卷名，没有推出按钮（SB-248）
         #expect(names(m).suffix(2) == ["#位置", FolderDisplayName.bootVolumeName])
     }
@@ -135,7 +135,7 @@ struct SidebarModelTests {
         try? await Task.sleep(for: .milliseconds(80))
         #expect(!names(m).contains { $0.contains("loading") })
         try? await Task.sleep(for: .milliseconds(250))
-        #expect(names(m) == ["#收藏", "t", "桌面", "下载", "图片", "拍摄[*]", "交付", " (loading)", "#位置", m.bootVolume.name, "EOS"])
+        #expect(names(m) == ["#收藏", "t", T5.ui("桌面", "Desktop"), T5.ui("下载", "Downloads"), T5.ui("图片", "Pictures"), "拍摄[*]", "交付", " (loading)", "#位置", m.bootVolume.name, "EOS"])
         finishOpen(m, deliverID.path)
         #expect(!names(m).contains { $0.contains("loading") })
         #expect(names(m).contains("交付[*]"))
@@ -219,7 +219,7 @@ struct SidebarModelTests {
         // 收藏本身找不到：变淡、说明（SB-62）
         m.click(downloadsID)
         m.openEnded(URL(fileURLWithPath: "/Users/t/Downloads"), outcome: .missing)
-        #expect(names(m).contains("下载[淡]"))
+        #expect(names(m).contains(T5.ui("下载[淡]", "Downloads[淡]")))
         #expect(m.list.note(downloadsID) == .missing)
     }
 
@@ -295,10 +295,10 @@ struct SidebarModelTests {
         let model = BrowserModel(settings: T5.settings(), recents: RecentFolders(defaults: T5.suite().defaults))
         model.batchProgress = BatchProgress(kind: .move, total: 120)
         #expect(model.sidebarSwitchBlocked())
-        #expect(model.toast?.text == "正在移动 120 个文件，完成后才能换文件夹")
+        #expect(model.toast?.text == T5.ui("正在移动 120 个文件，完成后才能换文件夹", "Moving 120 files. You can switch folders when it’s done."))
         model.batchProgress = BatchProgress(kind: .copy, total: 3)
         #expect(model.sidebarSwitchBlocked())
-        #expect(model.toast?.text == "正在复制 3 个文件，完成后才能换文件夹")
+        #expect(model.toast?.text == T5.ui("正在复制 3 个文件，完成后才能换文件夹", "Copying 3 files. You can switch folders when it’s done."))
     }
 
     @Test("卷：列出来、网络盘连不上变淡、打开成功恢复（SB-63、SB-110、SB-112）")
@@ -344,7 +344,7 @@ struct SidebarModelTests {
                     URL(fileURLWithPath: "/Users/t/Work/客户B", isDirectory: true)]
         #expect(m.acceptableFavorites(urls).map(\.lastPathComponent) == ["客户A", "客户B"])
         #expect(m.addFavorites(urls, at: 1) == 2)
-        #expect(m.favorites.map { $0.displayName(home: "/Users/t") } == ["t", "客户A", "客户B", "桌面", "下载", "图片"])
+        #expect(m.favorites.map { $0.displayName(home: "/Users/t") } == ["t", "客户A", "客户B", T5.ui("桌面", "Desktop"), T5.ui("下载", "Downloads"), T5.ui("图片", "Pictures")])
         // 不碰盘：只有不在受保护位置里的才在后台建书签
         await settle(m)
         #expect(disk.touched.allSatisfy { !$0.hasPrefix("/Users/t/Desktop") && !$0.hasPrefix("/Users/t/Downloads") })
@@ -428,7 +428,7 @@ struct SidebarModelTests {
         #expect(current.count == 1 && current.first?.nodeID?.path == m.list.current)
         #expect(m.revealRevision == reveal + 1)
         m.currentFolderDidChange(URL(fileURLWithPath: "/Users/t/Pictures/"))
-        #expect(names(m).contains("图片[*]"))
+        #expect(names(m).contains(T5.ui("图片[*]", "Pictures[*]")))
         #expect(m.revealRevision == reveal + 2)
         m.currentFolderDidChange(nil)
         #expect(!m.list.rows().contains { $0.isCurrent })

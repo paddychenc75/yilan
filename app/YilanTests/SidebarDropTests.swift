@@ -241,14 +241,14 @@ struct SidebarDropRunTests {
         let after = try T5.snapshot(dest)
         #expect(after["IMG_2034.jpg"] == theirs)
         #expect(after["IMG_2034 2.jpg"] == before["IMG_2034.jpg"])
-        #expect(m.toast?.text == String(localized: "已移动 \(2) 项到“\(dest.lastPathComponent)”") + OpSummary.renamedClause(1) + OpSummary.sentenceEnd)
+        #expect(m.toast?.text == OpSummary.endSentence(String(localized: "已移动 \(2) 项到“\(dest.lastPathComponent)”") + OpSummary.renamedClause(1)))
         // 拷贝同样
         let dest2 = try tempFolder("交付")
         try Data("theirs".utf8).write(to: dest2.appendingPathComponent("harbor_night.png"))
         await m.performTransfer(.copy, items(m, ["harbor_night.png"]), to: dest2, origin: .drag)
         #expect(listing(dest2) == ["harbor_night 2.png", "harbor_night.png"])
         #expect(m.toast?.text == OpSummary.dragCopied(units: 1, files: 1, folder: dest2.lastPathComponent, renamed: 1))
-        #expect(m.toast?.text.hasSuffix(OpSummary.renamedClause(1) + OpSummary.sentenceEnd) == true)
+        #expect(m.toast?.text.hasSuffix(OpSummary.endSentence(OpSummary.renamedClause(1))) == true)
     }
 
     @Test("受保护的照片：移动时跳过、留在原处，提示条接 DR-T04；全是受保护的什么都不动、出 0.7 的警告条；拷贝照常、副本保持锁定（DR-25、DR-26）")

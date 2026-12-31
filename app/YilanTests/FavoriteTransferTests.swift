@@ -250,11 +250,12 @@ struct FavoriteTransferTests {
         #expect(try listing(a) == ["aurora 2.jpg", "aurora.jpg"])
         #expect(try T5.snapshot(a)["aurora.jpg"] == theirs["aurora.jpg"])
         // v0.7 CW-33 文案统一，负责人 2026-12-08 同意。v0.8 FV-103：后面接“· 那里现在有 N 项”，先去掉句号
-        #expect(m.toast?.text == String(localized: "已移动 \(1) 项到“\(a.lastPathComponent)”") + OpSummary.renamedClause(1))
+        #expect(m.toast?.text == String(localized: "已移动 \(1) 项到“\(a.lastPathComponent)”") + T5.ui("，其中 1 项重名，已加序号", ". 1 was renamed to avoid duplicates"))
         #expect(m.toast?.note == OpSummary.countNote(2))
         // v0.7 CW-33 文案统一，负责人 2026-12-08 同意
         #expect(OpSummary.moved(units: 1, files: 2, folder: "F", renamed: 1, origin: .favorite)
-                == String(localized: "已移动 \(1) 项到“\("F")”") + OpSummary.renamedClause(1) + OpSummary.parenthetical(units: 1, files: 2) + "。")
+                == T5.ui("已移动 1 项到“F”，其中 1 项重名，已加序号（2 个文件）。",
+                         "Moved 1 item to “F” (2 files). 1 was renamed to avoid duplicates."))
     }
 
     @Test("图标视图：筛出 12 张、全选、选「复制到“精选”」：那边多 12 个，原文件逐字节不变，选中不变（TF1 验收第一条，TF-23、TF-43、TF-97）")
@@ -350,7 +351,7 @@ struct FavoriteTransferTests {
         #expect(await settle(m))
         #expect(try listing(a).count == 20 && m.pendingFavoriteTransfer == nil)
         // v0.7 CW-33 文案统一，负责人 2026-12-08 同意。v0.8 FV-103：后面接“· 那里现在有 N 项”，先去掉句号
-        #expect(m.toast?.text.hasSuffix(String(localized: "，\(2) 张受保护的没有移动")) == true)
+        #expect(m.toast?.text.hasSuffix(T5.ui("，2 张受保护的没有移动", ". 2 protected photos were not moved")) == true)
         #expect(m.toast?.note == OpSummary.countNote(20))
         // 受保护的留在原处、仍然选中
         #expect(Set(m.grid.selection.map(\.lastPathComponent)) == ["p01.jpg", "p02.jpg"])
