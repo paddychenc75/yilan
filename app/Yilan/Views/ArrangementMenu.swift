@@ -13,12 +13,7 @@ struct ArrangementMenu: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             YilanPopoverHeader(title: "排序与分组", close: { dismiss() }) { EmptyView() }
-            // 关闭键固定，内容能放下时不占用滚动条的宽度。
-            ViewThatFits(in: .vertical) {
-                options.fixedSize(horizontal: false, vertical: true)
-                YilanScrollView(edge: 16) { options }
-            }
-            .frame(maxHeight: 360)
+            options.fixedSize(horizontal: false, vertical: true)
         }
         .font(.system(size: YilanMetrics.labelSize))
         .foregroundStyle(YilanColor.textPrimary)
@@ -52,6 +47,10 @@ struct ArrangementMenu: View {
             .font(.system(size: YilanMetrics.smallLabelSize))
             .foregroundStyle(YilanColor.link)
             .buttonStyle(YilanItemStyle(inset: 0, radius: YilanMetrics.compactMenuRadius))
+            // 系统弹窗打开后不会跟着内容改高度。不分组时把那几行的高度空在最下面，切换分组时面板不变
+            if model.dateGrouping == .none {
+                groupedRows.hidden().disabled(true).accessibilityHidden(true)
+            }
         }
     }
 
@@ -85,10 +84,14 @@ struct ArrangementMenu: View {
                           minimumHeight: 0) { $0.title }
                 .fillingRow()
                 .padding(.top, 8)
-            if model.dateGrouping != .none {
-                groupDate.padding(.top, 12)
-                groupOrder.padding(.top, 9)
-            }
+            if model.dateGrouping != .none { groupedRows }
+        }
+    }
+
+    private var groupedRows: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            groupDate.padding(.top, 12)
+            groupOrder.padding(.top, 9)
         }
     }
 
@@ -102,12 +105,18 @@ struct ArrangementMenu: View {
                 YilanDropdown(label, options: GroupDate.allCases, selection: selection, size: .large(), title: \.title)
                     .accessibilityHint(Text(verbatim: model.groupDate.note))
             }
-            Text(verbatim: model.groupDate.note)
-                .font(.system(size: 11.5))
-                .foregroundStyle(YilanColor.textSecondary)
-                .allowsTightening(true)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityHidden(true)
+            // 各种日期的说明长短不一，按最长的留高
+            ZStack(alignment: .topLeading) {
+                ForEach(GroupDate.allCases, id: \.self) { date in
+                    Text(verbatim: date.note)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .opacity(date == model.groupDate ? 1 : 0)
+                }
+            }
+            .font(.system(size: 11.5))
+            .foregroundStyle(YilanColor.textSecondary)
+            .allowsTightening(true)
+            .accessibilityHidden(true)
         }
     }
 

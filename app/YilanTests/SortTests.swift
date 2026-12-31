@@ -570,7 +570,7 @@ struct MediaDateGroupingTests {
 }
 
 extension SortModelTests {
-    @Test("排序弹层按选项适高，六组出现日期跳转，短窗尊重可用高度")
+    @Test("排序弹层切换分组和排序时高度不变，六组出现日期跳转")
     func arrangementMenuSize() {
         let model = makeModel(NamedCaptureReader([:]).reader)
         model.viewMode = .grid
@@ -584,7 +584,6 @@ extension SortModelTests {
             let menu = ArrangementMenu(model: model)
             let size = NSHostingView(rootView: menu).fittingSize
             #expect(size.width == 320)
-            #expect(NSHostingView(rootView: menu.frame(maxHeight: 230)).fittingSize == CGSize(width: 320, height: 230))
             return size.height
         }
         let basic = height(.none)
@@ -596,7 +595,7 @@ extension SortModelTests {
         #expect(ArrangementMenu(model: model).dateJumpEntries == nil)
         model.viewMode = .grid
         // 1154：日期跳转与恢复默认排序共用页脚。排序方式不影响分组那几行。
-        #expect(basic < grouped && grouped == jump)
+        #expect(basic == grouped && grouped == jump)
         #expect(height(.day, sort: .rating) == jump)
         for sort in [SortKey.captureTime, .added, .created, .modified] {
             #expect(height(.day, sort: sort) == jump)

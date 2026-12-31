@@ -221,11 +221,17 @@ struct GroupRuleTests {
         let dir = try CaptureFixtures.folder()
         defer { try? FileManager.default.removeItem(at: dir) }
         let model = try T5.model(dir)
-        model.dateGrouping = .recent
-        for date in GroupDate.allCases {
-            model.groupDate = date
-            let size = NSHostingView(rootView: ArrangementMenu(model: model)).fittingSize
-            #expect(size.width == 320 && size.height <= 356, "\(date) \(size)")
+        // 系统弹窗打开后不跟着内容改高度，所以每种分组、每种日期都要一样高
+        var heights = Set<CGFloat>()
+        for grouping in DateGrouping.allCases {
+            model.dateGrouping = grouping
+            for date in GroupDate.allCases {
+                model.groupDate = date
+                let size = NSHostingView(rootView: ArrangementMenu(model: model)).fittingSize
+                #expect(size.width == 320 && size.height <= 372, "\(grouping) \(date) \(size)")
+                heights.insert(size.height)
+            }
         }
+        #expect(heights.count == 1, "\(heights)")
     }
 }
