@@ -53,10 +53,11 @@ struct MovieSessionTests {
         #expect(session.scope.skippedVideos == 1 && session.duration == 6)
         #expect(session.photos.map(\.item) == [photos[0], photos[2]])
         session.order = .picked
-        session.showMonth = true
+        session.dateStyle = .month
+        #expect(m.presentationOptions.date == .month)
         await session.updateOrder()
         #expect(session.photos.map(\.item) == [photos[2], photos[0]])
-        #expect(session.photos.allSatisfy { !$0.month.isEmpty })
+        #expect(session.photos.allSatisfy { $0.date?.parts.count == 2 })
         session.effect = .paper
         session.score = nil
         session.muted = false
@@ -194,6 +195,8 @@ struct MovieSessionTests {
         let m = try model(folder)
         defer { m.video.stop() }
         let image = try #require(m.items.first)
+        // 先等文件里的星级读完，否则迟到的 0 星会盖掉这里设的 5 星
+        try #require(await T5.waitFor { m.ratingsLoaded })
         m.ratings[image.url] = 5
         m.setRatingCriterion(.stars(4))
         m.openMovie()
@@ -215,6 +218,47 @@ struct MovieSessionTests {
         let index = try #require(m.items.firstIndex { $0.name == image.name })
         m.select(index)
         #expect(m.stickyURL == nil && m.itemURLs == [image.url])
+    }
+
+    @Test("VX2-09：导出窗口开着时换日期，五种放映的预览都跟着出现和消失；没有拍摄时间的首张不写字")
+    func previewDate() async throws {
+        for (name, dated) in [("aurora.jpg", true), ("IMG_2034.jpg", false)] {
+            let folder = try MetaFixtures.copy([name])
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let m = try model(folder)
+            m.presentationOptions.date = .none
+            m.openMovie()
+            let session = try #require(m.movieRequest)
+            defer { m.closeMovie(session) }
+            let size = CGSize(width: 1200, height: 720)
+            let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            let host = NSHostingView(rootView: MovieEditor(model: m, session: session, available: size, reveal: {}) {})
+            window.contentView = host
+            // 换完选项预览停在开头，用户看到的就是这一帧
+            func settled() async throws -> Data {
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(200))
+                try #require(await T5.waitFor { session.image != nil && !session.loadingDates })
+                #expect(session.seconds == 0)
+                return try #require(session.image?.dataProvider?.data) as Data
+            }
+            for effect in ViewingEffect.allCases {
+                session.effect = effect
+                session.dateStyle = .none
+                let plain = try await settled()
+                session.dateStyle = .month
+                let month = try await settled()
+                session.dateStyle = .day
+                let day = try await settled()
+                #expect((plain != month) == dated, "\(effect) \(name) 选了年月")
+                #expect((month != day) == dated, "\(effect) \(name) 选了年月日")
+                session.dateStyle = .none
+                #expect(try await settled() == plain, "\(effect) \(name) 关掉日期")
+            }
+        }
     }
 
     @Test("短片编辑器在最小窗口、矮宽窗口与常规窗口都能看到底部导出按钮")

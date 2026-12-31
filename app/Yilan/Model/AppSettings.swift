@@ -96,6 +96,8 @@ final class AppSettings {
         static let slideshowLoop = "slideshowLoop"
         static let presentationSound = "presentationSound"
         static let presentationMusic = "presentationMusic"
+        /// 放映和短片的“显示日期”（VA6-37）
+        static let presentationDate = "presentationDate"
         /// 幻灯片随机顺序（v0.7 SL-120）
         static let slideshowShuffle = "slideshowShuffle"
         /// 常用文件夹（v0.7 TF1）：`[{"path": …}]` 的 JSON Data，最多 3 个
@@ -241,6 +243,7 @@ final class AppSettings {
     var slideshowLoop: Bool { didSet { defaults.set(slideshowLoop, forKey: Key.slideshowLoop) } }
     /// 照片配声的选择和用户自己选的那一首（VA6-33）。放映和导出短片共用，只记路径
     var presentationSound: String? { didSet { defaults.set(presentationSound, forKey: Key.presentationSound) } }
+    var presentationDate: PhotoDateStyle { didSet { defaults.set(presentationDate.rawValue, forKey: Key.presentationDate) } }
     var presentationMusic: String? { didSet { defaults.set(presentationMusic, forKey: Key.presentationMusic) } }
     /// 幻灯片随机顺序（SL-108、SL-120），默认不勾
     var slideshowShuffle: Bool { didSet { defaults.set(slideshowShuffle, forKey: Key.slideshowShuffle) } }
@@ -389,6 +392,7 @@ final class AppSettings {
         slideshowLoop = defaults.bool(forKey: Key.slideshowLoop)
         presentationSound = defaults.string(forKey: Key.presentationSound)
         presentationMusic = defaults.string(forKey: Key.presentationMusic)
+        presentationDate = defaults.string(forKey: Key.presentationDate).flatMap(PhotoDateStyle.init(rawValue:)) ?? .none
         slideshowShuffle = defaults.bool(forKey: Key.slideshowShuffle)
         favoriteFolders = Self.loadFavoriteFolders(defaults)
     }

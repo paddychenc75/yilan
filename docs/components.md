@@ -27,9 +27,9 @@
 | --- | --- | --- | --- |
 | 01 [操作按钮 · YilanActionStyle](../app/Yilan/Views/Components/YilanComponents.swift#L132) | 确认、取消或移除。角色为 `.primary`、`.accent`、`.secondary`、`.destructive`。 | 常规高 34、最小宽 72、字号 13。见[15 个按钮示例](#按钮的形态与密度)。系统按钮保留破坏性角色和禁用语义。 | 调用处指定默认键和取消键。在[选帧](../app/Yilan/Views/VideoStillPicker.swift)中核对回车、Esc 和禁用。一次确认只提交一次。 |
 | 02 [工具组 · YilanItemStyle](../app/Yilan/Views/Components/YilanComponents.swift#L70) | [顶栏](../app/Yilan/Views/ViewingToolbar.swift)内每个按钮独立响应。禁用、按下、选中、悬停依次优先。 | 底色默认内缩 2，悬停和选择过渡 0.12 秒。各按钮保留自己的命中范围、焦点和名称。 | `YilanControlState` 只绘制一层反馈。按下后移出、松开和窗口失焦均不留悬停底。 |
-| 03 [图标按钮 · YilanIconButton](../app/Yilan/Views/Components/YilanChoice.swift#L185) | 只有图标的操作，例如[拷贝当前画面](../app/Yilan/Views/VideoControlBar.swift)。可传选中状态和提示。 | 默认圆形直径 32，符号字号 15。传入可读名称，选中时加选中标记。 | 保留提示和动作闭包。核对圆形边缘命中、相邻按钮切换、禁用时无动作。 |
+| 03 [图标按钮 · YilanIconButton](../app/Yilan/Views/Components/YilanChoice.swift#L193) | 只有图标的操作，例如[拷贝当前画面](../app/Yilan/Views/VideoControlBar.swift)。可传选中状态和提示。 | 默认圆形直径 32，符号字号 15。传入可读名称，选中时加选中标记。 | 保留提示和动作闭包。核对圆形边缘命中、相邻按钮切换、禁用时无动作。 |
 | 04 [分段选择 · YilanSegments](../app/Yilan/Views/Components/YilanChoice.swift#L4) | [排序方向、分组](../app/Yilan/Views/ArrangementMenu.swift)等短标签互斥选择。绑定系统分段 `Picker`。 | 默认最小高 32，紧凑处可传 `minimumHeight: 0`。仅图标的段也须有可读名称。 | 以业务值作 `tag`。重排或外部改值后选中项正确，方向键切换不重复写入。 |
-| 05 [单选行 · YilanChoiceRow](../app/Yilan/Views/Components/YilanChoice.swift#L146) | [特效菜单](../app/Yilan/Views/ViewingEffects.swift)等完整标题选项。按钮回传动作，调用处管理互斥关系。 | 默认高 34，带第二行说明的 48，倍速菜单 28。圆角 10，左 12、右 10，间距 8，行间 2。依次是图标、名字、数值、快捷键、勾，勾的位置 16 × 16 始终留着。 | 核对选中前后标题不跳动、读屏不重复朗读勾号。是否关闭菜单由外层决定。 |
+| 05 [单选行 · YilanChoiceRow](../app/Yilan/Views/Components/YilanChoice.swift#L154) | [特效菜单](../app/Yilan/Views/ViewingEffects.swift)等完整标题选项。按钮回传动作，调用处管理互斥关系。 | 默认高 34，带第二行说明的 48，倍速菜单 28。圆角 10，左 12、右 10，间距 8，行间 2。依次是图标、名字、数值、快捷键、勾，勾的位置 16 × 16 始终留着。 | 核对选中前后标题不跳动、读屏不重复朗读勾号。是否关闭菜单由外层决定。 |
 | 06 [开关 · YilanToggleStyle](../app/Yilan/Views/Components/YilanInput.swift#L115) | 即时生效的布尔设置。[设置行](../app/Yilan/Views/SettingsView.swift)可用 `YilanSwitch` 隐藏重复标题。 | 最小宽 32，带标签最小高 32，隐藏标签最小高 20。`YilanSwitch` 另设最小 38 × 22 并保留名称。 | 复用系统 `Toggle`。核对标签长短不影响同列对齐，禁用后仍可分辨开关位置。 |
 | 07 [复选框 · YilanCheckboxStyle](../app/Yilan/Views/Components/YilanInput.swift#L124) | [删除确认](../app/Yilan/Views/DeleteConfirm.swift)等独立选项。保留系统未选、已选和混合状态。 | 最小宽 16，带标签最小高 32，紧凑或隐藏标签时最小高 20。 | 保留原 `Toggle` 配置。核对点击标签和键盘切换，禁用不改值，混合值不丢失。 |
 | 08 [搜索框 · YilanSearchField](../app/Yilan/Views/Components/YilanInput.swift#L4) | 绑定查询文字。[侧栏](../app/Yilan/Views/SidebarView.swift)与[设置](../app/Yilan/Views/SettingsView.swift)传入焦点绑定，宿主处理提交和 Esc。 | 独立、侧栏、设置分别高 32、31、28，圆角 9。清除键单独命名，放大镜不参与朗读。 | 保留输入法组字和系统选区。独立模式按 Esc 先清空并保留焦点，空框再按才退出。 |
@@ -49,7 +49,7 @@
 | 11 [叠片封面 · YilanAlbumCover](../app/Yilan/Views/Components/YilanAlbumCover.swift#L4) | 标题内显示最多三张缩略图。空目录用 `VacantFolder`，悬停或菜单展开时反馈。 | 封面 52 × 34，单片布局 39 × 27，展开和收回分别为 0.20、0.16 秒。点击和读屏均由标题按钮承接。 | 保留缩略图缓存与取消。核对空目录、一至三张、快速切目录。减弱动态时只改变亮度。 |
 | 12 [目录树 · SidebarPanel](../app/Yilan/Views/SidebarView.swift#L10) | [SidebarOutline](../app/Yilan/Views/SidebarOutline.swift) 展示当前目录、展开、加载和重试状态。 | 常规行高 32，按深度缩进并为名称留宽。读屏应能识别展开状态和重试原因。 | 保留原生行复用和模型键盘定位。核对箭头只切换展开状态、点名称进入目录、窄栏深层目录可读、失败可重试。 |
 | 13 [滑块 · YilanSlider](../app/Yilan/Views/Components/YilanForm.swift#L19) | 有界数值，拖动和键盘共用 `Binding<Double>`。 | 系统决定轨道与滑块大小。隐藏可见标签时显式提供读屏名称。 | 范围、量纲、舍入和保存由外层决定。用[相框](../app/Yilan/Views/FrameEditor.swift)不透明度核对两端、回显与禁用。 |
-| 14 [菜单选择器 · YilanMenuPicker](../app/Yilan/Views/Components/YilanChoice.swift#L45) | 只留给系统菜单里的选项，例如屏幕顶上菜单栏的[缩放步长](../app/Yilan/Views/ZoomControl.swift)。界面里的下拉一律用 `YilanDropdown`。 | 系统布局标题和勾选列。内嵌时隐藏重复标题，保留每个选项的可读文字。 | 以选项值区分同名项。核对键盘确认、Esc 取消、外部改值和禁用时的选择。 |
+| 14 [菜单选择器 · YilanMenuPicker](../app/Yilan/Views/Components/YilanChoice.swift#L53) | 只留给系统菜单里的选项，例如屏幕顶上菜单栏的[缩放步长](../app/Yilan/Views/ZoomControl.swift)。界面里的下拉一律用 `YilanDropdown`。 | 系统布局标题和勾选列。内嵌时隐藏重复标题，保留每个选项的可读文字。 | 以选项值区分同名项。核对键盘确认、Esc 取消、外部改值和禁用时的选择。 |
 | 15 [进度指示器 · YilanProgress](../app/Yilan/Views/Components/YilanProgress.swift#L4) | 不知道总量时用转圈 `YilanProgress`。知道总量时用进度线 `YilanProgressBar`，例如[短片导出](../app/Yilan/Views/MovieEditor.swift)、[批量进度](../app/Yilan/Views/BatchViews.swift)和相框导出。 | 进度线高 4，宽度由外面定。转圈保留系统尺寸和语义。 | 进度限制在零到总量之间，数值非有限或总量无效时按 0 算。进度线不单独读屏，由外面和任务名读成一句。取消及重试由宿主处理。 |
 | 16 [弹窗 · UpdateSheet](../app/Yilan/Views/UpdateViews.swift#L51) | 更新说明使用当前版本、发布内容、运行语言和可用高度。跳过、稍后与前往下载各有独立回调。 | 宽 540，外壳同确认框。标题和操作区固定，长正文可滚动、选取和拷贝。 | 核对短窗、长说明与 Esc。不同任务的确认逻辑见[四种业务弹窗](#四种业务弹窗)。 |
 | 17 [文本框 · YilanTextField](../app/Yilan/Views/Components/YilanForm.swift#L4) | 用于[短片文件名](../app/Yilan/Views/MovieEditor.swift)与[相框署名](../app/Yilan/Views/FrameEditor.swift)。原生单行编辑，读写 `Binding<String>`。 | 使用本地化标签。外层决定字体、边距、宽度和可读名称。 | 焦点、校验和提交留在调用处。核对中文组字、选区、粘贴、撤销和禁用。短片名回车只结束编辑。 |
@@ -76,7 +76,7 @@
 
 相框编辑器右上角用「导出」，确认页用「选择位置」，系统选好文件夹再导出副本。导入签名图、导出、拍摄参数、复原共用 [YilanActionStyle.label](../app/Yilan/Views/Components/YilanComponents.swift#L214)。托盘向上和向下箭头整体上移 0.5 pt，文字、焦点和热区位置不动。
 
-图文按钮用系统 `Label`，由[共享标签样式](../app/Yilan/Views/Components/YilanComponents.swift#L118-L129)分别居中图标与文字。常规 13 pt 字号对应 15 × 15 pt 图标槽、8 pt 图文间距、16 pt 行高。图标槽随字号等比变化，行高取槽高向上取整再加 1 pt。保留原生按下、焦点与默认键反馈。用[导出短片](../app/Yilan/Views/MovieEditor.swift#L269-L281)和选帧按钮对照，检查箭头上伸时，文字和胶囊是否仍与同排按钮对齐。
+图文按钮用系统 `Label`，由[共享标签样式](../app/Yilan/Views/Components/YilanComponents.swift#L118-L129)分别居中图标与文字。常规 13 pt 字号对应 15 × 15 pt 图标槽、8 pt 图文间距、16 pt 行高。图标槽随字号等比变化，行高取槽高向上取整再加 1 pt。保留原生按下、焦点与默认键反馈。用[导出短片](../app/Yilan/Views/MovieEditor.swift#L267-L279)和选帧按钮对照，检查箭头上伸时，文字和胶囊是否仍与同排按钮对齐。
 
 下表记录布局尺寸。`YilanActionStyle` 按高度指定系统控件规格，低于 26 用 `.small`，26 至不足 32 用 `.regular`，从 32 起用 `.large`。水平内距参数参与计算标签最小宽度，最终可见内距与胶囊由系统绘制。[设置、录入、提示和确认](../app/Yilan/Views/Components/YilanComponents.swift#L212-L239)是同一样式的参数预设。
 
@@ -87,16 +87,16 @@
 | 设置小号与提示 | `.settings()` 和 `.hint(_:)` 默认高 26、字号 12，水平内距参数分别为 13 和 12。设置页另有高 24、字号 11.5 和高 28、字号 12.5 的用法。 | [设置行](../app/Yilan/Views/SettingsView.swift#L223)、[格式操作](../app/Yilan/Views/FormatsPane.swift#L113)、[格式确认](../app/Yilan/Views/FormatsPane.swift#L253-L258)、[提示卡](../app/Yilan/Views/StarBar.swift#L199-L203) |
 | 快捷键录入 | `.recording()` 高 22、字号 11.5、水平内距参数 9，用于取消和删键。设置表的[键帽](../app/Yilan/Views/KeyCap.swift#L38-L53)高 22、最小宽 24、圆角 6。 | [录制行](../app/Yilan/Views/ShortcutTable.swift#L349-L384)只给可录入的键帽包一层 `Button`，固定键只展示。 |
 | 确认框按钮 | `.confirmation(_:)` 高 32，最小宽 72，左右内距 15，靠右排，间距 8。 | [取消与移到废纸篓](../app/Yilan/Views/DeleteConfirm.swift#L33-L38)跟着文字定宽，分别绑定 Esc 与回车。 |
-| 通栏操作 | `expand: true` 填满可用宽度。放映入口高 36，水平内距参数 14。左侧显示动作与数量，右侧显示时长。 | [开始放映、只放照片](../app/Yilan/Views/SlideshowOptionsView.swift#L420-L436)按可播放数量和模型状态禁用。 |
+| 通栏操作 | `expand: true` 填满可用宽度。放映入口高 36，水平内距参数 14。左侧显示动作与数量，右侧显示时长。 | [开始放映、只放照片](../app/Yilan/Views/SlideshowOptionsView.swift#L427-L443)按可播放数量和模型状态禁用。 |
 
 #### 工具与组合
 
 | 形态 | 交互和原生用例 |
 | --- | --- |
 | 轻量文字 | [跳过这个版本](../app/Yilan/Views/UpdateViews.swift#L111-L121)使用 `YilanItemStyle`，高 32，左右各留 10。[全选本组](../app/Yilan/Views/GridDateHeaders.swift#L97-L110)最小 72 × 28，悬停底圆角 8。 |
-| 图标与播放 | [YilanIconButton](../app/Yilan/Views/Components/YilanChoice.swift#L185-L207)默认直径 32、符号字号 15。视频条的按钮直径 27、符号 13，图形自己画，反馈用 `YilanItemStyle`。圆形播放统一用 `YilanPlayButton`，直径 36，用在 [视频](../app/Yilan/Views/VideoControlBar.swift#L171-L177)、[选帧](../app/Yilan/Views/VideoStillPicker.swift#L51-L56)、[放映](../app/Yilan/Views/SlideshowBar.swift#L105-L108)。[放映符号](../app/Yilan/Views/SlideshowBar.swift#L201-L213)槽宽高 16，内部常规高度 14，左右箭头及关闭符号高 11。 |
-| 切换 | [试听与静音](../app/Yilan/Views/SlideshowOptionsView.swift#L345-L367)用图文按钮，高 32。标签和选中反馈跟随模型。[循环播放](../app/Yilan/Views/VideoControlBar.swift#L204-L216)用直径 27 的图标键，并向读屏提供开关值。 |
-| 菜单入口 | [放映选项](../app/Yilan/Views/SlideshowOptionsView.swift#L160-L187)最小高 32，放映控制条内最小高 36。[紧凑菜单](../app/Yilan/Views/Components/YilanChoice.swift#L268-L278)高 24，圆角 7，字号 12.5，点开的是 `YilanDropdown` 的列表，少于两个选项时禁用。 |
+| 图标与播放 | [YilanIconButton](../app/Yilan/Views/Components/YilanChoice.swift#L193-L215)默认直径 32、符号字号 15。视频条的按钮直径 27、符号 13，图形自己画，反馈用 `YilanItemStyle`。圆形播放统一用 `YilanPlayButton`，直径 36，用在 [视频](../app/Yilan/Views/VideoControlBar.swift#L171-L177)、[选帧](../app/Yilan/Views/VideoStillPicker.swift#L51-L56)、[放映](../app/Yilan/Views/SlideshowBar.swift#L105-L108)。[放映符号](../app/Yilan/Views/SlideshowBar.swift#L201-L213)槽宽高 16，内部常规高度 14，左右箭头及关闭符号高 11。 |
+| 切换 | [试听与静音](../app/Yilan/Views/SlideshowOptionsView.swift#L352-L374)用图文按钮，高 32。标签和选中反馈跟随模型。[循环播放](../app/Yilan/Views/VideoControlBar.swift#L204-L216)用直径 27 的图标键，并向读屏提供开关值。 |
+| 菜单入口 | [放映选项](../app/Yilan/Views/SlideshowOptionsView.swift#L160-L187)最小高 32，放映控制条内最小高 36。[紧凑菜单](../app/Yilan/Views/Components/YilanChoice.swift#L276-L286)高 24，圆角 7，字号 12.5，点开的是 `YilanDropdown` 的列表，少于两个选项时禁用。 |
 | 工具组与分离按钮 | [详情工具组](../app/Yilan/Views/ViewingToolbar.swift#L402-L425)把特效、相框和直接放映放在一起。[网格](../app/Yilan/Views/ViewingToolbar.swift#L353-L387)将直接放映与放映选项分成两个按钮，选择模式下组内只保留选项。[共用布局](../app/Yilan/Views/TopBarLayout.swift#L208-L229)外高 36、内部按钮高 32，分隔槽宽 13。 |
 | 行内链接 | [更新说明](../app/Yilan/Views/UpdateViews.swift#L131-L143)保留正文选取和链接校验。提示条里的“撤销”“打开设置”等操作不用链接，用 `YilanToastAction`。 |
 
@@ -266,6 +266,6 @@ scripts/yilan test -only-testing:YilanTests/SlideshowBarTests \
 
 更新流程的 [UpdateCheckerTests.swift](../app/YilanTests/UpdateCheckerTests.swift) 包含 `ReleaseClientTests`、`ReleaseNotesTests` 和 `UpdatePolicyTests` 三组。其他弹窗可选 `NewFolderTests`、`NewFolderWithSelectionTests`、`DeleteNeighborTests`、`ShortcutRecorderTests`。集成后运行 `scripts/yilan test`，分别记录失败和跳过项。
 
-核对[短片导出](../app/Yilan/Views/MovieEditor.swift#L300-L315)时，点「导出短片…」在系统保存面板选择目的地。成功后点「在访达中显示」，应[先关闭成功页再显示成片](../app/Yilan/Model/MovieSession.swift#L299-L304)。成功页收到同一成片的外部打开请求也可关闭，编辑、写入及失败状态继续保护草稿。重新打开后遵循视频自动播放偏好。
+核对[短片导出](../app/Yilan/Views/MovieEditor.swift#L298-L313)时，点「导出短片…」在系统保存面板选择目的地。成功后点「在访达中显示」，应[先关闭成功页再显示成片](../app/Yilan/Model/MovieSession.swift#L300-L305)。成功页收到同一成片的外部打开请求也可关闭，编辑、写入及失败状态继续保护草稿。重新打开后遵循视频自动播放偏好。
 
 最后在实际窗口核对中英文、宽窄窗、明暗外观、悬停和禁用、键盘焦点与 VoiceOver。媒体相关改动再用横竖视频快速切换特效、拖动进度、暂停恢复和退出放映，确认没有双重声音、黑帧或错位命中。涉及导出时，打开生成的文件检查画面与声音。

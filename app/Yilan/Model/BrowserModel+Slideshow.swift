@@ -105,6 +105,9 @@ extension BrowserModel {
             video.play()
         }
         presentationOptions.endAudition()
+        presentationOptions.records = [:]
+        presentationOptions.cue = PhotoDateCue()
+        presentationOptions.cueURL = nil
         slideshowRuntime.origin = origin
         slideshowRuntime.stripCache = nil
         var session = SlideshowSession()

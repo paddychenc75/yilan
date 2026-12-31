@@ -210,28 +210,6 @@
         }
       }
     },
-    "画面日期" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Date"
-          }
-        }
-      }
-    },
-    "年 / 月" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Year / Month"
-          }
-        }
-      }
-    },
     "不显示" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2810,70 +2788,70 @@
         }
       }
     },
-    "弦乐与空间回响" : {
+    "钢琴、竖琴与空间回响" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Strings with spacious echoes"
+            "value" : "Piano, harp and echoes"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "弦乐与空间回响"
+            "value" : "钢琴、竖琴与空间回响"
           }
         }
       }
     },
-    "木吉他、钢琴与相纸声" : {
+    "木吉他与相纸声" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acoustic guitar, piano and photo paper"
+            "value" : "Guitar and photo paper"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "木吉他、钢琴与相纸声"
+            "value" : "木吉他与相纸声"
           }
         }
       }
     },
-    "爵士乐与机械过片" : {
+    "电钢琴与机械过片" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jazz and a mechanical film advance"
+            "value" : "Electric piano, film advance"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "爵士乐与机械过片"
+            "value" : "电钢琴与机械过片"
           }
         }
       }
     },
-    "室内乐与片门声" : {
+    "旧钢琴与片门声" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chamber music and a film gate"
+            "value" : "Old piano and a film gate"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "室内乐与片门声"
+            "value" : "旧钢琴与片门声"
           }
         }
       }
@@ -21712,6 +21690,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@，%2$@，%3$lld 项"
+          }
+        }
+      }
+    },
+    "显示日期" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show date"
+          }
+        }
+      }
+    },
+    "年月" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Month"
+          }
+        }
+      }
+    },
+    "年月日" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full date"
           }
         }
       }

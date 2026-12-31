@@ -61,6 +61,7 @@ struct ViewingEffectStage: View {
                     HallEffectStage(model: model, image: image, size: size)
                         .id(model.folderURL)
                         .frame(width: size.width, height: size.height)
+                        .background { WallDateLayer(model: model, size: size) }
                         .padding(40).clipped().padding(-40)
                 case .plain: EmptyView()
                 }

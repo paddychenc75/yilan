@@ -13,7 +13,9 @@ final class MovieRenderer {
     private var photos: [Int: CGImage] = [:]
     var projections: [Int: CIImage] = [:]
     private var mounts: [Int: CGImage] = [:]
-    private var still: (index: Int, image: CGImage)?
+    private var still: (index: Int, marks: [PhotoDateCue.Level], image: CGImage)?
+    private var cue: (index: Int, value: PhotoDateCue)?
+    private var brights: [Int: Bool] = [:]
     let perspective = CIContext(options: [.cacheIntermediates: false, .memoryTarget: 128])
     lazy var cameraBody: CGImage? = {
         let body = NSImage(named: "ViewerCamera")?.copy() as? NSImage
@@ -62,16 +64,42 @@ final class MovieRenderer {
         case .camera, .projector: t
         case .hall, .plain: t * t * (3 - 2 * t)
         }
-        if t == 1, let still, still.index == slide { return still.image }
+        let now = Double(slide * plan.interval) + Double(elapsed)
+        let titles: (leaving: PhotoDateCue.Level?, current: PhotoDateCue.Level?) =
+            plan.effect == .plain ? cue(at: slide).titles(at: now) : (nil, nil)
+        let marks = plan.effect == .hall ? cue(at: slide).wall(at: now) : [titles.leaving, titles.current].compactMap { $0 }
+        if t == 1, let still, still.index == slide, still.marks == marks { return still.image }
         return try autoreleasepool {
-            let result = try compose(slide, progress: progress)
-            // 停留期间的帧完全相同，连 4K 也只合成一次。过渡帧不入缓存。
-            if t == 1 { still = (slide, result) }
+            let result = try compose(slide, progress: progress, wall: plan.effect == .hall ? marks : [], titles: titles)
+            // 停留期间日期也不变的帧完全相同，连 4K 也只合成一次。过渡帧不入缓存。
+            if t == 1 { still = (slide, marks, result) }
             return result
         }
     }
 
-    private func compose(_ slide: Int, progress p: CGFloat) throws -> CGImage {
+    /// 从第一张起把每张的日期记一遍，和放映时顺着放的结果一样。拖到任何一帧都不依赖上次画的画面
+    private func cue(at slide: Int) -> PhotoDateCue {
+        if let cue, cue.index == slide { return cue.value }
+        var value = PhotoDateCue()
+        for (i, photo) in plan.photos.prefix(slide + 1).enumerated() {
+            value.turn(to: photo.date, url: photo.item.url, at: Double(i * plan.interval),
+                       hold: PhotoDateCue.hold(plan.interval), reduced: plan.reduceMotion)
+        }
+        cue = (slide, value)
+        return value
+    }
+
+    private func title(_ c: CGContext, _ level: PhotoDateCue.Level?, index: Int) throws {
+        guard let level else { return }
+        let input = try photo(index), rect = fitted(input, in: canvas)
+        // 按合成好的画面量，字落在照片外的模糊边上时也对
+        let bright = try brights[index] ?? DateMark.isBright(mounted(index, size: canvas.size), photo: canvas, area: DateMark.Title(level.date, photo: rect, screen: canvas).sample)
+        brights[index] = bright
+        DateMark.title(c, level, photo: rect, screen: canvas, bright: bright)
+    }
+
+    private func compose(_ slide: Int, progress p: CGFloat, wall: [PhotoDateCue.Level],
+                         titles: (leaving: PhotoDateCue.Level?, current: PhotoDateCue.Level?)) throws -> CGImage {
         guard let c = CGContext(data: nil, width: plan.width, height: plan.height, bitsPerComponent: 8,
                                 bytesPerRow: 0, space: space, bitmapInfo: format) else {
             throw CocoaError(.fileWriteOutOfSpace)
@@ -87,7 +115,6 @@ final class MovieRenderer {
         projections = projections.filter { needed.contains($0.key) }
         let moving = !plan.reduceMotion && p < 1
         let current = p < 0.5 ? first : slide
-        let month = plan.showMonth ? plan.photos[current].month : ""
         let labelAlpha = abs(2 * p - 1)
         switch plan.effect {
         case .plain:
@@ -98,21 +125,16 @@ final class MovieRenderer {
             }
             c.draw(try mounted(slide, size: canvas.size), in: canvas)
             c.setAlpha(1)
+            try title(c, titles.leaving, index: slide - 1)
+            try title(c, titles.current, index: slide)
         case .paper, .hall:
             try galleryMovie(c, position: moving ? CGFloat(first) + p : CGFloat(current), current: current,
-                             month: month, opacity: labelAlpha, suspended: plan.effect == .paper)
+                             opacity: labelAlpha, suspended: plan.effect == .paper, wall: wall)
         case .camera:
-            try cameraMovie(c, index: current, month: month, opacity: labelAlpha, turn: moving ? p : 1)
+            try cameraMovie(c, index: current, turn: moving ? p : 1)
         case .projector:
             try projectorMovie(c, from: moving ? first : current, to: moving ? slide : current,
                                elapsed: Double(p) * ProjectorPass.duration)
-        }
-        if plan.effect != .paper, plan.effect != .camera, !month.isEmpty {
-            c.saveGState()
-            c.setAlpha(labelAlpha)
-            c.setShadow(offset: .zero, blur: 8, color: color(0x000000))
-            text(c, month, x: 960, y: 31, width: 780, size: 25, ink: 0xfff5e0)
-            c.restoreGState()
         }
         // 减弱动态时保留短暂明暗变化，取消位移、旋转及机械快门。
         if p < 1, plan.effect != .plain, plan.reduceMotion {
@@ -139,6 +161,12 @@ final class MovieRenderer {
         }
         c.interpolationQuality = .high
         c.draw(input, in: rect)
+        // 放映机的日期和照片一起曝在片上，随它移动、回焦、明暗
+        if plan.effect == .projector, let date = plan.photos[index].date {
+            c.scaleBy(x: scale, y: scale)
+            let gate = CGRect(origin: .zero, size: size)
+            DateMark.exposure(c, date, photo: fitted(input, in: gate), gate: gate)
+        }
         guard let image = c.makeImage() else { throw CocoaError(.fileWriteUnknown) }
         if plan.effect == .paper || plan.effect == .hall {
             // 投影纹理持有成品，释放原图，避免保留五张 4K 解码源。
@@ -246,7 +274,7 @@ final class MovieRenderer {
                              endRadius: 1030, options: [.drawsAfterEndLocation, .drawsBeforeStartLocation])
     }
 
-    /// 只在主相纸显示题注。长片名按排版宽度截短，确保不会盖住年月。
+    /// 只在主相纸显示题注。长片名按排版宽度截短，确保不会盖住日期。
     func text(_ c: CGContext, _ string: String, x: CGFloat, y: CGFloat, width: CGFloat,
                       size: CGFloat, ink: Int, font: String = "Menlo") {
         guard !string.isEmpty, width > size else { return }

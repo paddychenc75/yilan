@@ -365,7 +365,7 @@ struct NoSimpleModeKeyTests {
         AppSettings.Key.pairRawJPEG, AppSettings.Key.pairLivePhoto, AppSettings.Key.moveCompanions, AppSettings.Key.keepZoom,
         AppSettings.Key.didShowPairHintRaw, AppSettings.Key.didShowPairHintLive,
         AppSettings.Key.defaultSort, AppSettings.Key.sortOverride, AppSettings.Key.dateGrouping, AppSettings.Key.groupDate, AppSettings.Key.groupsNewestFirst,
-        AppSettings.Key.slideshowInterval, AppSettings.Key.slideshowLoop, AppSettings.Key.presentationSound, AppSettings.Key.presentationMusic,
+        AppSettings.Key.slideshowInterval, AppSettings.Key.slideshowLoop, AppSettings.Key.presentationSound, AppSettings.Key.presentationMusic, AppSettings.Key.presentationDate,
         AppSettings.Key.slideshowShuffle, AppSettings.Key.favoriteFolders,
         AppSettings.Key.favoriteFolders2, AppSettings.Key.shortcutOverrides,
         // v0.8 边栏

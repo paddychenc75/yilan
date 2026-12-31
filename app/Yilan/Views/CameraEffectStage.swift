@@ -101,6 +101,7 @@ struct CameraEffectStage: View {
         let window = CameraMechanism.screen
         let shown = action.turn < 0.5 ? (change?.previous ?? frame) : frame
         let ambient = model.settings.ambientBackground && !ShotHooks.ambientOff
+        let date = model.presentationDate(for: shown.url)
         return ZStack(alignment: .topLeading) {
             shown.photo.mounted(CGSize(width: window.width * k, height: window.height * k), ambient: ambient,
                                 video: model.effectVideoOwner(for: shown.url, in: .camera))
@@ -109,6 +110,19 @@ struct CameraEffectStage: View {
             Canvas { context, _ in
                 context.withCGContext { c in
                     c.scaleBy(x: k, y: k)
+                    if let date {
+                        // 日期在照片上、快门帘下面
+                        let fit = shown.photo.printSize(window.size)
+                        let screen = CGRect(origin: .zero, size: window.size)
+                        c.saveGState()
+                        c.translateBy(x: window.minX, y: window.maxY)
+                        c.scaleBy(x: 1, y: -1)
+                        c.clip(to: screen)
+                        DateMark.digits(c, date, photo: CGRect(x: screen.midX - fit.width / 2, y: screen.midY - fit.height / 2,
+                                                               width: fit.width, height: fit.height),
+                                        screen: screen, unit: max(1, 10 / max(1, DateMark.digitHeight * k)))
+                        c.restoreGState()
+                    }
                     action.draw(in: c)
                 }
             }

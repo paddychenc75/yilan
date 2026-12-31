@@ -25,10 +25,10 @@ struct MovieExporterTests {
     private func plan(_ effect: ViewingEffect = .plain, score: PresentationScore? = nil,
                       interval: Int = 2, width: Int = 640, volume: Float = 0.8) throws -> MoviePlan {
         let photos = try ["IMG_2052.jpg", "aurora.jpg"].map {
-            MoviePhoto(item: try MetaFixtures.item(MetaFixtures.sample.appendingPathComponent($0)), month: "", rotation: 0)
+            MoviePhoto(item: try MetaFixtures.item(MetaFixtures.sample.appendingPathComponent($0)), rotation: 0)
         }
         return MoviePlan(photos: photos, interval: interval, width: width, height: width * 9 / 16,
-                         effect: effect, reduceMotion: false, caption: "", showMonth: false, score: score, volume: volume)
+                         effect: effect, reduceMotion: false, caption: "", score: score, volume: volume)
     }
 
     // 保留样片时用 TEST_RUNNER_YILAN_MOVIE_SAMPLES 指向一个新目录，常规测试自行清理。
@@ -47,9 +47,9 @@ struct MovieExporterTests {
         defer { if temporary { try? FileManager.default.removeItem(at: folder) } }
         let url = folder.appendingPathComponent("paper-4k.mp4")
         let item = try MetaFixtures.item(MetaFixtures.sample.appendingPathComponent("IMG_2052.jpg"))
-        let photo = MoviePhoto(item: item, month: "2020 / 08", rotation: 0)
+        let photo = MoviePhoto(item: item, date: PhotoDate(clock: 1_597_000_000, style: .month), rotation: 0)
         let movie = MoviePlan(photos: [photo], interval: 2, width: 3840, height: 2160, effect: .paper,
-                              reduceMotion: true, caption: "Summer", showMonth: true, score: .hall, volume: 1)
+                              reduceMotion: true, caption: "Summer", score: .hall, volume: 1)
         try await MovieExporter.write(movie, to: url) { _ in }
         let asset = AVURLAsset(url: url)
         let videos = try await asset.loadTracks(withMediaType: .video)
@@ -205,7 +205,7 @@ struct MovieExporterTests {
         // 总长相同时配乐编排相同，第一张停留期间一致，只有换片处多出过片声。
         let photo = try plan(score: .camera, interval: 30).photos[0]
         let once = MoviePlan(photos: [photo], interval: 60, width: 640, height: 360, effect: .plain, reduceMotion: false,
-                             caption: "", showMonth: false, score: .camera, volume: 0.8)
+                             caption: "", score: .camera, volume: 0.8)
         let turning = try #require(try MovieAudio(plan(score: .camera, interval: 30)))
         let still = try #require(try MovieAudio(once, reusing: turning))
         #expect(try slice(turning, 10 * rate) == slice(still, 10 * rate))

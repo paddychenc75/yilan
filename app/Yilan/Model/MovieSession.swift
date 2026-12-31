@@ -45,10 +45,13 @@ final class MovieSession: Identifiable {
     var interval: Int
     var height = 1080
     var order = MovieScope.Order.grid
-    var showMonth = false
     var showCaption = false
     /// 和放映共用同一个选择，在这里换了放映也跟着换（VX2-09）
     let options: PresentationOptions
+    var dateStyle: PhotoDateStyle {
+        get { options.date }
+        set { options.date = newValue }
+    }
     var score: PresentationScore? {
         get { options.score }
         set { options.score = newValue }
@@ -104,21 +107,16 @@ final class MovieSession: Identifiable {
     }
 
     private func arrange() {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "yyyy / MM"
         photos = scope.arranged(order, dates: dates).map { item in
-            let month = showMonth ? dates[item.url].map { formatter.string(from: Date(timeIntervalSince1970: $0)) } : nil
-            return MoviePhoto(item: item, month: month ?? "", rotation: item.url == rotated ? rotation : 0)
+            MoviePhoto(item: item, date: PhotoDate(clock: dates[item.url], style: dateStyle), rotation: item.url == rotated ? rotation : 0)
         }
     }
 
-    /// 未读过的元数据只在选择年月或按拍摄时间排列时读取，不拖慢默认预览。
+    /// 未读过的元数据只在显示日期或按拍摄时间排列时读取，不拖慢默认预览。
     func updateOrder() async {
         pause()
         image = nil
-        if (order == .date || showMonth) && !missingDates.isEmpty {
+        if (order == .date || dateStyle != .none) && !missingDates.isEmpty {
             loadingDates = true
             while let item = missingDates.last {
                 let record = await CaptureReader.read(item)
@@ -136,7 +134,7 @@ final class MovieSession: Identifiable {
         let h = preview ? 540 : height
         return MoviePlan(photos: photos, interval: interval, width: h * 16 / 9, height: h,
                          effect: effect, reduceMotion: reduceMotion,
-                         caption: showCaption && effect == .paper ? name : "", showMonth: showMonth,
+                         caption: showCaption && effect == .paper ? name : "",
                          score: muted ? nil : resolvedScore, volume: volume, music: muted ? nil : music, ambientBackground: ambientBackground)
     }
 
@@ -186,10 +184,13 @@ final class MovieSession: Identifiable {
         seconds = play && time >= duration ? 0 : max(0, min(time, duration))
         let plan = plan(preview: true)
         let start = seconds
+        // 无特效的日期开播后才淡入。停在开头时画它已经亮起的那一刻，否则选了日期预览里看不到（VX2-13）
+        let still = !play && start == 0 && effect == .plain && dateStyle != .none
+            ? PhotoDateCue.titleDelay + PhotoDateCue.titleIn : start
         playing = play
         playback = Task { [weak self, preview] in
             do {
-                let first = try await preview.image(plan, at: start)
+                let first = try await preview.image(plan, at: still)
                 try Task.checkCancellation()
                 self?.image = first
                 guard play else { return }

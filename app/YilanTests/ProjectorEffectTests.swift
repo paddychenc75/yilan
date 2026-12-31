@@ -69,12 +69,12 @@ struct ProjectorEffectTests {
     func movieSequence() throws {
         let photos = try ["aurora.jpg", "IMG_2052.jpg"].map { name in
             MoviePhoto(item: try MetaFixtures.item(MetaFixtures.sample.appendingPathComponent(name)),
-                       month: "", rotation: 0)
+                       rotation: 0)
         }
         func renderer(reduced: Bool) -> MovieRenderer {
             MovieRenderer(plan: MoviePlan(photos: photos, interval: 2, width: 640, height: 360,
                                            effect: .projector, reduceMotion: reduced, caption: "",
-                                           showMonth: false, score: nil, volume: 0))
+                                           score: nil, volume: 0))
         }
         func frame(_ renderer: MovieRenderer, at i: Int) throws -> Data {
             let image = try renderer.image(frame: i)

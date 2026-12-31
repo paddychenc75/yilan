@@ -47,10 +47,10 @@ enum PresentationScore: String, CaseIterable, Sendable {
     var detail: String {
         switch self {
         case .single: String(localized: "轻钢琴与纸面轻触")
-        case .hall: String(localized: "弦乐与空间回响")
-        case .paper: String(localized: "木吉他、钢琴与相纸声")
-        case .camera: String(localized: "爵士乐与机械过片")
-        case .projector: String(localized: "室内乐与片门声")
+        case .hall: String(localized: "钢琴、竖琴与空间回响")
+        case .paper: String(localized: "木吉他与相纸声")
+        case .camera: String(localized: "电钢琴与机械过片")
+        case .projector: String(localized: "旧钢琴与片门声")
         }
     }
 
@@ -200,6 +200,13 @@ final class PresentationOptions {
     /// 用户自己选的那一首，只记一首。换回自带后仍留在菜单里
     var music: URL? { didSet { settings?.presentationMusic = music?.path } }
     var musicMissing = false
+    /// 画面上显示不显示拍摄日期，放映和导出短片共用，重启后还在（VA6-37）
+    var date = PhotoDateStyle.none { didSet { settings?.presentationDate = date } }
+    /// 本次放映提前读到的拍摄信息。文件夹的索引读到后以索引为准
+    var records: [URL: CaptureRecord] = [:]
+    /// 本次放映里环幕和无特效的日期进行到哪了，每次开播从头记
+    var cue = PhotoDateCue()
+    @ObservationIgnored var cueURL: URL?
     /// 选完音乐后加一，放映选项重新打开
     var reopened = 0
     @ObservationIgnored var settings: AppSettings?

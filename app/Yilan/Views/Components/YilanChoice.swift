@@ -41,6 +41,14 @@ struct YilanSegments<Value: Hashable>: View {
     }
 }
 
+// macOS 26 起仅拉伸外框仍会按文字宽度绘制，给系统分段本身传入可伸展尺寸。
+extension YilanSegments {
+    @ViewBuilder func fillingRow() -> some View {
+        if #available(macOS 26.0, *) { buttonSizing(.flexible) }
+        else { self }
+    }
+}
+
 /// 使用稳定的业务值作选项标识，标题可本地化，也可以重名。菜单项的勾选由系统绘制。
 struct YilanMenuPicker<Value: Hashable>: View {
     let label: String

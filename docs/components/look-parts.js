@@ -9,7 +9,7 @@
     lkLine:'M3 12h18M3 5h10M3 19h14',
     lkNote:'M9 18V5l10-2v13M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M19 16a3 3 0 1 1-6 0 3 3 0 1 1 6 0'
   })
-  const songs=[['跟随特效','晨光'],['晨光','轻钢琴与纸面轻触'],['远岸','弦乐与空间回响'],['潮汐手记','木吉他、钢琴与相纸声'],['街角暗房','爵士乐与机械过片'],['晚场','室内乐与片门声']]
+  const songs=[['跟随特效','晨光'],['晨光','轻钢琴与纸面轻触'],['远岸','钢琴、竖琴与空间回响'],['潮汐手记','木吉他与相纸声'],['街角暗房','电钢琴与机械过片'],['晚场','旧钢琴与片门声']]
 
   registerComponent({
     name:'下拉',api:'YilanDropdown',icon:'menuPick',group,source:'Components/YilanDropdown',test:'YilanDropdownTests',

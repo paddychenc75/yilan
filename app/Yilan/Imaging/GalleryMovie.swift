@@ -1,5 +1,6 @@
 import CoreGraphics
 import CoreImage
+import CoreText
 import Foundation
 
 /// 照片、相纸、题注和吊线共用同一个透视变换。局部坐标从左上开始，输出到 Quartz 左下原点。
@@ -44,8 +45,8 @@ private struct GalleryPlane {
 
 extension MovieRenderer {
     /// 短片是一段有限的展墙，首尾不借用另一端补空位。交接时依镜头距离从后向前绘制。
-    func galleryMovie(_ c: CGContext, position: CGFloat, current: Int, month: String, opacity: CGFloat,
-                      suspended: Bool) throws {
+    func galleryMovie(_ c: CGContext, position: CGFloat, current: Int, opacity: CGFloat,
+                      suspended: Bool, wall: [PhotoDateCue.Level] = []) throws {
         c.saveGState()
         defer { c.restoreGState() }
         let reach = suspended ? 2 : 1
@@ -59,12 +60,17 @@ extension MovieRenderer {
             for (i, pose) in panels.sorted(by: { $0.1.zIndex < $1.1.zIndex }) {
                 let distance = abs(CGFloat(i) - position)
                 guard distance < 2.5 else { continue }
-                try hangingPrint(c, index: i, layout: layout, pose: pose, month: month,
+                try hangingPrint(c, index: i, layout: layout, pose: pose,
                                  opacity: current == i ? opacity : 0, visibility: min(1, 5 - 2 * distance))
             }
         } else {
             backdrop(c, center: 0x3b3935, edge: 0x0a0a0a)
             let hall = HallLayout(size: canvas.size)
+            // 日期写在墙上，照片从它前面转过去
+            for level in wall {
+                DateMark.wall(c, level, photo: CGRect(x: canvas.midX - hall.frame.width / 2, y: canvas.midY - hall.frame.height / 2,
+                                                     width: hall.frame.width, height: hall.frame.height), top: canvas.maxY)
+            }
             let panels = (first...last).map { ($0, hall.pose(CGFloat($0) - position)) }
             for (i, pose) in panels.sorted(by: { $0.1.zIndex < $1.1.zIndex }) {
                 try galleryPanel(c, index: i, frame: hall.frame, pose: pose)
@@ -175,7 +181,7 @@ private extension MovieRenderer {
     }
 
     func hangingPrint(_ c: CGContext, index: Int, layout: SuspendedLayout, pose: SuspendedLayout.Pose,
-                      month: String, opacity: CGFloat, visibility: CGFloat) throws {
+                      opacity: CGFloat, visibility: CGFloat) throws {
         let frame = layout.frame
         let plane = GalleryPlane(canvas: canvas, frame: frame, offset: pose.offset, scale: pose.scale,
                                  depth: pose.depth, yaw: pose.angle, roll: pose.roll)
@@ -222,8 +228,9 @@ private extension MovieRenderer {
             c.draw(panel.image, in: panel.bounds)
             c.restoreGState()
         }
-        if opacity > 0 && (!month.isEmpty || !plan.caption.isEmpty) {
-            imprint(c, plane: plane, layout: layout, month: month, opacity: opacity)
+        let date = plan.photos[index].date
+        if date != nil || (opacity > 0 && !plan.caption.isEmpty) {
+            imprint(c, plane: plane, layout: layout, date: date, opacity: opacity)
         }
         c.setFillColor(color(0, pose.shade))
         c.fill(bounds)
@@ -233,24 +240,28 @@ private extension MovieRenderer {
         }
     }
 
-    /// 题注附着于当前相纸下缘；片号与日期不印到前后展位。
-    func imprint(_ c: CGContext, plane: GalleryPlane, layout: SuspendedLayout, month: String, opacity: CGFloat) {
+    /// 每张相纸都写自己的日期，跟着相纸走。题注只印在当前这张，换片时淡出淡入。
+    func imprint(_ c: CGContext, plane: GalleryPlane, layout: SuspendedLayout, date: PhotoDate?, opacity: CGFloat) {
         let photo = layout.photoRect
         let foot = layout.frame.height - photo.maxY
         let y = photo.maxY + foot / 2
         let a = plane.point(photo.minX, y), b = plane.point(photo.maxX, y)
-        let width = hypot(b.x - a.x, b.y - a.y)
-        let date = month.isEmpty ? 0 : (plan.caption.isEmpty ? photo.width : photo.width * 0.23)
-        let title = photo.width - date
         c.saveGState()
-        c.setAlpha(opacity)
+        defer { c.restoreGState() }
         c.translateBy(x: a.x, y: a.y)
         c.rotate(by: atan2(b.y - a.y, b.x - a.x))
-        c.scaleBy(x: width / photo.width, y: plane.scale)
-        text(c, plan.caption, x: title / 2, y: 0, width: title - 8,
-             size: foot * 0.73, ink: 0x3c3931, font: "SnellRoundhand")
-        text(c, month, x: photo.width - date / 2, y: 0, width: date - 8, size: foot * 0.57, ink: 0x6b5540)
-        c.restoreGState()
+        c.scaleBy(x: hypot(b.x - a.x, b.y - a.y) / photo.width, y: plane.scale)
+        let used = date.map { DateMark.note(c, $0, width: photo.width, foot: foot) }
+        guard opacity > 0, !plan.caption.isEmpty else { return }
+        // 日期先占右边。题注居中，放不下先往左让，再长就省略
+        let font = "SnellRoundhand", size = foot * 0.73
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: plan.caption, attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateWithName(font as CFString, size, nil)
+        ]))
+        let room = photo.width - (used.map { $0 + 34 } ?? 8)
+        let need = min(DateMark.width(line) + 4, room)
+        c.setAlpha(opacity)
+        text(c, plan.caption, x: min(photo.width / 2, room - need / 2), y: 0, width: need, size: size, ink: 0x3c3931, font: font)
     }
 
     func hanger(_ c: CGContext, plane: GalleryPlane, x: CGFloat, width: CGFloat, alpha: CGFloat) {

@@ -56,7 +56,7 @@ struct MovieEditor: View {
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled()
         .onExitCommand(perform: back)
-        .task(id: DateRequest(order: session.order, month: session.showMonth)) { await session.updateOrder() }
+        .task(id: DateRequest(order: session.order, style: session.dateStyle)) { await session.updateOrder() }
         .onChange(of: session.interval) { session.seek(to: 0) }
         .onChange(of: session.effect) { refresh() }
         .onChange(of: session.options.sound) { refresh() }
@@ -69,7 +69,7 @@ struct MovieEditor: View {
 
     private struct DateRequest: Equatable {
         let order: MovieScope.Order
-        let month: Bool
+        let style: PhotoDateStyle
     }
 
     private func refresh() { session.seek(to: session.seconds, play: session.playing) }
@@ -139,9 +139,7 @@ struct MovieEditor: View {
                 default: "720p"
                 }
             }
-            choice(String(localized: "画面日期"), $session.showMonth, [false, true]) {
-                $0 ? String(localized: "年 / 月") : String(localized: "不显示")
-            }
+            choice(String(localized: "显示日期"), $session.dateStyle, PhotoDateStyle.allCases) { $0.title }
             choice(String(localized: "相纸题注"), $session.showCaption, [false, true],
                    unavailable: session.effect == .paper ? nil : String(localized: "仅限悬影")) {
                 $0 ? String(localized: "显示片名") : String(localized: "不显示")

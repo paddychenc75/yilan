@@ -327,7 +327,7 @@ struct SlideshowOptionsView: View {
                                   selection: Binding(get: { options.fromBeginning }, set: { options.fromBeginning = $0 }),
                                   minimumHeight: 0) {
                         $0 ? String(localized: "从头开始") : String(localized: "从第 \(index + 1) 项起")
-                    }.frame(width: 236)
+                    }.fillingRow().frame(width: 236)
                 }
             }
             if hasPhotos {
@@ -338,7 +338,14 @@ struct SlideshowOptionsView: View {
                                   selection: Binding(get: { model.settings.slideshowInterval },
                                                      set: { model.setSlideshowInterval($0) }), minimumHeight: 0) {
                         String(localized: "slideshow.interval.short \($0)", comment: "放映选项“每张停留”四段：英文用短写，整词放不下")
-                    }.frame(width: 236)
+                    }.fillingRow().frame(width: 236)
+                }
+                HStack {
+                    Text("显示日期")
+                    Spacer()
+                    YilanSegments(String(localized: "显示日期"), options: PhotoDateStyle.allCases,
+                                  selection: Binding(get: { options.date }, set: { options.date = $0 }), minimumHeight: 0) { $0.title }
+                        .fillingRow().frame(width: 236)
                 }
                 HStack {
                     PresentationChoice(model: model, kind: .score, menu: menu)

@@ -103,6 +103,7 @@ enum MusicFile {
 extension PresentationOptions {
     func readSound(_ settings: AppSettings) {
         self.settings = settings
+        date = settings.presentationDate
         music = settings.presentationMusic.map { URL(fileURLWithPath: $0) }
         let stored = PresentationSound(stored: settings.presentationSound)
         sound = stored == .music && music == nil ? .follow : stored

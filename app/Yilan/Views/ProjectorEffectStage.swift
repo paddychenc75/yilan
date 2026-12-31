@@ -58,6 +58,7 @@ struct ProjectorEffectStage: View {
     private struct Change {
         let start: ContinuousClock.Instant
         let previous: EffectPhoto
+        let previousURL: URL?
         let direction: CGFloat
         let duration: Double
         let fast: Bool
@@ -94,7 +95,7 @@ struct ProjectorEffectStage: View {
             let end = model.items.count - 1
             let wraps = end > 1 && abs(after.index - before.index) == end
             let forward = automatic || ((after.index > before.index) != wraps)
-            change = Change(start: now, previous: before.photo, direction: forward ? 1 : -1,
+            change = Change(start: now, previous: before.photo, previousURL: before.url, direction: forward ? 1 : -1,
                             duration: fast ? 0.16 : ProjectorPass.duration * (automatic ? 1 : 0.67), fast: fast)
             lastStart = now
         }
@@ -105,6 +106,16 @@ struct ProjectorEffectStage: View {
             try? await Task.sleep(until: deadline, clock: .continuous)
             guard !Task.isCancelled, active.start == change?.start else { return }
             change = nil
+        }
+    }
+
+    /// 日期曝在片上，跟着自己的照片走。1080 高的画面里片门高 972
+    private func exposure(_ photo: EffectPhoto, _ url: URL?) -> some View {
+        DateMarkLayer(date: model.presentationDate(for: url)) { c, date, size in
+            let fit = photo.printSize(size)
+            DateMark.exposure(c, date, photo: CGRect(x: (size.width - fit.width) / 2, y: (size.height - fit.height) / 2,
+                                                     width: fit.width, height: fit.height),
+                              gate: CGRect(origin: .zero, size: size), unit: max(size.height / 972, 11 / DateMark.filmSize))
         }
     }
 
@@ -132,10 +143,12 @@ struct ProjectorEffectStage: View {
                 Color(hex: 0x130d09)
                 if let change, fast || pass.pull < 1 {
                     change.previous.mounted(gate, ambient: ambient)
+                        .overlay { exposure(change.previous, change.previousURL) }
                         .blur(radius: fast ? 0 : 4 * pass.pull)
                         .offset(y: fast ? 0 : -distance * pass.pull)
                 }
                 frame.photo.mounted(gate, ambient: ambient, video: video)
+                    .overlay { exposure(frame.photo, frame.url) }
                     .overlay(.black.opacity(1 - pass.exposure))
                     // AVPlayerLayer 保持硬件合成，不把整个视频送进离屏模糊。
                     .blur(radius: video == nil ? pass.blur : 0)

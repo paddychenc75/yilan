@@ -1,9 +1,9 @@
 import Foundation
 
-/// 只存本次实际用到的媒体，不从当前网格补邻片。年月是拍摄地的当地年月。
+/// 只存本次实际用到的媒体，不从当前网格补邻片。没选显示日期或没有拍摄时间时 date 为 nil。
 struct MoviePhoto: Sendable, Equatable {
     let item: MediaItem
-    let month: String
+    var date: PhotoDate?
     let rotation: Int
 }
 
@@ -16,7 +16,6 @@ struct MoviePlan: Sendable, Equatable {
     let effect: ViewingEffect
     let reduceMotion: Bool
     let caption: String
-    let showMonth: Bool
     let score: PresentationScore?
     let volume: Float
     /// 用户自己的音乐。`score` 仍是它读不了时换回的那一首

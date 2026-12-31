@@ -36,7 +36,7 @@ struct ArrangementMenu: View {
                       ascending: model.sortOrder.ascending) { ascending in
                 model.applySort(.init(key: model.sortOrder.key, ascending: ascending))
             }
-            .fillingSortRow()
+            .fillingRow()
             .padding(.top, 9)
             separator
             HStack {
@@ -83,7 +83,7 @@ struct ArrangementMenu: View {
             YilanSegments(label, options: DateGrouping.allCases,
                           selection: Binding(get: { model.dateGrouping }, set: { model.applyDateGrouping($0) }),
                           minimumHeight: 0) { $0.title }
-                .fillingSortRow()
+                .fillingRow()
                 .padding(.top, 8)
             if model.dateGrouping != .none {
                 groupDate.padding(.top, 12)
@@ -120,7 +120,7 @@ struct ArrangementMenu: View {
             direction(label: label, key: .captureTime, ascending: !model.groupsNewestFirst) { ascending in
                 model.applyDateGrouping(model.dateGrouping, newestFirst: !ascending)
             }
-            .fillingSortRow()
+            .fillingRow()
             .frame(width: max(168, 2 * (textWidth + 24)))
         }
     }
@@ -159,13 +159,5 @@ struct ArrangementMenu: View {
             }
             dismiss()
         })
-    }
-}
-
-// macOS 26 起仅拉伸外框仍会按文字宽度绘制，给系统分段本身传入可伸展尺寸。
-private extension YilanSegments {
-    @ViewBuilder func fillingSortRow() -> some View {
-        if #available(macOS 26.0, *) { buttonSizing(.flexible) }
-        else { self }
     }
 }

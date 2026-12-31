@@ -81,9 +81,9 @@ struct VideoEffectTests {
         let folder = try MetaFixtures.copy(["river.mp4"])
         defer { try? FileManager.default.removeItem(at: folder) }
         let photo = MoviePhoto(item: try MetaFixtures.item(MetaFixtures.sample.appendingPathComponent("aurora.jpg")),
-                               month: "", rotation: 0)
+                               rotation: 0)
         let plan = MoviePlan(photos: [photo], interval: 2, width: 320, height: 180, effect: .projector,
-                             reduceMotion: true, caption: "", showMonth: false, score: nil, volume: 0)
+                             reduceMotion: true, caption: "", score: nil, volume: 0)
         try await MovieExporter.write(plan, to: folder.appendingPathComponent("film.mp4")) { _ in }
         let model = try T5.model(folder)
         defer { model.video.stop() }

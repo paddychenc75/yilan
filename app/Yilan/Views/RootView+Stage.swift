@@ -13,6 +13,7 @@ extension RootView {
         let usesEffect = model.usesPrintStage
         return ZStack(alignment: .topLeading) {
             ambientGlow(layout)
+            if model.presentationDateKey.scene == .hall, ambientOn { HallDateWall() }
             imageStage(layout, coveredByEffect: usesEffect)
                 // 放大着时照片只画在照片区里（画板 555）：不伸到标题栏和缩略图栏下面，信息行的字不压在照片上。
                 // 只裁画出来的样子，整块照旧接拖动、滚轮；能拖到哪按同一块算（zoomClipInsets → ImageStageView）
@@ -25,8 +26,18 @@ extension RootView {
                     .frame(width: area.width, height: area.height)
                     .position(x: area.midX, y: area.midY)
             }
+            TitleDateLayer(model: model, photo: fittedPhotoRect(layout), size: layout.size, covers: dateCovers(layout))
         }
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+        .onChange(of: model.presentationDateKey, initial: true) { model.turnPresentationDate(from: $0, to: $1, reduced: reduceMotion) }
+        .task(id: model.presentationDateNeeds) { await model.readPresentationDates(model.presentationDateNeeds) }
+    }
+
+    /// 放映中此刻盖在画面上的控制条和底片
+    private func dateCovers(_ layout: StageLayout) -> [CGRect] {
+        guard let show = model.slideshow else { return [] }
+        return [model.floatingBarVisible ? layout.presentationBar(width: model.slideshowRuntime.barWidth) : .zero,
+                show.stripVisible ? layout.presentationStrip : .zero].filter { !$0.isEmpty }
     }
 
     private func effectArea(_ layout: StageLayout) -> CGRect {

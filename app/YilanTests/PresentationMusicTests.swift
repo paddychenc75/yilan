@@ -26,8 +26,8 @@ struct PresentationMusicTests {
 
     private func plan(_ music: URL?, seconds: Int = 10, volume: Float = 1, count: Int = 2) throws -> MoviePlan {
         let item = try MetaFixtures.item(MetaFixtures.sample.appendingPathComponent("IMG_2052.jpg"))
-        return MoviePlan(photos: Array(repeating: MoviePhoto(item: item, month: "", rotation: 0), count: count), interval: seconds / count,
-                         width: 320, height: 180, effect: .plain, reduceMotion: true, caption: "", showMonth: false,
+        return MoviePlan(photos: Array(repeating: MoviePhoto(item: item, rotation: 0), count: count), interval: seconds / count,
+                         width: 320, height: 180, effect: .plain, reduceMotion: true, caption: "",
                          score: .single, volume: volume, music: music)
     }
 
