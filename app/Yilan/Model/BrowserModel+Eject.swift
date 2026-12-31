@@ -37,6 +37,8 @@ extension BrowserModel {
                 showToast(symbol: "exclamationmark.triangle", text: Self.ejectCopyingText(volume.name), tone: .warning, solid: true, duration: 4)
                 return
             }
+            // 刚打的星还没写完：写完再推，不然盘走了星级就丢了（0.9.1 B2）
+            while pendingRatingWrites > 0 { try? await Task.sleep(for: .milliseconds(10)) }
             // 停下一览自己对这组盘的使用（SB-153）：当前文件夹的监视、大图（视频、实况、解码）。边栏只有一层，不读、不监视任何层
             // （v0.8 第六部分），没有要停的。O_EVTONLY 的监视本来就不挡推出（实验 X15），照规格先停、推不出去再恢复
             let here = currentFolderIsOn(group)

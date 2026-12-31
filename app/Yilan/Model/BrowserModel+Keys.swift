@@ -243,7 +243,8 @@ extension BrowserModel {
         // 批量确认框、结束提示框：只有回车和 Esc 起作用，交给框里的按钮（spec X3-03、X3-04）
         if batchModalOpen { return !(event.keyCode == 36 || event.keyCode == 76 || event.keyCode == 53) }
         // 「正在核对…」（当场验明，0.5 秒之前也算）：Esc 取消核对，其他按键都不响应（PR-24；期间不能再叠一个会动文件的操作）
-        if pairCheckRunning {
+        // 等星级写完再动文件时也一样（0.9.1 B2）
+        if pairCheckRunning || ratingWaits > 0 {
             if event.keyCode == 53 { _ = viewMode == .grid ? handleEscapeInGrid() : handleEscapeInGallery() }
             return true
         }
@@ -568,6 +569,8 @@ extension BrowserModel {
     func handleEscapeInGallery() -> Bool {
         // 正在找上一个 / 下一个文件夹：只取消找，不退出铺满、全屏（v0.8 GO-20）
         if cancelFolderSearch() { return true }
+        // 正在等星级写完：只取消这次移动、删除（0.9.1 B2）
+        if cancelRatingWait() { return true }
         // 「正在核对…」时只取消核对（PR-24）
         if pairCheckRunning { cancelPairCheck(); return true }
         // 倍速菜单开着时只关它（VX-56、VT-04）
@@ -593,6 +596,8 @@ extension BrowserModel {
     func handleEscapeInGrid() -> Bool {
         // 正在找上一个 / 下一个文件夹：只取消找（v0.8 GO-20）
         if cancelFolderSearch() { return true }
+        // 正在等星级写完：只取消这次移动、删除（0.9.1 B2）
+        if cancelRatingWait() { return true }
         // 「正在核对…」时只取消核对（PR-24）
         if pairCheckRunning { cancelPairCheck(); return true }
         if tagsPanelOpen { closeTagsPanel(); return true }

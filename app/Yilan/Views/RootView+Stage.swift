@@ -635,6 +635,10 @@ extension RootView {
                 PairCheckBanner(progress: check)
                     .padding(.top, toastTop)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
+            } else if model.savingRatings {
+                SavingRatingsBanner()
+                    .padding(.top, toastTop)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
             }
 
             // 批量操作：进度条在顶部栏下面（spec X3-07）

@@ -171,6 +171,11 @@ final class BrowserModel {
     internal(set) var pairCheck: PairCheckProgress?
     /// 当场验的那组并发任务；不为 nil = 正在核对（0.5 秒之前也算，Esc 同样取消）
     @ObservationIgnored var pairCheckTask: Task<PairVerdicts, Never>?
+    /// 要动文件，但它们的星级还没写完，正在等（0.9.1 B2）：Esc 不等了，什么都不动
+    @ObservationIgnored var ratingWaits = 0
+    @ObservationIgnored var ratingWaitCancels = 0
+    /// 等了 0.5 秒以上：顶部显示「正在保存星级…」
+    internal(set) var savingRatings = false
     /// 当场验读文件用的读取器（测试换成慢的、说「不是一对」的）；nil = CaptureReader.read
     @ObservationIgnored var pairCheckReader: PairVerifier.Reader?
     /// 实况照片的小播放器（C13，PR2）：声音跟着 video 的静音和音量走
@@ -542,6 +547,12 @@ final class BrowserModel {
     @ObservationIgnored var unconfirmedRatingEntries: [URL: Int] = [:]
     @ObservationIgnored var pendingRatingWrites = 0
     @ObservationIgnored var inFlightRatingWrites: [URL: Int] = [:]
+    /// 正在写的文件最后会写成几星
+    @ObservationIgnored var writingRatings: [URL: Int] = [:]
+    /// 界面已经先变、还没轮到写的打星次数（按文件）
+    @ObservationIgnored var ratingsShownAhead: [URL: Int] = [:]
+    /// 第几次打开文件夹（每次清空星级加一）：离开又回来，地址一样，但已经不是同一次
+    @ObservationIgnored var ratingVisit = 0
     @ObservationIgnored var sidecars: SidecarIndex = .empty
     @ObservationIgnored let ratingWriter = RatingWriter()
     @ObservationIgnored var ownWrites = OwnWriteLedger()

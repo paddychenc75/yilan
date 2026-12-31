@@ -81,6 +81,20 @@ struct EjectTests {
         #expect(fake.count == 1)
     }
 
+    @Test("刚打的星还没写完就点推出：先写完再推（0.9.1 B2）")
+    func waitsForRatings() async throws {
+        let (m, volume, _) = try card()
+        let ejected = LockedFlag()
+        m.volumeEjector.eject = { _, _ in ejected.set(); return .ejected }
+        m.pendingRatingWrites = 1
+        m.ejectVolume(volume.mountPoint)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!ejected.isSet && m.ejectingVolumes.contains(volume.mountPoint))
+        m.pendingRatingWrites = 0
+        await settle(m)
+        #expect(ejected.isSet)
+    }
+
     @Test("正在看这个盘上的文件夹：推之前先停大图（视频、解码）；推出成功回到欢迎页、盘从“位置”消失、不出提示（SB-153 至 SB-155）")
     func ejectCurrent() async throws {
         let (m, volume, _) = try card()
@@ -395,4 +409,11 @@ struct EjectTests {
         }
         #expect(gone, "推出后映像还挂着（只推了 APFS 合成盘）")
     }
+}
+
+private final class LockedFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    func set() { lock.withLock { value = true } }
+    var isSet: Bool { lock.withLock { value } }
 }

@@ -558,7 +558,11 @@ extension BrowserModel {
     func batchDidEnd() {
         if terminateAfterBatch {
             terminateAfterBatch = false
-            NSApp.reply(toApplicationShouldTerminate: true)
+            // 没写完的星级和平时退出一样等（最多 3 秒，spec S-20）
+            Task {
+                await flushRatingWrites()
+                NSApp.reply(toApplicationShouldTerminate: true)
+            }
         }
     }
 
@@ -630,67 +634,45 @@ extension BrowserModel {
             showBatchRatingFailure(changing.isEmpty ? photos.count : changing.count)
             return
         }
-        let ready = planRatingIfReady(for: photos)
-        // 星级都读到了才当场写；有没读到的先在后台读，免得旧值按 0 记（C7–C12 审查第 3 条）
-        if let plan = ready, !plan.units.contains(where: { $0.files.contains { ratings[$0.item.url] == nil } }) {
+        // 前面没有排着的、星级都读到了才当场写；有没读到的先在后台读，免得旧值按 0 记（C7–C12 审查第 3 条）
+        if ratingPlansPending == 0, let plan = planRatingIfReady(for: photos),
+           !plan.units.contains(where: { $0.files.contains { ratings[$0.item.url] == nil } }) {
             applyBatchRating(value, plan: plan)
             return
         }
-        // 等写完的测试、退出前的等待都算上这一次（排上写入后才减）；排上之前不接 ⌘Z（审查第 1 条）
-        pendingRatingWrites += 1
-        ratingPlansPending += 1
-        let folder = folderURL
-        let index = sidecars
-        let groups = photos.map { ($0, grouping.group(forFile: $0.url)) }
-        let cancels = pairCheckCancels
-        let previous = ratingPlanChain
-        ratingPlanChain = Task {
-            // 前面还有没排上写入的打星：等它，按按键的顺序写（审查第 2 条）
-            await previous?.value
-            var plan = ready
-            if pairCheckCancels != cancels {
-                plan = OpPlan(cancelled: true)
-            } else if plan == nil || previous != nil {
-                plan = await planUnits(for: photos, action: .rate)
-            }
-            if pairCheckCancels != cancels { plan?.cancelled = true }
-            if let plan, !plan.cancelled, folderURL == folder {
-                await loadRatingsInBackground(plan.units.flatMap { $0.files.map(\.item) })
-            }
-            pendingRatingWrites = max(0, pendingRatingWrites - 1)
-            ratingPlansPending = max(0, ratingPlansPending - 1)
-            guard folderURL == folder else {
-                // 期间换了文件夹：和单张一样按旧文件夹写完，不静默丢掉；按过 Esc 的除外
-                if pairCheckCancels == cancels { finishRatingInLeftFolder(value, items: groups, op: nil, sidecars: index) }
-                return
-            }
-            guard let plan, !plan.cancelled else { return }
-            applyBatchRating(value, plan: plan)
+        // 排队：按按键的先后写，排上之前不接 ⌘Z（审查第 1、2 条）
+        enqueueRatingPlan(value, items: photos.map { ($0, grouping.group(forFile: $0.url)) }) { [self] in
+            if ratingPlansPending == 1, let ready = planRatingIfReady(for: photos) { return ready }
+            let plan = await planUnits(for: photos, action: .rate)
+            return plan.cancelled ? nil : plan
+        } apply: { [self] plan in
+            if let plan { applyBatchRating(value, plan: plan) }
         }
     }
 
     /// 计划好了：每个文件一条撤销记录（整批一条），提示条里的数量是项数（PR-161）
     private func applyBatchRating(_ value: Int, plan: OpPlan) {
         var changes: [RatingChange] = []
+        var writes: [MediaItem] = []
         var changedUnits = 0
         for unit in plan.units {
-            let mine = unit.files.compactMap { file -> RatingChange? in
-                let old = ratings[file.item.url] ?? 0
-                return old == value ? nil : RatingChange(item: file.item, old: old, new: value)
-            }
+            let mine = unit.files.map(\.item).filter { knownRating($0.url) != value }
             if !mine.isEmpty { changedUnits += 1 }
-            changes += mine
+            writes += mine
+            // 不知道原来是几星的照写，但不记撤销：撤销会把它改错
+            changes += mine.compactMap { file in knownRating(file.url).map { RatingChange(item: file, old: $0, new: value) } }
         }
         // 闪现和提示写实际改动的项数；一项都不用改时写选中的项数
         let shown = changedUnits == 0 ? plan.units.count : changedUnits
         flash(value, count: shown)
-        if !changes.isEmpty {
+        if !writes.isEmpty {
             serial += 1
             let id = serial
             // 整批一条撤销记录（spec X7-03）
-            undoHistory.push(.ratingBatch(RatingBatchUndo(id: id, changes: changes)))
-            ratingBatches[id] = RatingBatchProgress(pending: changes.count)
-            for change in changes { writeRating(value, file: change.item, batch: id) }
+            if !changes.isEmpty { undoHistory.push(.ratingBatch(RatingBatchUndo(id: id, changes: changes))) }
+            ratingBatches[id] = RatingBatchProgress(pending: writes.count, shown: Dictionary(
+                writes.map { ($0.url, grouping.shownURL(forFile: $0.url)) }, uniquingKeysWith: { a, _ in a }))
+            for file in writes { writeRating(value, file: file, batch: id) }
             // 一起刷新一次结果列表：不再符合筛选条件的全部暂留（spec X7-05）
             ratingsDidChange()
         }
@@ -704,7 +686,7 @@ extension BrowserModel {
 
     /// 批量评星里一个文件写完了（成功、失败或被后来的评星取代）。整批写完后：没写成的从撤销记录里拿掉，
     /// 给一句汇总提示（spec X7-04）。失败的文件界面上的星级由 writeFinished 恢复原状
-    func batchRatingWriteFinished(_ id: Int, item: MediaItem, outcome: RatingWriter.Outcome, owned: Bool) {
+    func batchRatingWriteFinished(_ id: Int, item: MediaItem, outcome: RatingWriter.Outcome) {
         guard var progress = ratingBatches[id] else { return }
         progress.pending -= 1
         if case .failed(let error) = outcome {
@@ -720,8 +702,8 @@ extension BrowserModel {
         guard !progress.failed.isEmpty else { return }
         undoHistory.dropFromRatingBatch(id, urls: progress.failed)
         // 按项数说（一项的两个文件都没写上算一项，PR-161）
-        let items = Set(progress.reported.map { grouping.shownURL(forFile: $0) })
-        if owned, !items.isEmpty { showBatchRatingFailure(items.count) }
+        let items = Set(progress.reported.map { progress.shown[$0] ?? $0 })
+        if !items.isEmpty { showBatchRatingFailure(items.count) }
     }
 
     /// 「有 N 项的星级无法保存：此位置不可写」（spec X7-04；v0.7 起视频一起打，「张」改成「项」）
@@ -749,6 +731,8 @@ extension BrowserModel {
 struct RatingBatchProgress: Equatable {
     /// 还没写完的文件数
     var pending: Int
+    /// 每个文件属于哪一项（离开文件夹以后也要按项数说）
+    var shown: [URL: URL] = [:]
     /// 没写成的文件（界面已恢复原星级，要从撤销记录里拿掉）
     var failed: Set<URL> = []
     /// 其中要告诉用户「无法保存」的文件（文件已经不在的不算）；提示里按项数说

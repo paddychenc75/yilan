@@ -240,3 +240,287 @@ private final class LockedBox<T>: @unchecked Sendable {
     func set(_ v: T) { lock.withLock { value = v } }
     func get() -> T { lock.withLock { value } }
 }
+
+/// 打星和移动、删除、换文件夹撞在一起（0.9.1 B2，代码审核的重现测试）
+@Suite("打星还没写完就做别的", .serialized)
+@MainActor
+struct RatingQueueTests {
+    private func open(_ m: BrowserModel, _ dir: URL) throws {
+        let items = try FolderScanner.scan(folder: dir)
+        m.apply(FolderScanner.Result(folder: dir, items: items, initialIndex: 0, sidecars: SidecarIndex.scan(folder: dir, media: items)))
+    }
+    private func gated(_ gate: Gate) -> @Sendable ([MediaItem], SidecarIndex) async -> [(URL, RatingInfo)] {
+        { items, index in let r = BrowserModel.readChunk(items, sidecars: index); await gate.pass(); return r }
+    }
+    private func make(_ dir: URL, _ gate: Gate?) throws -> BrowserModel {
+        let m = BrowserModel(settings: AppSettings(defaults: T5.suite().defaults), recents: RecentFolders(defaults: T5.suite().defaults))
+        if let gate { m.ratingReader = gated(gate) }
+        try open(m, dir)
+        m.setViewMode(.grid)
+        return m
+    }
+    private func item(_ m: BrowserModel, _ n: String) throws -> MediaItem { try #require(m.allFiles.first { $0.name == n }) }
+    private func disk(_ dir: URL, _ n: String) throws -> Int {
+        let items = try FolderScanner.scan(folder: dir)
+        return RatingFileIO.read(try #require(items.first { $0.name == n }), sidecars: SidecarIndex.scan(folder: dir, media: items)).value
+    }
+    private func pre(_ dir: URL, _ n: String, _ v: Int) throws {
+        let items = try FolderScanner.scan(folder: dir)
+        _ = try RatingFileIO.write(v, for: try #require(items.first { $0.name == n }), mode: .sidecar, sidecars: SidecarIndex.scan(folder: dir, media: items))
+    }
+    private func rate(_ m: BrowserModel, _ names: [String], _ v: Int) throws {
+        var s = GridSelectionState()
+        s.selection = Set(try names.map { try item(m, $0).url })
+        m.setGridSelection(s, scrollToFocus: false)
+        m.rateSelection(v)
+    }
+    private func idle(_ m: BrowserModel) async { _ = await T5.waitFor { m.pendingRatingWrites == 0 }; await m.ratingWriter.waitUntilIdle() }
+    private let names = ["IMG_2034.jpg", "IMG_2052.jpg", "aurora.jpg"]
+    private func trashTo(_ bin: URL) -> @Sendable (URL) throws -> URL {
+        { u in let t = bin.appendingPathComponent(u.lastPathComponent); try FileManager.default.moveItem(at: u, to: t); return t }
+    }
+
+    @Test("批量评星还在补读就批量删除：星级跟着进废纸篓，原处不留 .xmp")
+    func batchDeleteWaits() async throws {
+        let gate = Gate(), dir = try MetaFixtures.copy(names), bin = try pairTmpFolder("bin", [])
+        let m = try make(dir, gate)
+        try #require(await gate.waitArrivals())
+        try rate(m, ["IMG_2052.jpg", "aurora.jpg"], 3)
+        try #require(await gate.waitArrivals(2))
+        let picked = [try item(m, "IMG_2052.jpg"), try item(m, "aurora.jpg")]
+        let plan = m.planUnitsIfReady(for: picked, action: .trash)   // requestBatchDelete 走的就是这一句
+        #expect(plan == nil, "还有没排上的评星，不该当场给出删除计划")
+        // 当场没有计划时，走会等的那条
+        let del = Task {
+            if let plan { await m.performBatchDelete(plan: plan, trash: trashTo(bin)) } else { await m.performBatchDelete(picked, trash: trashTo(bin)) }
+        }
+        try? await Task.sleep(for: .milliseconds(300))
+        await gate.release()
+        await del.value
+        await idle(m)
+        #expect(FileManager.default.fileExists(atPath: bin.appendingPathComponent("aurora.xmp").path))
+    }
+
+    @Test("单张评星后马上按删除，写完在确认框开着的时候：不留没主的 .xmp")
+    func deleteTakesNewSidecar() async throws {
+        let dir = try MetaFixtures.copy(names), bin = try pairTmpFolder("bin", [])
+        let m = try make(dir, nil)
+        try #require(await T5.waitFor { m.ratingsLoaded })
+        await m.ratingWriter.setDelayForTesting(.milliseconds(200))
+        let a = try item(m, "aurora.jpg")
+        m.setRating(4, for: a, old: 0, recordUndo: true)
+        let ready = m.planUnitsIfReady(for: [a], action: .trash)
+        let plan = if let ready { ready } else { await m.planUnits(for: [a], action: .trash) }
+        await idle(m)
+        await m.performDelete(a, plan: plan, trash: trashTo(bin))
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("aurora.xmp").path))
+        #expect(FileManager.default.fileExists(atPath: bin.appendingPathComponent("aurora.xmp").path))
+    }
+
+    @Test("换走又换回，补读才回来：撤销回到原来的 5 星", arguments: [3, 0])
+    func leftAndBack(value: Int) async throws {
+        let gate = Gate(), second = Gate(), dir = try MetaFixtures.copy(names), other = try MetaFixtures.copy(["harbor_night.png"])
+        try pre(dir, "aurora.jpg", 5); try pre(dir, "IMG_2052.jpg", 5)
+        let m = try make(dir, gate)
+        try #require(await gate.waitArrivals())
+        try rate(m, ["IMG_2052.jpg", "aurora.jpg"], value)
+        try #require(await gate.waitArrivals(2))
+        m.ratingReader = gated(second)
+        try open(m, other)
+        try open(m, dir)
+        await gate.release()
+        try? await Task.sleep(for: .milliseconds(500))   // 这时回来后的读取还没交回
+        await second.release()
+        await idle(m)
+        let after = try disk(dir, "aurora.jpg")
+        #expect(after == value)
+        // 按“已经离开”处理时没有撤销记录，也算对；有记录就必须回到 5 星
+        if value != 0, m.canUndo {
+            _ = await T5.waitFor { m.ratingsLoaded }
+            await m.undoLast()
+            await idle(m)
+            #expect(try disk(dir, "aurora.jpg") == 5)
+        }
+    }
+
+    private func pairs(_ names: [String], delay: Duration) throws -> (BrowserModel, URL, PairTestReader) {
+        let files = names.flatMap { ["\($0).JPG", "\($0).ARW"] }
+        let dir = try pairTmpFolder("rev", files)
+        let r = PairTestReader(Dictionary(uniqueKeysWithValues: files.map { ($0, pcCam) }), delays: Dictionary(uniqueKeysWithValues: files.map { ($0, delay) }))
+        return (try pairModel(dir, reader: r, grid: true), dir, r)
+    }
+
+    @Test("两个评星都没排上就换文件夹：后按的 5 星算数")
+    func laterStarWinsAfterLeaving() async throws {
+        let (m, dir, _) = try pairs(["A", "B", "C"], delay: .milliseconds(400))
+        let other = try MetaFixtures.copy(["harbor_night.png"])
+        try #require(await T5.waitFor { m.ratingsLoaded })
+        try rate(m, ["A.JPG", "B.JPG", "C.JPG"], 3)
+        m.setRating(5, for: try item(m, "C.JPG"), old: 3, recordUndo: true)
+        try open(m, other)
+        await idle(m)
+        #expect(try disk(dir, "C.JPG") == 5 && disk(dir, "C.ARW") == 5)
+    }
+
+    @Test("换走又换回，旧文件夹那批还在核对：界面和文件一致；回来后新打的不被盖掉")
+    func backWhileQueued() async throws {
+        let (m, dir, _) = try pairs(["A", "B", "C", "D"], delay: .milliseconds(500))
+        let other = try MetaFixtures.copy(["harbor_night.png"])
+        try #require(await T5.waitFor { m.ratingsLoaded })
+        try rate(m, ["A.JPG", "B.JPG", "C.JPG", "D.JPG"], 3)
+        try open(m, other)
+        _ = await T5.waitFor { m.ratingPlansPending == 0 }
+        try open(m, dir)
+        _ = await T5.waitFor { m.ratingsLoaded }
+        let waiting = m.pendingRatingWrites
+        m.setRating(5, for: try item(m, "D.JPG"), old: 0, recordUndo: true)
+        await idle(m)
+        #expect(try disk(dir, "D.JPG") == 5)
+        #expect(try m.displayRating(for: item(m, "C.JPG")) == disk(dir, "C.JPG"))
+    }
+
+    @Test("同一文件夹：批量 3 星还在补读，接着单张打 5 星，5 星算数")
+    func singleAfterBatch() async throws {
+        let gate = Gate(), dir = try MetaFixtures.copy(names)
+        let m = try make(dir, gate)
+        try #require(await gate.waitArrivals())
+        try rate(m, ["IMG_2052.jpg", "aurora.jpg"], 3)
+        try #require(await gate.waitArrivals(2))
+        m.setRating(5, for: try item(m, "aurora.jpg"), old: 0, recordUndo: true)
+        await gate.release()
+        await idle(m)
+        #expect(try disk(dir, "aurora.jpg") == 5)
+    }
+
+    @Test("补读超过 3 秒时移动：一直等到写完再动，星级不丢")
+    func moveWaitsPastThreeSeconds() async throws {
+        let gate = Gate(), dir = try MetaFixtures.copy(names), dest = try pairTmpFolder("dest", [])
+        let m = try make(dir, gate)
+        try #require(await gate.waitArrivals())
+        try rate(m, ["IMG_2052.jpg", "aurora.jpg"], 3)
+        try #require(await gate.waitArrivals(2))
+        let picked = [try item(m, "IMG_2052.jpg"), try item(m, "aurora.jpg")]
+        let move = Task { await m.performTransfer(.move, picked, to: dest) }
+        try? await Task.sleep(for: .milliseconds(3500))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("aurora.jpg").path), "星级没写完就动了文件")
+        await gate.release()
+        await move.value
+        await idle(m)
+        _ = await T5.waitFor { m.ratingBatches.isEmpty }
+        #expect(try disk(dest, "aurora.jpg") == 3)
+    }
+
+    @Test("换走以后写失败：有提示；本来就是 3 星的不重写")
+    func failureAfterLeaving() async throws {
+        let gate = Gate(), dir = try MetaFixtures.copy(names), other = try MetaFixtures.copy(["harbor_night.png"])
+        try pre(dir, "aurora.jpg", 3)
+        let side = dir.appendingPathComponent("aurora.xmp"), before = FileStamp(url: side)
+        let m = try make(dir, gate)
+        try #require(await gate.waitArrivals())
+        try rate(m, ["IMG_2052.jpg", "aurora.jpg"], 3)
+        try #require(await gate.waitArrivals(2))
+        try open(m, other)
+        await gate.release()
+        await idle(m)
+        #expect(FileStamp(url: side) == before, "没变的星级被重写")
+        // 再来一次，这次写不进去
+        let g2 = Gate()
+        m.ratingReader = gated(g2)
+        try open(m, dir)
+        try #require(await g2.waitArrivals())
+        try rate(m, ["IMG_2052.jpg", "aurora.jpg"], 1)
+        try #require(await g2.waitArrivals(2))
+        try open(m, other)
+        m.hideToast()
+        chmod(dir.path, 0o555)
+        defer { chmod(dir.path, 0o755) }
+        await g2.release()
+        await idle(m)
+        #expect(m.toast != nil)
+    }
+
+    @Test("写的时候离开又回来、写失败：显示磁盘上的 5 星，不显示 0")
+    func failureShowsDisk() async throws {
+        let dir = try MetaFixtures.copy(names), other = try MetaFixtures.copy(["harbor_night.png"])
+        try pre(dir, "aurora.jpg", 5)
+        let m = try make(dir, nil)
+        try #require(await T5.waitFor { m.ratingsLoaded })
+        await m.ratingWriter.setDelayForTesting(.milliseconds(400))
+        m.setRating(2, for: try item(m, "aurora.jpg"), old: 5, recordUndo: true)
+        try open(m, other)
+        try open(m, dir)
+        chmod(dir.path, 0o555)
+        defer { chmod(dir.path, 0o755) }
+        await idle(m)
+        let a = try item(m, "aurora.jpg")
+        _ = await T5.waitFor { m.displayRating(for: a) != nil }
+        #expect(m.displayRating(for: a) == 5)
+    }
+
+    @Test("等星级写完时按 Esc：文件不动，星级照样写")
+    func escapeKeepsFiles() async throws {
+        let gate = Gate(), dir = try MetaFixtures.copy(names), dest = try pairTmpFolder("dest", [])
+        let m = try make(dir, gate)
+        try #require(await gate.waitArrivals())
+        try rate(m, ["IMG_2052.jpg", "aurora.jpg"], 3)
+        try #require(await gate.waitArrivals(2))
+        let move = Task { await m.performTransfer(.move, [try item(m, "aurora.jpg")], to: dest) }
+        try #require(await T5.waitFor { m.savingRatings })
+        #expect(m.handleEscapeInGrid())
+        _ = try await move.value
+        #expect(!m.savingRatings && m.ratingPlansPending == 1)
+        await gate.release()
+        await idle(m)
+        #expect(try disk(dir, "aurora.jpg") == 3 && FileManager.default.contentsOfDirectory(atPath: dest.path).isEmpty)
+    }
+
+    @Test("批量 3 星还没排上，接着单张 5 星：⌘Z 一次回到 3 星，再一次回到原来的 1 星")
+    func undoOrder() async throws {
+        let gate = Gate(), dir = try MetaFixtures.copy(names)
+        try pre(dir, "aurora.jpg", 1)
+        let m = try make(dir, gate)
+        try #require(await gate.waitArrivals())
+        try rate(m, ["IMG_2052.jpg", "aurora.jpg"], 3)
+        try #require(await gate.waitArrivals(2))
+        m.setRating(5, for: try item(m, "aurora.jpg"), old: 0, recordUndo: true)
+        await gate.release()
+        await idle(m)
+        #expect(try disk(dir, "aurora.jpg") == 5)
+        await m.undoLast()
+        await idle(m)
+        #expect(try disk(dir, "aurora.jpg") == 3 && m.displayRating(for: item(m, "aurora.jpg")) == 3)
+        await m.undoLast()
+        await idle(m)
+        #expect(try disk(dir, "aurora.jpg") == 1 && disk(dir, "IMG_2052.jpg") == 0)
+    }
+
+    @Test("星级已经在写才离开，写失败：回到别的文件夹也有提示")
+    func singleFailureAfterLeaving() async throws {
+        let dir = try MetaFixtures.copy(names), other = try MetaFixtures.copy(["harbor_night.png"])
+        let m = try make(dir, nil)
+        try #require(await T5.waitFor { m.ratingsLoaded })
+        await m.ratingWriter.setDelayForTesting(.milliseconds(200))
+        m.setRating(2, for: try item(m, "aurora.jpg"), old: 0, recordUndo: true)
+        try open(m, other)
+        chmod(dir.path, 0o555)
+        defer { chmod(dir.path, 0o755) }
+        await idle(m)
+        #expect(m.toast?.tone == .warning)
+    }
+
+    @Test("写的时候别的软件改了星级、一览又写失败：重新读，显示别的软件写的 4 星")
+    func failureRereads() async throws {
+        let dir = try MetaFixtures.copy(names)
+        try pre(dir, "aurora.jpg", 1)
+        let m = try make(dir, nil)
+        try #require(await T5.waitFor { m.ratingsLoaded })
+        await m.ratingWriter.setDelayForTesting(.milliseconds(200))
+        let target = try item(m, "aurora.jpg")
+        m.setRating(2, for: target, old: 1, recordUndo: true)
+        try pre(dir, "aurora.jpg", 4)
+        chmod(dir.path, 0o555)
+        defer { chmod(dir.path, 0o755) }
+        await idle(m)
+        #expect(await T5.waitFor { m.displayRating(for: target) == 4 })
+    }
+}

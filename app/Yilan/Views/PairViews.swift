@@ -128,6 +128,17 @@ struct PairCheckBanner: View {
     }
 }
 
+/// 「正在保存星级…」（0.9.1 B2）：移动、删除之前等星级写完，超过 0.5 秒时，和「正在核对…」同一个位置和样子
+struct SavingRatingsBanner: View {
+    var body: some View {
+        YilanToastBar {
+            YilanToastSpinner()
+            Text("正在保存星级…", comment: "移动、删除前等刚打的星写完时顶部的提示（0.9.1）")
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// 大图左上角的「实况」标记（v0.7 设计稿 441、442 .pr-live，spec PR-60 至 PR-64）：
 /// 高 26 的玻璃胶囊，左 7 右 10，图标 15 +「实况」11.5 粗体，间距 5。
 /// 平时玻璃；鼠标停上变亮（灰色渐变）并出提示「播放实况 2.8 秒」；播放中白底黑字，后面接「已放 / 总长」（等宽 11，60%）。

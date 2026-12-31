@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 // 会动用户文件的操作只有一个入口（v0.7 C3，技术方案第一部分第 7 节、第四部分 3.6、3.9、5.1）。
 //
@@ -322,8 +322,8 @@ extension BrowserModel {
     /// requiredKind：只删一半时点下时核对过的合成种类（C16 审查修正），对不上的归 notApplicable
     func planUnits(for items: [MediaItem], action: OpAction, scope: OpScope = .whole, requiredKind: GroupKind? = nil) async -> OpPlan {
         let cancels = pairCheckCancels
-        // 刚打的星还在写：等它写完再动这些文件，免得星级写到一半文件被搬走（v0.8.1 BF4）。最多等 3 秒
-        if action != .rate { await waitForRatingWrites(of: items) }
+        // 刚打的星还在写：等它写完再动这些文件，免得星级写到一半文件被搬走（v0.8.1 BF4）。Esc 不等了、也不动文件
+        if action != .rate, !(await waitForRatingWrites(of: items)) { return OpPlan(cancelled: true) }
         if syncPending { await syncPendingChanges() }
         // 别的操作正在当场验（比如连按两次星级，前一次还在核对）：等它完再验自己的，不当成按了 Esc（C7–C12 审查第 2 条）。
         // 等的期间按了 Esc：排着队的这一次也算取消
@@ -347,13 +347,39 @@ extension BrowserModel {
         return plan
     }
 
-    private func waitForRatingWrites(of items: [MediaItem]) async {
-        let urls = items.flatMap { grouping.files(of: $0).map(\.url) }
-        let deadline = ContinuousClock.now + .seconds(3)
-        // ratingPlansPending：刚打的星还在补读、核对，没排上写入
-        while ratingPlansPending > 0 || urls.contains(where: { (inFlightRatingWrites[$0] ?? 0) > 0 }), ContinuousClock.now < deadline {
+    /// 这些文件的星级还没写完：正在写，或者有打星还在补读、核对，没排上写入
+    private func ratingsUnwritten(for items: [MediaItem]) -> Bool {
+        ratingPlansPending > 0 || items.contains { grouping.files(of: $0).contains { (inFlightRatingWrites[$0.url] ?? 0) > 0 } }
+    }
+
+    /// 等这些文件的星级写完。不设时限：没写完就动文件，星级会丢（0.9.1 B2）。
+    /// 超过 0.5 秒顶部显示「正在保存星级…」；按了 Esc 返回 false
+    private func waitForRatingWrites(of items: [MediaItem]) async -> Bool {
+        guard ratingsUnwritten(for: items) else { return true }
+        let cancels = ratingWaitCancels
+        ratingWaits += 1
+        let banner = Task {
+            try? await Task.sleep(for: Self.pairCheckBannerDelay)
+            guard !Task.isCancelled, ratingWaits > 0 else { return }
+            withAnimation(.easeOut(duration: 0.2)) { savingRatings = true }
+        }
+        defer {
+            banner.cancel()
+            ratingWaits -= 1
+            if ratingWaits == 0, savingRatings { withAnimation(.easeOut(duration: 0.2)) { savingRatings = false } }
+        }
+        while ratingsUnwritten(for: items) {
+            if ratingWaitCancels != cancels { return false }
             try? await Task.sleep(for: .milliseconds(10))
         }
+        return true
+    }
+
+    /// Esc：不等星级写完了，这次移动、删除作罢，打的星照样写
+    func cancelRatingWait() -> Bool {
+        guard ratingWaits > 0 else { return false }
+        ratingWaitCancels += 1
+        return true
     }
 
     /// 计划里有文件在磁盘上已经不是计划时的样子（大小或修改时间变了，比如确认框开着时被别的程序用同名文件覆盖）。
@@ -404,6 +430,8 @@ extension BrowserModel {
     /// 选中的项里没有需要当场验的、也没有待做的文件夹同步，就同步返回计划；有就返回 nil（调用方改走 async 的 planUnits）
     func planUnitsIfReady(for items: [MediaItem], action: OpAction, scope: OpScope = .whole, requiredKind: GroupKind? = nil) -> OpPlan? {
         guard !syncPending, candidateGroups(items).isEmpty else { return nil }
+        // 星级还没写完：小文件可能马上才出现，现在的计划带不走它（0.9.1 B2）
+        if action != .rate, ratingsUnwritten(for: items) { return nil }
         return expandUnits(items, action: action, scope: scope, requiredKind: requiredKind)
     }
 

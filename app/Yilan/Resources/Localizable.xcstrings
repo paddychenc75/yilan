@@ -13639,6 +13639,17 @@
         }
       }
     },
+    "正在保存星级…" : {
+      "comment" : "移动、删除前等刚打的星写完时顶部的提示（0.9.1）",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving ratings…"
+          }
+        }
+      }
+    },
     "正在核对… %lld / %lld" : {
       "comment" : "批量操作前当场验明同名文件的进度：已核对的项数 / 要核对的总项数（PR-24）",
       "localizations" : {
