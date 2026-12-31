@@ -130,7 +130,7 @@ struct ArrangementMenu: View {
                 model.applyDateGrouping(model.dateGrouping, newestFirst: !ascending)
             }
             .fillingRow()
-            .frame(width: max(168, 2 * (textWidth + 24)))
+            .frame(width: max(168, 2 * (textWidth + 22)))
         }
     }
 

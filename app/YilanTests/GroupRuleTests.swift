@@ -233,5 +233,17 @@ struct GroupRuleTests {
             }
         }
         #expect(heights.count == 1, "\(heights)")
+        // 每一排分段按钮都在左右留边以内（0.9.1 B4：英文曾经宽出去，整块内容跟着偏）
+        model.dateGrouping = .month
+        let host = NSHostingView(rootView: ArrangementMenu(model: model))
+        host.frame.size = host.fittingSize
+        host.layoutSubtreeIfNeeded()
+        var rows: [CGRect] = [], views: [NSView] = [host]
+        while let view = views.popLast() {
+            if view is NSSegmentedControl { rows.append(view.convert(view.bounds, to: host)) }
+            views += view.subviews
+        }
+        #expect(rows.count == 3)
+        #expect(rows.allSatisfy { $0.minX >= YilanPopover.padding.leading - 0.5 && $0.maxX <= YilanPopover.width - YilanPopover.padding.trailing + 0.5 }, "\(rows)")
     }
 }
