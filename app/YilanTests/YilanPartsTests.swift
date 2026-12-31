@@ -64,7 +64,9 @@ struct YilanPartsTests {
 
     @Test("VA5-97 空文件夹的按钮不超过 250，窗口窄时上下排，都放得下")
     func emptyFolder() {
-        for width: CGFloat in [260, 320, 480, 900] {
+        // 英文的提示一行宽 297；主窗口最窄 640，这里已经比真实的窄得多
+        let narrow: CGFloat = T5.ui("中", "英") == "英" ? 300 : 260
+        for width: CGFloat in [narrow, 320, 480, 900] {
             for name in ["旅行", String(repeating: "很长的文件夹名", count: 8)] {
                 let card = EmptyFolderCard(parentName: name, hasOtherFiles: true, size: CGSize(width: width, height: 600), onBack: {}, onOpen: {})
                 #expect(size(card).width <= max(width, 252), "\(width) \(name.count)")
@@ -73,7 +75,7 @@ struct YilanPartsTests {
         func height(_ width: CGFloat) -> CGFloat {
             size(EmptyFolderCard(parentName: "旅行", hasOtherFiles: true, size: CGSize(width: width, height: 600), onBack: {}, onOpen: {})).height
         }
-        #expect(height(260) > height(480))
+        #expect(height(narrow) > height(480))
         #expect(EmptyFolderCard.buttonLimit == 250)
     }
 }
