@@ -6,6 +6,7 @@ extension BrowserModel {
 
     func resetTags() {
         tagLoadTask?.cancel()
+        tagOrder.reset()
         tags = [:]
         unreadableTags = []
         tagsLoaded = false
@@ -17,15 +18,16 @@ extension BrowserModel {
         tagLoadTask?.cancel()
         let all = allFiles
         let center = current.flatMap { all.firstIndex(of: $0) } ?? 0
+        let reader = tagReader
         let missing = all.filter { tags[$0.url] == nil }
         guard !missing.isEmpty else { tagsLoaded = true; return }
         tagsLoaded = false
         tagLoadTask = Task {
             if let item = current, tags[item.url] == nil {
-                let url = item.url
+                let url = item.url, order = tagOrder.begin()
                 let one = await Task.detached(priority: .userInitiated) { FinderTags.read(url) }.value
                 guard !Task.isCancelled else { return }
-                applyLoadedTags([(url, one)])
+                applyLoadedTags([(url, one)], from: order)
             }
             for _ in 0..<15 where displayed == nil && current != nil {
                 try? await Task.sleep(for: .milliseconds(20))
@@ -38,19 +40,21 @@ extension BrowserModel {
                 guard !Task.isCancelled else { return }
                 let chunk = Array(ordered[start..<min(start + 64, ordered.count)])
                 start += chunk.count
-                let results = await Task.detached(priority: .utility) { FinderTags.readChunk(chunk) }.value
+                let order = tagOrder.begin()
+                let results = await Task.detached(priority: .utility) { await reader(chunk) }.value
                 guard !Task.isCancelled else { return }
-                applyLoadedTags(results)
+                applyLoadedTags(results, from: order)
             }
             tagsLoaded = true
         }
     }
 
-    /// 读到的结果写进界面。和内存里一样的不动（无关的扩展属性变化也会报事件，实验 T3）
-    func applyLoadedTags(_ results: [(URL, [FinderTag]?)]) {
+    /// 读到的结果写进界面。和内存里一样的不动（无关的扩展属性变化也会报事件，实验 T3）；读的期间改过的不覆盖。
+    /// order：开始读时领的号
+    func applyLoadedTags(_ results: [(URL, [FinderTag]?)], from order: Int) {
         var changed = tags
         var any = false
-        for (url, read) in results {
+        for (url, read) in results where tagOrder.accepts(url, from: order) {
             let value = read ?? []
             if read == nil { unreadableTags.insert(url) } else { unreadableTags.remove(url) }
             if changed[url] != value {
@@ -66,9 +70,11 @@ extension BrowserModel {
     /// 文件夹同步：这些文件的标签可能被别的程序改了，重读（spec TG1-13）
     func rereadTags(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
+        let reader = tagReader
+        let order = tagOrder.begin()
         Task {
-            let results = await Task.detached(priority: .utility) { FinderTags.readChunk(urls) }.value
-            applyLoadedTags(results)
+            let results = await Task.detached(priority: .utility) { await reader(urls) }.value
+            applyLoadedTags(results, from: order)
         }
     }
 

@@ -190,7 +190,7 @@ extension BrowserModel {
             ratingPlansPending = max(0, ratingPlansPending - 1)
             guard folderURL == folder else {
                 // 期间换了文件夹（审查第 2 条）：照 0.6 按旧文件夹写完，不静默丢掉；按过 Esc 的除外
-                if pairCheckCancels == cancels { finishRatingInLeftFolder(value, item: item, group: group, op: recordUndo ? op : nil, sidecars: index) }
+                if pairCheckCancels == cancels { finishRatingInLeftFolder(value, items: [(item, group)], op: recordUndo ? op : nil, sidecars: index) }
                 return
             }
             // 撤回界面上先变的另一个文件（写入还没排上，显示它磁盘上的星级）
@@ -225,17 +225,19 @@ extension BrowserModel {
 
     /// 打星时计划还没出来就换了文件夹（C7–C12 审查第 2 条）：按旧文件夹写完——0.6 里这一次会照常写完。
     /// 当场再验一次：是一对两个都写，否则只写显示的那个（防线 D1）。不碰新文件夹的界面状态
-    private func finishRatingInLeftFolder(_ value: Int, item: MediaItem, group: ItemGroup?, op: Int?, sidecars index: SidecarIndex) {
+    func finishRatingInLeftFolder(_ value: Int, items: [(MediaItem, ItemGroup?)], op: Int?, sidecars index: SidecarIndex) {
         let reader: PairVerifier.Reader = pairCheckReader ?? { await CaptureReader.read($0) }
         pendingRatingWrites += 1
         Task {
-            var files = [item]
-            if let group, group.kind == .rawPlusJPEG, await PairVerifier.verifyNow(group, reader: reader) == true {
-                files.append(group.shown.url == item.url ? group.other : group.shown)
+            for (item, group) in items {
+                var files = [item]
+                if let group, group.kind == .rawPlusJPEG, await PairVerifier.verifyNow(group, reader: reader) == true {
+                    files.append(group.shown.url == item.url ? group.other : group.shown)
+                }
+                if let op, files.count == 1 { undoHistory.updateRating(op: op) { $0.others = []; return true } }
+                for file in files { writeRating(value, file: file, display: false, sidecars: index) }
             }
             pendingRatingWrites = max(0, pendingRatingWrites - 1)
-            if let op, files.count == 1 { undoHistory.updateRating(op: op) { $0.others = []; return true } }
-            for file in files { writeRating(value, file: file, display: false, sidecars: index) }
         }
     }
 
@@ -258,7 +260,10 @@ extension BrowserModel {
     func writeFinished(_ outcome: RatingWriter.Outcome, for item: MediaItem, value: Int, batch: Int? = nil, pairOp: Int? = nil) {
         pendingRatingWrites = max(0, pendingRatingWrites - 1)
         inFlightRatingWrites[item.url] = max(0, (inFlightRatingWrites[item.url] ?? 1) - 1)
-        if case .written(_, let stamps) = outcome { ownWrites.record(stamps) }
+        if case .written(_, let stamps) = outcome {
+            ownWrites.record(stamps)
+            ratingOrder.wrote(item.url)
+        }
         let owned = ratingWriterOwns(item)
         if let batch { batchRatingWriteFinished(batch, item: item, outcome: outcome, owned: owned) }
         guard owned else {
@@ -272,6 +277,11 @@ extension BrowserModel {
                 if FileManager.default.fileExists(atPath: url.path) { sidecars.noteWritten(url) } else { sidecars.noteRemoved(url) }
             }
             persistedRatings[item.url] = value
+            // 写的时候离开又回到这个文件夹：读取让给了这次写入，界面上还没有值
+            if ratings[item.url] == nil, inFlightRatingWrites[item.url] == 0 {
+                ratings[item.url] = value
+                ratingsDidChange()
+            }
             if pairOp == nil { unconfirmedRatingEntries[item.url] = 0 }
             var info = ratingInfo[item.url] ?? .unrated
             info.value = value
@@ -298,8 +308,10 @@ extension BrowserModel {
             break
         case .failed(let error):
             // 界面恢复成磁盘上的值；这些没写成的操作不进撤销记录（spec S-14）
-            ratings[item.url] = persistedRatings[item.url] ?? 0
+            ratings[item.url] = persistedRatings[item.url]
             ratingsDidChange()
+            // 不知道磁盘上是几星（写的时候离开又回来，还没读过）：去读，不当成 0
+            if persistedRatings[item.url] == nil { rereadRatings([item]) }
             if pairOp == nil {
                 for _ in 0..<(unconfirmedRatingEntries[item.url] ?? 0) { undoHistory.removeLastRating(for: item.url) }
                 unconfirmedRatingEntries[item.url] = 0
@@ -426,6 +438,7 @@ extension BrowserModel {
     /// 换文件夹：清空星级状态
     func resetRatings() {
         ratingLoadTask?.cancel()
+        ratingOrder.reset()
         ratings = [:]
         ratingInfo = [:]
         persistedRatings = [:]
@@ -440,7 +453,7 @@ extension BrowserModel {
     func loadRatings() {
         ratingLoadTask?.cancel()
         let all = allFiles
-        let index = sidecars
+        let reader = ratingReader
         let center = current.flatMap { all.firstIndex(of: $0) } ?? 0
         // 视频也读（v0.7 VR-18）：没有小文件的视频只查内存里的索引，不碰磁盘
         let missing = all.filter { RatingFileIO.isRatable($0) && ratings[$0.url] == nil }
@@ -448,9 +461,10 @@ extension BrowserModel {
         ratingsLoaded = false
         ratingLoadTask = Task {
             if let item = current, ratings[item.url] == nil {
+                let order = ratingOrder.begin(), index = sidecars
                 let info = await Task.detached(priority: .userInitiated) { RatingFileIO.read(item, sidecars: index) }.value
                 guard !Task.isCancelled else { return }
-                applyLoaded([(item.url, info)])
+                applyLoaded([(item.url, info)], from: order)
             }
             // 等首张图出现，免得和首张图的解码抢磁盘
             for _ in 0..<15 where displayed == nil && current != nil {
@@ -463,9 +477,11 @@ extension BrowserModel {
                 guard !Task.isCancelled else { return }
                 let chunk = Array(ordered[start..<min(start + 64, ordered.count)])
                 start += chunk.count
-                let results = await Task.detached(priority: .utility) { Self.readChunk(chunk, sidecars: index) }.value
+                // 每一批用当时的小文件清单：读的期间一览可能新建了 .xmp
+                let order = ratingOrder.begin(), index = sidecars
+                let results = await Task.detached(priority: .utility) { await reader(chunk, index) }.value
                 guard !Task.isCancelled else { return }
-                applyLoaded(results)
+                applyLoaded(results, from: order)
             }
             ratingsLoaded = true
             if sortOrder.key == .rating { rebuildList(keeping: current) }
@@ -497,10 +513,12 @@ extension BrowserModel {
         return out
     }
 
-    /// 读到的结果写进界面；用户刚改过、还没写完的文件不覆盖
-    func applyLoaded(_ results: [(URL, RatingInfo)]) {
+    /// 读到的结果写进界面；用户刚改过、还没写完的文件不覆盖，读的期间改过又写完的也不覆盖。
+    /// order：开始读时领的号
+    func applyLoaded(_ results: [(URL, RatingInfo)], from order: Int) {
         var changed = ratings
-        for (url, info) in results where (unconfirmedRatingEntries[url] ?? 0) == 0 && (inFlightRatingWrites[url] ?? 0) == 0 {
+        for (url, info) in results where (unconfirmedRatingEntries[url] ?? 0) == 0 && (inFlightRatingWrites[url] ?? 0) == 0
+            && ratingOrder.accepts(url, from: order) {
             changed[url] = info.value
             persistedRatings[url] = info.value
             ratingInfo[url] = info
@@ -514,25 +532,27 @@ extension BrowserModel {
     func loadRatingsNow(_ files: [MediaItem]) {
         let missing = files.filter { ratings[$0.url] == nil && RatingFileIO.isRatable($0) }
         guard !missing.isEmpty else { return }
-        applyLoaded(Self.readChunk(missing, sidecars: sidecars))
+        applyLoaded(Self.readChunk(missing, sidecars: sidecars), from: ratingOrder.begin())
     }
 
     /// 同上，在后台读（批量时可能很多）
     func loadRatingsInBackground(_ files: [MediaItem]) async {
         let missing = files.filter { ratings[$0.url] == nil && RatingFileIO.isRatable($0) }
         guard !missing.isEmpty else { return }
-        let index = sidecars
-        let results = await Task.detached(priority: .userInitiated) { Self.readChunk(missing, sidecars: index) }.value
-        applyLoaded(results.filter { ratings[$0.0] == nil })
+        let index = sidecars, reader = ratingReader
+        let order = ratingOrder.begin()
+        let results = await Task.detached(priority: .userInitiated) { await reader(missing, index) }.value
+        applyLoaded(results.filter { ratings[$0.0] == nil }, from: order)
     }
 
     /// 文件夹同步发现这些文件的星级可能被其他软件改了：重新读（spec R4-06）
     func rereadRatings(_ items: [MediaItem]) {
         guard !items.isEmpty else { return }
-        let index = sidecars
+        let index = sidecars, reader = ratingReader
+        let order = ratingOrder.begin()
         Task {
-            let results = await Task.detached(priority: .utility) { Self.readChunk(items, sidecars: index) }.value
-            applyLoaded(results)
+            let results = await Task.detached(priority: .utility) { await reader(items, index) }.value
+            applyLoaded(results, from: order)
         }
     }
 
@@ -661,13 +681,15 @@ extension BrowserModel {
 
     // MARK: - 退出
 
-    /// 退出前等没写完的星级，最多 3 秒（spec S-20）
+    /// 退出前等没写完的星级，最多 3 秒（spec S-20）。批量评星可能还在补读星级、还没排进写入队列，也要等
     func flushRatingWrites() async {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while pendingRatingWrites > 0, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
         let writer = ratingWriter
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             let once = OnceFlag()
             Task { await writer.waitUntilIdle(); if once.claim() { done.resume() } }
-            Task { try? await Task.sleep(for: .seconds(3)); if once.claim() { done.resume() } }
+            Task { try? await Task.sleep(until: deadline, clock: .continuous); if once.claim() { done.resume() } }
         }
     }
 }

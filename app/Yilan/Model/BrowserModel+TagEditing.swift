@@ -148,7 +148,7 @@ extension BrowserModel {
     private func loadPairTagsNow(_ plan: OpPlan) {
         let missing = plan.units.filter { $0.files.count > 1 }.flatMap { $0.files.map(\.item.url) }.filter { tags[$0] == nil }
         guard !missing.isEmpty else { return }
-        applyLoadedTags(FinderTags.readChunk(missing))
+        applyLoadedTags(FinderTags.readChunk(missing), from: tagOrder.begin())
     }
 
     /// 每一项的每个文件要做的改动（技术方案第四部分 3.13）：
@@ -220,6 +220,7 @@ extension BrowserModel {
                 switch result {
                 case .success(let r):
                     updated[url] = r.tags
+                    tagOrder.wrote(url)
                     if r.changed { written.append(r) }
                 case .failure(let e):
                     if failedFiles[url] == nil { failedFiles[url] = e }
@@ -422,7 +423,9 @@ extension BrowserModel {
         var failure: TagWriteError?
         for (url, result) in outcome {
             switch result {
-            case .success(let r): updated[url] = r.tags
+            case .success(let r):
+                updated[url] = r.tags
+                tagOrder.wrote(url)
             case .failure(let e): failure = failure ?? e
             }
         }

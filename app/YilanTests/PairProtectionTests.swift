@@ -135,9 +135,9 @@ struct PairProtectionTests {
         // 编辑中锁定状态变了也按项算（LK4-07）
         let a = try #require(m.current)
         let raw = m.allFiles.filter { $0.name == "A.ARW" }.map(\.url)
-        m.applyProtection(checked: raw, locked: [])
+        m.applyProtection(checked: raw, locked: [], from: m.protectionOrder.begin())
         #expect(!m.isProtected(a))
-        m.applyProtection(checked: raw, locked: Set(raw))
+        m.applyProtection(checked: raw, locked: Set(raw), from: m.protectionOrder.begin())
         #expect(m.isProtected(a))
     }
 

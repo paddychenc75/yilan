@@ -350,7 +350,8 @@ extension BrowserModel {
     private func waitForRatingWrites(of items: [MediaItem]) async {
         let urls = items.flatMap { grouping.files(of: $0).map(\.url) }
         let deadline = ContinuousClock.now + .seconds(3)
-        while urls.contains(where: { (inFlightRatingWrites[$0] ?? 0) > 0 }), ContinuousClock.now < deadline {
+        // ratingPlansPending：刚打的星还在补读、核对，没排上写入
+        while ratingPlansPending > 0 || urls.contains(where: { (inFlightRatingWrites[$0] ?? 0) > 0 }), ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(10))
         }
     }

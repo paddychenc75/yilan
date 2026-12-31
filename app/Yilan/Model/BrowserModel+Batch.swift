@@ -640,6 +640,8 @@ extension BrowserModel {
         pendingRatingWrites += 1
         ratingPlansPending += 1
         let folder = folderURL
+        let index = sidecars
+        let groups = photos.map { ($0, grouping.group(forFile: $0.url)) }
         let cancels = pairCheckCancels
         let previous = ratingPlanChain
         ratingPlanChain = Task {
@@ -657,7 +659,12 @@ extension BrowserModel {
             }
             pendingRatingWrites = max(0, pendingRatingWrites - 1)
             ratingPlansPending = max(0, ratingPlansPending - 1)
-            guard let plan, !plan.cancelled, folderURL == folder else { return }
+            guard folderURL == folder else {
+                // 期间换了文件夹：和单张一样按旧文件夹写完，不静默丢掉；按过 Esc 的除外
+                if pairCheckCancels == cancels { finishRatingInLeftFolder(value, items: groups, op: nil, sidecars: index) }
+                return
+            }
+            guard let plan, !plan.cancelled else { return }
             applyBatchRating(value, plan: plan)
         }
     }

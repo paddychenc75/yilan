@@ -546,6 +546,13 @@ final class BrowserModel {
     @ObservationIgnored let ratingWriter = RatingWriter()
     @ObservationIgnored var ownWrites = OwnWriteLedger()
     @ObservationIgnored var ratingLoadTask: Task<Void, Never>?
+    /// 读到的旧值晚到时丢掉（见 ReadOrder）
+    @ObservationIgnored var ratingOrder = ReadOrder()
+    @ObservationIgnored var tagOrder = ReadOrder()
+    @ObservationIgnored var protectionOrder = ReadOrder()
+    /// 后台读星级、读标签用的函数。测试换成能卡住的，重现“旧值晚到”
+    @ObservationIgnored var ratingReader: @Sendable ([MediaItem], SidecarIndex) async -> [(URL, RatingInfo)] = { BrowserModel.readChunk($0, sidecars: $1) }
+    @ObservationIgnored var tagReader: @Sendable ([URL]) async -> [(URL, [FinderTag]?)] = { FinderTags.readChunk($0) }
     /// 访达标签（v0.6 TG1，只读）：没有键 = 还没读到；读不出的文件按没有标签显示，记在 unreadableTags
     var tags: [URL: [FinderTag]] = [:] { didSet { factsRevision &+= 1 } }
     var tagsLoaded = false

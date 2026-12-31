@@ -89,6 +89,7 @@ extension BrowserModel {
         guard let write else { return }
         ownWrites.record(write.stamps())
         for touched in write.touched where touched.pathExtension.lowercased() == "xmp" { sidecars.noteWritten(touched) }
+        ratingOrder.wrote(url)
         ratings[url] = rating
         persistedRatings[url] = rating
         var info = RatingInfo.unrated

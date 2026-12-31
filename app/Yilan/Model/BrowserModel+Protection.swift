@@ -57,6 +57,7 @@ extension BrowserModel {
 
     func resetProtection() {
         protectionLoadTask?.cancel()
+        protectionOrder.reset()
         protectedURLs = []
     }
 
@@ -71,9 +72,10 @@ extension BrowserModel {
                 guard !Task.isCancelled else { return }
                 let chunk = Array(urls[start..<min(start + 256, urls.count)])
                 start += chunk.count
+                let order = protectionOrder.begin()
                 let locked = await Task.detached(priority: .utility) { FileLock.lockedAmong(chunk) }.value
                 guard !Task.isCancelled else { return }
-                applyProtection(checked: chunk, locked: locked)
+                applyProtection(checked: chunk, locked: locked, from: order)
             }
         }
     }
@@ -81,16 +83,17 @@ extension BrowserModel {
     /// 重读这些文件的锁定状态（访达里勾了或去了「已锁定」，LK1-06）
     func rereadProtection(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
+        let order = protectionOrder.begin()
         Task {
             let locked = await Task.detached(priority: .utility) { FileLock.lockedAmong(urls) }.value
-            applyProtection(checked: urls, locked: locked)
+            applyProtection(checked: urls, locked: locked, from: order)
         }
     }
 
-    /// 读到的结果写进界面；和内存里一样时不动
-    func applyProtection(checked: [URL], locked: Set<URL>) {
+    /// 读到的结果写进界面；和内存里一样时不动。order：开始读时领的号，更晚开始的一次已经交回时不覆盖
+    func applyProtection(checked: [URL], locked: Set<URL>, from order: Int) {
         var updated = protectedURLs
-        for url in checked { if locked.contains(url) { updated.insert(url) } else { updated.remove(url) } }
+        for url in checked where protectionOrder.accepts(url, from: order) { if locked.contains(url) { updated.insert(url) } else { updated.remove(url) } }
         guard updated != protectedURLs else { return }
         protectedURLs = updated
         protectionDidChange()
