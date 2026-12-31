@@ -96,7 +96,7 @@ See [GitHub Releases](https://github.com/paddychenc75/yilan/releases) and [`docs
 
 ## Download and install
 
-1. Download the latest `Yilan-<version>.zip` from [GitHub Releases](https://github.com/paddychenc75/yilan/releases), unzip it and drag `Yilan.app` into your Applications folder.
+1. Download the latest `Yilan-<version>.dmg` (or `.zip`) from [GitHub Releases](https://github.com/paddychenc75/yilan/releases), open it and drag `Yilan.app` into your Applications folder.
 2. The app is only ad-hoc signed. It is not signed with an Apple Developer ID and not notarized, so the first time you open it macOS will say it cannot verify the developer. There are two ways around that; use either one:
    - **GUI:** double-click the app once (it will be blocked), then open System Settings › Privacy & Security, scroll down to the message about Yilan and click “Open Anyway”.
    - **Command line:** run
@@ -105,7 +105,7 @@ See [GitHub Releases](https://github.com/paddychenc75/yilan/releases) and [`docs
      ```
 3. After that it opens normally.
 
-You can compare `shasum -a 256 Yilan-<version>.zip` with the checksum on the Release page.
+You can compare `shasum -a 256 Yilan-<version>.dmg` with the checksum on the Release page (or verify with `SHA256SUMS.txt`).
 
 ## Build from source
 
@@ -125,7 +125,7 @@ Run tests from the repository root. The script queues concurrent runs and copies
 scripts/run-tests.sh
 ```
 
-Build the release package (Release build, ad-hoc signing, zip, SHA-256; output goes to `dist/`):
+Build the release package (Release build, ad-hoc signing, dmg & zip, SHA-256; output goes to `dist/`):
 
 ```sh
 scripts/release.sh
