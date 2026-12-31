@@ -16,7 +16,15 @@ struct ViewingEffectsMenu: View {
                     model.chooseViewingEffect(effect)
                     dismiss()
                 }
+                // 系统没开“键盘导航”时按钮接不到焦点，由这一行自己接（VA5-48）
+                .focusable(!NSApp.isFullKeyboardAccessEnabled)
+                .focusEffectDisabled()
                 .focused($focus, equals: effect)
+                .onKeyPress(keys: [.return, .space], phases: .down) { _ in
+                    model.chooseViewingEffect(effect)
+                    dismiss()
+                    return .handled
+                }
             }
         }
         .padding(9).frame(width: 220)

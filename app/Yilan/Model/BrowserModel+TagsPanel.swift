@@ -83,3 +83,8 @@ extension BrowserModel {
         }
     }
 }
+
+extension BrowserModel {
+    /// 这两个弹层的键由 `handleKey` 管（打标签的单键、Esc），不转给弹层
+    var popoverHandledByModel: Bool { tagsPanelOpen || cameraPreviewPopoverOpen }
+}

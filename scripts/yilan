@@ -178,8 +178,11 @@ def run_tests(args):
     with tempfile.NamedTemporaryFile(prefix="yilan-test-", suffix=".log", dir="/tmp", mode="w",
                                      delete=False) as log:
         print("测试日志", log.name, flush=True)
+        # 测试宿主和一览共用一份系统设置，界面语言要固定，否则本机选了英文时中文对照全失败
+        if "-testLanguage" not in args:
+            args = [*args, "-testLanguage", "zh-Hans"]
         command = [timeout, "900", "scripts/run-tests.sh", *args]
-        print("提交", revision(), "参数", shlex.join(args) or "默认全量", file=log)
+        print("提交", revision(), "参数", shlex.join(args), file=log)
         print(git("status", "--short", "--", "app", "scripts"), file=log, flush=True)
         result = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
     summary = subprocess.run(["scripts/test-summary.sh", log.name], cwd=ROOT)

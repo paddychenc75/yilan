@@ -27,6 +27,8 @@ final class KeyRouter {
     }
     weak var filterFocus: FilterFocus?
     private var token: Any?
+    /// 开着的系统弹层，后打开的在后面
+    private let popovers = OpenPopovers()
 
     /// 按键发生在哪个窗口
     enum WindowKind: Equatable, Sendable {
@@ -109,6 +111,28 @@ final class KeyRouter {
                 KeyCode.pageUp, KeyCode.pageDown, KeyCode.space].contains(c)
     }
 
+    /// 主窗口上开着弹层时，一次按键给谁
+    enum PopoverDecision: Equatable, Sendable { case popover, menu, swallow }
+
+    /// 带 ⌘ 的照常给菜单栏。删除、评星、⌥1 送到常用文件夹这些键一律不动后面的照片
+    nonisolated static func decideOverPopover(_ chord: KeyChord) -> PopoverDecision {
+        if belongsToPopover(chord) { return .popover }
+        return chord.mods.contains(.command) ? .menu : .swallow
+    }
+
+    /// 主窗口上最后打开的弹层。标签面板和相机预览的键由 `handleKey` 管，不算
+    func frontPopover(model: BrowserModel) -> NSWindow? {
+        guard !model.popoverHandledByModel, let main = mainWindow else { return nil }
+        return popovers.front(over: main)
+    }
+
+    /// 弹层里的列表和选项自己用的键：移动、确认、取消、换焦点，不带修饰键或只带 ⇧
+    nonisolated static func belongsToPopover(_ chord: KeyChord) -> Bool {
+        if isNavigation(chord) { return true }
+        guard case .code(let c) = chord.key, chord.mods.subtracting(.shift).isEmpty else { return false }
+        return [KeyCode.escape, KeyCode.tab, KeyCode.returnKey, KeyCode.keypadEnter].contains(c)
+    }
+
     /// 判断这次按键交给谁（技术方案第一部分 3.4 的表）
     nonisolated static func decide(_ chord: KeyChord, context: Context) -> Decision {
         // 1 录键：按键发生在设置窗口
@@ -138,6 +162,7 @@ final class KeyRouter {
     /// 装上监听（`applicationDidFinishLaunching`）。装过就不再装
     func install() {
         guard token == nil else { return }
+        popovers.onChange = { BrowserModel.shared.refreshMainWindowIsKey() }
         token = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             KeyRouter.shared.route(event)
         }
@@ -150,6 +175,20 @@ final class KeyRouter {
         let store = model.keymapStore
         let chord = KeyChord(event, layout: store.layout)
         let window = event.window
+        // 弹层开着：弹层自己用的键直接给它，绕过菜单栏和主窗口，每次 Esc 只退一层（VA5-49、VA5-57）。
+        // macOS 15 上弹层不会自己成为按键窗口，按键算在主窗口或外面一层弹层上，里面也没有焦点，先让它接管键盘
+        if let window, let popover = frontPopover(model: model),
+           window === mainWindow || popovers.contains(window) {
+            switch Self.decideOverPopover(chord) {
+            case .popover:
+                if !popover.isKeyWindow { popover.makeKey() }
+                PopoverKeyStop.send(event, to: popover)
+                return nil
+            case .swallow: return nil
+            // 放行给菜单栏。动照片的菜单项这时停用（`mainWindowIsKey`）
+            case .menu: return event
+            }
+        }
         let context = Context(recording: recorder?.isRecording ?? false, window: kind(of: window),
                               textFieldFocused: window?.firstResponder is NSText,
                               inKeymap: store.match(event.keyCode, chord.mods) != nil,
@@ -201,5 +240,80 @@ final class KeyRouter {
         if window === mainWindow { return .main(hasSheet: window.attachedSheet != nil) }
         if SettingsWindow.shared.owns(window) { return .settings }
         return .other
+    }
+}
+
+/// 弹层里没人接的键到这里为止。不拦的话，窗口会拿它去菜单栏找同键命令，方向键就把照片翻走了
+@MainActor
+final class PopoverKeyStop: NSResponder {
+    private static let windowKeys: Set<UInt16> = [KeyCode.escape, KeyCode.tab]
+
+    override func keyDown(with event: NSEvent) {
+        // Esc 没人接时由弹层窗口收起，Tab 换焦点也是窗口自己做的
+        if Self.windowKeys.contains(event.keyCode) { nextResponder?.keyDown(with: event) }
+    }
+
+    /// 只在送这一次键时接在弹层窗口前面，送完还原
+    static func send(_ event: NSEvent, to popover: NSWindow) {
+        guard let focused = popover.firstResponder, focused !== popover else {
+            // 焦点不在任何控件上：移动和确认没有对象，不送
+            if windowKeys.contains(event.keyCode) { popover.sendEvent(event) }
+            return
+        }
+        var last = focused
+        while let next = last.nextResponder, next !== popover { last = next }
+        let stop = PopoverKeyStop(), next = last.nextResponder
+        stop.nextResponder = next
+        last.nextResponder = stop
+        popover.sendEvent(event)
+        if last.nextResponder === stop { last.nextResponder = next }
+        withExtendedLifetime(stop) {}
+    }
+}
+
+/// 记着哪些系统弹层开着。弹层的窗口不一定成为按键窗口，要靠它的打开、关闭通知
+@MainActor
+final class OpenPopovers {
+    private struct Entry { weak var popover: NSPopover? }
+    private var entries: [Entry] = []
+    private var tokens: [any NSObjectProtocol] = []
+    /// 弹层打开后、关闭前各调一次
+    var onChange: () -> Void = {}
+
+    init(center: NotificationCenter = .default) {
+        tokens.append(center.addObserver(forName: NSPopover.didShowNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.onChange() }
+        })
+        tokens.append(center.addObserver(forName: NSPopover.willShowNotification, object: nil, queue: .main) { [weak self] note in
+            let popover = note.object as? NSPopover
+            MainActor.assumeIsolated { self?.opened(popover) }
+        })
+        tokens.append(center.addObserver(forName: NSPopover.willCloseNotification, object: nil, queue: .main) { [weak self] note in
+            let popover = note.object as? NSPopover
+            MainActor.assumeIsolated { self?.closed(popover); self?.onChange() }
+        })
+    }
+
+    private func opened(_ popover: NSPopover?) {
+        closed(popover)
+        entries.append(Entry(popover: popover))
+    }
+
+    private func closed(_ popover: NSPopover?) {
+        entries.removeAll { $0.popover == nil || $0.popover === popover }
+    }
+
+    /// 是不是某个开着的弹层的窗口。弹层里再开一层时，按键可能还算在外面那层
+    func contains(_ window: NSWindow) -> Bool {
+        entries.contains { $0.popover?.contentViewController?.view.window === window }
+    }
+
+    /// 压在这个窗口上、最后打开的弹层的窗口
+    func front(over window: NSWindow) -> NSWindow? {
+        entries.reversed().lazy.compactMap { $0.popover?.contentViewController?.view.window }.first { popover in
+            var parent = popover.parent
+            while let next = parent, next !== window { parent = next.parent }
+            return parent === window
+        }
     }
 }

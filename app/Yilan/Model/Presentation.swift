@@ -36,11 +36,11 @@ enum PresentationScore: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .single: String(localized: "晨光")
-        case .hall: String(localized: "远岸")
-        case .paper: String(localized: "潮汐手记")
-        case .camera: String(localized: "街角暗房")
-        case .projector: String(localized: "晚场")
+        case .single: String(localized: "窗边")
+        case .hall: String(localized: "海平线")
+        case .paper: String(localized: "小路")
+        case .camera: String(localized: "周末散步")
+        case .projector: String(localized: "最后一排")
         }
     }
 

@@ -844,6 +844,8 @@ extension SlideshowBarTests {
         let m = try model(["aurora.jpg", "IMG_2034.jpg"])
         let effects: [ViewingEffect] = [.plain, .hall, .paper, .camera, .projector]
         #expect(effects.map { PresentationScore(effect: $0) } == PresentationScore.allCases)
+        // 曲名改过，内部编号不能跟着变：声音文件和已经选的曲子都靠它认
+        #expect(PresentationScore.allCases.map(\.rawValue) == ["single", "hall", "paper", "camera", "projector"])
         for score in PresentationScore.allCases {
             for name in [score.rawValue] + score.cues {
                 let url = try #require(PresentationScore.resource(name))

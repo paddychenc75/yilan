@@ -28,8 +28,14 @@ extension BrowserModel {
         switch name {
         case NSWindow.willEnterFullScreenNotification: fullScreenChanged(true)
         case NSWindow.didExitFullScreenNotification: fullScreenChanged(false)
-        default: mainWindowIsKey = window?.isKeyWindow ?? false
+        default: refreshMainWindowIsKey()
         }
+    }
+
+    /// 弹层开着时主窗口不算在接键。macOS 15 上弹层不会成为按键窗口，要另外看有没有弹层
+    func refreshMainWindowIsKey() {
+        let key = (window?.isKeyWindow ?? false) && KeyRouter.shared.frontPopover(model: self) == nil
+        if key != mainWindowIsKey { mainWindowIsKey = key }
     }
 
     /// F、菜单“显示 › 进入全屏幕”

@@ -2719,87 +2719,87 @@
         }
       }
     },
-    "晨光" : {
+    "窗边" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Morning Light"
+            "value" : "By the Window"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "晨光"
+            "value" : "窗边"
           }
         }
       }
     },
-    "远岸" : {
+    "海平线" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Distant Shore"
+            "value" : "Horizon"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "远岸"
+            "value" : "海平线"
           }
         }
       }
     },
-    "潮汐手记" : {
+    "小路" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tide Journal"
+            "value" : "Footpath"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "潮汐手记"
+            "value" : "小路"
           }
         }
       }
     },
-    "街角暗房" : {
+    "周末散步" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Corner Darkroom"
+            "value" : "Weekend Stroll"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "街角暗房"
+            "value" : "周末散步"
           }
         }
       }
     },
-    "晚场" : {
+    "最后一排" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Late Show"
+            "value" : "Back Row"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "晚场"
+            "value" : "最后一排"
           }
         }
       }
