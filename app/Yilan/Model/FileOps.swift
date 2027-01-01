@@ -342,7 +342,9 @@ extension BrowserModel {
             if !candidates.isEmpty {
                 let checked = await checkPairsNow(candidates)
                 if checked.cancelled { return OpPlan(cancelled: true) }
-                split += checked.split
+                // 再核对过的以这一次为准，不重复算（0.9.1 B2 第三次审核）
+                let rechecked = Set(candidates.flatMap { [$0.shown.url, $0.other.url] })
+                split = split.filter { !rechecked.contains($0.url) } + checked.split
             }
             plan = expandUnits(items, action: action, scope: scope, requiredKind: requiredKind)
             // 同步、核对的时候又给其中哪张打了星：再等一次，按写好以后的样子重新计划（0.9.1 B2 复审）
@@ -379,15 +381,19 @@ extension BrowserModel {
         ratingWaits += 1
         ratingWaitCounter.done = 0
         let started = ContinuousClock.now
+        var pause = Duration.milliseconds(10)
         defer {
             ratingWaits -= 1
             if ratingWaits == 0 { ratingWait = nil }
         }
         while !left.isEmpty {
-            try? await Task.sleep(for: .milliseconds(10))
+            try? await Task.sleep(for: pause)
             if ratingWaitCancels != cancels { return false }
+            let checking = ContinuousClock.now
             left = items().filter(ratingsUnwritten)
             seen.formUnion(left)
+            // 几千张时看一遍要好几毫秒：歇的时间跟着变长，主线程最多占一成左右（0.9.1 B2 第三次审核）
+            pause = min(.milliseconds(200), max(.milliseconds(10), (ContinuousClock.now - checking) * 9))
             guard !left.isEmpty, ContinuousClock.now - started > Self.pairCheckBannerDelay else { continue }
             let progress = BatchProgress(kind: .saveRatings, total: seen.count, visible: true)
             if ratingWait != progress { ratingWait = progress }
@@ -428,13 +434,19 @@ extension BrowserModel {
         }
     }
 
+    /// 计划做好以后打的星已经写完：要跟着走的小文件和计划里的不一样了，照原计划会落下（0.9.1 B2 第三次审核）
+    private func sidecarsChanged(_ plan: OpPlan) -> Bool {
+        let files = plan.units.flatMap(\.files)
+        return Set(files.flatMap(\.sidecars)) != Set(FileOps.sidecarsToMove(files.map(\.item), sidecars: sidecars).compactMap { $0 })
+    }
+
     /// 确认框确认后、真正动手之前（C7–C12 审查第 4 条）：计划过时了就先把文件夹的变化同步进来、按现在的文件重新计划
     /// （被换掉的文件内容变了，那一对回到候选、重新当场验）；没过时原样返回。上一份里已排除的、已拆开的照样算上。
     /// 范围照上一份的（只删一半的计划重算后仍是只删一半，C16）
     func refreshedPlan(_ plan: OpPlan, action: OpAction) async -> OpPlan {
-        guard planIsStale(plan) || (action != .rate && ratingsUnwritten(plan.units.map(\.shown))) else { return plan }
+        guard planIsStale(plan) || (action != .rate && (ratingsUnwritten(plan.units.map(\.shown)) || sidecarsChanged(plan))) else { return plan }
+        // planUnits 里先等星级写完、再同步：先同步的话，星级没写完时会空等，按 Esc 也停不下来（0.9.1 B2 第三次审核）
         syncPending = true
-        await syncPendingChanges()
         var fresh = await planUnits(for: plan.units.map(\.shown), action: action, scope: plan.scope, requiredKind: plan.requiredKind)
         guard !fresh.cancelled else { return fresh }
         // 原来要动、现在不适用的（只删一半时另一半不在了、种类变了）：记下来，结束提示条算进跳过数

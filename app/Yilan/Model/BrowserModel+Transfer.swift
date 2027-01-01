@@ -189,6 +189,12 @@ extension BrowserModel {
                 trashBusy = false
                 return none
             }
+            // 建文件夹的时候又打了星：等它写完，带上新的小文件（0.9.1 B2 第三次审核）。取消时什么都不动，刚建的空文件夹由调用方删
+            plan = await refreshedPlan(plan, action: mode == .move ? .move : .copy)
+            guard !plan.cancelled, !plan.units.isEmpty else {
+                trashBusy = false
+                return (false, created)
+            }
         }
         let newFolder = prepare.createIfMissing && created != nil
         let units = plan.units

@@ -759,4 +759,123 @@ struct RatingWaitTests {
         #expect(await wait.value == false)
         m.inFlightRatingWrites = [:]
     }
+    @Test("上级文件夹是符号链接：认得出正在写的是眼前的；别的文件夹的不算")
+    func linkedFolderKnowsOwnWrites() async throws {
+        let dir = try MetaFixtures.copy(["aurora.jpg"])
+        let link = dir.deletingLastPathComponent().appendingPathComponent("link-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: dir.deletingLastPathComponent())
+        defer { try? FileManager.default.removeItem(at: link) }
+        let m = try make(link.appendingPathComponent(dir.lastPathComponent, isDirectory: true), nil)
+        let f = try #require(m.allFiles.first)
+        m.inFlightRatingWrites = [f.url: 1]
+        #expect(m.ratingsWritingHere)
+        m.inFlightRatingWrites = [f.url: 0, URL(fileURLWithPath: "/Volumes/别的盘/aurora.jpg"): 1]
+        #expect(!m.ratingsWritingHere)
+        m.inFlightRatingWrites = [:]
+    }
+
+    /// 第二次核对：不再核对、还是验不过、这次验过了
+    enum Recheck { case none, rejected, verified }
+
+    @Test("核对一对文件时给别的照片打了星，那一对又被别的程序改过：拆开的只算一次，以最后一次核对为准",
+          arguments: [Recheck.none, .rejected, .verified])
+    func splitCountsOnce(_ again: Recheck) async throws {
+        let dir = try pairTmpFolder("split", ["A.ARW"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for n in ["A.JPG", "B.JPG"] {
+            try FileManager.default.copyItem(at: MetaFixtures.sample.appendingPathComponent("aurora.jpg"), to: dir.appendingPathComponent(n))
+        }
+        let slow: [String: Duration] = ["A.JPG": .milliseconds(400), "A.ARW": .milliseconds(400)]
+        let reader = PairTestReader(["A.JPG": pcCam, "A.ARW": CaptureRecord()], delays: slow)
+        let m = try pairModel(dir, reader: reader, settings: pairSettings(), grid: true)
+        try #require(await T5.waitFor { m.ratingsLoaded })
+        await m.ratingWriter.setDelayForTesting(.milliseconds(1500))
+        let all = m.items
+        #expect(all.count == 2)
+        let t = Task { await m.planUnits(for: all, action: .move) }
+        #expect(await T5.waitFor { m.pairCheckRunning })
+        let a = try #require(m.allFiles.first { $0.name == "A.JPG" }), b = try #require(m.allFiles.first { $0.name == "B.JPG" })
+        m.setRating(4, for: b, old: 0, recordUndo: true)
+        if again != .none {
+            _ = await T5.waitFor { !m.pairCheckRunning }
+            if again == .verified {
+                m.pairCheckReader = PairTestReader(["A.JPG": pcCam, "A.ARW": pcCam], delays: slow).reader
+            }
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 5)], ofItemAtPath: a.url.path)
+            m.folderDidChange()
+        }
+        let plan = await t.value
+        #expect(plan.splitNow.map(\.name) == (again == .verified ? [] : ["A.JPG"]))
+        #expect(plan.units.first { $0.shown.name == "A.JPG" }?.files.count == (again == .verified ? 2 : 1))
+        await idle(m)
+    }
+
+    /// 把这个盘的读盘队占住，当成很慢的盘，直到放行
+    private func holdDisk(_ url: URL, while held: LockedBox<Bool>) async {
+        let started = LockedBox<Set<String>>([])
+        for i in 0..<DiskQueues.width {
+            Task.detached {
+                _ = await DiskQueues.shared.run(for: url) {
+                    started.insert("\(i)")
+                    while held.get() { usleep(10_000) }
+                    return 0
+                }
+            }
+        }
+        _ = await T5.waitFor { started.get().count == DiskQueues.width }
+    }
+
+    @Test("移动到还没建好的常用文件夹，建文件夹很慢，这时打星（建好前写完、没写完）：星级跟着走", arguments: [0, 2000])
+    func starsDuringCreateMoveToo(writeDelay: Int) async throws {
+        let dir = try MetaFixtures.copy(["IMG_2034.jpg", "aurora.jpg"]), parent = try pairTmpFolder("dest", [])
+        let dest = parent.appendingPathComponent("new", isDirectory: true)
+        let m = try make(dir, nil)
+        try #require(await T5.waitFor { m.ratingsLoaded })
+        if writeDelay > 0 { await m.ratingWriter.setDelayForTesting(.milliseconds(writeDelay)) }
+        let all = m.allFiles, asked = LockedBox(false), slow = LockedBox(true)
+        let t = Task { await m.performTransfer(.move, all, to: dest, confirm: { _ in
+            await holdDisk(dest, while: slow)
+            asked.set(true)
+            return true
+        }, prepare: TransferPrepare(createIfMissing: true)) }
+        try #require(await T5.waitFor { asked.get() })
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(!FileManager.default.fileExists(atPath: dest.path), "还在建文件夹")
+        m.selectAllInGrid()
+        m.rateSelection(4)
+        // 写得快的：建好之前就写完；写得慢的：建好时还没写完
+        if writeDelay == 0 { await idle(m) }
+        slow.set(false)
+        await t.value
+        await idle(m)
+        let r = try result(dest)
+        #expect(r.items.map { RatingFileIO.read($0, sidecars: r.sidecars).value } == [4, 4])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".xmp") }.isEmpty)
+    }
+
+    @Test("移动到还没建好的常用文件夹，等星级时取消：照片不动，新建的空文件夹删掉")
+    func cancelAfterCreateLeavesNothing() async throws {
+        let dir = try MetaFixtures.copy(["aurora.jpg"]), parent = try pairTmpFolder("dest", [])
+        let dest = parent.appendingPathComponent("new", isDirectory: true)
+        let m = try make(dir, nil)
+        try #require(await T5.waitFor { m.ratingsLoaded })
+        await m.ratingWriter.setDelayForTesting(.milliseconds(1500))
+        let photo = try item(m, "aurora.jpg"), asked = LockedBox(false), slow = LockedBox(true)
+        let t = Task { await m.performTransfer(.move, [photo], to: dest, confirm: { _ in
+            await holdDisk(dest, while: slow)
+            asked.set(true)
+            return true
+        }, prepare: TransferPrepare(createIfMissing: true)) }
+        try #require(await T5.waitFor { asked.get() })
+        try? await Task.sleep(for: .milliseconds(200))
+        m.setRating(4, for: photo, old: 0, recordUndo: true)
+        slow.set(false)
+        #expect(await T5.waitFor { m.ratingWaits == 1 })
+        #expect(m.cancelRatingWait())
+        await t.value
+        #expect(FileManager.default.fileExists(atPath: photo.url.path) && !FileManager.default.fileExists(atPath: dest.path))
+        #expect(!m.trashBusy)
+        await idle(m)
+        #expect(try disk(dir, "aurora.jpg") == 4)
+    }
 }

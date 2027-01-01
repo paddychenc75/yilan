@@ -33,8 +33,16 @@ extension BrowserModel {
             if !group.contains(mountPoint) { group.append(mountPoint) }
             // 刚打在这些盘上的星还没写完：写完再推，不然盘走了星级就丢了；可以取消（0.9.1 B2）
             let mounts = group
+            // 每 10 毫秒看一次，在不在这组盘上每个文件夹只算一次：几千张没写完时不占住界面（0.9.1 B2 第三次审核）
+            var onGroup: [String: Bool] = [:]
             let written = await waitForRatingWrites { [self] in
-                unwrittenRatingFiles.filter { VolumeTable.mountPoint(for: $0.standardizedFileURL.path, in: mounts) != nil }.map { [$0] }
+                unwrittenRatingFiles.filter { file in
+                    let folder = (file.path as NSString).deletingLastPathComponent
+                    if let known = onGroup[folder] { return known }
+                    let found = VolumeTable.mountPoint(for: file.standardizedFileURL.path, in: mounts) != nil
+                    onGroup[folder] = found
+                    return found
+                }.map { [$0] }
             }
             guard written else {
                 ejectingVolumes.remove(mountPoint)

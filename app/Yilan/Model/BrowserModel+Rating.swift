@@ -235,8 +235,9 @@ extension BrowserModel {
 
     /// 眼前这个文件夹里有没有正在写的星级。别的文件夹卡住时，这里照常自动刷新
     var ratingsWritingHere: Bool {
-        guard let here = folderURL.map(Self.ratingFolderKey) else { return false }
-        return inFlightRatingWrites.contains { $0.value > 0 && Self.ratingFolderKey($0.key.deletingLastPathComponent()) == here }
+        // 看文件在不在眼前的列表里，不比路径：上级文件夹是符号链接时，打开的地址和文件的地址对不上（0.9.1 B2 第三次审核）
+        guard inFlightRatingWrites.contains(where: { $0.value > 0 }) else { return false }
+        return allFiles.contains { (inFlightRatingWrites[$0.url] ?? 0) > 0 }
     }
 
     /// 同一个文件夹只有一条队：地址末尾有没有“/”都算同一个
