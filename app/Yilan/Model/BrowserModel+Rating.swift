@@ -231,7 +231,7 @@ extension BrowserModel {
     }
 
     /// 眼前这个文件夹还有几次打星没排上写入
-    var ratingPlansHere: Int { folderURL.map { ratingPlansByFolder[Self.ratingFolderKey($0)] ?? 0 } ?? 0 }
+    var ratingPlansHere: Int { ratingPlansByFolder[ratingFolderHere] ?? 0 }
 
     /// 眼前这个文件夹里有没有正在写的星级。别的文件夹卡住时，这里照常自动刷新
     var ratingsWritingHere: Bool {
@@ -240,8 +240,12 @@ extension BrowserModel {
         return allFiles.contains { (inFlightRatingWrites[$0.url] ?? 0) > 0 }
     }
 
-    /// 同一个文件夹只有一条队：地址末尾有没有“/”都算同一个
-    nonisolated static func ratingFolderKey(_ folder: URL) -> String { folder.standardizedFileURL.path }
+    /// 眼前这个文件夹用哪条打星的队：看列表里文件的地址，列出来的都是真实路径，从符号链接、末尾带不带“/”打开都是同一条。
+    /// 只看文字、不读盘，盘卡死也不耽误（0.9.1 B2）
+    private var ratingFolderHere: String {
+        if let file = allFiles.first { return (file.url.path as NSString).deletingLastPathComponent }
+        return folderURL?.standardizedFileURL.path ?? "/"
+    }
 
     /// 打星的队（0.9.1 B2）：没法当场排写入的都在这里，一次做一个，按按键的先后。每个文件夹一条，一个盘卡住不连累别的。
     /// 前一次排上写入（或者离开后补写完排队）才轮到后一次；计数到那时才减，移动、删除、推出、退出都看它。
@@ -254,7 +258,7 @@ extension BrowserModel {
         let visit = ratingVisit
         let index = sidecars
         let cancels = ratingPlanCancels[visit]
-        let folder = folderURL.map(Self.ratingFolderKey) ?? "/"
+        let folder = ratingFolderHere
         let files = items.flatMap { item, group in group.map { [$0.shown.url, $0.other.url] } ?? [item.url] }
         ratingPlansByFolder[folder, default: 0] += 1
         for url in files { queuedRatingFiles[url, default: 0] += 1 }

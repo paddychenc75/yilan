@@ -645,6 +645,27 @@ struct RatingWaitTests {
         #expect(try disk(dir, "aurora.jpg") == 5)
     }
 
+    @Test("同一个文件夹，先后从符号链接、真实路径打开（两个方向）：后按的算数", arguments: [true, false])
+    func sameFolderThroughLink(linkFirst: Bool) async throws {
+        let gate = Gate(), dir = try MetaFixtures.copy(names)
+        let link = dir.deletingLastPathComponent().appendingPathComponent("link-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: dir.deletingLastPathComponent())
+        defer { try? FileManager.default.removeItem(at: link) }
+        let linked = link.appendingPathComponent(dir.lastPathComponent, isDirectory: true)
+        let m = try make(linkFirst ? linked : dir, gate)
+        try #require(await gate.waitArrivals())
+        try rate(m, ["IMG_2052.jpg", "aurora.jpg"], 3)
+        try #require(await gate.waitArrivals(2))
+        m.apply(try result(linkFirst ? dir : linked))
+        #expect(m.ratingPlansHere == 1, "认得出是同一个文件夹")
+        m.setRating(5, for: try item(m, "aurora.jpg"), old: 0, recordUndo: true)
+        try? await Task.sleep(for: .milliseconds(300))
+        await gate.release()
+        await idle(m)
+        #expect(try disk(dir, "aurora.jpg") == 5 && disk(dir, "IMG_2052.jpg") == 3)
+        #expect(m.ratingPlansHere == 0 && m.ratingPlansByFolder.isEmpty && m.ratingPlanChains.isEmpty)
+    }
+
     @Test("补读期间连着打了好几次星：最后一次算数，每次都有结果")
     func everyBatchSettles() async throws {
         var wrong = 0, leaked = 0
