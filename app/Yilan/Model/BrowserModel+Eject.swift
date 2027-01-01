@@ -32,12 +32,13 @@ extension BrowserModel {
             var group = await DiskQueues.shared.runSystem { ejector.group(mountPoint, isNetwork) }
             if !group.contains(mountPoint) { group.append(mountPoint) }
             // 刚打在这些盘上的星还没写完：写完再推，不然盘走了星级就丢了；可以取消（0.9.1 B2）
-            while case let left = unwrittenRatingFiles.filter({ VolumeTable.mountPoint(for: $0.standardizedFileURL.path, in: group) != nil }),
-                  !left.isEmpty {
-                guard await waitForRatingWrites(left.map { [$0] }) else {
-                    ejectingVolumes.remove(mountPoint)
-                    return
-                }
+            let mounts = group
+            let written = await waitForRatingWrites { [self] in
+                unwrittenRatingFiles.filter { VolumeTable.mountPoint(for: $0.standardizedFileURL.path, in: mounts) != nil }.map { [$0] }
+            }
+            guard written else {
+                ejectingVolumes.remove(mountPoint)
+                return
             }
             // 一览自己正在往组里任一个卷上拷、或从它上面拷：不推，拷贝照常继续（SB-156、DR-37）
             if transferRunning(on: group) {

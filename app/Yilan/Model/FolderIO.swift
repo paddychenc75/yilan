@@ -835,7 +835,10 @@ final class DiskQueues: @unchecked Sendable {
     /// 取挂载点（测试换成固定的表）
     private let mountPoints: @Sendable () -> [String]
 
-    init(mountPoints: @escaping @Sendable () -> [String] = { FolderIO.mountPoints() }) {
+    private let width: Int
+
+    init(width: Int = DiskQueues.width, mountPoints: @escaping @Sendable () -> [String] = { FolderIO.mountPoints() }) {
+        self.width = width
         self.mountPoints = mountPoints
     }
 
@@ -853,7 +856,7 @@ final class DiskQueues: @unchecked Sendable {
         if let q = queues[key] { return q }
         let q = OperationQueue()
         q.name = "yilan.disk \(key)"
-        q.maxConcurrentOperationCount = Self.width
+        q.maxConcurrentOperationCount = width
         queues[key] = q
         return q
     }

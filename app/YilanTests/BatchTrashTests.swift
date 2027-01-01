@@ -282,6 +282,8 @@ struct BatchTrashModelTests {
         model.gridClick(model.items[0].url, command: false, shift: false)
         model.rateCurrent(1, fromKeyboard: true)
         await model.ratingWriter.waitUntilIdle()
+        // 星级没写完时确认框会晚一点才弹（0.9.1 B2）
+        _ = await T5.waitFor { model.pendingRatingWrites == 0 }
         #expect(model.items.count == 2)
         let hidden = model.allItems.filter { !model.items.contains($0) }
         model.selectAllInGrid()

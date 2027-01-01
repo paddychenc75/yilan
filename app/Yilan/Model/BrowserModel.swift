@@ -173,6 +173,8 @@ final class BrowserModel {
     @ObservationIgnored var pairCheckTask: Task<PairVerdicts, Never>?
     /// 要动文件，但它们的星级还没写完，正在等（0.9.1 B2）：Esc 不等了，什么都不动
     @ObservationIgnored var ratingWaits = 0
+    /// 其中移动、删除、改标签的几次：这期间按键都不响应。推出硬盘的不算
+    @ObservationIgnored var ratingWaitsForFiles = 0
     @ObservationIgnored var ratingWaitCancels = 0
     /// 等了 0.5 秒以上：用批量操作的进度条显示「正在保存星级」，「停止」和 Esc 一样
     internal(set) var ratingWait: BatchProgress?
@@ -202,9 +204,9 @@ final class BrowserModel {
     /// Esc 取消当场验的次数：排队等别人核对的操作看到它变了，也算被取消（C7–C12 审查第 2 条）
     @ObservationIgnored var pairCheckCancels = 0 { didSet { ratingPlanCancels[ratingVisit, default: 0] += 1 } }
     /// 最后一次「先计划再写」的打星：后一次等前一次排上写入再计划，按按键的顺序写（C7–C12 审查第 2 条）
-    @ObservationIgnored var ratingPlanChains: [URL: Task<Void, Never>] = [:]
+    @ObservationIgnored var ratingPlanChains: [String: Task<Void, Never>] = [:]
     /// 各文件夹还排着几次；各文件还排着几次。换文件夹不清：离开后的补写也算（0.9.1 B2）
-    @ObservationIgnored var ratingPlansByFolder: [URL: Int] = [:]
+    @ObservationIgnored var ratingPlansByFolder: [String: Int] = [:]
     @ObservationIgnored var queuedRatingFiles: [URL: Int] = [:]
     /// 每次打开文件夹期间按过几次 Esc 取消核对：在别的文件夹按的不算
     @ObservationIgnored var ratingPlanCancels: [Int: Int] = [:]
@@ -562,7 +564,7 @@ final class BrowserModel {
     /// 第几次打开文件夹（每次清空星级加一）：离开又回来，地址一样，但已经不是同一次
     @ObservationIgnored var ratingVisit = 0
     @ObservationIgnored var sidecars: SidecarIndex = .empty
-    @ObservationIgnored let ratingWriter = RatingWriter()
+    @ObservationIgnored var ratingWriter = RatingWriter()
     @ObservationIgnored var ownWrites = OwnWriteLedger()
     @ObservationIgnored var ratingLoadTask: Task<Void, Never>?
     /// 读到的旧值晚到时丢掉（见 ReadOrder）

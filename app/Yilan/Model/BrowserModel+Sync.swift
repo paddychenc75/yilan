@@ -44,7 +44,7 @@ extension BrowserModel {
             guard folder == folderURL, let scanned else { syncPending = false; return }
             // 扫描期间一览自己删除、恢复了文件或写了星级：结果可能已经过时，重新扫一次。
             // 正在导出 JPEG 时也等它做完（spec C6-09：新文件由导出自己放进列表）
-            if serial != localChangeSerial || trashBusy || pendingRatingWrites > 0 || exportingURL != nil {
+            if serial != localChangeSerial || trashBusy || ratingPlansHere > 0 || ratingsWritingHere || exportingURL != nil {
                 folderDidChange()
                 return
             }
@@ -97,7 +97,7 @@ extension BrowserModel {
 
     /// 一览自己正在写文件（星级排着队、正在导出 JPEG）：这时扫到的文件夹不能当成别的程序改的
     private var ownWorkInFlight: Bool {
-        inFlightRatingWrites.values.contains { $0 > 0 } || exportingURL != nil
+        ratingsWritingHere || exportingURL != nil
     }
 
     /// FolderEvents 已按真实父目录过滤。按这一层的文件名匹配，避免 /private/tmp 与 /tmp

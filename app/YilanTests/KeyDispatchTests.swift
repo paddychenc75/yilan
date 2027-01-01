@@ -142,7 +142,7 @@ struct KeyDispatchTests {
     }
 
     @Test("KC-196：⌫ 给了清除星级、移到废纸篓换成 ⌘⌫ 后，按 ⌫ 清除星级、不删除；按 ⌘⌫ 移到废纸篓（先问）")
-    func deleteKeyReassigned() throws {
+    func deleteKeyReassigned() async throws {
         let m = try model([.rateClear: [.code(KeyCode.delete)], .trash: [.code(KeyCode.delete, .command)]])
         let url = try #require(m.current?.url)
         #expect(m.handleKey(try key(21, "4")))
@@ -151,7 +151,8 @@ struct KeyDispatchTests {
         #expect(m.pendingDelete == nil)
         #expect((m.ratings[url] ?? 0) == 0)
         #expect(m.handleKey(try key(51, "\u{7F}", .command)))
-        #expect(m.pendingDelete != nil)
+        // 刚清的星级先写完，再弹确认框（0.9.1 B2）
+        #expect(await T5.waitFor { m.pendingDelete != nil })
         m.cancelDelete()
     }
 

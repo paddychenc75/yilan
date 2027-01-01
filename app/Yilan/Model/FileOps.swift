@@ -322,24 +322,31 @@ extension BrowserModel {
     /// requiredKind：只删一半时点下时核对过的合成种类（C16 审查修正），对不上的归 notApplicable
     func planUnits(for items: [MediaItem], action: OpAction, scope: OpScope = .whole, requiredKind: GroupKind? = nil) async -> OpPlan {
         let cancels = pairCheckCancels, visit = ratingVisit
-        // 刚打的星还在写：等它写完再动这些文件，免得星级写到一半文件被搬走（v0.8.1 BF4）。Esc 不等了、也不动文件
-        if action != .rate, !(await waitForRatingWrites(items.map(ratingFiles))) { return OpPlan(cancelled: true) }
-        // 等的时候换了文件夹：哪些文件是一对已经认不出来了，作罢
-        if action != .rate, visit != ratingVisit { return OpPlan(cancelled: true) }
-        if syncPending { await syncPendingChanges() }
-        // 别的操作正在当场验（比如连按两次星级，前一次还在核对）：等它完再验自己的，不当成按了 Esc（C7–C12 审查第 2 条）。
-        // 等的期间按了 Esc：排着队的这一次也算取消
-        while pairCheckRunning { try? await Task.sleep(for: .milliseconds(10)) }
-        if pairCheckCancels != cancels { return OpPlan(cancelled: true) }
-        let items = currentVersions(of: items)
-        var split: [MediaItem] = []
-        let candidates = candidateGroups(items)
-        if !candidates.isEmpty {
-            let checked = await checkPairsNow(candidates)
-            if checked.cancelled { return OpPlan(cancelled: true) }
-            split = checked.split
-        }
-        var plan = expandUnits(items, action: action, scope: scope, requiredKind: requiredKind)
+        var items = items, split: [MediaItem] = [], plan = OpPlan()
+        repeat {
+            // 刚打的星还在写：等它写完再动这些文件，免得星级写到一半文件被搬走（v0.8.1 BF4）。Esc 不等了、也不动文件
+            if action != .rate {
+                ratingWaitsForFiles += 1
+                let written = await waitForRatingWrites { [self] in items.map(ratingFiles) }
+                ratingWaitsForFiles -= 1
+                // 等的时候换了文件夹：哪些文件是一对已经认不出来了，作罢
+                guard written, visit == ratingVisit else { return OpPlan(cancelled: true) }
+            }
+            if syncPending { await syncPendingChanges() }
+            // 别的操作正在当场验（比如连按两次星级，前一次还在核对）：等它完再验自己的，不当成按了 Esc（C7–C12 审查第 2 条）。
+            // 等的期间按了 Esc：排着队的这一次也算取消
+            while pairCheckRunning { try? await Task.sleep(for: .milliseconds(10)) }
+            if pairCheckCancels != cancels { return OpPlan(cancelled: true) }
+            items = currentVersions(of: items)
+            let candidates = candidateGroups(items)
+            if !candidates.isEmpty {
+                let checked = await checkPairsNow(candidates)
+                if checked.cancelled { return OpPlan(cancelled: true) }
+                split += checked.split
+            }
+            plan = expandUnits(items, action: action, scope: scope, requiredKind: requiredKind)
+            // 同步、核对的时候又给其中哪张打了星：再等一次，按写好以后的样子重新计划（0.9.1 B2 复审）
+        } while action != .rate && ratingsUnwritten(items)
         plan.splitNow = split
         // 只删一半时验不过的：什么都不删，算在 splitNow 里，不算「不适用」（PR-189、PR-197）
         if !split.isEmpty, scope != .whole {
@@ -356,34 +363,37 @@ extension BrowserModel {
         files.contains { (inFlightRatingWrites[$0] ?? 0) > 0 || (queuedRatingFiles[$0] ?? 0) > 0 }
     }
 
+    func ratingsUnwritten(_ items: [MediaItem]) -> Bool { items.contains { ratingsUnwritten(ratingFiles($0)) } }
+
     /// 还没写完星级的文件（推出硬盘前用）
     var unwrittenRatingFiles: [URL] { Array(Set(queuedRatingFiles.keys).union(inFlightRatingWrites.filter { $0.value > 0 }.keys)) }
 
     /// 等这些项的星级写完，只等和它们有关的。不设时限：没写完就动文件，星级会丢（0.9.1 B2）。
     /// 超过 0.5 秒显示进度条「正在保存星级」；按了 Esc 或「停止」返回 false
-    func waitForRatingWrites(_ items: [[URL]]) async -> Bool {
-        let waiting = items.filter(ratingsUnwritten)
-        guard !waiting.isEmpty else { return true }
+    /// items：每一项的文件，每次都重新看，等的时候又打了星的也一起等
+    func waitForRatingWrites(_ items: () -> [[URL]]) async -> Bool {
+        var left = items().filter(ratingsUnwritten)
+        guard !left.isEmpty else { return true }
         let cancels = ratingWaitCancels
+        var seen = Set(left)
         ratingWaits += 1
         ratingWaitCounter.done = 0
-        let banner = Task {
-            try? await Task.sleep(for: Self.pairCheckBannerDelay)
-            guard !Task.isCancelled else { return }
-            ratingWait = BatchProgress(kind: .saveRatings, total: waiting.count, visible: true)
-        }
+        let started = ContinuousClock.now
         defer {
-            banner.cancel()
             ratingWaits -= 1
             if ratingWaits == 0 { ratingWait = nil }
         }
-        while true {
-            if ratingWaitCancels != cancels { return false }
-            let left = waiting.count { ratingsUnwritten($0) }
-            if left == 0 { return true }
-            if ratingWaitCounter.done != waiting.count - left { ratingWaitCounter.done = waiting.count - left }
+        while !left.isEmpty {
             try? await Task.sleep(for: .milliseconds(10))
+            if ratingWaitCancels != cancels { return false }
+            left = items().filter(ratingsUnwritten)
+            seen.formUnion(left)
+            guard !left.isEmpty, ContinuousClock.now - started > Self.pairCheckBannerDelay else { continue }
+            let progress = BatchProgress(kind: .saveRatings, total: seen.count, visible: true)
+            if ratingWait != progress { ratingWait = progress }
+            if ratingWaitCounter.done != seen.count - left.count { ratingWaitCounter.done = seen.count - left.count }
         }
+        return true
     }
 
     /// Esc、「停止」、退出：不等星级写完了，这次移动、删除、推出作罢，打的星照样写
@@ -422,7 +432,7 @@ extension BrowserModel {
     /// （被换掉的文件内容变了，那一对回到候选、重新当场验）；没过时原样返回。上一份里已排除的、已拆开的照样算上。
     /// 范围照上一份的（只删一半的计划重算后仍是只删一半，C16）
     func refreshedPlan(_ plan: OpPlan, action: OpAction) async -> OpPlan {
-        guard planIsStale(plan) else { return plan }
+        guard planIsStale(plan) || (action != .rate && ratingsUnwritten(plan.units.map(\.shown))) else { return plan }
         syncPending = true
         await syncPendingChanges()
         var fresh = await planUnits(for: plan.units.map(\.shown), action: action, scope: plan.scope, requiredKind: plan.requiredKind)
@@ -443,7 +453,7 @@ extension BrowserModel {
     func planUnitsIfReady(for items: [MediaItem], action: OpAction, scope: OpScope = .whole, requiredKind: GroupKind? = nil) -> OpPlan? {
         guard !syncPending, candidateGroups(items).isEmpty else { return nil }
         // 星级还没写完：小文件可能马上才出现，现在的计划带不走它（0.9.1 B2）
-        if action != .rate, items.contains(where: { ratingsUnwritten(ratingFiles($0)) }) { return nil }
+        if action != .rate, ratingsUnwritten(items) { return nil }
         return expandUnits(items, action: action, scope: scope, requiredKind: requiredKind)
     }
 

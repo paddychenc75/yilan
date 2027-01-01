@@ -231,7 +231,16 @@ extension BrowserModel {
     }
 
     /// 眼前这个文件夹还有几次打星没排上写入
-    var ratingPlansHere: Int { folderURL.map { ratingPlansByFolder[$0] ?? 0 } ?? 0 }
+    var ratingPlansHere: Int { folderURL.map { ratingPlansByFolder[Self.ratingFolderKey($0)] ?? 0 } ?? 0 }
+
+    /// 眼前这个文件夹里有没有正在写的星级。别的文件夹卡住时，这里照常自动刷新
+    var ratingsWritingHere: Bool {
+        guard let here = folderURL.map(Self.ratingFolderKey) else { return false }
+        return inFlightRatingWrites.contains { $0.value > 0 && Self.ratingFolderKey($0.key.deletingLastPathComponent()) == here }
+    }
+
+    /// 同一个文件夹只有一条队：地址末尾有没有“/”都算同一个
+    nonisolated static func ratingFolderKey(_ folder: URL) -> String { folder.standardizedFileURL.path }
 
     /// 打星的队（0.9.1 B2）：没法当场排写入的都在这里，一次做一个，按按键的先后。每个文件夹一条，一个盘卡住不连累别的。
     /// 前一次排上写入（或者离开后补写完排队）才轮到后一次；计数到那时才减，移动、删除、推出、退出都看它。
@@ -244,7 +253,7 @@ extension BrowserModel {
         let visit = ratingVisit
         let index = sidecars
         let cancels = ratingPlanCancels[visit]
-        let folder = folderURL ?? URL(fileURLWithPath: "/")
+        let folder = folderURL.map(Self.ratingFolderKey) ?? "/"
         let files = items.flatMap { item, group in group.map { [$0.shown.url, $0.other.url] } ?? [item.url] }
         ratingPlansByFolder[folder, default: 0] += 1
         for url in files { queuedRatingFiles[url, default: 0] += 1 }

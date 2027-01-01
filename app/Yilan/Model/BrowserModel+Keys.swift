@@ -244,7 +244,9 @@ extension BrowserModel {
         if batchModalOpen { return !(event.keyCode == 36 || event.keyCode == 76 || event.keyCode == 53) }
         // 「正在核对…」（当场验明，0.5 秒之前也算）：Esc 取消核对，其他按键都不响应（PR-24；期间不能再叠一个会动文件的操作）
         // 等星级写完再动文件时也一样（0.9.1 B2）
-        if pairCheckRunning || ratingWaits > 0 {
+        if pairCheckRunning || ratingWaitsForFiles > 0 {
+            // 等星级不设时限，⌘Q、⌘W 这些要照常
+            if !pairCheckRunning, Self.cheatSheetPassThrough.contains(KeyChord(event, layout: keymapStore.layout)) { return false }
             if event.keyCode == 53 { _ = viewMode == .grid ? handleEscapeInGrid() : handleEscapeInGallery() }
             return true
         }

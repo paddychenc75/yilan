@@ -18,6 +18,17 @@ actor RatingWriter {
 
     typealias Completion = @Sendable (Outcome) async -> Void
 
+    /// 每个盘一条写入的队，和打开文件夹的读盘队分开。不用 Task.detached：盘卡住时一个文件占一个公共线程，
+    /// 占满以后连计时都停，3 秒退出、Esc 都不灵（0.9.1 B2 复审）
+    private let queues: DiskQueues
+    /// 测试用：写入前在写入的线程上做，模拟写入一直不返回
+    private let beforeWriteForTesting: (@Sendable (URL) -> Void)?
+
+    init(queues: DiskQueues = DiskQueues(width: 4), beforeWriteForTesting: (@Sendable (URL) -> Void)? = nil) {
+        self.queues = queues
+        self.beforeWriteForTesting = beforeWriteForTesting
+    }
+
     private var running: Set<URL> = []
     private var waiting: [URL: (Job, Completion)] = [:]
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
@@ -31,8 +42,8 @@ actor RatingWriter {
     func enqueue(_ job: Job, completion: @escaping Completion) async {
         let url = job.item.url
         if running.contains(url) {
-            if let (_, old) = waiting[url] { await old(.superseded) }
-            waiting[url] = (job, completion)
+            // 先换再通知：通知时要等，先通知的话几次会挤在一起，有的收不到结果（0.9.1 B2 复审）
+            if let (_, old) = waiting.updateValue((job, completion), forKey: url) { await old(.superseded) }
             return
         }
         running.insert(url)
@@ -41,14 +52,16 @@ actor RatingWriter {
 
     private func run(_ job: Job, _ completion: Completion) async {
         if let delayForTesting { try? await Task.sleep(for: delayForTesting) }
-        let outcome: Outcome = await Task.detached(priority: .userInitiated) {
+        let before = beforeWriteForTesting
+        let outcome: Outcome = await queues.run(for: job.item.url) {
+            before?(job.item.url)
             do {
                 let result = try RatingFileIO.write(job.value, for: job.item, mode: job.mode, sidecars: job.sidecars)
                 return .written(result, result.stamps())
             } catch {
                 return .failed(SafeReplace.map(error))
             }
-        }.value
+        }
         await completion(outcome)
         let url = job.item.url
         if let (next, nextCompletion) = waiting.removeValue(forKey: url) {
