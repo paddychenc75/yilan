@@ -24,7 +24,11 @@ actor RatingWriter {
     /// 测试用：写入前在写入的线程上做，模拟写入一直不返回
     private let beforeWriteForTesting: (@Sendable (URL) -> Void)?
 
-    init(queues: DiskQueues = DiskQueues(width: 4), beforeWriteForTesting: (@Sendable (URL) -> Void)? = nil) {
+    /// 每个盘最多同时写几个：和 0.9.0 一样跟着核数走。太少的话，网络盘每个都慢一点，打完一大批马上退出时 3 秒写不完；
+    /// 最多 16 个，盘卡死时别占掉太多系统线程（0.9.1 B2，测试实测）
+    static let width = min(16, max(4, ProcessInfo.processInfo.activeProcessorCount))
+
+    init(queues: DiskQueues = DiskQueues(width: RatingWriter.width), beforeWriteForTesting: (@Sendable (URL) -> Void)? = nil) {
         self.queues = queues
         self.beforeWriteForTesting = beforeWriteForTesting
     }

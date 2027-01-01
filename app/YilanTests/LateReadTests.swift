@@ -241,6 +241,10 @@ private final class LockedBox<T>: @unchecked Sendable {
     func get() -> T { lock.withLock { value } }
 }
 
+private extension LockedBox where T == Set<String> {
+    func insert(_ s: String) { lock.withLock { _ = value.insert(s) } }
+}
+
 /// 打星和移动、删除、换文件夹撞在一起（0.9.1 B2，代码审核的重现测试）
 @Suite("打星还没写完就做别的", .serialized)
 @MainActor
@@ -675,7 +679,7 @@ struct RatingWaitTests {
         let seen = await T5.waitFor { m.allFiles.contains { $0.name == "new.jpg" } }
         await gate.release()
         await idle(m)
-        let later = await T5.waitFor { m.allFiles.contains { $0.name == "new.jpg" } }
+        _ = await T5.waitFor { m.allFiles.contains { $0.name == "new.jpg" } }
         #expect(seen)
     }
 
@@ -691,10 +695,12 @@ struct RatingWaitTests {
         try #require(await T5.waitFor { m.ratingsLoaded })
         // 写入卡在这里不返回；卡住的文件夹当成另一个盘
         let stuck = LockedBox(true), root = dir.standardizedFileURL.path
-        m.ratingWriter = RatingWriter(queues: DiskQueues(width: 4, mountPoints: { ["/", root] })) { url in
+        let started = LockedBox<Set<String>>([])
+        m.ratingWriter = RatingWriter(queues: DiskQueues(width: RatingWriter.width, mountPoints: { ["/", root] })) { url in
+            if stuck.get(), url.standardizedFileURL.path.hasPrefix(root) { started.insert(url.lastPathComponent) }
             while stuck.get(), url.standardizedFileURL.path.hasPrefix(root) { usleep(20_000) }
         }
-        let quit = LockedBox(false), esc = LockedBox(false), star = LockedBox(-1)
+        let quit = LockedBox(false), esc = LockedBox(false), star = LockedBox(-1), writing = LockedBox(0)
         let one = try item(m, "p0.jpg")
         let here = try result(other)
         let night = try #require(here.items.first)
@@ -709,6 +715,7 @@ struct RatingWaitTests {
             Task { await m.flushRatingWrites(); quit.set(true) }
         } }
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { MainActor.assumeIsolated {
+            writing.set(started.get().count)
             star.set(RatingFileIO.read(night, sidecars: SidecarIndex.scan(folder: other, media: [night])).value)
             stuck.set(false)
         } }
@@ -716,6 +723,7 @@ struct RatingWaitTests {
         while star.get() < 0 { try? await Task.sleep(for: .milliseconds(100)) }
         await idle(m)
         #expect(quit.get() && esc.get() && star.get() == 4)
+        #expect(writing.get() == min(count, RatingWriter.width), "同时写的个数")
     }
 
     @Test("等星级写完的时候按 ⌘Q：交给菜单，能退出")
