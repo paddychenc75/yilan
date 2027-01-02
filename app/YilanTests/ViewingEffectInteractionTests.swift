@@ -98,7 +98,7 @@ struct ViewingEffectInteractionTests {
         #expect(model.presentedViewingEffect == .camera)
     }
 
-    @Test("播放 GIF 不切成静帧，放映菜单切效果有反馈并保持队列")
+    @Test("播放 GIF 不切成静帧，放映菜单切效果马上套上并保持队列")
     func animatedSource() async throws {
         let folder = try MetaFixtures.copy(["gears.gif", "harbor_night.png"])
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -113,8 +113,9 @@ struct ViewingEffectInteractionTests {
         let before = try #require(model.slideshow)
         let choice = PresentationChoice(model: model, kind: .effect)
         choice.apply(try #require(ViewingEffect.menuOrder.firstIndex(of: .projector)))
-        #expect(model.toast?.detail == String(localized: "照片特效不会改变动图播放"))
-        #expect(model.slideshow == before && model.activeEffectImage == nil)
+        #expect(model.toast == nil)
+        #expect(model.slideshow == before && model.activeEffectImage === model.displayed?.image)
+        #expect(model.effectMotion(for: model.current?.url, in: .projector)?.frames.count == model.displayed?.frames.count)
         #expect(model.displayed?.isAnimated == true && model.viewingEffect == .projector)
     }
 }

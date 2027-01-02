@@ -89,17 +89,6 @@
         }
       }
     },
-    "照片特效不会改变动图播放" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photo effects leave animated images unchanged."
-          }
-        }
-      }
-    },
     "这段短片的画面里已经有特效，按原片播放" : {
       "extractionState" : "manual",
       "localizations" : {

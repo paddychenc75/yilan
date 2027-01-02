@@ -104,7 +104,8 @@ struct CameraEffectStage: View {
         let date = model.presentationDate(for: shown.url)
         return ZStack(alignment: .topLeading) {
             shown.photo.mounted(CGSize(width: window.width * k, height: window.height * k), ambient: ambient,
-                                video: model.effectVideoOwner(for: shown.url, in: .camera))
+                                video: model.effectVideoOwner(for: shown.url, in: .camera),
+                                motion: model.effectMotion(for: shown.url, in: .camera))
                 .clipShape(RoundedRectangle(cornerRadius: 9 * k))
                 .position(x: window.midX * k, y: window.midY * k)
             Canvas { context, _ in

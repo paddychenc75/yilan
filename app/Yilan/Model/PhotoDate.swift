@@ -183,7 +183,7 @@ struct PresentationDateKey: Equatable {
 }
 
 extension BrowserModel {
-    /// 动图不套特效，按无特效画（VA6-50）
+    /// 动图和照片一样套特效，日期也跟着特效画（0.9.1 B16）
     var presentationDateKey: PresentationDateKey {
         guard slideshow != nil, presentationOptions.date != .none, failure == nil else { return PresentationDateKey() }
         let scene = usesPrintStage ? presentedViewingEffect : .plain

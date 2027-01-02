@@ -213,7 +213,11 @@ final class BrowserModel {
 
     // MARK: 大图
 
-    private(set) var displayed: DecodedImage?
+    private(set) var displayed: DecodedImage? {
+        didSet { if displayed !== oldValue { displayedSince = .now } }
+    }
+    /// 这一份画面是什么时候换上来的：特效里的动图从这一刻开始放
+    @ObservationIgnored private(set) var displayedSince = Date.distantPast
     private(set) var displayedItem: MediaItem?
     /// 大图还没解码好时先显示缩略图
     private(set) var placeholder: CGImage?

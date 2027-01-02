@@ -82,6 +82,7 @@ extension RootView {
             onDisplayChanged: { model.displayDidChange(maxPixel: $0) },
             // 保留 AppKit 舞台的滚轮、缩放和解码回调，完全隐藏底图，避免在相纸空隙透出重影。
             contentHidden: coveredByEffect || hidesStageForSwitch(layout),
+            pausesAnimation: coveredByEffect,   // 动图在特效里放时，下面藏着的这份不跟着放
             flat: layout.edgeless,
             upscalesToEdge: model.displayedItem.map { BrowserModel.upscalesToEdge(mode: layout.mode, kind: $0.kind) } ?? false,
             fadeDuration: model.slideshowFade(for: model.displayedItem?.url),   // 幻灯片自动换张 0.3 秒（SL-24）

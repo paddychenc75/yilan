@@ -147,7 +147,7 @@ struct ProjectorEffectStage: View {
                         .blur(radius: fast ? 0 : 4 * pass.pull)
                         .offset(y: fast ? 0 : -distance * pass.pull)
                 }
-                frame.photo.mounted(gate, ambient: ambient, video: video)
+                frame.photo.mounted(gate, ambient: ambient, video: video, motion: model.effectMotion(for: frame.url, in: .projector))
                     .overlay { exposure(frame.photo, frame.url) }
                     .overlay(.black.opacity(1 - pass.exposure))
                     // AVPlayerLayer 保持硬件合成，不把整个视频送进离屏模糊。

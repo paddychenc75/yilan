@@ -5,7 +5,7 @@ import Testing
 
 @Suite("相机 · 共用机身与换片机构")
 struct CameraMechanismTests {
-    @Test("相机和放映机跨照片和视频连续换片，仅动图恢复原舞台")
+    @Test("相机和放映机跨照片、视频和动图连续换片，舞台都不拆")
     @MainActor
     func retainedSurface() throws {
         let folder = try MetaFixtures.copy(["aurora.jpg", "harbor_night.png", "river.mp4", "gears.gif"])
@@ -26,7 +26,7 @@ struct CameraMechanismTests {
             m.select(video)
             #expect(m.usesPrintStage && m.presentedViewingEffect == effect)
             m.select(animation)
-            #expect(!m.usesPrintStage && m.activeEffectImage == nil)
+            #expect(m.usesPrintStage && m.presentedViewingEffect == effect)
         }
     }
 

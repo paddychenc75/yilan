@@ -25,13 +25,10 @@ extension BrowserModel {
     }
 
     /// 邻片进入中央时大图可能还在解码，保留已经在场的图片和机身。
-    /// 实况和动图继续使用原舞台。视频由原播放器驱动，只有当前展位接入视频层。
+    /// 动图在当前展位里继续动（EffectMotion）。正在播放的实况使用原舞台。视频由原播放器驱动，只有当前展位接入视频层。
     var usesPrintStage: Bool {
-        guard presentedViewingEffect != .plain, !isGrid, let current,
-              failure == nil, !livePhotoPlaying else { return false }
-        if current.kind == .video { return true }
-        if displayedItem == stageItem, let displayed { return !displayed.isAnimated }
-        return current.format != .gif
+        guard presentedViewingEffect != .plain, !isGrid else { return false }
+        return current != nil && failure == nil && !livePhotoPlaying
     }
 
     /// 放映条和看图菜单共用。切换只改变画面所在的位置，不调用 prepare、seek 或 play。
@@ -47,9 +44,6 @@ extension BrowserModel {
                       detail: String(localized: "这段短片的画面里已经有特效，按原片播放"), duration: 2.5)
         } else if current.kind == .video {
             if effect != .plain, slideshow == nil, zoomState?.isFit == false { zoom(.fit) }
-        } else if displayedItem == stageItem && displayed?.isAnimated == true {
-            showToast(symbol: effect.symbol, text: effect.title,
-                      detail: String(localized: "照片特效不会改变动图播放"), duration: 2.5)
         } else if effect != .plain, slideshow == nil {
             if livePhotoPlaying { stopLivePhoto() }
             clearZoomCarry()
@@ -111,13 +105,11 @@ extension BrowserModel {
         }
     }
 
-    /// 选片后大图异步解码。相邻片已有同版本预览时先在原位置接续，避免拆掉整座特效舞台。
+    /// 动图给第一帧。选片后大图异步解码。相邻片已有同版本预览时先在原位置接续，避免拆掉整座特效舞台。
     var effectImage: CGImage? {
         guard let item = stageItem else { return nil }
-        if displayedItem == item, let displayed {
-            return displayed.frames.count <= 1 ? displayed.image : nil
-        }
-        guard item == current, item.format == .standard || item.format == .raw else { return nil }
+        if displayedItem == item, let displayed { return displayed.image }
+        guard item == current, item.format == .standard || item.format == .raw || item.format == .gif else { return nil }
         return ThumbnailStore.large.cached(item)?.image ?? ThumbnailStore.shared.cached(item)?.image
     }
 

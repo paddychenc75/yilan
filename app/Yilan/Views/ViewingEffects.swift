@@ -48,11 +48,11 @@ struct ViewingEffectStage: View {
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
-            // 视频的垫底图本来就小，而且要和视频画面逐点对齐，不重画
-            let video = model.current?.kind == .video
-            let request = EffectBitmapStore.Request(url: model.stageItem?.url, image: video ? nil : self.image,
+            // 视频的垫底图本来就小，而且要和视频画面逐点对齐，不重画。动图直接用解码好的那几帧，不多占一份
+            let asIs = model.current?.kind == .video || (model.displayedItem == model.stageItem && model.displayed?.isAnimated == true)
+            let request = EffectBitmapStore.Request(url: model.stageItem?.url, image: asIs ? nil : self.image,
                                                     limit: EffectBitmap.limit(size, scale: displayScale))
-            let image = video ? self.image : bitmaps.image(for: request) {
+            let image = asIs ? self.image : bitmaps.image(for: request) {
                 model.stageItem.flatMap(EffectBitmapStore.thumbnail)
             }
             ZStack {

@@ -65,14 +65,18 @@ nonisolated enum EffectHaze {
 extension EffectPhoto {
     /// 画框保持不动，前景按旋转后的真实尺寸适配。只有比例不合时才需要柔色底。
     @MainActor
-    func mounted(_ size: CGSize, ambient: Bool, video: EffectVideoOwner? = nil) -> some View {
+    func mounted(_ size: CGSize, ambient: Bool, video: EffectVideoOwner? = nil, motion: EffectMotion? = nil) -> some View {
         let fit = printSize(size)
         return ZStack {
             Color.black
             if ambient && (fit.width < size.width - 0.5 || fit.height < size.height - 0.5) {
                 haze(fit, in: size)
             }
-            photo(fit)
+            if let motion {
+                EffectMotionPhoto(motion: motion, rotation: rotation, size: fit)
+            } else {
+                photo(fit)
+            }
             if let video {
                 EffectVideo(owner: video, rotation: rotation)
                     .frame(width: fit.width, height: fit.height)

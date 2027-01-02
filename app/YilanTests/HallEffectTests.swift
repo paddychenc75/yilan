@@ -68,7 +68,7 @@ struct HallEffectTests {
         }
     }
 
-    @Test("只有一张不复制两翼，切到动图和原图及时释放环幕，视频继续使用环幕")
+    @Test("只有一张不复制两翼，切到原图及时释放环幕，动图和视频继续使用环幕")
     func mediaGates() throws {
         let folder = try MetaFixtures.copy(["aurora.jpg", "gears.gif", "river.mp4"])
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -88,7 +88,7 @@ struct HallEffectTests {
         #expect(!m.usesPrintStage)
         m.chooseViewingEffect(.hall)
         m.select(animation)
-        #expect(!m.usesPrintStage)
+        #expect(m.usesPrintStage)
         m.select(video)
         #expect(m.usesPrintStage && m.presentedViewingEffect == .hall)
     }

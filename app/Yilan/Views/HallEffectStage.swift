@@ -46,12 +46,13 @@ struct HallEffectStage: View {
             let photo = EffectPhoto(image: bitmap, rotation: card.rotation)
             let ambient = model.settings.ambientBackground && !ShotHooks.ambientOff
             let video = front ? model.effectVideoOwner(for: card.item.url, in: .hall) : nil
+            let motion = front ? model.effectMotion(for: card.item.url, in: .hall) : nil
             let position = CGFloat(card.side) + drag
             Button {
                 guard !front, model.effectNeighbor(card.side) == card.item else { return }
                 card.side < 0 ? model.previous() : model.next()
             } label: {
-                photo.mounted(wall.frame, ambient: ambient, video: video)
+                photo.mounted(wall.frame, ambient: ambient, video: video, motion: motion)
                     .clipShape(RoundedRectangle(cornerRadius: 7))
                     .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.white.opacity(0.28)) }
                     .shadow(color: .black.opacity(0.45), radius: 16, y: 9)

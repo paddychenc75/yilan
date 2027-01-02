@@ -108,6 +108,15 @@ final class ImageStageView: NSView {
         }
     }
 
+    /// 特效盖住时不放动图：动图在特效的取景窗里放，这里再放就是两份。离开特效从头放
+    var pausesAnimation = false {
+        didSet {
+            guard oldValue != pausesAnimation else { return }
+            if pausesAnimation { imageLayer.removeAnimation(forKey: "gif") }
+            else if let content, content.frames.count > 1 { startGIF(content) }
+        }
+    }
+
     /// 这次要换上的内容和现在显示的不是同一张
     func isNewContent(_ new: Content?) -> Bool {
         content?.identity != new?.identity || content?.url != new?.url
@@ -282,7 +291,7 @@ final class ImageStageView: NSView {
         imageLayer.removeAnimation(forKey: "gif")
         imageLayer.contents = new?.image
         container.isHidden = new == nil
-        if let new, new.frames.count > 1 { startGIF(new) }
+        if let new, new.frames.count > 1, !pausesAnimation { startGIF(new) }
         CATransaction.commit()
         if new == nil { reportFrame(nil) }
         layoutImage(animated: false)
@@ -862,6 +871,8 @@ struct ImageStage: NSViewRepresentable {
     var onDisplayChanged: (Int) -> Void = { _ in }
     /// 切换视图的过渡图还没拿掉：先不显示画面
     var contentHidden = false
+    /// 特效盖住时不放动图
+    var pausesAnimation = false
     /// 铺满、全屏：画面不要圆角和阴影（设计稿 .photo.flat）
     var flat = false
     /// 适应窗口时可以放大到一边贴边（铺满时的照片和视频、全屏时的视频，VX-22、VX-23、VX-94）
@@ -924,6 +935,7 @@ struct ImageStage: NSViewRepresentable {
         view.upscalesToEdge = upscalesToEdge
         // 也要在换图之前：带过来的位置（临时看 RAW，PR-233）按看得见的那块限制
         view.zoomClipInsets = zoomClip
+        view.pausesAnimation = pausesAnimation
         view.setContent(content, fade: !swapsWithTurn && !swapsInstantly, carry: carry, fadeDuration: fadeDuration)
         view.setVideoLayer(videoLayer)
         view.rotation = rotation
