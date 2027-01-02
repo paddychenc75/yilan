@@ -218,6 +218,8 @@ final class BrowserModel {
     }
     /// 这一份画面是什么时候换上来的：特效里的动图从这一刻开始放
     @ObservationIgnored private(set) var displayedSince = Date.distantPast
+    /// 特效里退场的动图各停在哪一帧（0.9.1 B16）
+    var effectStills: [URL: EffectStill] = [:]
     private(set) var displayedItem: MediaItem?
     /// 大图还没解码好时先显示缩略图
     private(set) var placeholder: CGImage?
@@ -310,7 +312,7 @@ final class BrowserModel {
     @ObservationIgnored var groupNow: () -> Date = { Date() }
     @ObservationIgnored var groupedGridCache: (rule: GroupRule, sort: ItemSortOrder, entries: GridEntries)?
     @ObservationIgnored var ratingSortDeferred = false
-    var viewingEffect: ViewingEffect = .plain
+    var viewingEffect: ViewingEffect = .plain { didSet { if viewingEffect == .plain { effectStills = [:] } } }
     var focusedEffect: ViewingEffect?
     var hiddenPicks: Set<URL> = []
     var frameRequest: FrameSessionRequest?
@@ -984,6 +986,7 @@ final class BrowserModel {
         items = resultList()
         displayed = nil
         displayedItem = nil
+        effectStills = [:]
         // 没有照片、只有子文件夹：不管设置是什么都用图标视图，不记成“上次的视图”（GF-65）
         applyingScan = false
         enforceGridIfOnlySubfolders()
@@ -1245,6 +1248,7 @@ final class BrowserModel {
 
     private func loadCurrent(carriedTurns: Int = 0) {
         slideshowCurrentDidLoad()   // 幻灯片：换了一张就重新计时（技术方案第三部分 3.4.3）
+        keepEffectStills()
         // 切到别的文件：相机预览图气泡关掉；不是相机预览图状态时说明卡收起（spec PV2-04、PV3-01）
         if cameraPreviewPopoverURL != current?.url { closeCameraPreviewPopover() }
         // 切换图片：「标签…」面板关掉（TG9-05）
@@ -1395,6 +1399,9 @@ final class BrowserModel {
         }
     }
 
+    /// 特效里的动图从一遍的第几秒接着放
+    func restartDisplayed(from offset: Double) { displayedSince = .now.addingTimeInterval(-offset) }
+
     private func show(_ image: DecodedImage, for item: MediaItem) {
         // 已经切走（或筛选结果变空）的文件晚到的解码结果不显示；临时看 RAW 时要的是 RAW（stageItem）
         guard item != unplayable, item == stageItem else { return }
@@ -1402,6 +1409,7 @@ final class BrowserModel {
         // 和旧画面的方向一起换掉（同一次界面更新），不会先转一下再换图
         displayed = image
         displayedItem = item
+        resumeEffectStill(item)
         placeholder = nil
         failure = nil
         showingStaleDisplay = false
@@ -1536,6 +1544,7 @@ final class BrowserModel {
         video.stop()
         stopLivePhoto()   // 切到图标视图：实况停下（PR-65）
         endPeek()         // 切到图标视图：临时看的 RAW 恢复（PR-232）
+        effectStills = [:]
         displayed = nil
         displayedItem = nil
         placeholder = nil

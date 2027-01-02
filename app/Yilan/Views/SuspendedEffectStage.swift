@@ -92,7 +92,8 @@ struct SuspendedEffectStage: View {
                         } label: {
                             HangingPrint(photo: photo, date: model.presentationDate(for: card.item.url), layout: layout, ambient: ambient, pose: pose,
                                          video: card.side == 0 ? model.effectVideoOwner(for: card.item.url, in: .paper) : nil,
-                                         motion: card.side == 0 ? model.effectMotion(for: card.item.url, in: .paper) : nil)
+                                         motion: card.side == 0 ? model.effectMotion(for: card.item.url, in: .paper) : nil,
+                                         still: model.effectStill(for: card.item.url))
                         }
                         .buttonStyle(.plain)
                         .allowsHitTesting(card.side != 0)
@@ -153,6 +154,7 @@ private struct HangingPrint: View {
     let pose: SuspendedLayout.Pose
     let video: EffectVideoOwner?
     let motion: EffectMotion?
+    let still: CGImage?
 
     var body: some View {
         let frame = layout.frame
@@ -163,7 +165,7 @@ private struct HangingPrint: View {
                                           Color(hex: 0xf5f2e9), Color(hex: 0xe2decf)],
                                  startPoint: .topLeading, endPoint: .bottomTrailing))
             .overlay { shape.strokeBorder(.white.opacity(0.60)) }
-            .overlay { photo.mounted(rect.size, ambient: ambient, video: video, motion: motion).position(x: rect.midX, y: rect.midY) }
+            .overlay { photo.mounted(rect.size, ambient: ambient, video: video, motion: motion, still: still).position(x: rect.midX, y: rect.midY) }
             .overlay {
                 DateMarkLayer(date: date) { c, date, size in
                     let foot = size.height - rect.maxY

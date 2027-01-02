@@ -52,7 +52,7 @@ struct HallEffectStage: View {
                 guard !front, model.effectNeighbor(card.side) == card.item else { return }
                 card.side < 0 ? model.previous() : model.next()
             } label: {
-                photo.mounted(wall.frame, ambient: ambient, video: video, motion: motion)
+                photo.mounted(wall.frame, ambient: ambient, video: video, motion: motion, still: model.effectStill(for: card.item.url))
                     .clipShape(RoundedRectangle(cornerRadius: 7))
                     .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.white.opacity(0.28)) }
                     .shadow(color: .black.opacity(0.45), radius: 16, y: 9)

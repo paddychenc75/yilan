@@ -142,12 +142,13 @@ struct ProjectorEffectStage: View {
             ZStack {
                 Color(hex: 0x130d09)
                 if let change, fast || pass.pull < 1 {
-                    change.previous.mounted(gate, ambient: ambient)
+                    change.previous.mounted(gate, ambient: ambient, still: model.effectStill(for: change.previousURL))
                         .overlay { exposure(change.previous, change.previousURL) }
                         .blur(radius: fast ? 0 : 4 * pass.pull)
                         .offset(y: fast ? 0 : -distance * pass.pull)
                 }
-                frame.photo.mounted(gate, ambient: ambient, video: video, motion: model.effectMotion(for: frame.url, in: .projector))
+                frame.photo.mounted(gate, ambient: ambient, video: video, motion: model.effectMotion(for: frame.url, in: .projector),
+                                    still: model.effectStill(for: frame.url))
                     .overlay { exposure(frame.photo, frame.url) }
                     .overlay(.black.opacity(1 - pass.exposure))
                     // AVPlayerLayer 保持硬件合成，不把整个视频送进离屏模糊。

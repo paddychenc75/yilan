@@ -216,4 +216,77 @@ struct EffectGIFTests {
         stage.pausesAnimation = true
         #expect(!playing(stage.layer))
     }
+
+    /// 和真程序一样，换了图大图区跟着重新算。直接把 stage(layout) 交给窗口的话，传进特效的图一直是开头那张
+    private struct LiveStage: View {
+        let model: BrowserModel
+        let layout: StageLayout
+        var body: some View { RootView(model: model).stage(layout) }
+    }
+
+    /// 舞台正中一条横带里有没有第一帧的红色（倒影、机身按钮都不在这条带里）
+    private func redSeen(_ host: NSView, _ rect: CGRect) -> Bool {
+        guard let bits = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return false }
+        host.cacheDisplay(in: host.bounds, to: bits)
+        let k = CGFloat(bits.pixelsWide) / host.bounds.width
+        for y in stride(from: rect.midY - rect.height * 0.12, through: rect.midY + rect.height * 0.12, by: 12) {
+            for x in stride(from: CGFloat(2), to: host.bounds.width, by: 8) {
+                guard let c = bits.colorAt(x: Int(x * k), y: Int(y * k))?.usingColorSpace(.sRGB) else { continue }
+                if c.redComponent > 0.25, c.greenComponent < c.redComponent * 0.35, c.blueComponent < c.redComponent * 0.35 { return true }
+            }
+        }
+        return false
+    }
+
+    @Test("动图退场停在离开时那一帧，不跳回第一帧；切回来接着放，连切、往回切、退场中途换特效也不跳",
+          arguments: [ViewingEffect.hall, .paper, .camera, .projector])
+    func leavesOnItsFrame(effect: ViewingEffect) async throws {
+        let dir = try folder(delay: 1.2)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for steps in [[1], [-1], [1, 1], [1, -1]] {
+            let m = try T5.model(dir, initial: 1)
+            m.setViewMode(.gallery)
+            m.settings.ambientBackground = false
+            m.chooseViewingEffect(effect)
+            try #require(await ready(m))
+            let size = CGSize(width: 1000, height: 700)
+            let layout = StageLayout(size: size, mode: .normal, panelOpen: false)
+            let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            let host = NSHostingView(rootView: LiveStage(model: m, layout: layout))
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            let rect = try #require(EffectPhoto(image: try solid((0, 0, 0)), rotation: 0)
+                .videoRect(in: layout.effectRect(effect, stripVisible: m.stripVisible), effect: effect))
+            // 先得看得见第一帧（红），下面的判断才算数
+            try #require(await T5.waitFor { redSeen(host, rect) } as Bool)
+            // 等到放第二帧（蓝）
+            try #require(await T5.waitFor { !redSeen(host, rect) } as Bool)
+            for (i, step) in steps.enumerated() {
+                if i > 0 { try await Task.sleep(for: .milliseconds(120)) }
+                m.step(step)
+                // 切回来会从第二帧接着放，只看它放完之前
+                let start = ContinuousClock.now
+                while ContinuousClock.now - start < .milliseconds(i == steps.count - 1 ? 700 : 30) {
+                    try await Task.sleep(for: .milliseconds(40))
+                    #expect(!redSeen(host, rect), "\(effect) \(steps) 第 \(i + 1) 步跳回了第一帧")
+                }
+            }
+            guard steps == [1] else { continue }
+            // 退场还没走完就换成另一种特效（悬影里旁边那张一直看得见）
+            let other: ViewingEffect = effect == .paper ? .hall : .paper
+            m.step(-1)
+            try #require(await ready(m))
+            try await Task.sleep(for: .milliseconds(300))
+            m.step(1)
+            try await Task.sleep(for: .milliseconds(60))
+            m.chooseViewingEffect(other)
+            let start = ContinuousClock.now
+            while ContinuousClock.now - start < .milliseconds(700) {
+                try await Task.sleep(for: .milliseconds(40))
+                #expect(!redSeen(host, rect), "\(effect) 退场中换成 \(other)，跳回了第一帧")
+            }
+        }
+    }
 }
