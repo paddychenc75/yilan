@@ -127,6 +127,7 @@ struct CameraEffectStage: View {
                     action.draw(in: c)
                 }
             }
+            .compositingGroup()   // 快门帘单独合成：直接盖在动图上时，动图每一帧都会在显卡那边多存一份
         }
         .frame(width: CameraMechanism.body.width * k, height: CameraMechanism.body.height * k)
     }
