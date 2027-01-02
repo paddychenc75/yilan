@@ -289,4 +289,50 @@ struct EffectGIFTests {
             }
         }
     }
+
+    /// 无特效时大图上正在放的动图，在第几秒显示哪一帧。时间由测试定，不等真的放
+    private func plainFrames(_ frames: [CGImage], _ durations: [Double], at times: [Double]) throws -> [Int?] {
+        let stage = ImageStageView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        stage.setContent(.init(url: URL(fileURLWithPath: "/tmp/a.gif"), image: frames[0], pixelSize: CGSize(width: 120, height: 80),
+                               frames: frames, frameDurations: durations, allowsUpscale: true, identity: ObjectIdentifier(frames[0])))
+        func find(_ layer: CALayer?) -> CAAnimation? {
+            layer?.animation(forKey: "gif") ?? (layer?.sublayers ?? []).lazy.compactMap { find($0) }.first
+        }
+        let started = try #require(find(stage.layer))
+        let playing = try #require(started.copy() as? CAAnimation)
+        playing.beginTime = 1e-9   // 从第 0 秒放起；写 0 会被当成“现在”
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 120, height: 80), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let view = NSView(frame: CGRect(x: 0, y: 0, width: 120, height: 80)), layer = CALayer()
+        view.wantsLayer = true
+        window.contentView = view
+        view.layer?.addSublayer(layer)
+        layer.speed = 0
+        layer.add(playing, forKey: "gif")
+        return times.map { t in
+            layer.timeOffset = t
+            CATransaction.flush()
+            guard let shown = layer.presentation()?.contents else { return nil }
+            return frames.firstIndex { $0 === shown as AnyObject }
+        }
+    }
+
+    @Test("无特效时每一帧都显示、各停够自己的时长，最后一帧也是，和特效里一致",
+          arguments: [[0.1, 0.4], [0.1, 0.3, 0.05, 0.2], [0.2, 0.2, 0.2]])
+    func plainTiming(durations: [Double]) throws {
+        let frames = try durations.indices.map { try solid((CGFloat($0) / 4, 0, 1)) }
+        let motion = try #require(EffectMotion(frames: frames, durations: durations, start: Date(timeIntervalSinceReferenceDate: 0)))
+        // 两遍，每一帧刚开始、正中间、快结束时各看一次
+        var times: [Double] = [], expected: [Int?] = []
+        var began = 0.0
+        for _ in 0..<2 {
+            for (i, d) in durations.enumerated() {
+                for part in [0.02, 0.5, 0.98] { times.append(began + d * part); expected.append(i) }
+                began += d
+            }
+        }
+        #expect(times.map { motion.position(at: Date(timeIntervalSinceReferenceDate: $0)).index } == expected)
+        #expect(try plainFrames(frames, durations, at: times) == expected, "每帧 \(durations) 秒")
+    }
 }

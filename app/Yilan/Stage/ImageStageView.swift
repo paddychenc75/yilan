@@ -380,6 +380,7 @@ final class ImageStageView: NSView {
             times.append(NSNumber(value: t / total))
             t += d
         }
+        times.append(1)   // .discrete 要比帧数多一个，少了它最后一帧不显示（B19）
         let anim = CAKeyframeAnimation(keyPath: "contents")
         anim.values = content.frames
         anim.keyTimes = times
