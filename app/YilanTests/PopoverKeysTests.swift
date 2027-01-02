@@ -115,4 +115,87 @@ struct PopoverKeysTests {
         center.post(name: NSPopover.didShowNotification, object: a)
         #expect(changes == 3)
     }
+
+    // MARK: - 关掉弹层以后焦点去哪（0.9.1 B18）
+
+    /// 记下打完字有没有交出来
+    private final class Typing: NSObject, NSTextFieldDelegate {
+        var ended: [String] = []
+        func controlTextDidEndEditing(_ note: Notification) {
+            ended.append((note.object as? NSTextField)?.stringValue ?? "")
+        }
+    }
+
+    /// 主窗口里一个输入框（相当于“查找文件夹”）和一个锚点，真的系统弹层挂在锚点上。窗口不成为键盘窗口
+    @MainActor private struct Stage {
+        let main: NSWindow, search: NSTextField, searching = Typing()
+        let popover = NSPopover(), inside: NSView
+        let watcher = OpenPopovers()
+
+        init(inside: NSView) {
+            self.inside = inside
+            main = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: .borderless, backing: .buffered, defer: false)
+            main.isReleasedWhenClosed = false
+            search = NSTextField(frame: NSRect(x: 10, y: 260, width: 120, height: 24))
+            search.isAutomaticTextCompletionEnabled = false
+            search.delegate = searching
+            let content = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+            content.addSubview(search)
+            main.contentView = content
+            main.orderFront(nil)
+            main.makeFirstResponder(nil)
+            searching.ended = []   // 窗口一显示，输入框会先拿一次焦点，不算
+            let controller = NSViewController()
+            controller.view = NSView(frame: NSRect(x: 0, y: 0, width: 160, height: 80))
+            inside.frame = NSRect(x: 10, y: 20, width: 120, height: 24)
+            controller.view.addSubview(inside)
+            popover.contentViewController = controller
+            popover.animates = false
+        }
+
+        func open() throws -> NSWindow {
+            popover.show(relativeTo: NSRect(x: 200, y: 100, width: 20, height: 20), of: try #require(main.contentView), preferredEdge: .minY)
+            return try #require(popover.contentViewController?.view.window)
+        }
+    }
+
+    /// 弹层和主窗口共用焦点。带着焦点关掉，系统就去主窗口另找一个输入框，键盘进了“查找文件夹”。
+    /// 共用只在主窗口真的拿着键盘时才有，这里不抢键盘，只核对关掉前已经把焦点放开
+    @Test("弹层里有焦点时关掉，先把焦点放开")
+    func closingDropsFocus() throws {
+        let stage = Stage(inside: KeyView())
+        defer { stage.main.close() }
+        let window = try stage.open()
+        #expect(window.makeFirstResponder(stage.inside))
+        stage.popover.close()
+        #expect(window.firstResponder === window && stage.main.firstResponder === stage.main)
+    }
+
+    @Test("主窗口里正在打字，开关一个没有焦点的弹层，打字不断")
+    func closingKeepsTyping() throws {
+        let stage = Stage(inside: NSView())
+        defer { stage.main.close() }
+        #expect(stage.main.makeFirstResponder(stage.search))
+        let editor = try #require(stage.main.firstResponder as? NSTextView)
+        editor.insertText("署名", replacementRange: editor.selectedRange())
+        #expect(try stage.open().firstResponder !== editor)
+        stage.popover.close()
+        #expect(stage.main.firstResponder === editor && stage.searching.ended.isEmpty && editor.string == "署名")
+    }
+
+    @Test("弹层的输入框里打着字关掉，打好的字交出来，只交一次")
+    func closingCommitsTyping() throws {
+        let field = NSTextField(), typing = Typing()
+        field.isAutomaticTextCompletionEnabled = false
+        field.delegate = typing
+        let stage = Stage(inside: field)
+        defer { stage.main.close() }
+        let window = try stage.open()
+        #expect(window.makeFirstResponder(field))
+        let editor = try #require(window.firstResponder as? NSTextView)
+        editor.insertText("海边", replacementRange: editor.selectedRange())
+        typing.ended = []
+        stage.popover.close()
+        #expect(typing.ended == ["海边"] && field.stringValue == "海边")
+    }
 }

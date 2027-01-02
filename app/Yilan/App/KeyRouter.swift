@@ -290,7 +290,12 @@ final class OpenPopovers {
         })
         tokens.append(center.addObserver(forName: NSPopover.willCloseNotification, object: nil, queue: .main) { [weak self] note in
             let popover = note.object as? NSPopover
-            MainActor.assumeIsolated { self?.closed(popover); self?.onChange() }
+            MainActor.assumeIsolated {
+                self?.closed(popover)
+                // 弹层和主窗口共用焦点。带着焦点关掉时，系统会去主窗口另找一个输入框，键盘就进了“查找文件夹”（B18）
+                if let window = popover?.contentViewController?.view.window, window.firstResponder !== window { window.makeFirstResponder(nil) }
+                self?.onChange()
+            }
         })
     }
 
