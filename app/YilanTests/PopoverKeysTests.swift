@@ -126,7 +126,8 @@ struct PopoverKeysTests {
         }
     }
 
-    /// 主窗口里一个输入框（相当于“查找文件夹”）和一个锚点，真的系统弹层挂在锚点上。窗口不成为键盘窗口
+    /// 主窗口里一个输入框（相当于“查找文件夹”）和一个锚点，真的系统弹层挂在锚点上。
+    /// 窗口要有标题栏，弹层才和它共用焦点。都是全透明的，不成为键盘窗口
     @MainActor private struct Stage {
         let main: NSWindow, search: NSTextField, searching = Typing()
         let popover = NSPopover(), inside: NSView
@@ -134,8 +135,10 @@ struct PopoverKeysTests {
 
         init(inside: NSView) {
             self.inside = inside
-            main = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: .borderless, backing: .buffered, defer: false)
+            main = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: .titled, backing: .buffered, defer: false)
             main.isReleasedWhenClosed = false
+            main.alphaValue = 0
+            main.ignoresMouseEvents = true
             search = NSTextField(frame: NSRect(x: 10, y: 260, width: 120, height: 24))
             search.isAutomaticTextCompletionEnabled = false
             search.delegate = searching
@@ -145,6 +148,12 @@ struct PopoverKeysTests {
             main.orderFront(nil)
             main.makeFirstResponder(nil)
             searching.ended = []   // 窗口一显示，输入框会先拿一次焦点，不算
+            Self.fill(popover, inside)
+        }
+
+        func open() throws -> NSWindow { try Self.show(popover, on: try #require(main.contentView)) }
+
+        static func fill(_ popover: NSPopover, _ inside: NSView) {
             let controller = NSViewController()
             controller.view = NSView(frame: NSRect(x: 0, y: 0, width: 160, height: 80))
             inside.frame = NSRect(x: 10, y: 20, width: 120, height: 24)
@@ -153,34 +162,53 @@ struct PopoverKeysTests {
             popover.animates = false
         }
 
-        func open() throws -> NSWindow {
-            popover.show(relativeTo: NSRect(x: 200, y: 100, width: 20, height: 20), of: try #require(main.contentView), preferredEdge: .minY)
-            return try #require(popover.contentViewController?.view.window)
+        static func show(_ popover: NSPopover, on anchor: NSView) throws -> NSWindow {
+            popover.show(relativeTo: NSRect(x: 20, y: 5, width: 20, height: 10), of: anchor, preferredEdge: .minY)
+            let window = try #require(popover.contentViewController?.view.window)
+            window.alphaValue = 0
+            window.ignoresMouseEvents = true
+            return window
         }
     }
 
-    /// 弹层和主窗口共用焦点。带着焦点关掉，系统就去主窗口另找一个输入框，键盘进了“查找文件夹”。
-    /// 共用只在主窗口真的拿着键盘时才有，这里不抢键盘，只核对关掉前已经把焦点放开
-    @Test("弹层里有焦点时关掉，先把焦点放开")
+    /// 弹层和主窗口共用焦点。带着焦点关掉，系统就去主窗口另找一个输入框，键盘进了“查找文件夹”
+    @Test("弹层里有焦点时关掉，键盘不会跑进主窗口的输入框")
     func closingDropsFocus() throws {
         let stage = Stage(inside: KeyView())
         defer { stage.main.close() }
         let window = try stage.open()
         #expect(window.makeFirstResponder(stage.inside))
+        #expect(stage.main.firstResponder === stage.inside, "没有共用焦点，这条测不到")
         stage.popover.close()
-        #expect(window.firstResponder === window && stage.main.firstResponder === stage.main)
+        #expect(stage.main.firstResponder === stage.main, "焦点到了 \(String(describing: stage.main.firstResponder))")
     }
 
-    @Test("主窗口里正在打字，开关一个没有焦点的弹层，打字不断")
+    /// 相框里打着署名，开关“拍摄参数”就是这样。弹层报的焦点其实在主窗口里，不能放掉
+    @Test("主窗口里正在打字，开关一个没有焦点的弹层，光标还在")
     func closingKeepsTyping() throws {
         let stage = Stage(inside: NSView())
         defer { stage.main.close() }
         #expect(stage.main.makeFirstResponder(stage.search))
         let editor = try #require(stage.main.firstResponder as? NSTextView)
         editor.insertText("署名", replacementRange: editor.selectedRange())
-        #expect(try stage.open().firstResponder !== editor)
+        #expect(try stage.open().firstResponder === editor, "没有共用焦点，这条测不到")
         stage.popover.close()
         #expect(stage.main.firstResponder === editor && stage.searching.ended.isEmpty && editor.string == "署名")
+    }
+
+    @Test("两层弹层，焦点已经还给外层再关里层，外层留着焦点")
+    func closingInnerKeepsOuter() throws {
+        let stage = Stage(inside: KeyView()), inner = NSPopover(), row = KeyView()
+        defer { stage.main.close() }
+        Stage.fill(inner, row)
+        let outside = try stage.open(), inside = try Stage.show(inner, on: stage.inside)
+        #expect(inside.makeFirstResponder(row))
+        #expect(outside.makeFirstResponder(stage.inside))
+        #expect(inside.firstResponder === stage.inside, "没有共用焦点，这条测不到")
+        inner.close()
+        #expect(stage.popover.isShown && outside.firstResponder === stage.inside)
+        stage.popover.close()
+        #expect(stage.main.firstResponder === stage.main)
     }
 
     @Test("弹层的输入框里打着字关掉，打好的字交出来，只交一次")

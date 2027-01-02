@@ -293,7 +293,9 @@ final class OpenPopovers {
             MainActor.assumeIsolated {
                 self?.closed(popover)
                 // 弹层和主窗口共用焦点。带着焦点关掉时，系统会去主窗口另找一个输入框，键盘就进了“查找文件夹”（B18）
-                if let window = popover?.contentViewController?.view.window, window.firstResponder !== window { window.makeFirstResponder(nil) }
+                // 焦点也可能在主窗口或外层弹层里，那就不动
+                if let window = popover?.contentViewController?.view.window,
+                   (window.firstResponder as? NSView)?.window === window { window.makeFirstResponder(nil) }
                 self?.onChange()
             }
         })
